@@ -1,0 +1,68 @@
+# London Simulator
+
+3D ragdoll fighting game on today's London streets. A web page for people on the same Wi-Fi or hotspot; Roblox comes next.
+Read this file first. It is the only one you always need; the table below says what else to read, and when.
+
+## What the owner wants
+
+Check every change against this list. If two points clash, the higher one wins.
+
+1. **It HAS to work on Roblox.** Never build anything that cannot go there. See "Roblox rules" below.
+2. **Efficient.** It must run well on an ordinary PC, not only on a high-end one. Optimisation is a feature: keep to the budgets
+   below, measure before and after, and never ship something slower without saying so.
+3. **PC first**: mouse and keyboard, big screen. Phones must stay playable (touch, joining by QR code).
+4. **Skill, never luck.** Timing, aim, distance, reading the other player. No random damage, no random loot, no random crits.
+   Movements are slow enough to react to and fast enough not to bore.
+5. **Looks real, not cartoon.** Clean cuts, realistic blood, full human anatomy under the skin, real people in street clothes
+   (tracksuits, puffers). No ink outlines, no comic stars or splats.
+6. **Well put together, never buggy.** Hands really hold the weapon, blows have weight, feet stand still, nothing clips, jitters or pops.
+7. **Choices with a price.** Lose the arm and the weapon falls with it; picking it up means bending down with your back open.
+   One Life mode: lose and you lose your things, unless the winner spares you.
+8. **Cheap to pick up again.** Docs are short, true and up to date, so that a new session can go on where the last one stopped.
+
+## Roblox rules
+
+- Game logic lives in `shared/` only: no browser, no Node, no timers, no `Math.random`, no dates. `tools/roblox/` translates it to Luau and
+  `node tools/roblox/check.mjs` proves that both play the same fight. Run it after every change in `shared/`.
+- Whatever can be seen must exist as a mesh with baked textures: at most 20,000 triangles per mesh, 4 bones per vertex, textures up to
+  1024 px. A look that needs its own shader needs a plain version too, because Roblox has no custom shaders.
+- Realistic blood means the "Restricted" label (18+) on Roblox, so gore has levels, and the game must be good at every level.
+- Things a player can lose are earned by playing, never bought.
+
+## Budgets
+
+| | ordinary PC (integrated graphics, 1080p) | good PC | phone |
+|---|---|---|---|
+| frame rate | 60 | 60 and up | 30 to 60 |
+| triangles in view | 250,000 | 700,000 | 120,000 |
+| draw calls | 150 | 250 | 100 |
+
+Simulation: under 2 ms per step with eight fighters. Network: under 25 kB/s per player. Quality adjusts itself to the machine.
+
+## Commands
+
+```
+node server.js                     play it: the page and its address appear in the terminal
+node --test test/*.test.js         all tests (split them up and run the parts side by side, it is quicker)
+node tools/roblox/check.mjs        the game logic in Luau against the same in JavaScript
+node tools/tourney.mjs             bots fight bots: is it fair, does skill win?
+node tools/shot.mjs <page> out.png picture of a page or test bench
+```
+
+## Where things are
+
+- `shared/` the game itself: physics, fighters, weapons, injuries, maps, matches, rooms. Everything here goes to Roblox.
+- `client/` the page: `render/` 3D, `ui/` screens, `audio/`, input, network. `server.js` serves it and hosts rooms.
+- `tools/` test benches, bots' tournament, Roblox translator. `test/` tests. `docs/` details.
+
+| read this | when |
+|---|---|
+| `docs/ROBLOX.md` | before touching anything that has to be ported, and for the port itself |
+| `README.md` | how people start and join the game |
+
+## Rules for working here
+
+- British spelling, plain words, comments say why. No emoji, no em dashes. No real brands, gangs, people or postcodes; no drugs or alcohol.
+- No dependencies at run time: three.js is in `client/vendor/`. Relative URLs only, so that the game also runs from a sub-folder.
+- Models and textures from elsewhere only with a licence that allows it (CC0, CC BY); list them with their source in the README.
+- Commit small, push often. Run the tests that cover what you changed before each commit.
