@@ -33,7 +33,8 @@ function gives(file) {
   for (const m of text.matchAll(/^export\s+(?:async\s+)?(?:function\s*\*?|class|const|let|var)\s+([\w$]+)/gm)) names.add(m[1]);
   // const a = 1, b = 2;
   for (const m of text.matchAll(/^export\s+(?:const|let)\s+([^=;]+=[^;]*);/gm)) for (const k of m[1].matchAll(/,\s*([\w$]+)\s*=[^=>]/g)) names.add(k[1]);
-  for (const m of text.matchAll(/^export\s+(?:const|let)\s+\{([^}]*)\}\s*=/gm)) for (const k of m[1].split(',')) names.add(k.split(':').at(-1).split('=')[0].trim());
+  // const { a, b: c } = ... and const [a, b] = ...
+  for (const m of text.matchAll(/^export\s+(?:const|let)\s+[{[]([^}\]]*)[}\]]\s*=/gm)) for (const k of m[1].split(',')) names.add(k.split(':').at(-1).split('=')[0].trim());
   for (const m of text.matchAll(/^export\s*\{([^}]*)\}/gm)) for (const k of m[1].split(',')) names.add(k.trim().split(/\s+as\s+/).at(-1));
   for (const m of text.matchAll(/^export\s*\*\s*as\s+([\w$]+)/gm)) names.add(m[1]);
   for (const m of text.matchAll(/^export\s*\*\s*from\s*'([^']+)'/gm)) for (const k of m[1][0] === '.' ? gives(path.resolve(path.dirname(file), m[1])) : ['*']) names.add(k);

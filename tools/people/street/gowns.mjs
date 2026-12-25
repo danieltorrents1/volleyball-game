@@ -23,14 +23,23 @@ export const hanging = (from = 0.98, to = 0.5, k = 0.006, waves = 9) => ({ x, y,
 /**
  * From the neck (or `top`) to the hem.
  *   waves   how deep the cloth swings at the hem      lining   what one sees from below
+ *   under   { hem, open } of a gilet or an open jacket over it, as `puffer` gets them: there the gown is tucked in, and what
+ *           nobody can see is left out, because on the lighter meshes it would come through
  */
-export function gown(c, color, { form = GOWN, hem = 0.47, top = null, low = color, seg = 20, waves = 0.007, lining = 'mainLo', fold = hanging(), bone = 'skirt', ...o } = {}) {
+export function gown(c, color, { form = GOWN, hem = 0.47, top = null, low = color, seg = 20, waves = 0.007, lining = 'mainLo', fold = hanging(), bone = 'skirt', under = null, ...o } = {}) {
   const n = c.sides(seg);
   const angles = Array.from({ length: n }, (_, i) => (i / n) * TAU - Math.PI);
-  const row = (y, l = 0) => angles.flatMap((a) => form.point(a, y, l + waves * step(0.95, hem, y) * Math.sin(a * 5 + 0.7)));
+  const tucked = (a, y) => (under ? 0.016 * step(under.hem - 0.01, under.hem + 0.05, y) * step(under.open(y) - 0.04, under.open(y) + 0.12, Math.abs(a)) : 0);
+  const row = (y, l = 0) => angles.flatMap((a) => form.point(a, y, l + waves * step(0.95, hem, y) * Math.sin(a * 5 + 0.7) - tucked(a, y)));
   const heights = [hem, ...form.rings.map((r) => r[0]).filter((y) => y > hem + 0.03 && (!top || y < top - 0.01)), ...(top ? [top] : [])];
+  const hidden = under && ((r, k) => {
+    const [y0, y1] = [heights[r], heights[r + 1]];
+    if (y0 < under.hem + 0.045 || y1 > 1.45) return false;
+    const seen = Math.max(under.open(y0), under.open(y1)) + 0.13;
+    return Math.abs(angles[k]) > seen && Math.abs(angles[(k + 1) % n]) > seen;
+  });
   c.on(bone, () => {
-    c.grid(heights.map((y) => row(y)), low, { to: color, closed: true, top: top ? null : 'round', fold, name: 'gown', ...o });
+    c.grid(heights.map((y) => row(y)), low, { to: color, closed: true, top: top ? null : 'round', fold, name: 'gown', skip: hidden, ...o });
     inside(c, form, hem, lining, seg, (a) => waves * Math.sin(a * 5 + 0.7));
   });
   return form;

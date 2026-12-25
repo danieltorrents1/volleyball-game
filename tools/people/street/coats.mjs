@@ -27,11 +27,12 @@ export function inside(c, form, hem, color, seg = 20, more = () => 0) {
 export const ribs = ({ u }) => Math.sin(u * 420) * 0.0006;
 const SOFT = folds([1.0, 0.0035, 1.1, 0.4, 0.05], [1.13, 0.003, 0.9, -0.5, 0.06]);
 
-/** A smooth top with folds at the waist. The hem is turned under. */
-export function top(c, color, { form = TOP, hem = 0.925, seg = 20, low = color, fold = SOFT, ...o } = {}) {
-  const rings = form.rings.filter((r) => r[0] > hem + 0.012);
+/** A smooth top with folds at the waist. The hem is turned under. high: where it may end, because something else hides the rest. */
+export function top(c, color, { form = TOP, hem = 0.925, high = 0, seg = 20, low = color, fold = SOFT, ...o } = {}) {
+  const rings = form.rings.filter((r) => r[0] > hem + 0.012 && (!high || r[0] < high - 0.01));
+  if (high) { const [, w, f, b, n] = form.at(high); rings.push([high, w - 0.025, f - 0.025, b - 0.025, n, 0, 0]); }
   const [, w, f, b, n] = form.at(hem);
-  c.loft({ rings: [[hem + 0.03, w - 0.03, f - 0.03, b - 0.03, n, 0, 0], [hem, w - 0.006, f - 0.006, b - 0.006, n, 0, 0], [hem + 0.008, w, f, b, n, 0, 0], ...rings] }, low, { to: color, seg, base: null, top: 'round', fold, name: 'top', ...o });
+  c.loft({ rings: [[hem + 0.03, w - 0.03, f - 0.03, b - 0.03, n, 0, 0], [hem, w - 0.006, f - 0.006, b - 0.006, n, 0, 0], [hem + 0.008, w, f, b, n, 0, 0], ...rings] }, low, { to: color, seg, base: null, top: high ? null : 'round', fold, name: 'top', ...o });
   return form;
 }
 

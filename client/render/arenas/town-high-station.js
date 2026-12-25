@@ -41,12 +41,17 @@ const arch = (x, w, y0, y1, n = 10) => {
   return pts;
 };
 
-export function station(f, detail) {
+/** `f` gets the house, `inside` all that one can only make out from near by. */
+export function station(f, inside, detail) {
   place(f, () => {
     front(f, detail);
-    hall(f, detail);
-    gates(f, detail);
     clocks(f, detail);
+    hall(f, detail);
+  });
+  place(inside, () => {
+    furnish(inside, detail);
+    flowers(inside, 0.5, detail);
+    gates(inside, detail);
   });
   // The step down from the pavement is where the hall begins: a brass strip that thirty thousand shoes polish every day.
   const [x0, z0] = [6, 33.5];
@@ -141,9 +146,21 @@ function hall(f, detail) {
     tiles(1.36, CEIL, CREAM, { glow: 0.05 });
     if (detail) { f.box(w, 0.08, 0.05, shade(OX, 0.7), { p: [w / 2, 0.04, 0.02], bevel: 0, mat: 'tile' }); f.box(w, 0.1, 0.07, CREAM, { p: [w / 2, CEIL - 0.24, 0.03], bevel: 0, mat: 'plaster' }); }
   });
-  side([x0, 0, IN], HALF_PI, deep, [[1.9, 4.2, 0.86, 2.42]]);
+  side([x0, 0, IN], HALF_PI, deep, [[1.9, 1.9 + HATCH[0], HATCH[1], HATCH[2]]]);
   side([x1, 0, BACK], -HALF_PI, deep);
   side([x0, 0, BACK], 0, x1 - x0, [[2.65, 5.25, 0, 2.6]]);
+  // The way down to the trains, or up. Nobody is sure any more.
+  f.group([x0 + 2.65, 0, BACK], null, () => {
+    recess(f, 2.6, 0, 2.6, 0.5, { side: CREAM, floor: '#5a5048', top: CREAM, mat: 'tile', nx: 1, light: 0.2 });
+    f.picture('stairs', { p: [1.3, 1.3, -0.5], w: 2.6, h: 2.6, glow: 0.72, nx: 2 });
+    for (const [x, y, w, h] of [[-0.06, 1.3, 0.14, 2.74], [2.66, 1.3, 0.14, 2.74], [1.3, 2.67, 2.86, 0.14]]) f.box(w, h, 0.09, GREEN, { p: [x, y, 0.03], bevel: 0, mat: 'tile', wet: 0.4 });
+  });
+  // The hatch with the flowers, see `flowers`.
+  f.group([x0, 0, IN - 1.9], [0, HALF_PI, 0], () => {
+    const [w, y0, y1] = HATCH;
+    recess(f, w, y0, y1, 0.9, { side: '#dfe8d4', floor: '#6a4a30', top: '#f4f1e8', nx: 1, light: 0.4 });
+    f.card(w, y1 - y0, '#5f8a6a', { p: [w / 2, (y0 + y1) / 2, -0.9], glow: 0.36, nx: 2, to: '#a8c89a' });
+  });
   // Above the way out, seen by everybody who has just arrived.
   f.group([x1, 0, IN], [0, Math.PI, 0], () => {
     f.card(x1 - x0, CEIL - OPEN, CREAM, { p: [(x1 - x0) / 2, (CEIL + OPEN) / 2, 0], nx: 4, mat: 'tile', wet: 0.3 });
@@ -152,17 +169,15 @@ function hall(f, detail) {
   });
   f.card(x1 - x0, deep, shade(CREAM, 0.94), { p: [(x0 + x1) / 2, CEIL, (IN + BACK) / 2], r: [HALF_PI, 0, 0], nx: 6, ny: 6, mat: 'plaster', glow: 0.06 });
   for (const z of [-2.4, -4.2, -6]) f.box(x1 - x0, 0.22, 0.24, shade(CREAM, 0.9), { p: [(x0 + x1) / 2, CEIL - 0.11, z], bevel: 0, mat: 'plaster' });
+}
+
+function furnish(f, detail) {
+  const [x0, x1] = [0.5, W - 0.6];
   for (const [x, z] of GLOBES) {
     f.cyl(0.012, 0.012, 0.7, '#5a4a34', { p: [x, CEIL - 0.35, z], seg: 4 });
     f.cyl(0.06, 0.12, 0.09, '#d9b25a', { p: [x, 3.8, z], seg: 8, mat: 'metal' });
     bead(f, 0.2, '#fff0cc', { p: [x, 3.62, z], fine: detail ? 2 : 1, glow: 1.25 });
   }
-  // The way down to the trains, or up. Nobody is sure any more.
-  f.group([x0 + 2.65, 0, BACK], null, () => {
-    recess(f, 2.6, 0, 2.6, 0.5, { side: CREAM, floor: '#5a5048', top: CREAM, mat: 'tile', nx: 1, light: 0.2 });
-    f.picture('stairs', { p: [1.3, 1.3, -0.5], w: 2.6, h: 2.6, glow: 0.72, nx: 2 });
-    for (const [x, y, w, h] of [[-0.06, 1.3, 0.14, 2.74], [2.66, 1.3, 0.14, 2.74], [1.3, 2.67, 2.86, 0.14]]) f.box(w, h, 0.09, GREEN, { p: [x, y, 0.03], bevel: 0, mat: 'tile', wet: 0.4 });
-  });
   const back = (name, x, y, o = {}) => f.picture(name, { p: [x, y, BACK + 0.03], glow: 0.55, ...o });
   f.box(1.94, 0.68, 0.07, '#2a2c33', { p: [6.75, 3.24, BACK + 0.03], bevel: 0.02 });
   f.picture('st-trains', { p: [6.75, 3.24, BACK + 0.072], glow: 1 });
@@ -178,7 +193,6 @@ function hall(f, detail) {
     f.picture('st-map', { p: [6.1, 1.95, 0.055], glow: 0.4 });
     f.picture('st-gate', { p: [3.82, 2.5, 0.03], w: 0.9, h: 0.5, glow: 0.45 });
   });
-  flowers(f, x0, detail);
 }
 
 /** A strip of wall w wide from height a to b, with openings [x0, x1, y0, y1] left out. */
@@ -193,12 +207,12 @@ function strips(f, w, a, b, holes, cell, tone, o) {
   }
 }
 
+/** Width, foot and top of the hatch. */
+const HATCH = [2.3, 0.86, 2.42];
 /** A hatch in the wall with flowers for those who are late. It is the first and the last thing people see here. */
 function flowers(f, x0, detail) {
   f.group([x0, 0, IN - 1.9], [0, HALF_PI, 0], () => {
-    const [w, y0, y1] = [2.3, 0.86, 2.42];
-    recess(f, w, y0, y1, 0.9, { side: '#dfe8d4', floor: '#6a4a30', top: '#f4f1e8', nx: 1, light: 0.4 });
-    f.card(w, y1 - y0, '#5f8a6a', { p: [w / 2, (y0 + y1) / 2, -0.9], glow: 0.36, nx: 2, to: '#a8c89a' });
+    const [w, y0, y1] = HATCH;
     f.box(w + 0.16, 0.07, 0.1, '#8a5a34', { p: [w / 2, y0 - 0.02, 0.03], bevel: 0, mat: 'wood' });
     f.picture('flowers', { p: [w / 2, y1 + 0.2, 0.03], glow: 0.66 });
     f.box(w - 0.3, 0.03, 0.06, '#fff4d6', { p: [w / 2, y1 - 0.04, -0.3], bevel: 0, glow: 1.5 });
@@ -224,15 +238,15 @@ function gates(f, detail) {
   for (let i = 0; i < n; i++) {
     const x = x0 + w / 2 + i * step;
     f.box(w, 1.0, 0.3, STEEL, { p: [x, 0.5, z], bevel: 0.02, mat: 'metal' });
-    f.box(w - 0.02, 0.1, 0.28, '#2a2c33', { p: [x, 1.05, z], bevel: 0.03 });
+    f.box(w - 0.02, 0.1, 0.28, '#2a2c33', { p: [x, 1.05, z], bevel: 0 });
     for (const s of [-1, 1]) {
-      f.cyl(0.07, 0.07, 0.02, '#f0c23a', { p: [x, 1.06, z + s * 0.135], r: [HALF_PI, 0, 0], seg: 10, glow: 0.8 });
+      f.cyl(0.07, 0.07, 0.02, '#f0c23a', { p: [x, 1.06, z + s * 0.135], r: [HALF_PI, 0, 0], seg: 8, open: false, glow: 0.8 });
       f.box(0.13, 0.13, 0.01, '#14161a', { p: [x, 0.82, z + s * 0.152], bevel: 0 });
       // an arrow for those who may, a bar for those who may not
       if ((i + (s > 0 ? 1 : 0)) % 3) f.slab([[-0.04, -0.03], [0.04, -0.03], [0, 0.045]], 0.012, '#3fe08a', { p: [x, 0.82, z + s * 0.158], glow: 1.4 });
       else f.box(0.09, 0.024, 0.012, '#ff4a3a', { p: [x, 0.82, z + s * 0.158], bevel: 0, glow: 1.4 });
     }
-    if (i < n - 1) for (const s of [0, 1]) f.box((step - w) / 2 - 0.02, 0.62, 0.045, '#d8452c', { p: [x + w / 2 + (step - w) * (s ? 0.75 : 0.25), 0.66, z], bevel: detail ? 0.015 : 0, mat: 'plastic', glow: 0.1 });
+    if (i < n - 1) for (const s of [0, 1]) f.box((step - w) / 2 - 0.02, 0.62, 0.045, '#d8452c', { p: [x + w / 2 + (step - w) * (s ? 0.75 : 0.25), 0.66, z], bevel: 0, mat: 'plastic', glow: 0.1 });
   }
 }
 

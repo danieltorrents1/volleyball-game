@@ -11,6 +11,8 @@ const GROUND = 3.2;
 const STOREY = 2.9;
 const PILASTER = 0.28;
 const [SILL, WIN_W, WIN_H] = [0.72, 1, 1.5];
+/** How high the board of a shop window lies over the pavement, and how deep the window is. */
+export const [STALL, WINDOW] = [0.52, 0.6];
 
 /** Places what `draw` builds in front of house h. */
 export const frontOf = (f, h, draw) => (h.face > 0 ? f.group([h.x1, 0, h.z1], [0, HALF_PI, 0], draw) : f.group([h.x0, 0, h.z0], [0, -HALF_PI, 0], draw));
@@ -20,26 +22,30 @@ export const toWorld = (h, x, y, z) => (h.face > 0 ? [h.x1 + z, y, h.z1 - x] : [
 /** Height of the wall of a house, up to the coping. */
 export const heightOf = (h) => GROUND + STOREY * (h.floors - 1) + 0.62 + SHOPS[h.key].high;
 
-/** detail: 2 = all of it, 1 = fewer ornaments, 0 = walls, windows, signs. */
+/**
+ * detail: 2 = all of it, 1 = fewer ornaments, 0 = walls, windows, signs.
+ * Returns what its ground floor consists of, [{ kind, x, w, name }], in the frame of `frontOf`: what is for sale goes there.
+ */
 export function house(f, h, detail) {
   const s = SHOPS[h.key];
   const W = h.z1 - h.z0;
   const H = heightOf(h);
+  let parts = [];
   frontOf(f, h, () => {
     upper(f, s, W, H, h.floors, detail);
-    groundFloor(f, h, s, W, detail);
+    parts = groundFloor(f, h, s, W, detail);
     parapet(f, s, W, H, detail);
     if (s.awning) awning(f, W, s.awning);
     pipe(f, W - 0.12, 0.14, KERB, H - 0.7);
   });
   flanks(f, h, s, W, H, detail);
   roof(f, h, s, H, detail);
+  return parts;
 }
 
 /** A window in a wall: the picture a hand's breadth behind the brick, its sill and what is over it. */
 export function sash(f, name, x, y, trim, { w = WIN_W, h = WIN_H, over = 'lintel', glow = 0.62, deep = 0.12 } = {}) {
-  const dark = ['w-dark'].includes(name);
-  f.picture(name, { p: [x, y + h / 2, -deep], w, h, glow: dark ? 0.3 : glow });
+  f.picture(name, { p: [x, y + h / 2, -deep], w, h, glow: name === 'w-dark' ? 0.3 : glow });
   const side = '#4a443c';
   f.card(deep, h, side, { p: [x - w / 2, y + h / 2, -deep / 2], r: [0, HALF_PI, 0], mat: 'plaster' });
   f.card(deep, h, side, { p: [x + w / 2, y + h / 2, -deep / 2], r: [0, -HALF_PI, 0], mat: 'plaster' });
@@ -90,6 +96,7 @@ function groundFloor(f, h, s, W, detail) {
   }
   // What lies between the pilasters. Whatever is left over becomes wall between the parts.
   const parts = s.floor;
+  const rooms = [];
   const spare = W - PILASTER * 2 - parts.reduce((n, p) => n + p[1], 0);
   const gap = flush ? 0 : spare / (parts.length + 1);
   let x = flush ? 0 : PILASTER;
@@ -98,10 +105,12 @@ function groundFloor(f, h, s, W, detail) {
     pier(x, x + gap);
     x += gap;
     f.group([x, 0, 0], null, () => PARTS[kind](f, w, y0, s, more, part));
+    rooms.push({ kind, x, w, name: more, top: y0 });
     x += w;
   }
   if (!flush) pier(x, W - PILASTER);
-  if (flush) f.group([0, 0, 0], null, () => f.tiled('concrete', W, y0, { tint: '#7f7a70', cell: 1.4 }));
+  if (flush) f.tiled('concrete', W, y0, { tint: '#7f7a70', cell: 1.4 });
+  return rooms;
 }
 
 /** A box that is open to the street, seen from inside: floor, ceiling and two sides. The back is the caller's. */
@@ -117,8 +126,7 @@ export function recess(f, w, y0, y1, deep, { side = '#cbb892', floor = '#6a5a48'
 const PARTS = {
   /** A shop window with a painted room behind it. part: how much of the picture's width there is room for. */
   win(f, w, y0, s, name, part = 1) {
-    const [y, top] = [KERB + 0.52, y0 - 0.04];
-    const deep = 0.55;
+    const [y, top, deep] = [KERB + STALL, y0 - 0.04, WINDOW];
     f.box(w, y - KERB, 0.1, shade(s.trim, 0.8), { p: [w / 2, (y + KERB) / 2, 0.0], bevel: 0, mat: 'wood' });
     f.box(w + 0.02, 0.05, 0.16, s.trim, { p: [w / 2, y + 0.02, 0.03], bevel: 0, mat: 'plaster' });
     recess(f, w, y, top, deep, { side: '#a98d62', floor: '#6a4a30', top: '#e8dcc4', nx: 1, light: 0.35 });

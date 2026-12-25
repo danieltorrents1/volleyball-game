@@ -68,6 +68,7 @@ export class PersonView {
     this.sphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
     this.rig = new Rig(N);
     this.state = newFigure();
+    this.state.blink = 2 + ((f.id * 0.618) % 1) * 2.5; // whoever arrives together does not blink together
     this.far = FAR[quality] || FAR.medium;
     this.small = quality === 'low';
     this.quality = quality;
@@ -226,22 +227,23 @@ export class PersonView {
     this.#size(Math.max(0, this.level));
   }
 
-  /** Moves the face, but only when it changes enough to see and only on the finest mesh. */
+  /** Moves the face, but only when it changes enough to see. From afar it is at rest: nobody walks off in the middle of a blink. */
   #mood() {
-    if (this.level !== 0) return;
-    const [aside, up, left, right, jaw, brows, pain, teeth, slack, squint] = this.state.face;
-    const want = WANT;
-    want[0] = Math.max(left, squint * 0.35);
-    want[1] = Math.max(right, squint * 0.35);
-    want[2] = Math.min(1, jaw + slack * 0.35);
-    want[3] = brows;
-    want[4] = pain;
-    want[5] = teeth;
-    want[6] = Math.max(-1, Math.min(1, aside / 0.6));
-    want[7] = Math.max(-1, Math.min(1, up / 0.4));
+    const want = WANT.fill(0);
+    if (this.level < LEVELS - 1) {
+      const [aside, up, left, right, jaw, brows, pain, teeth, slack, squint] = this.state.face;
+      want[0] = Math.max(left, squint * 0.35);
+      want[1] = Math.max(right, squint * 0.35);
+      want[2] = Math.min(1, jaw + slack * 0.35);
+      want[3] = brows;
+      want[4] = pain;
+      want[5] = teeth;
+      want[6] = Math.max(-1, Math.min(1, aside / 0.6));
+      want[7] = Math.max(-1, Math.min(1, up / 0.4));
+    }
     let change = 0;
     for (let i = 0; i < 8; i++) change = Math.max(change, Math.abs(want[i] - this.face[i]));
-    if (change < 0.03) return;
+    if (change < (this.level ? 0.08 : 0.03)) return;
     this.face.set(want);
     const g = this.body.geometry;
     const base = this.look.attributes.position;

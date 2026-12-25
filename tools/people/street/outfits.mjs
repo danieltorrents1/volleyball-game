@@ -158,7 +158,7 @@ export const OUTFITS = {
   hoops(c) {
     legs(c, 'down', { low: 'jogLo', leg: LEGGINGS, sock: 'white', gloss: 0.3 });
     legStripes(c, 'main', { gap: 0, width: 0.022, low: 0.17, leg: LEGGINGS });
-    c.on('trunk', () => top(c, 'knitHi', { hem: 0.985, low: 'knit', form: wider(TOP, -0.004), fine: 0.6 }));
+    c.on('trunk', () => top(c, 'knitHi', { hem: 0.985, high: 1.15, low: 'knit', form: wider(TOP, -0.004), fine: 0.6 }));
     const F = puffer(c, { hem: 1.1, rows: 3, zipper: 'brass', collarTop: 1.546 });
     norf(c, F, 0.1, 1.376, 0.02);
     norf(c, F, 0, 1.376, 0.03, { back: true });
@@ -269,9 +269,10 @@ export const OUTFITS = {
     const gold = '#e3bd66';
     legs(c, 'cream', { low: 'creamLo', leg: LEGGINGS, under: 0.47 });
     const band = ({ x, z, y }) => { const a = Math.atan2(x, z); return border(gold, a * 0.2, (y - 0.485) / 0.046, 0.042); };
-    gown(c, 'main', { form: KURTA, hem: 0.47, low: 'mainMid', waves: 0.005, paint: band });
+    const open = (y) => 0.3 + 0.12 * Math.max(0, y - 1.1);
+    gown(c, 'main', { form: KURTA, hem: 0.47, low: 'mainMid', waves: 0.005, paint: band, under: { hem: 0.94, open } });
     slits(c, 0.47, 0.8, 'mainLo', { form: KURTA });
-    const F = puffer(c, { arms: false, cloth: 'downHi', low: 'down', hem: 0.94, rib: 'jogLo', open: (y) => 0.3 + 0.12 * Math.max(0, y - 1.1), zipper: 'silver', gap: 0.7, fat: 0.026, collarTop: 1.52 });
+    const F = puffer(c, { arms: false, cloth: 'downHi', low: 'down', hem: 0.94, rib: 'jogLo', open, zipper: 'silver', gap: 0.7, fat: 0.026, collarTop: 1.52 });
     norf(c, F, 0.115, 1.376, 0.019);
     c.on('skirt', () => c.patch(GOWN, [[-0.021, 1.14, 0.021, 1.14], [-0.021, 1.3, 0.021, 1.3], [-0.021, 1.47, 0.021, 1.47]], 'main', { lift: 0.005, thick: 0.006, across: 2, fine: 2.4, name: 'placket', paint: ({ x, y }) => (Math.abs(x) < 0.0036 ? 'mainLo' : border(gold, y, (Math.abs(x) - 0.004) / 0.015, 0.022)) }));
     collar(c, 'mainMid', { to: 'main', y1: 1.497, lift: 0.006, gap: 0.12, flare: 0.001, dip: 0.012, lining: 'mainLo', fine: 1.2 });
@@ -283,12 +284,13 @@ export const OUTFITS = {
   // A white thobe to the ankles, an open puffer over it.
   thobe(c) {
     legs(c, 'white', { low: 'cream', leg: STRAIGHT, fine: 0.4, under: 0.15 });
-    gown(c, 'white', { hem: 0.15, low: 'cream', lining: 'creamLo', waves: 0.009, fold: hanging(0.98, 0.4, 0.008, 8) });
+    const open = (y) => 0.42 + 0.2 * Math.max(0, y - 1.1);
+    gown(c, 'white', { hem: 0.15, low: 'cream', lining: 'creamLo', waves: 0.009, fold: hanging(0.98, 0.4, 0.008, 8), under: { hem: 0.925, open } });
     c.on('skirt', () => {
       c.stroke(GOWN, [[0.02, 1.13], [0.02, 1.3], [0.02, 1.46]], 0.007, '#dccfb4');
       for (const y of [1.2, 1.28, 1.36, 1.43]) c.button(GOWN, 0, y, 0.008, 'pearl', { lift: 0.002, rim: '#bda982', until: 0, fine: 0.8 });
     });
-    const F = puffer(c, { yoke: 'down', yokeHi: 'downHi', open: (y) => 0.42 + 0.2 * Math.max(0, y - 1.1), gap: 0.75, fat: 0.028, lining: 'mainLo' });
+    const F = puffer(c, { yoke: 'down', yokeHi: 'downHi', open, gap: 0.75, fat: 0.028, lining: 'mainLo' });
     norf(c, F, 0.125, 1.376, 0.019);
     norf(c, F, 0, 1.376, 0.03, { back: true });
     collar(c, 'cream', { to: 'white', y1: 1.5, lift: 0.006, gap: 0.1, flare: 0.001, dip: 0.012, lining: 'creamLo' });
@@ -313,9 +315,10 @@ export const OUTFITS = {
     legs(c, 'cream', { low: 'creamLo', leg: wider(LEGGINGS, 0.011), under: 0.47 });
     const print = flowers('cream', 0.072, gold);
     const cloth = (p) => { const a = Math.atan2(p.x, p.z); return border(gold, a * 0.2, (p.y - 0.482) / 0.055, 0.048) || (p.y > 0.55 ? astride(print)(p) : null); };
-    gown(c, 'main', { hem: 0.47, low: 'mainMid', paint: cloth });
+    const open = (y) => 0.4 + 0.25 * Math.max(0, y - 1.1);
+    gown(c, 'main', { hem: 0.47, low: 'mainMid', paint: cloth, under: { hem: 0.94, open } });
     slits(c, 0.47, 0.82, gold, { width: 0.012 });
-    const F = puffer(c, { arms: false, form: STOUT, cloth: 'navy', low: 'navyLo', hem: 0.94, rib: 'navyLo', open: (y) => 0.4 + 0.25 * Math.max(0, y - 1.1), zipper: 'silver', gap: 0.85, fat: 0.024, collarTop: 1.512 });
+    const F = puffer(c, { arms: false, form: STOUT, cloth: 'navy', low: 'navyLo', hem: 0.94, rib: 'navyLo', open, zipper: 'silver', gap: 0.85, fat: 0.024, collarTop: 1.512 });
     norf(c, F, 0.12, 1.376, 0.019);
     norf(c, F, 0, 1.376, 0.03, { back: true });
     // An embroidered neckline, a chain below it.

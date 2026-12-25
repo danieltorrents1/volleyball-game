@@ -7,12 +7,13 @@ import { KERB, frontOf, heightOf, house, toWorld } from './town-high-house.js';
 import { pictures } from './town-high-paint.js';
 import { SHOPS } from './town-high-shops.js';
 import * as station from './town-high-station.js';
+import { trolleys, windowGoods } from './town-high-windows.js';
 import { baskets, bicycle, bus, camera, car, kiosk, kite, lamps as posts, shelter, shoes, string, works } from './town-high-street.js';
 
 const HALF_PI = Math.PI / 2;
 const MINE = new Map(HOUSES.filter((h) => SHOPS[h.key]).map((h) => [h.key, h]));
 /** Houses that share a mesh: neighbours, so that they leave the picture together. */
-const ROWS = [['vinyl'], ['chicken'], ['cafe', 'phones'], ['tools', 'norf'], ['barber', 'basko'], ['chippy', 'hair'], ['parcels'], ['doner', 'saris'], ['quid', 'mithai', 'empty']];
+const ROWS = [['vinyl', 'chicken'], ['cafe', 'phones'], ['tools', 'norf'], ['barber', 'basko'], ['chippy', 'hair', 'parcels'], ['doner', 'saris'], ['quid', 'mithai', 'empty']];
 const TAGS = new Set(['station', 'gates', 'bus', 'car', 'carTop', 'lamp', 'shelter', 'kiosk', 'works']);
 
 export const draws = (b) => TAGS.has(b.tag) || (b.tag === 'house' && MINE.has(b.key));
@@ -39,21 +40,26 @@ export function lamps() {
 export function build(town) {
   const atlas = pictures(town.quality);
   const detail = { high: 2, medium: 1, low: 0 }[town.quality] ?? 2;
+  const near = [18, 24, 32][detail];
   for (const row of ROWS) {
     const f = town.flat(atlas);
-    for (const key of row) shopHouse(f, MINE.get(key), detail);
+    const goods = town.flat(atlas);
+    for (const key of row) shopHouse(f, goods, MINE.get(key), detail);
     town.piece(f, { fill: 0.12, ground: KERB }).name = row.join(' ');
+    town.piece(goods, { fill: 0.14, far: near }).name = `goods ${row.join(' ')}`;
   }
 
   const s = town.flat(atlas);
-  station.station(s, detail);
+  const inside = town.flat(atlas);
+  station.station(s, inside, detail);
   town.piece(s, { fill: 0.14 }).name = 'station';
+  town.piece(inside, { fill: 0.14, far: near }).name = 'station inside';
   station.halos(town);
 
   for (const south of [false, true]) {
     const f = town.flat(atlas);
     furniture(f, south, town, detail);
-    town.piece(f, { fill: 0.12, cast: detail > 1 }).name = south ? 'street south' : 'street north';
+    town.piece(f, { fill: 0.12 }).name = south ? 'street south' : 'street north';
   }
 
   // The things over the street that never stand still.
@@ -76,17 +82,19 @@ export function build(town) {
   };
 }
 
-function shopHouse(f, h, detail) {
-  const s = SHOPS[h.key];
+/** One house: `f` gets the house and its giant, `goods` what is for sale. */
+function shopHouse(f, goods, h, detail) {
   const W = h.z1 - h.z0;
-  house(f, h, detail);
-  frontOf(f, h, () => {
-    if (s.floor[0][0] === 'open') {
-      const w = s.floor[0][1];
-      f.group([(W - w) / 2, 0, 0], null, () => openShop(f, h.key, w, 2.56, detail));
+  const rooms = house(f, h, detail);
+  const both = (p, draw) => f.group(p, null, () => goods.group(p, null, draw));
+  frontOf(f, h, () => frontOf(goods, h, () => {
+    for (const room of rooms) {
+      if (room.kind === 'open') both([room.x, 0, 0], () => openShop(f, goods, h.key, room.w, room.top, detail));
+      if (room.kind === 'win') windowGoods(goods, room);
+      if (room.kind === 'bay') trolleys(goods, room, detail);
     }
     giant(f, h.key, W, heightOf(h), h.face > 0 ? -1 : 1, detail);
-  });
+  }));
 }
 
 /** Everything that stands in the street or hangs over it, south or north of the canal. */
