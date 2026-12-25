@@ -116,13 +116,16 @@ export function readQuat(n, out, o = 0) {
 export const FLAG = {
   ALIVE: 1, DOWN: 2, STUN: 4, GUARD: 8, PARRY: 16, STRIKE: 32, HEAVY: 64, DASH: 128, RUNNING: 256, PROTECT: 512, FROZEN: 1024, LEFT: 2048, AIR: 4096, WANTED: 8192, WINDUP: 16384,
 };
-/** More of them. LOW: about to strike low; FACE: close enough for a headbutt; SORE: first aid would find something to do. */
-export const ALSO = { STEP: 1, DUCK: 2, BUTT: 4, AID: 8, HYPED: 16, SLACK: 32, RIPOSTE: 64, LOW: 128, FACE: 256, SORE: 512, KICK: 1024, FLOOR: 2048, MERCY: 4096, SPARED: 8192, STOOP: 16384 };
+/** More of them. LOW: about to strike low; FACE: close enough for a headbutt; SORE: first aid would find something to do; AWAY: the weapon is in the coat. */
+export const ALSO = { STEP: 1, DUCK: 2, BUTT: 4, AID: 8, HYPED: 16, SLACK: 32, RIPOSTE: 64, LOW: 128, FACE: 256, SORE: 512, KICK: 1024, FLOOR: 2048, MERCY: 4096, SPARED: 8192, STOOP: 16384, AWAY: 32768 };
+/** Eleven bits say which parts are cut off; the three above them how somebody walks (0 to 4). */
+const PARTS_OFF = (1 << PART_COUNT) - 1;
 const ITEM = { FLYING: 1, STUCK: 2, FIST: 4 };
 
 const MAX_FIGHTERS = 24;
 const MAX_ITEMS = 24;
 const MAX_SHOTS = 80;
+const FLOORS = 9; // metres of height between one floor and another
 const out = new Writer(8192);
 /** Where the bytes for one particular player go: see `address`. */
 const PRIVATE = 15;
@@ -140,8 +143,12 @@ const readYaw = (r) => (r.i8() / 127) * Math.PI;
 /**
  * Packs the state of the whole fight. more = { tick, round, phase, clock (seconds in this phase), birds: [{ pid, p,
  * yaw, air }] }. The result is the same for everybody; call `address` for each player before sending it.
+ *
+ * On a big map everybody gets a picture of their own: around: [x, z] or [x, z, y], where they are, and reach in metres. Whoever and whatever is
+ * further away is left out, and with y so is what is on another floor: the rooms under the street and the street above them.
  */
-export function packSnapshot(sim, { tick, round, phase, clock, birds }) {
+export function packSnapshot(sim, { tick, round, phase, clock, birds, around = null, reach = 1e9 }) {
+  const seen = (x, y, z) => around === null || (Math.hypot(x - around[0], z - around[1]) <= reach && (around.length < 3 || Math.abs(y - around[2]) < FLOORS));
   const w = out;
   w.at = 0;
   w.u8(MSG.SNAPSHOT);
@@ -164,10 +171,11 @@ export function packSnapshot(sim, { tick, round, phase, clock, birds }) {
   w.u8(0); // how many milliseconds ago it came in,
   w.i16(-1); // and the body they are steering
   // The living first, should there ever be too many to fit.
-  const fighters = sim.fighters.length > MAX_FIGHTERS ? [...sim.fighters].sort((a, b) => a.dead - b.dead).slice(0, MAX_FIGHTERS) : sim.fighters;
+  const near = around === null ? sim.fighters : sim.fighters.filter((f) => seen(f.pelvis.x, f.pelvis.y, f.pelvis.z));
+  const fighters = near.length > MAX_FIGHTERS ? [...near].sort((a, b) => a.dead - b.dead).slice(0, MAX_FIGHTERS) : near;
   w.u8(fighters.length);
   for (const f of fighters) packFighter(w, f);
-  const items = sim.items.slice(0, MAX_ITEMS);
+  const items = (around === null ? sim.items : sim.items.filter((it) => seen(it.body.x, it.body.y, it.body.z))).slice(0, MAX_ITEMS);
   w.u8(items.length);
   for (const it of items) {
     const b = it.body;
@@ -177,7 +185,7 @@ export function packSnapshot(sim, { tick, round, phase, clock, birds }) {
     point(w, b.x, b.y, b.z);
     w.u32(packQuat(b.qx, b.qy, b.qz, b.qw));
   }
-  const shots = sim.shots.slice(-MAX_SHOTS);
+  const shots = (around === null ? sim.shots : sim.shots.filter((s) => seen(s.p[0], s.p[1], s.p[2]))).slice(-MAX_SHOTS);
   w.u8(shots.length);
   for (const s of shots) {
     w.u16(s.id & 0xffff);
@@ -237,6 +245,7 @@ function alsoOf(f) {
   if (f.alive && f.sim.beatenBy(f) !== null) also |= ALSO.MERCY; // Grab would spare somebody
   if (f.spared) also |= ALSO.SPARED;
   if (f.bent) also |= ALSO.STOOP; // bent over a weapon: now or never
+  if (f.away) also |= ALSO.AWAY;
   return also;
 }
 
@@ -245,7 +254,7 @@ function packFighter(w, f) {
   w.u8(f.pid);
   w.u16(flagsOf(f));
   w.u16(alsoOf(f));
-  w.u16(f.off);
+  w.u16(f.off | (clamp(f.walk, 0, 7) << PART_COUNT));
   w.u8(f.w.id);
   w.u8(clamp(Math.ceil(f.blood * 2), 0, 200));
   w.u8(clamp(Math.round(f.stamina * 2), 0, 200));
@@ -316,9 +325,11 @@ export function readSnapshot(bytes) {
 
 function readFighter(r) {
   const f = {
-    id: r.u16(), pid: r.u8(), flags: r.u16(), also: r.u16(), off: r.u16(), w: r.u8(), blood: r.u8() / 2, stamina: r.u8() / 2, charge: r.u8() / 100, ammo: r.u8(), yaw: readYaw(r), target: r.u8(),
+    id: r.u16(), pid: r.u8(), flags: r.u16(), also: r.u16(), off: r.u16(), walk: 0, w: r.u8(), blood: r.u8() / 2, stamina: r.u8() / 2, charge: r.u8() / 100, ammo: r.u8(), yaw: readYaw(r), target: r.u8(),
     hurt: new Float32Array(PART_COUNT), wounds: 0, mended: 0, gush: 0, doll: [], hype: 0, hyped: 0, aid: 0, kit: [], worn: [], root: null, rot: new Float32Array(PART_COUNT * 4), wq: [0, 0, 0, 1], slide: 0, cut: null,
   };
+  f.walk = f.off >> PART_COUNT;
+  f.off &= PARTS_OFF;
   for (let i = 0; i < PART_COUNT; i += 2) {
     const n = r.u8();
     f.hurt[i] = Math.floor(n / 16) / 15;

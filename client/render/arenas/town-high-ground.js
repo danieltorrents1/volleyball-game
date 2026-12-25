@@ -76,8 +76,12 @@ export function roadPaint(f) {
   for (let z = -39; z < 41; z += 4.6) if (!(z > 11 && z < 18.6) && !(z > -20.6 && z < -13)) stripe(f, 'line', [0, z], [0, z + 2], 0.12, y);
   // The zebra, with its zigzags.
   for (let i = 0; i < 7; i++) lay(f.glass, 'paint', -3.25 + i, -2.75 + i, 15, 18, y, { cell: 3 });
-  for (const s of [-1, 1]) for (const x of [-2.9, 0, 2.9]) for (let i = 0; i < 3; i++) stripe(f, 'line', [x + (i % 2 ? 0.18 : -0.18), 16.5 + s * (2 + i * 1.7)], [x + (i % 2 ? -0.18 : 0.18), 16.5 + s * (3.7 + i * 1.7)], 0.1, y);
-  for (const s of [-1, 1]) stamp(f, 'look', s * 2.6, 16.5, 1.5, 0.46, y + 0.001, { turn: -s * (Math.PI / 2) });
+  for (const [x, z, s, n] of [[0, 14.6, -1, 4], [-2.8, 14.6, -1, 4], [2.8, 14.6, -1, 4], [0, 18.4, 1, 3], [2.8, 18.4, 1, 3]]) {
+    const at = (i) => [x + (i % 2 ? 0.17 : -0.17), z + s * i * 1.05];
+    for (let i = 0; i < n; i++) stripe(f, 'line', at(i), at(i + 1), 0.1, y);
+  }
+  // Written where people look anyway, on their way to the kerb.
+  for (const s of [-1, 1]) stamp(f, 'look', s * 5.32, 16.6, 1.5, 0.46, KERB + 0.006, { turn: s * (Math.PI / 2) });
   // The yellow box where the market and the wharf meet the street. Wait before it. Nobody does.
   const [a, b] = [-19, -14];
   for (const q of [[[-3.1, a], [3.1, a]], [[-3.1, b], [3.1, b]], [[-3.1, a], [-3.1, b]], [[3.1, a], [3.1, b]]]) stripe(f, 'yellow', ...q, 0.12, y);

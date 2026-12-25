@@ -5,7 +5,7 @@ import { DT, HAND, PART, PARTS, PART_COUNT, SUBSTEPS, clamp, wrapAngle } from '.
 import { WEAPONS, WEAPON_LIST, lever } from './weapons.js';
 import { FEDS, Ground, HOME, MAPS, PADS, clearZone, pastTape, hazardVelocity, inHazard, padDelivery } from './maps.js';
 import { Body, Joint, World, segments } from './physics.js';
-import { BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE, STOOP } from './fighter.js';
+import { AWAY, BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE, STOOP } from './fighter.js';
 import { insideAt } from './anatomy.js';
 import { BLEED, HYPE, FATAL, FORCE, REGION, REGION_OF, SHOCK, madeOf } from './injury.js';
 import { GEAR, SLOTS, WINDED, coveredBy, letsThrough } from './gear.js';
@@ -63,6 +63,10 @@ export class Sim {
     this.doners = this.map.doners.map(() => ({ n: -1, on: false }));
     this.hazardHits = new Map();
     this.raided = false;
+    /** (a, b) => may these two not hurt each other just now? For a mode to fill in; `enemies` asks it. */
+    this.peace = () => false;
+    /** (v, by, blow) => the most blood it costs fighter v to be struck by fighter `by` with the weapon still in the coat. For a mode to fill in. */
+    this.onFirst = () => AWAY.first;
   }
 
   emit(e) {
@@ -118,7 +122,21 @@ export class Sim {
   }
 
   enemies(a, b) {
-    return a !== b && (this.friendly || a.team < 0 || a.team !== b.team);
+    return a !== b && (this.friendly || a.team < 0 || a.team !== b.team) && !this.peace(a, b);
+  }
+
+  // The same for something that is on its way, whoever sent it: they may have gone home meanwhile.
+  #spares(owner, team, foe) {
+    if (!foe.alive) return false;
+    if (!this.friendly && team >= 0 && foe.team === team) return true;
+    const from = this.byId(owner);
+    return from !== null && this.peace(from, foe);
+  }
+
+  // Blades have crossed, whatever came of it.
+  #fought(a, b) {
+    a.fought = this.time;
+    b.fought = this.time;
   }
 
   // ---------------------------------------------------------------- bodies against bodies and walls
@@ -150,7 +168,8 @@ export class Sim {
     for (const f of this.fighters) {
       if (!f.controlled) continue;
       const { x, y, z } = f.pelvis;
-      const lo = f.legs ? y - 0.13 : y + 0.1;
+      // Out for a walk one steps up on everything that is no higher than the side of a boat (0.4 m).
+      const lo = f.gait.on ? f.gait.ride + 0.61 : f.legs ? y - 0.13 : y + 0.1;
       const hi = y + 0.55;
       for (const box of this.ground.boxes) {
         const hit = pushOut(box, x, lo, hi, z, 0.27);
@@ -375,6 +394,7 @@ export class Sim {
       if (Math.abs(wrapAngle(Math.atan2(answer.b[1] - answer.a[1], x) - side)) > COUNTER.angle) return false;
     }
     act.done = true;
+    this.#fought(f, foe);
     f.recoil(0.5);
     if (f.cond.slack && f.weapon && f.craft.grip < GRIP.counter) this.#knockAway(f, p, foe);
     answer.sure = true; // nothing stops it now
@@ -392,6 +412,7 @@ export class Sim {
   #defend(f, foe, blow) {
     if (!foe.guard || !foe.faces(f.middle())) return 'hit';
     const { p, d, heavy, w } = blow;
+    this.#fought(f, foe);
     if (foe.guard === 2) {
       this.#parry(f, foe, blow);
       return 'stop';
@@ -498,6 +519,7 @@ export class Sim {
 
   #clash(a, b, p) {
     this.emit({ k: 'clash', p, f: a.id, by: b.id });
+    this.#fought(a, b);
     const ha = a.act.heavy ? 1 : 0;
     const hb = b.act.heavy ? 1 : 0;
     if (ha >= hb) b.recoil(ha > hb ? 0.5 : 0.32);
@@ -532,6 +554,7 @@ export class Sim {
           const d = norm([f.vel[0], 0, f.vel[2]], [0, 0, 0], f.fr.f);
           const p = [HIT.x, HIT.y, HIT.z];
           if (foe.controlled && foe.guard === 2 && foe.faces(f.middle())) {
+            this.#fought(f, foe);
             this.emit({ k: 'parry', p, d, f: foe.id, by: f.id, s: this.#reward(foe) ? 1 : 0 });
             f.knockDown(0.7);
             f.shunt(-d[0] * 6, 1, -d[2] * 6);
@@ -539,8 +562,9 @@ export class Sim {
           }
           const guarded = foe.controlled && foe.guard && foe.faces(f.middle());
           if (guarded) this.#breakGuard(f, foe, p);
+          const { away } = foe;
           this.wound(foe, { part: i, dmg: guarded ? 6 : 13, p, d, by: f.id, w: 0, kind: 'kick', heavy: true, knock: guarded ? 3.5 : 5.5 });
-          if (foe.alive && !guarded) foe.knockDown(0.55);
+          if (foe.alive && !guarded && !away) foe.knockDown(0.55);
           // The kicker bounces back onto their feet.
           f.shunt(-d[0] * 5 - f.vel[0] * 0.4, 1.5, -d[2] * 5 - f.vel[2] * 0.4);
           return;
@@ -568,9 +592,10 @@ export class Sim {
       return;
     }
     const guarded = foe.controlled && foe.guard > 0 && foe.faces(f.middle());
+    const { away } = foe;
     this.emit({ k: 'butt', p, d, f: foe.id, by: f.id, s: guarded ? 1 : 0 });
     this.wound(foe, { part: 0, dmg: 6, p, d, by: f.id, w: 0, kind: 'butt', knock: 2.4 });
-    if (!foe.controlled) return;
+    if (!foe.controlled || away) return;
     if (guarded) {
       foe.spend(25);
       f.earn(HYPE.butt);
@@ -621,6 +646,7 @@ export class Sim {
         const d = [...f.fr.f];
         act.bite.set(foe.id, this.time + 0.1);
         if (foe.controlled && foe.guard && foe.weapon && foe.faces(f.middle())) {
+          this.#fought(f, foe);
           if (foe.guard === 2) this.#parry(f, foe, { p, d, heavy: true });
           else {
             foe.spend(7 * foe.w.guard * foe.craft.guard);
@@ -653,7 +679,13 @@ export class Sim {
     const place = neck ? PART_COUNT : part;
     const region = REGION_OF[place];
     const from = this.byId(by);
-    if (v.alive && from && from !== v) v.foe = { f: by, w, t: this.time };
+    let most = Infinity;
+    if (v.alive && from && from !== v) {
+      v.foe = { f: by, w, t: this.time };
+      this.#fought(from, v);
+      if (v.away) most = v.first(from, o); // out of the blue, at somebody who has nothing in hand
+    }
+    const calm = most < Infinity;
 
     // Bent over a weapon on the ground, with the back up and open: that is what they were waiting for.
     let { dmg } = o;
@@ -661,18 +693,21 @@ export class Sim {
       dmg *= STOOP.back;
       this.emit({ k: 'back', p, f: v.id, by });
     }
+    if (calm) dmg = Math.min(dmg, most);
     const force = madeOf(kind).map((k) => k * dmg);
     const felt = dmg * this.#armoured(v, place, force, from, o);
     const [cut, deep, crush] = force;
 
     const there = !v.isOff(part);
     if (def.hp) v.hurt[part] += (cut * WEAPON_LIST[w].hew * (neck ? 1.1 : part === 0 ? 0.7 : 1)) / def.hp;
+    if (calm && there) v.hurt[part] = Math.min(v.hurt[part], 0.95);
     let off = def.hp > 0 && v.hurt[part] >= 1 && (v.off & (1 << part)) === 0;
     let lost = 0;
     let news = [];
     let end = '';
     if (v.alive) {
       lost = (cut * SHOCK[FORCE.CUT] + deep * SHOCK[FORCE.DEEP] + crush * SHOCK[FORCE.CRUSH]) * def.shock;
+      if (calm) lost = Math.max(0, Math.min(lost, most, v.blood - 1)); // and nobody goes down by it
       v.blood -= lost;
       v.bleed += (cut * BLEED.cut + deep * BLEED.deep) * (neck ? 1.5 : 1);
       v.struck = place;
@@ -684,8 +719,14 @@ export class Sim {
         else if (v.inj.harm[FORCE.DEEP][region] >= FATAL.brain) end = 'brain';
         else if (v.inj.harm[FORCE.CRUSH][region] >= FATAL.cold) end = 'cold';
       } else if (region === REGION.CHEST && deep >= FATAL.heart.blow && this.#heart(v, o.thrust || { from: p, along: d })) end = 'heart';
+      if (calm) {
+        off = false;
+        end = '';
+      }
     }
-    this.emit({ k: 'hit', p, d, f: v.id, part, by, w, kind, dmg: Math.round(lost || felt), h: heavy ? 1 : 0, neck: neck ? 1 : 0 });
+    const hit = { k: 'hit', p, d, f: v.id, part, by, w, kind, dmg: Math.round(lost || felt), h: heavy ? 1 : 0, neck: neck ? 1 : 0 };
+    if (calm) hit.first = 1;
+    this.emit(hit);
     if (news.length) {
       v.refresh();
       if (!off && !end) for (const n of news) this.emit({ k: 'injury', p, f: v.id, by, j: n.bit, r: n.region, s: n.again ? 1 : 0, o: this.#ruined(v, part, n, p) });
@@ -736,6 +777,7 @@ export class Sim {
     }
     // Whoever lands first wins the exchange, but nothing light stops a heavy blow once it is on its way.
     if (felt >= 12 && act && act.phase === 'strike' && !act.hit && !act.sure && (heavy || !act.heavy)) v.act = null;
+    if (calm) return;
     if (kind === 'blunt' && heavy) {
       if (part === 0) v.stagger(0.55);
       else v.knockDown(0.45);
@@ -843,7 +885,7 @@ export class Sim {
     for (const it of [...this.items]) {
       if (it.fist?.f !== f || f.isOff(it.fist.part)) continue;
       this.unclutch(it);
-      if (!f.weapon) this.pickUp(f, { item: it });
+      if (!f.carried) this.pickUp(f, { item: it });
     }
   }
 
@@ -1031,8 +1073,9 @@ export class Sim {
     return this.items.includes(it) && !it.flying;
   }
 
-  /** The weapon in `best` (see `reachable`) goes into the hand, and the old one onto the floor. */
+  /** The weapon in `best` (see `reachable`) goes into the hand, and the old one onto the floor, even if it was in the coat. */
   pickUp(f, best) {
+    f.unwrap();
     const old = f.weapon;
     if (old) {
       const it = this.#letGo(f, [f.fr.r[0] * 1.5, 1, f.fr.r[2] * 1.5], 3);
@@ -1168,7 +1211,7 @@ export class Sim {
     }
     // Bare hands take what a pad holds out as they walk past. For what lies on the ground they have to bend down.
     for (const f of this.fighters) {
-      if (!f.controlled || f.weapon || f.act || f.busy || !f.hand || this.held || this.time - f.empty < 0.9) continue;
+      if (!f.controlled || f.weapon || f.away || f.act || f.busy || !f.hand || this.held || this.time - f.empty < 0.9) continue;
       const got = this.reachable(f, true);
       if (got) this.pickUp(f, got);
     }
@@ -1199,7 +1242,7 @@ export class Sim {
     b.point([0, 0, w.butt * 0.5], E0);
     b.point([0, 0, w.tip], E1);
     for (const foe of this.fighters) {
-      if (it.seen.has(foe.id) || (foe.alive && !this.friendly && it.team >= 0 && foe.team === it.team)) continue;
+      if (it.seen.has(foe.id) || this.#spares(it.owner, it.team, foe)) continue;
       let got = -1;
       let gap = 0;
       for (let i = PART_COUNT; i >= 0; i--) {
@@ -1221,6 +1264,8 @@ export class Sim {
       const part = got === PART_COUNT ? 0 : got;
       const p = [...P];
       if (foe.controlled && foe.guard && foe.faces(it.prev)) {
+        const thrower = this.byId(it.owner);
+        if (thrower) this.#fought(thrower, foe);
         if (foe.guard === 2) {
           this.emit({ k: 'parry', p, d: dir, f: foe.id, by: it.owner, s: this.#reward(foe) ? 1 : 0 });
           if (!foe.weapon) {
@@ -1366,7 +1411,7 @@ export class Sim {
       let bestI = -1;
       const r2 = 0.025;
       for (const foe of this.fighters) {
-        if (foe.id === s.owner || (foe.alive && !this.friendly && s.team >= 0 && foe.team === s.team)) continue;
+        if (foe.id === s.owner || this.#spares(s.owner, s.team, foe)) continue;
         for (let i = PART_COUNT; i >= 0; i--) {
           if (i === PART_COUNT && foe.off & 1) continue;
           const r = foe.capsule(i, C0, C1);

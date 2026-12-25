@@ -37,6 +37,11 @@ export function build(kit, map, { quality = 'high' } = {}) {
   // Beyond the last houses London goes on, up to the towers in the haze.
   const city = new City(1212);
   city.ring(82, 34, 4, 9, ['terrace', 'london', 'slabs']).ring(112, 40, 6, 24, ['slabs', 'offices', 'slabs', 'terrace']);
+  // The High Street does not stop at the roadworks: more of it on both sides, and something across its end.
+  for (const s of [-1, 1]) {
+    for (const [x, from, w, floors, kind] of [[-1, 43, 13, 3, 'terrace'], [-1, 56.4, 11, 4, 'london'], [-1, 67.8, 15, 3, 'terrace'], [1, 43, 10, 4, 'london'], [1, 53.4, 16, 3, 'terrace'], [1, 69.8, 13, 4, 'terrace']]) city.block(x * 11, s * (from + w / 2), w, 10, floors, kind, { yaw: (-x * Math.PI) / 2, roof: false });
+    city.block(s * 4, s * 89, 34, 8, 5, 'slabs');
+  }
   for (const [x, z, h, turn] of [[-70, -78, 36, 0.4], [76, 60, 40, 2.4]]) for (const p of city.crane(x, z, h, turn)) town.halo(p, 1.4, 'crane');
   town.above.add(city.mesh(kit), kit.sky({ top: '#0c1424', horizon: '#5a4a48', bottom: '#1a1a1c', bend: 0.4, clouds: 0.62, under: '#4a3c36', over: '#141b28', last: ['#a8643c', -2.2] }));
   town.finish();

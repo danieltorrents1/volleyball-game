@@ -317,6 +317,31 @@ export function throwHold(w, fr, aim, u, side, out) {
   return orient(out, W, flat ? fr.u : T2);
 }
 
+/** Longer than this from end to end, and a weapon is carried on the back. */
+const LONG = 0.95;
+export const onBack = (w) => w.tip - w.butt > LONG;
+
+/**
+ * Where a weapon comes out of the coat and goes back into it: a short one at the far hip, its point down along the leg; a long one behind the shoulder,
+ * hanging down the back; a pike standing upright there. `over`: a long one half way over the shoulder, its point up.
+ */
+export function coatHold(w, fr, side, over, out) {
+  if (over) {
+    local(fr, side, 0.1, 0.05, 0.22, out.h);
+    return orient(out, local(fr, side, -0.6, 0.16, 0.8, T), local(fr, side, -0.8, 0, -0.6, T2));
+  }
+  if (w.feed) {
+    local(fr, side, -0.02, 0.16, -0.1, out.h);
+    return orient(out, local(fr, side, -0.12, 0.05, 1, T), local(fr, side, -1, 0, -0.1, T2));
+  }
+  if (onBack(w)) {
+    local(fr, side, -0.08, -0.02, 0.2, out.h);
+    return orient(out, local(fr, side, -0.35, -0.2, -0.9, T), local(fr, side, -0.93, 0, 0.35, T2));
+  }
+  local(fr, side, 0.18, -0.27, -0.4, out.h);
+  return orient(out, local(fr, side, -0.42, -0.3, -0.85, T), local(fr, side, 0.85, 0.1, -0.5, T2));
+}
+
 /** From hand position a to b (relative to the shoulder), swinging round the shoulder as an arm does. */
 export function blendHand(a, b, t, out) {
   const la = len(a);

@@ -1,8 +1,9 @@
 // Camlock, the ground: road, pavements, yards, towpaths, puddles. Three pieces, the High Street and what lies west and east of
 // it, each with a see-through skin for paint, drains and lamplight. The canal and all below the street is in town-water.js.
-import { CANAL } from '../../../shared/town.js';
+import { CANAL, CARS } from '../../../shared/town.js';
 import { KERB, court, footOf, lay, pools, puddles, roadPaint, streetBits, stripe, under, wheels } from './town-high-ground.js';
 import { pictures } from './town-high-paint.js';
+import { car, lamps as posts } from './town-high-street.js';
 
 const WET = 0.95;
 const ROAD = 3.5;
@@ -20,7 +21,12 @@ export function build(town) {
   for (const make of [street, west, east]) {
     const f = town.flat(atlas);
     make(f, fine, boxes);
-    town.piece(f, { fill: 0.1 });
+    // Lamps and cars out here share the mesh of the ground they stand on.
+    const detail = { high: 2, medium: 1, low: 0 }[town.quality] ?? 2;
+    const out = (x) => (make === west ? x < -7 : make === east && x > 7);
+    posts(f, out, detail);
+    CARS.forEach((c, i) => { if (out(c.x)) car(f, i, detail); });
+    town.piece(f, { fill: 0.1 }).name = `ground ${make.name}`;
   }
 }
 

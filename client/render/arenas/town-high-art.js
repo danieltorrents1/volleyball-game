@@ -48,7 +48,7 @@ function cobbles(c, w, h) {
 
 /** Road paint, with nothing round it: `tone` white or yellow, eaten by wheels. */
 const paint = (tone, n) => (c, w, h) => {
-  rect(c, 0, h * 0.04, w, h * 0.92, tone);
+  rect(c, 0, 0, w, h, tone);
   c.globalCompositeOperation = 'destination-out';
   specks(c, w, h, seeded(31), n, 0.4, 2.6, ['#000', 'rgba(0,0,0,0.6)']);
   c.globalCompositeOperation = 'source-over';

@@ -3,9 +3,8 @@
 // the street, with z = 0 where its box in shared/town.js ends. Its real front stands 60 cm further back, behind a low wall.
 import { BANDOS, HOUSES } from '../../../shared/town.js';
 import { blend, shade } from '../kit.js';
-import { dish } from './estate-props.js';
 import { number } from './town-homes-windows.js';
-import { BRICK, HALF_PI, MADE_OF, Slots, TONE, bin, block, bud, facets, lump, pot, strut, withLamps } from './town-homes-tools.js';
+import { BRICK, HALF_PI, MADE_OF, Slots, TONE, bin, block, bush, dish, facets, lump, pot, strut, wall, withLamps } from './town-homes-tools.js';
 
 const W = 5;
 const BACK = -0.6; // the front wall
@@ -89,7 +88,7 @@ function doorway(f, m, trim, { door = null, steel = false, lamp = false }) {
 
 /** The wall of the front with holes for its windows, in brick or painted. */
 function frontWall(f, m, brick, paint, holes) {
-  f.group([0, 0, BACK], null, () => f.tiled('stock', W, EAVES, { tint: paint || brick, mat: paint ? 'plaster' : 'brick', holes, cell: 1.3, cutY: [0.7] }));
+  f.group([0, 0, BACK], null, () => wall(f, W, EAVES, paint || brick, { mat: paint ? 'plaster' : 'brick', holes, cell: 1.7, cutY: [0.7] }));
 }
 
 const holesOf = (m) => {
@@ -119,14 +118,9 @@ function lantern(f, x, y) {
 }
 
 /** A box of flowers under a window. */
-function flowers(f, x, y, w, color, seed) {
+function flowers(f, x, y, w, color) {
   f.box(w, 0.2, 0.2, '#e8dfc6', { p: [x, y - 0.02, BACK + 0.2], bevel: 0 });
-  const n = Math.round(w / 0.2);
-  for (let i = 0; i < n; i++) {
-    const px = x - w / 2 + (i + 0.5) * (w / n);
-    lump(f, 0.14, i % 2 ? '#4a7038' : '#3a5a2e', [px, y + 0.12 + 0.03 * ((i * seed) % 3), BACK + 0.21]);
-    if (i % 2 === seed % 2 || i % 3 === 0) bud(f, 0.085, i % 4 ? color : '#fff0c8', [px + 0.04, y + 0.23 + 0.03 * ((i + seed) % 3), BACK + 0.28]);
-  }
+  f.decal(color, { p: [x, y + 0.27, BACK + 0.24], w: w + 0.24, h: 0.5 }).decal(color, { p: [x + 0.05, y + 0.2, BACK + 0.31], w: w + 0.1, h: 0.4 });
 }
 
 /** A bando's front in one of its five stages, see docs/STREETS.md. */
@@ -167,19 +161,19 @@ function bando(f, h, stage) {
     number(f, n, 0.24, { p: [d + out * 0.74, 2.2, BACK + 0.03] });
   } else if (freed) number(f, n, 0.15, { p: [d, 1.98, BACK - 0.06] });
   if (done) {
-    flowers(f, d, 3.66, 1.15, '#ff6a8a', 1);
-    flowers(f, b, 3.66, 1.15, '#ffb43a', 2);
+    flowers(f, d, 3.66, 1.15, 'blooms-red');
+    flowers(f, b, 3.66, 1.15, 'blooms-gold');
     f.group([0, 0, 0.03], null, () => {
       for (const s of [0, 1]) f.decal('bunting', { p: [W / 4 + s * (W / 2), 3.27 - 0.03 * s, 0], r: [0, 0, s ? 0.05 : -0.05], w: W / 2, h: 0.36, glow: 0.25 });
     });
     // A bench under the bay window, and pots wherever one fits.
     f.box(1.2, 0.05, 0.3, TONE.plank, { p: [b, 0.94, -0.03], bevel: 0.01 });
-    for (const [x, r, flower] of [[d + out * 0.86, 0.14, '#ffd23a'], [m ? W - 0.98 : 0.98, 0.1, '#ff7ab4']]) f.group([x, KERB, -0.34], null, () => pot(f, r, { clay: '#c4602c', flower, turn: n }));
+    for (const [x, r, grows] of [[d + out * 0.86, 0.15, 'blooms-gold'], [m ? W - 0.98 : 0.98, 0.11, 'leafy']]) f.group([x, KERB, -0.34], null, () => pot(f, r, { clay: '#c4602c', grows, turn: n }));
     f.group([d + out * 0.62, 2.62, -0.1], null, () => {
       strut(f, [0, 0.35, BACK + 0.12], [0, 0.35, 0.02], 0.014, TONE.iron, { seg: 4 });
       strut(f, [0, 0.35, 0], [0, 0.06, 0], 0.008, TONE.iron, { seg: 3 });
-      lump(f, 0.2, '#4a7038', [0, 0, 0]);
-      for (let i = 0; i < 6; i++) bud(f, 0.065, i % 2 ? '#ff6a8a' : '#fff0c8', [Math.cos(i * 1.05) * 0.18, -0.04 + 0.05 * (i % 3), Math.sin(i * 1.05) * 0.18]);
+      f.cyl(0.17, 0.08, 0.14, '#6e4d33', { p: [0, 0, 0], seg: 6, open: true });
+      f.group([0, -0.06, 0], null, () => bush(f, 'blooms-red', 0.62, 0.36, { turn: n }));
     });
   }
 }
@@ -208,9 +202,9 @@ function home(f, h) {
   gardenWall(f, m, brick, 'brick', TONE.stone);
   lantern(f, d - out * 0.82, 2.28);
   number(f, n, 0.24, { p: [d + out * 0.74, 2.2, BACK + 0.03] });
-  if (n !== 11) flowers(f, d, 3.66, 1.15, n === 8 ? '#ff8a5a' : '#e0567a', n);
-  if (n === 8 || n === 2) flowers(f, b, 3.66, 1.15, '#ffd23a', n + 1);
-  for (let i = 0; i < look.plants; i++) f.group([[d + out * 0.86, m ? W - 0.98 : 0.98, b - 0.8, b + 0.9][i], KERB, -0.32], null, () => pot(f, [0.14, 0.11, 0.1, 0.12][i], { clay: ['#c4602c', '#3f6a72', '#cfc4ae', '#8a4a30'][i], flower: ['#ff7ab4', '#ffd23a', null, '#f4f1e8'][i], turn: i + n }));
+  if (n !== 11) flowers(f, d, 3.66, 1.15, n === 8 ? 'blooms-gold' : 'blooms-red');
+  if (n === 8 || n === 2) flowers(f, b, 3.66, 1.15, 'blooms-gold');
+  for (let i = 0; i < look.plants; i++) f.group([[d + out * 0.86, m ? W - 0.98 : 0.98, b - 0.8, b + 0.9][i], KERB, -0.32], null, () => pot(f, [0.14, 0.11, 0.1, 0.12][i], { clay: ['#c4602c', '#3f6a72', '#cfc4ae', '#8a4a30'][i], grows: ['blooms-red', 'leafy', 'blooms-gold', 'leafy'][i], turn: i + n }));
   f.group([m ? W - 0.38 : 0.38, KERB, -0.34], null, () => bin(f, '#454b52'));
   if (look.gnome) f.group([d + out * 0.62, 0.93, -0.09], [0, 0.3, 0], () => gnome(f, 1));
   // The hedge that somebody cuts with nail scissors.
@@ -276,7 +270,7 @@ function aerial(f, x, y, z) {
 function gable(f, depth, ridge, brick, left) {
   const top = EAVES + 2.9;
   const r = left ? depth - ridge : ridge;
-  f.tiled('stock', depth, EAVES, { tint: brick, cell: 1.5, cutY: [0.6] });
+  wall(f, depth, EAVES, brick, { cell: 1.9 });
   facets(f, [[0, EAVES, 0], [depth, EAVES, 0], [r, top + 0.3, 0]], [[0, 1, 2]], brick, { mat: 'brick' });
 }
 
@@ -286,7 +280,7 @@ function backs(f, houses, brick) {
   const list = [...houses].reverse();
   const holes = [];
   list.forEach((h, i) => holes.push([i * W + 0.6, i * W + 1.6, 3.8, 5.1], [i * W + 3.3, i * W + 4.1, 3.9, 4.9], [i * W + 2.9, i * W + 4.4, 1.25, 2.45], [i * W + 0.7, i * W + 1.6, 0.1, 2.2]));
-  f.tiled('stock', L, EAVES, { tint: brick, holes, cell: 1.6, cutY: [0.6] });
+  wall(f, L, EAVES, brick, { holes, cell: 2 });
   const pane = (name, x, y, w, h, lit) => {
     f.picture(name, { p: [x, y + h / 2, -0.06], w, h, glow: lit ? 0.9 : 0.25 });
     f.box(w + 0.2, 0.09, 0.16, TONE.stone, { p: [x, y - 0.045, 0.02], bevel: 0 });

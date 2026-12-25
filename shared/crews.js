@@ -39,7 +39,7 @@ export function found(save, face, n, name, color) {
 export function whyNotAsk(save, other, face, here) {
   if (save.crew === null) return 'nocrew';
   if (!save.crew.own) return 'owner';
-  if (other.crew !== null) return other.crew.key === save.crew.key ? 'mate' : 'taken';
+  if (other.crew !== null) return other.crew.key === save.crew.key ? 'mate' : 'other';
   if (save.crew.with.length + 1 < roomFor(save)) return '';
   // Somebody who has not been seen for a while makes room, if it has to be.
   return save.crew.with.some((f) => !here.includes(f)) ? '' : 'sofa';

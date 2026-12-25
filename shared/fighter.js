@@ -7,6 +7,7 @@ import { BTN, GRAVITY, HAND, PART, PARTS, PART_COUNT, TARGETS, clamp, lerp, smoo
 import { PUNCHES, WEAPONS, blowOf, lever } from './weapons.js';
 import { AID, HYPE, Injuries, REGION_OF, condition } from './injury.js';
 import { CARE, craftOf, noPerks } from './grind.js';
+import { GAIT, armOf, besideOf, carriage, dutyOf, frontOf, gazeAt, heelOf, newArm, newCarriage, paceOf, poise, runs, strideOf, swingOf, weightAt } from './gait.js';
 import { meant, newIntent } from './intent.js';
 import { GEAR, NO_KIT, SLOTS, WEIGHT } from './gear.js';
 import { GRIPS } from './grip.js';
@@ -16,7 +17,7 @@ import {
   add, cross, dist, distXZ, dot, len, mad, mix, norm, qConj, qLog, qMix, qMul, qNorm, qRot, qX, qY, qZ, qZY, scale, set, setQ, sub, yawDir, yawOf,
 } from './math3.js';
 import {
-  CARRY, blendHand, blendHold, elbowPole, freeHand, guardHold, gunHold, limitHand, makeFrame, makeHold, pivotOf, punchHold, readyHold, slashEase, slashHold, slashPole,
+  CARRY, blendHand, blendHold, coatHold, elbowPole, freeHand, guardHold, gunHold, limitHand, makeFrame, makeHold, onBack, pivotOf, punchHold, readyHold, slashEase, slashHold, slashPole,
   pointUp, stabHold, stabPole, stabReach, throwHold, throwPole, trunk, turnAside, twoHanded,
 } from './pose.js';
 
@@ -76,6 +77,20 @@ export const BOX = { tilt: 0.78, pull: 0.6, roll: 0.86, dip: 0.34, fresh: 0.34, 
  * we can turn round while still bent; how many times harder a blow in the back goes in.
  */
 export const STOOP = { down: 0.48, up: 0.52, sure: 0.15, open: 0.7, dip: 0.5, bend: 1.32, near: 0.36, speed: 3.2, turn: 3, back: 2 };
+/**
+ * The weapon in the coat, the fists down: how people walk about in the open district. Seconds it takes to draw it and to put it away, the
+ * share of that until the hand has it; `quiet`: so long after the last blow, given or taken, before it can be put away. Whoever is struck
+ * like that loses at most `first` blood by it, has the weapon out and cannot be hurt for `shelter` seconds.
+ */
+export const AWAY = { draw: 0.35, tuck: 0.4, grasp: 0.42, quiet: 1.5, first: 12, shelter: 0.7 };
+/**
+ * Walking about. ease: seconds from the fighting stance into it. up, off: m/s² that they set off with, at a stroll and at a jog; stop: that they slow down
+ * with, and more per m/s; turn: rad/s they turn round with, standing and at a jog. step: metres that the ground may drop without anybody falling;
+ * high: the highest step up; deep: whoever strolls takes a drop of more than this for an edge, unless they push on for `push` seconds.
+ */
+const EASY = { ease: 0.25, up: 8, off: 11, stop: 9, more: 0.9, turn: 8, jog: 4.4, step: 1.55, high: 0.43, deep: 0.6, push: 0.55 };
+/** A foot that stands on its ball: metres from the ankle to there, forwards and down; how long a leg gets. */
+const BALL = { ahead: 0.125, sole: 0.075, leg: 0.856 };
 const PALMS = 0.088; // two hands side by side on a haft are this far apart
 const STRETCH = 0.565; // how far a hand reaches without being torn off what it holds
 const SWIVEL = 15; // rad/s that an elbow swings round at most
@@ -123,11 +138,41 @@ const SORE = [PART.CHEST, PART.CHEST, PART.PELVIS, PART.ARM_R, PART.ARM_L, PART.
 const INTENT = newIntent();
 const FACING = makeFrame(0);
 
+/** What somebody who walks about remembers from one moment to the next. */
+const newStroll = (id) => ({
+  on: false, // are they at ease, and for how many seconds?
+  t: 0,
+  phase: id * 0.37 % 1, // of the right foot, see gait.js
+  rate: 0, // how many of its steps a second
+  v: 0, // m/s
+  go: 0, // 0 standing to 1 on their way
+  pace: 0, // m/s they mean to have now, and in the end
+  to: 0,
+  way: 0, // where they want to go (yaw), and how fast they turn there
+  spin: 0,
+  lean: 0, // from speeding up and slowing down
+  still: 0, // seconds of standing about
+  ride: 0, // height of the ground as the hips follow it, and how fast that changes
+  rideV: 0,
+  highV: 0, // the same for the hips above it
+  side: 0, // how far these sway to the right
+  push: 0, // seconds of walking against an edge
+  stuck: 0, // and against a wall
+  steps: false, // are the legs at work?
+  hung: -1, // seconds that the arms have been hanging
+  body: newCarriage(),
+  from: newCarriage(), // how far off all that was when they put the weapon away
+  hands: [[0, 0, 0], [0, 0, 0]],
+});
+
 export const noInput = () => ({ mx: 0, mz: 0, buttons: 0, target: -1, yaw: 0, ax: 0, ay: 0, guard: null, gestures: [] });
 
 export class Fighter {
-  /** perks: what they have earned in One Life, see perksOf in life.js. Without it everybody is the same. */
-  constructor(sim, { id, pid, team = -1, p, yaw = 0, weapon = 'fists', kit = NO_KIT, perks = null }) {
+  /**
+   * perks: what they have earned in One Life, see perksOf in life.js. Without it everybody is the same. away: with the weapon in the coat;
+   * walk: how they carry themselves then, 0 plain to 4 like nobody else.
+   */
+  constructor(sim, { id, pid, team = -1, p, yaw = 0, weapon = 'fists', kit = NO_KIT, perks = null, away = false, walk = 0 }) {
     this.sim = sim;
     this.id = id;
     this.pid = pid;
@@ -160,7 +205,12 @@ export class Fighter {
     this.load = 0; // weight of what is left of it
     this.dress(kit);
 
+    this.away = away; // is the weapon in the coat, and are the fists down?
+    this.walk = walk;
+    this.fought = -9; // when they last gave or took a blow
+    this.shelter = false; // can nobody hurt them because they were struck out of the blue?
     this.weapon = null; // {w, ammo, fuel, care: the state it is in}
+    this.coat = null; // the same for the one that is put away
     this.craft = null; // what it costs them to fight with it, see craftOf in grind.js
     this.empty = -9; // when they last lost one
     this.arm(weapon, null, null, this.perks.tool);
@@ -236,6 +286,9 @@ export class Fighter {
     this.spineTo = { twist: 0, bend: 0, tilt: 0, hips: 0 };
     this.feet = [this.#foot(1), this.#foot(-1)];
     this.stride = 0;
+    this.gait = newStroll(id);
+    this.gait.way = yaw;
+    this.list = 0; // how much higher the right hip is (radians)
     this.wq = [0, 0, 0, 1];
     this.wp = [0, 0, 0];
     this.slide = 0; // where on the weapon the main hand is, in metres from its origin, and where it was a tick ago
@@ -306,6 +359,7 @@ export class Fighter {
       f.p = null;
       f.t = 1;
     });
+    this.gait.on = false;
     this.#measure();
     this.#foresee(0);
     this.#weaponPose(1);
@@ -339,8 +393,14 @@ export class Fighter {
     return this.parts[PART.CHEST];
   }
 
+  /** What everybody can see them hold. */
   get w() {
     return this.weapon ? this.weapon.w : WEAPONS.fists;
+  }
+
+  /** The weapon that is theirs, in the hand or in the coat, or null: { w, ammo, fuel, care }. */
+  get carried() {
+    return this.weapon || this.coat;
   }
 
   /** The hand that holds the weapon or throws the punch: 1 = right, -1 = left, 0 = no hands left. */
@@ -481,19 +541,88 @@ export class Fighter {
 
   // ---------------------------------------------------------------- weapon in hand
 
-  /** care: the state this very weapon is in, which goes with it from hand to hand. */
+  /** Theirs from now on, instead of whatever they had. care: the state this very weapon is in, which goes with it from hand to hand. */
   arm(key, ammo = null, fuel = null, care = 0) {
     const w = WEAPONS[key];
     if (this.hold) this.#lead(1); // a weapon always goes into the right hand, if there is one
-    this.weapon = !w || w.kind === 'fists' ? null : { w, ammo: ammo ?? w.ammo ?? 0, fuel: fuel ?? w.fuel ?? 0, care };
-    this.craft = craftOf(this.perks, this.w.id, this.weapon ? care : 0);
-    this.slide = this.slid = w ? w.grip || 0 : 0;
-    this.second = w ? w.grip2 ?? 0 : 0;
+    const got = !w || w.kind === 'fists' ? null : { w, ammo: ammo ?? w.ammo ?? 0, fuel: fuel ?? w.fuel ?? 0, care };
+    this.weapon = this.away ? null : got;
+    this.coat = this.away ? got : null;
+    const held = this.w;
+    this.craft = craftOf(this.perks, held.id, this.weapon ? care : 0);
+    this.slide = this.slid = held.grip || 0;
+    this.second = held.grip2 ?? 0;
     this.fist = 1;
     this.burst = 0;
     this.shotCool = Math.max(this.shotCool || 0, 0.12);
     // Whatever was being done with the old one is over.
     if (this.act && (this.act.kind === 'saw' || this.act.kind === 'gun' || this.act.kind === 'cock')) this.act = null;
+  }
+
+  // ---------------------------------------------------------------- weapon in the coat
+
+  /** Puts the weapon away, or takes the fists down. False if this is no moment for it: later, then. */
+  tuck() {
+    if (this.away || !this.controlled || this.frozen || this.rise < 1 || this.stun > 0 || this.flinch > 0 || this.guard || !this.grounded || this.act !== null) return false;
+    if (this.sim.time - this.fought < AWAY.quiet) return false;
+    this.charge = 0;
+    this.act = { kind: 'tuck', phase: 'coat', t: 0, T: { coat: AWAY.tuck }, from: this.#keepHold(), done: false, sure: false, w: this.weapon !== null ? this.weapon.w : null };
+    this.sim.emit({ k: 'tuck', f: this.id, w: this.w.id, p: this.middle() });
+    return true;
+  }
+
+  /** Draws it, or puts the fists up. Until that is done one can get out of the way, but neither guard nor strike. */
+  pull() {
+    if (!this.away || !this.controlled || this.frozen || this.rise < 1 || this.stun > 0 || (this.act !== null && this.act.kind === 'draw')) return false;
+    this.#draw(false);
+    return true;
+  }
+
+  // sure: nothing can stop it.
+  #draw(sure) {
+    this.aid = 0;
+    this.job = null;
+    this.grabT = -1;
+    this.next = null;
+    this.charge = 0;
+    this.act = { kind: 'draw', phase: 'coat', t: 0, T: { coat: AWAY.draw }, from: this.#keepHold(), done: false, sure, w: this.coat !== null ? this.coat.w : null };
+    this.sim.emit({ k: 'draw', f: this.id, w: this.coat !== null ? this.coat.w.id : 0, p: this.middle() });
+  }
+
+  /** What is in the coat is in the hand from now on, if there is a hand to hold it. */
+  unwrap() {
+    const { coat } = this;
+    this.away = false;
+    if (coat === null || this.hand === 0) return;
+    this.arm(coat.w.key, coat.ammo, coat.fuel, coat.care);
+  }
+
+  #stow() {
+    if (this.weapon !== null) this.coat = this.weapon;
+    this.#lead(1);
+    this.weapon = null;
+    this.away = true;
+    this.craft = craftOf(this.perks, this.w.id, 0);
+    this.slide = this.slid = 0;
+    this.second = 0;
+    this.burst = 0;
+  }
+
+  /**
+   * Struck by fighter `by` with the weapon in the coat. The sim asks before it works out the wound. Returns the most blood this blow
+   * costs; the weapon is on its way out, and nobody can hurt them for a moment. blow: as `wound` in sim.js gets it.
+   */
+  first(by, blow) {
+    const most = this.sim.onFirst(this, by, blow);
+    this.protect = Math.max(this.protect, AWAY.shelter);
+    this.shelter = true;
+    this.#draw(true);
+    if (!this.controlled || this.rise < 1) {
+      // On the floor there is no time for all that.
+      this.act = null;
+      this.unwrap();
+    }
+    return most;
   }
 
   /** A step further with weapon number w, in the middle of a fight. */
@@ -716,15 +845,16 @@ export class Fighter {
     this.#timers(dt);
     this.#probe();
     if (this.floor > 0) this.#beg();
-    else if (this.input.buttons & ~this.last & BTN.HYPE && this.hype >= HYPE.max && !this.frozen) this.#steel();
-    if (this.perks.backup > 0 && this.controlled && !this.weapon && this.empty > 0 && this.sim.time - this.empty > BACKUP && this.hand !== 0 && !this.act) this.#backup();
+    else if (this.input.buttons & ~this.last & BTN.HYPE && this.hype >= HYPE.max && !this.frozen && !this.away) this.#steel();
+    if (this.perks.backup > 0 && this.controlled && !this.carried && !this.away && this.empty > 0 && this.sim.time - this.empty > BACKUP && this.hand !== 0 && !this.act) this.#backup();
     if (this.limp > 0) this.#floored(dt);
     if (this.controlled) {
       this.#aim(dt);
       if (!this.frozen) this.#decide(dt);
+      this.#relax(dt);
       this.#walk(dt);
       this.#pose(dt);
-    }
+    } else this.gait.on = false;
     this.last = this.input.buttons;
   }
 
@@ -733,6 +863,7 @@ export class Fighter {
     this.flinch = Math.max(0, this.flinch - dt);
     this.riposte = Math.max(0, this.riposte - dt);
     this.protect = Math.max(0, this.protect - dt);
+    if (this.protect <= 0) this.shelter = false;
     this.leapCool = Math.max(0, this.leapCool - dt);
     this.shove = Math.max(0, this.shove - dt);
     this.dash = Math.max(0, this.dash - dt);
@@ -759,11 +890,12 @@ export class Fighter {
   // What is under our feet.
   #probe() {
     const b = this.pelvis;
-    const hit = this.sim.ground.ray([b.x, b.y + 0.15, b.z], DOWN, 3);
+    let hit = this.sim.ground.ray([b.x, b.y + 0.15, b.z], DOWN, 3);
+    if (this.gait.on) hit = this.#overGaps(hit);
     const stand = this.#standing();
     this.fall = Math.min(this.vel[1], 0);
     // Whoever stands keeps the ground until a leap takes them off it: coming up out of a duck is quick, but it is no jump.
-    const reach = this.grounded || this.air > 0.12 || this.vel[1] < 0.5 ? stand + 0.1 : 0;
+    const reach = this.gait.on ? EASY.step : this.grounded || this.air > 0.12 || this.vel[1] < 0.5 ? stand + 0.1 : 0;
     if (hit && hit.t - 0.15 < reach) {
       const y = b.y + 0.15 - hit.t;
       this.sim.ground.velocity(hit.b, [b.x, y, b.z], V1);
@@ -821,7 +953,8 @@ export class Fighter {
     const { input } = this;
     const foe = this.sim.byId(input.target);
     this.target = foe && foe !== this && foe.alive ? foe : null;
-    let want = input.yaw;
+    if (this.away && (this.act === null || this.act.kind === 'tuck')) return this.#face(dt);
+    let want = this.away && this.act.kind === 'stoop' ? this.yaw : input.yaw;
     if (this.target) {
       const m = this.target.middle(V1);
       if (distXZ(m, [this.pelvis.x, 0, this.pelvis.z]) > 0.15) want = Math.atan2(m[0] - this.pelvis.x, m[2] - this.pelvis.z);
@@ -898,12 +1031,21 @@ export class Fighter {
       return;
     }
 
+    if (pressed & BTN.DRAW) {
+      if (this.away) this.pull();
+      else this.tuck();
+    }
+    if (this.away && this.next) {
+      // Whoever wants to strike has to have something to strike with first.
+      this.next = null;
+      this.pull();
+    }
     this.#block(held, dt);
     this.#dodge(held, pressed, dt);
     this.#hands(held, pressed, dt);
     if (pressed & BTN.FLOP) this.knockDown(0.5);
     if (this.act) this.#advance(dt);
-    const free = !this.act || this.act.kind === 'cock' || this.act.phase === 'aim' || this.#chains();
+    const free = !this.act || this.act.kind === 'cock' || this.act.kind === 'tuck' || this.act.phase === 'aim' || this.#chains();
     if (free && !this.guard && this.flinch <= 0 && this.next) this.#start(this.next);
     this.#windUp(held, dt, w);
   }
@@ -917,13 +1059,14 @@ export class Fighter {
   }
 
   #block(held, dt) {
-    const want = held & BTN.BLOCK && this.hand !== 0 && !this.kicking && !this.step && this.duck <= 0; // dodge or guard, not both
     const { act } = this;
+    const drawing = this.away || (act !== null && act.kind === 'draw');
+    const want = held & BTN.BLOCK && this.hand !== 0 && !this.kicking && !this.step && this.duck <= 0 && !drawing; // dodge or guard, not both
     const { time } = this.sim;
     if (held & ~this.last & BTN.BLOCK) this.pressed = time;
     if (want && !this.guard && this.flinch <= 0) {
       // Raising the guard cancels anything that has not started to swing yet: that is a feint.
-      const early = !act || act.kind === 'cock' || (act.kind === 'stoop' ? !this.bent : act.phase === 'windup' || (act.phase === 'recover' && act.t > act.T.recover * 0.45));
+      const early = !act || act.kind === 'cock' || act.kind === 'tuck' || (act.kind === 'stoop' ? !this.bent : act.phase === 'windup' || (act.phase === 'recover' && act.t > act.T.recover * 0.45));
       if (!early) return;
       if (act && act.phase !== 'recover') this.spend(STAMINA.feint);
       this.act = null;
@@ -972,7 +1115,7 @@ export class Fighter {
 
   // Holding a finger down draws the weapon back, or keeps an automatic firing.
   #windUp(held, dt, w) {
-    const holding = held & BTN.HOLD && !this.guard && this.flinch <= 0 && this.aid <= 0;
+    const holding = held & BTN.HOLD && !this.guard && this.flinch <= 0 && this.aid <= 0 && !this.away;
     if (!holding) {
       if (this.act?.kind === 'cock') this.act = null;
       if (!this.act) this.charge = 0;
@@ -1029,6 +1172,11 @@ export class Fighter {
     const charge = this.act?.kind === 'cock' ? this.charge : 0;
     this.charge = 0;
     if (this.kicking) this.kicking = false;
+    if (this.shelter) {
+      // Nobody strikes from behind it.
+      this.shelter = false;
+      this.protect = 0;
+    }
     if (this.hand === 0) return this.#boot(g);
     if (w.kind === 'gun' && g.kind === 'tap') return this.#fire(g);
     if (w.kind === 'saw') return this.#rev(0.45);
@@ -1331,6 +1479,16 @@ export class Fighter {
       if (act.t > act.T.recover) this.act = null;
       return;
     }
+    if (act.kind === 'draw' || act.kind === 'tuck') {
+      if (!act.done && act.t >= act.T.coat * (act.kind === 'draw' ? AWAY.grasp : 1 - AWAY.grasp)) {
+        act.done = true;
+        act.from = this.#keepHold();
+        if (act.kind === 'draw') this.unwrap();
+        else this.#stow();
+      }
+      if (act.t >= act.T.coat) this.act = null;
+      return;
+    }
     if (act.kind === 'crouch') {
       if (this.target && act.t <= KICK.sure) this.target.middle(act.at);
       if (act.t >= act.T.windup) this.#dropkick(act);
@@ -1455,7 +1613,7 @@ export class Fighter {
     const m = Math.hypot(input.mx, input.mz);
     if (m > 0.25 && this.#climbOut(input.mx / m, input.mz / m, 1)) return;
     // Leaping straight at somebody close is a dropkick. It starts with a crouch that can be read.
-    if (this.target && m > 0.25) {
+    if (this.target && m > 0.25 && !this.away && (this.act === null || this.act.kind !== 'draw')) {
       const to = sub(this.target.middle(V1), this.middle(V2), V3);
       const d = Math.hypot(to[0], to[2]);
       if (d < KICK.range && (to[0] * input.mx + to[2] * input.mz) / (m * (d || 1)) > 0.8) {
@@ -1537,13 +1695,13 @@ export class Fighter {
   // the button is let go again quickly, throw the weapon. Holding it down is first aid.
   #hands(held, pressed, dt) {
     const { act } = this;
-    if (pressed & BTN.GRAB && !(act && (act.phase === 'strike' || act.kind === 'recoil' || act.kind === 'butt' || act.kind === 'stoop'))) {
+    if (pressed & BTN.GRAB && !(act && (act.phase === 'strike' || act.kind === 'recoil' || act.kind === 'butt' || act.kind === 'stoop' || act.kind === 'draw' || act.kind === 'tuck'))) {
       this.grabT = -1;
       const beaten = this.sim.beatenBy(this);
       if (beaten) this.sim.spare(this, beaten);
       else if (this.weapon && this.inFace) this.#butt(); // whoever has a weapon does not look for another one now
       else if (this.hand !== 0 && this.#reach());
-      else if (this.inFace) this.#butt();
+      else if (this.inFace && !this.away) this.#butt();
       else this.grabT = 0;
     }
     if (this.grabT < 0) return;
@@ -1793,10 +1951,209 @@ export class Fighter {
     act.t = 0;
   }
 
-  // ---------------------------------------------------------------- walking
+  // ---------------------------------------------------------------- walking about
+
+  // Whoever walks about looks where they go and turns there in a curve, the eyes first. Standing they stay as they are, or turn to
+  // whoever they talk to.
+  #face(dt) {
+    const { input, gait: g, pelvis, target } = this;
+    const m = this.frozen ? 0 : Math.hypot(input.mx, input.mz);
+    let near = 99;
+    let there = 0;
+    if (target) {
+      const dx = target.pelvis.x - pelvis.x;
+      const dz = target.pelvis.z - pelvis.z;
+      near = Math.hypot(dx, dz);
+      there = Math.atan2(dx, dz);
+    }
+    if (m > GAIT.turns) g.way = Math.atan2(input.mx, input.mz);
+    else if (near < 2.6 && near > 0.3) g.way = there;
+    else g.way = this.yaw;
+    const off = wrapAngle(g.way - this.yaw);
+    const most = this.stun > 0 ? 1.5 : this.rise < 1 ? 4 : lerp(EASY.turn, EASY.jog, clamp((g.v - 1) / 4, 0, 1));
+    const spin = clamp(off * 10, -most, most);
+    g.spin += clamp(spin - g.spin, -60 * dt, 60 * dt);
+    this.yaw = wrapAngle(this.yaw + g.spin * dt);
+    makeFrame(this.yaw, this.fr);
+    // The eyes: where one is going, on whoever is near, where the player looks, or simply round about.
+    let look = clamp(off * 0.8, -0.8, 0.8);
+    let up = 0.6 + 0.07 * this.walk;
+    if (m <= GAIT.turns) {
+      const by = wrapAngle(there - this.yaw);
+      const eyes = wrapAngle(input.yaw - this.yaw);
+      if (near < 6 && Math.abs(by) < 1.3) {
+        look = by;
+        up = target.parts[0].y - pelvis.y + (near - 6) * 0.13;
+      } else look = (Math.abs(eyes) < 1.9 ? clamp(eyes, -1, 1) : 0) + (g.still > 2.5 ? gazeAt(this.id, this.sim.time) : 0);
+    }
+    const d = yawDir(this.yaw + look, V1);
+    set(this.look, pelvis.x + d[0] * 6, pelvis.y + up, pelvis.z + d[2] * 6);
+  }
+
+  // Hands down and nothing else going on? Then they stand and walk like anybody in the street.
+  #relax(dt) {
+    const { gait: g, act } = this;
+    const on = this.away && this.grounded && this.legs === 2 && this.stun <= 0 && this.flinch <= 0 && this.rise >= 1 && this.duck <= 0 && this.aid <= 0 && this.climb <= 0
+      && !this.step && !this.kicking && (act === null || act.kind === 'tuck');
+    if (on && g.on) g.t += dt;
+    if (on === g.on) return;
+    g.on = on;
+    const vx = this.vel[0] - this.ground.vx;
+    const vz = this.vel[2] - this.ground.vz;
+    if (on) {
+      g.t = 0;
+      g.ride = this.ground.y;
+      g.v = g.pace = Math.max(0, vx * this.fr.f[0] + vz * this.fr.f[2]);
+      g.go = Math.min(1, g.v);
+      g.lean = 0;
+      g.still = 0;
+      for (const f of this.feet) {
+        // What a foot was doing it finishes first.
+        f.s0 = -1;
+        f.yaw = this.yaw - f.side * 0.15;
+        f.heel = 0;
+        if (f.p && f.t < 1) this.#again(f, 0.2 * (1 - f.t) + 0.05);
+      }
+      return;
+    }
+    // Everything else goes on from where walking has left them.
+    this.hipY += g.ride - this.ground.y;
+    for (const f of this.feet) if (f.p && (f.t < 1 || f.heel > 0.1)) this.#again(f, 0.16);
+  }
+
+  // A step from where the foot is this moment.
+  #again(f, T) {
+    set(f.from, f.now[0], f.now[1], f.now[2]);
+    set(f.p, f.now[0], f.now[1], f.now[2]);
+    f.t = 0;
+    f.T = T;
+    f.lift = 0.03;
+    f.s0 = -1;
+  }
+
+  // Which way and how fast, and what hips and shoulders do meanwhile.
+  #wander(dt) {
+    const { input, gait: g, fr, ground, want, vel, pelvis, spine: s } = this;
+    const m = this.frozen ? 0 : Math.min(1, Math.hypot(input.mx, input.mz));
+    // Round a sharp corner one slows down, and turning back begins on the spot.
+    const off = Math.abs(wrapAngle(g.way - this.yaw));
+    g.to = paceOf(m) * this.cond.run * (1 - WEIGHT.run * this.load) * (1 - 0.85 * smooth((off - 0.6) / 1.5));
+    const up = lerp(EASY.up, EASY.off, runs(g.to));
+    const down = EASY.stop + EASY.more * g.pace;
+    const was = g.pace;
+    g.pace += clamp(g.to - g.pace, -down * dt, up * dt);
+    const real = (vel[0] - ground.vx) * fr.f[0] + (vel[2] - ground.vz) * fr.f[2];
+    if (g.pace > real + 1) g.pace = Math.max(real + 1, Math.min(g.to, 1)); // something is in the way
+    // Nobody walks on the spot in front of a wall: they lean on it a little and stand.
+    g.stuck = g.to > 0 && real < 0.2 ? Math.min(0.5, g.stuck + dt) : Math.max(0, g.stuck - 4 * dt);
+    if (g.stuck > 0.35) g.pace = Math.min(g.pace, 0.4);
+    g.v += (Math.max(0, real) - g.v) * (1 - Math.exp(-22 * dt));
+    g.lean += ((g.pace - was) / dt - g.lean) * (1 - Math.exp(-9 * dt));
+    g.go += (smooth(g.v / 0.9) - g.go) * (1 - Math.exp(-(g.v > 0.4 ? 14 : 7) * dt));
+    g.still = g.pace > 0.05 || g.v > 0.2 ? 0 : g.still + dt;
+    this.#stride(dt);
+
+    const weight = weightAt(this.id, this.sim.time);
+    const b = carriage(g.body, g.phase, g.v, g.go, this.walk);
+    poise(b, weight, 1 - g.go, this.sim.time + this.id * 1.7, this.walk);
+    b.bend += clamp(g.lean * 0.011, -0.13, 0.1);
+    b.tilt += clamp(g.v * g.spin * 0.009, -0.17, 0.17); // into the curve
+    b.twist += clamp(g.spin * 0.03, -0.14, 0.14);
+    if (this.cond.limping > 0) {
+      // Not long on the bad leg, and down on it.
+      const bad = this.cond.limp > 0 ? g.phase : (g.phase + 0.5) % 1;
+      b.high -= 0.06 * this.cond.limping * g.go * smooth(1 - Math.abs(bad - 0.25) * 4);
+    }
+    const { from } = g;
+    if (g.t === 0) {
+      from.high = this.hipY - b.high;
+      from.twist = s.twist - b.twist;
+      from.bend = s.bend - b.bend;
+      from.tilt = s.tilt - b.tilt;
+      from.hips = s.hips - b.hips;
+      from.list = this.list - b.list;
+      g.side = b.side;
+    }
+    const k = 1 - smooth(g.t / EASY.ease);
+    g.highV = (b.high + from.high * k - this.hipY) / dt;
+    s.twist = b.twist + from.twist * k;
+    s.bend = b.bend + from.bend * k;
+    s.tilt = b.tilt + from.tilt * k;
+    s.hips = b.hips + from.hips * k;
+    this.list = b.list + from.list * k;
+
+    let side = (b.side - g.side) / dt;
+    g.side = b.side;
+    let back = 0;
+    const [a, c] = this.feet;
+    if (g.still > 0 && a.p && c.p && a.t >= 1 && c.t >= 1) {
+      // Standing: the middle stays over the feet.
+      const dx = (a.p[0] + c.p[0]) / 2 - pelvis.x;
+      const dz = (a.p[2] + c.p[2]) / 2 - pelvis.z;
+      side += clamp((dx * fr.r[0] + dz * fr.r[2] + b.side) * 4, -0.3, 0.3);
+      back = clamp((dx * fr.f[0] + dz * fr.f[2]) * 4, -0.3, 0.3);
+    }
+    want[0] = fr.f[0] * (g.pace + back) + fr.r[0] * side + ground.vx;
+    want[2] = fr.f[2] * (g.pace + back) + fr.r[2] * side + ground.vz;
+    this.#climbs(dt);
+  }
+
+  // The legs go on by as much as the body moves, and nobody stops with a foot in the air.
+  #stride(dt) {
+    const { gait: g } = this;
+    const [a, c] = this.feet;
+    const busy = (a.t < 1 && a.s0 >= 0) || (c.t < 1 && c.s0 >= 0);
+    g.steps = g.stuck < 0.35 && (g.pace > 0.05 || g.v > 0.45);
+    if (!busy && g.go < 0.3 && g.v < 0.5 && g.steps) {
+      // Setting off: with the foot that is on its way already, or behind, or carries nothing.
+      const { f } = this.fr;
+      let first = weightAt(this.id, this.sim.time) > 0 ? -1 : 1;
+      if (a.p && c.p) {
+        const ahead = (a.p[0] - c.p[0]) * f[0] + (a.p[2] - c.p[2]) * f[2];
+        if (Math.abs(ahead) > 0.12) first = -Math.sign(ahead);
+      }
+      let at = 0.7;
+      for (const foot of this.feet) {
+        if (foot.t >= 1) continue;
+        first = foot.side;
+        at = lerp(0.7, 0.98, foot.t);
+        foot.s0 = 0.7;
+      }
+      g.phase = first > 0 ? at : (at + 0.5) % 1;
+    }
+    g.rate = g.steps || g.v > 0.12 || busy ? g.v / strideOf(g.v) : 0;
+    if (busy || g.steps) g.rate = Math.max(g.rate, 0.95);
+    g.phase = (g.phase + g.rate * dt) % 1;
+  }
+
+  // The hips do not jump up a kerb: they follow the feet, and the slope they are on.
+  #climbs(dt) {
+    const { gait: g, ground, pelvis, vel } = this;
+    const { n } = ground;
+    let rise = ground.vy;
+    if (n && n[1] > 0.5 && n[1] < 0.9999) rise -= ((vel[0] - ground.vx) * n[0] + (vel[2] - ground.vz) * n[2]) / n[1];
+    let level = 0;
+    let most = 99;
+    for (const f of this.feet) {
+      level += (f.p ? f.base : ground.y) / 2;
+      // Down a step they go as low as the leg in front needs it.
+      if (!f.p || (f.t < 1 && f.t < 0.7) || f.heel > 0.05) continue;
+      const to = f.t < 1 ? f.to : f.p;
+      const d = Math.min(0.5, Math.hypot(to[0] - pelvis.x, to[2] - pelvis.z));
+      most = Math.min(most, to[1] + Math.sqrt(BALL.leg * BALL.leg - d * d) + 0.1 - this.hipY);
+    }
+    level = Math.max(ground.y - 0.45, Math.min(level, ground.y + 0.45, most));
+    g.rideV += clamp(rise + clamp((level - g.ride) * 11, -2.2, 2.2) - g.rideV, -30 * dt, 30 * dt);
+  }
 
   #walk(dt) {
     const { input, fr } = this;
+    if (this.gait.on) {
+      this.#wander(dt);
+      this.#mind(dt);
+      this.speed = this.gait.v;
+      return;
+    }
     let mx = this.frozen ? 0 : input.mx;
     let mz = this.frozen ? 0 : input.mz;
     const m = Math.hypot(mx, mz);
@@ -1860,6 +2217,19 @@ export class Fighter {
   }
 
   // The feet know where the ground ends, and how to get out of a pit.
+  // Nobody falls through a gap that is narrower than a foot is long, as between a boat and the bank.
+  #overGaps(hit) {
+    const { fr, ground, pelvis: b } = this;
+    if (hit && b.y + 0.15 - hit.t > ground.y - EASY.deep) return hit;
+    for (let i = 0; i < 4; i++) {
+      const d = i < 2 ? fr.f : fr.r;
+      const k = i % 2 === 0 ? 0.13 : -0.13;
+      const near = this.sim.ground.ray([b.x + d[0] * k, b.y + 0.15, b.z + d[2] * k], DOWN, 3);
+      if (near && b.y + 0.15 - near.t > ground.y - EASY.deep) return near;
+    }
+    return hit;
+  }
+
   #mind(dt) {
     const { ground, want, vel, climbTo: to } = this;
     const { x, z } = this.pelvis;
@@ -1878,12 +2248,13 @@ export class Fighter {
     if (this.shove <= 0 || speed < EDGE.holds) {
       // Which way is there nothing? Not a step further in that direction; along the edge one can walk on.
       const far = EDGE.look + EDGE.ahead * speed;
+      const careful = this.gait.on && this.gait.to < 2.6 && this.gait.push < EASY.push;
       let nx = 0;
       let nz = 0;
       for (let i = 0; i < 8; i++) {
         const c = Math.cos((i * Math.PI) / 4);
         const s = Math.sin((i * Math.PI) / 4);
-        if (this.sim.ground.nothing(x + c * far, z + s * far, ground.y + 0.5)) {
+        if (careful ? this.#deep(x + c * far, z + s * far) && this.#deep(x + c * (far + 0.25), z + s * (far + 0.25)) : this.sim.ground.nothing(x + c * far, z + s * far, ground.y + 0.5)) {
           nx += c;
           nz += s;
         }
@@ -1893,6 +2264,12 @@ export class Fighter {
         nx /= l;
         nz /= l;
         const out = (want[0] - ground.vx) * nx + (want[2] - ground.vz) * nz;
+        if (careful) {
+          // Whoever keeps on walking straight at it means it.
+          const { input, gait: g } = this;
+          const at = (input.mx * nx + input.mz * nz) / (Math.hypot(input.mx, input.mz) || 1);
+          g.push = at > 0.8 ? g.push + dt : Math.max(0, g.push - 2 * dt);
+        }
         if (out > 0) {
           want[0] -= out * nx;
           want[2] -= out * nz;
@@ -1910,6 +2287,13 @@ export class Fighter {
     }
     this.against += dt;
     if (this.against > (this.legs === 2 ? CLIMB.push : CLIMB.lame)) this.#climbOut(dx / v, dz / v, 0.6);
+  }
+
+  // Is it further down there than anybody steps who is out for a walk?
+  #deep(x, z) {
+    const { y } = this.ground;
+    const floor = this.sim.ground.floor(x, z, y + 0.5);
+    return floor === null ? this.sim.ground.nothing(x, z, y + 0.5) : floor.y < y - EASY.deep;
   }
 
   // Up and over the side of a pit, if there is one in this direction within `near` metres.
@@ -1938,7 +2322,13 @@ export class Fighter {
     this.#measure();
     const b = this.pelvis;
     let ay;
-    if (this.grounded) {
+    if (this.gait.on) {
+      const { gait: g } = this;
+      this.hipY += g.highV * h;
+      g.ride += g.rideV * h;
+      ay = clamp(1050 * (g.ride + this.hipY - b.y) - 58 * (this.vel[1] - g.rideV - g.highV), -120, 260);
+      this.ground.y += this.ground.vy * h;
+    } else if (this.grounded) {
       const stand = this.#standing() * (this.rise < 1 ? lerp(0.45, 1, smooth(this.rise)) : 1);
       const cocked = this.act?.kind === 'cock';
       let dip = this.aimsLow ? DROP * (cocked ? 0.8 : 1) : cocked ? 0.05 * this.charge : this.act?.kind === 'crouch' ? 0.2 : this.guard ? 0.04 : this.step ? 0.07 : this.aid > 0 ? 0.1 : 0;
@@ -1980,6 +2370,19 @@ export class Fighter {
 
   #pose(dt) {
     const { fr, act, w } = this;
+    if (this.gait.on) {
+      const { spine: s } = this;
+      qMul(qMul(qY(this.yaw + s.hips, Q1), qX(s.bend * 0.3, Q2), Q3), qZ(-this.list, Q2), Q3);
+      this.#steer(PART.PELVIS, Q3, 24, 1400, dt);
+      qMul(qY(this.yaw + s.twist, Q1), qMul(qX(s.bend, Q2), qZ(-s.tilt, Q4), Q4), Q3);
+      this.#steer(PART.CHEST, Q3, 26, 1700, dt);
+      this.#foresee(dt);
+      this.#head(dt, 1);
+      this.#paces(dt);
+      this.#hang(dt);
+      this.#flow();
+      return;
+    }
     const side = this.hand || 1;
     const stance = this.unarmed ? 1 : side; // boxers keep the left in front, whichever hand is busy
     const to = this.spineTo;
@@ -2090,6 +2493,10 @@ export class Fighter {
     const soft = this.rise < 1 ? 0.25 + 0.75 * this.rise : 1;
     const flop = this.stun > 0 ? 0.35 : 1;
     qMul(qY(this.yaw + s.hips, Q1), qX(s.bend * 0.25 + (this.kicking ? -0.5 : 0), Q2), Q3);
+    if (this.list !== 0) {
+      this.list = Math.abs(this.list) < 0.002 ? 0 : this.list * (1 - e);
+      qMul(Q3, qZ(-this.list, Q2), Q3);
+    }
     this.#steer(PART.PELVIS, Q3, 24 * soft, 1400, dt);
     qMul(qY(this.yaw + s.twist, Q1), qMul(qX(s.bend, Q2), qZ(-s.tilt, Q4), Q4), Q3);
     this.#steer(PART.CHEST, Q3, 26 * soft, 1700, dt);
@@ -2104,7 +2511,7 @@ export class Fighter {
     if (this.off & 1) return;
     const h = this.parts[0];
     const d = set(V1, this.look[0] - h.x, this.look[1] - h.y, this.look[2] - h.z);
-    const e = 1 - Math.exp(-16 * dt);
+    const e = 1 - Math.exp(-(this.gait.on ? 6 : 16) * dt);
     this.turn += (clamp(wrapAngle(yawOf(d) - this.yaw), -1, 1) - this.turn) * e;
     this.nod += (clamp(-Math.atan2(d[1], Math.hypot(d[0], d[2])), -0.6, 0.5) - this.nod) * e;
     const { turn, nod } = this;
@@ -2165,7 +2572,167 @@ export class Fighter {
 
   #foot(side) {
     // p: where it is planted, now: where it is this moment, at: the same relative to the hip.
-    return { side, p: null, now: [0, 0, 0], at: [0, -0.85, 0], from: [0, 0, 0], to: [0, 0, 0], t: 1, T: 0.2, lift: 0.1 };
+    // Walking about it also has a direction (yaw), a heel that comes up (radians), a share of its way (way), the height of the floor there (base), and
+    // s0: at which phase of a step it left the ground, -1 = no such step.
+    return { side, p: null, now: [0, 0, 0], at: [0, -0.85, 0], from: [0, 0, 0], to: [0, 0, 0], t: 1, T: 0.2, lift: 0.1, yaw: 0, heel: 0, way: 0, base: 0, s0: -1 };
+  }
+
+  // Legs of somebody who walks about: each foot stands where it stands, rolls over its ball, swings through and comes down in front.
+  #paces(dt) {
+    const { gait: g, ground } = this;
+    for (const f of this.feet) {
+      const hip = this.#hip(f.side, V1);
+      if (!f.p) {
+        f.p = [hip[0] + f.at[0], ground.y + BALL.sole, hip[2] + f.at[2]];
+        f.t = 1;
+        f.s0 = -1;
+      }
+      if (f.t >= 1) f.base = f.p[1] - BALL.sole;
+      if (ground.vx !== 0 || ground.vy !== 0 || ground.vz !== 0) {
+        // On something that moves.
+        for (const v of [f.p, f.from]) set(v, v[0] + ground.vx * dt, v[1] + ground.vy * dt, v[2] + ground.vz * dt);
+      }
+      const other = this.feet[f.side > 0 ? 1 : 0];
+      const phase = f.side > 0 ? g.phase : (g.phase + 0.5) % 1;
+      const moving = g.steps;
+      if (f.t >= 1) {
+        this.#stands(f, moving && phase < 0.93 ? heelOf(phase, g.v) * g.go : 0, dt);
+        let far = dist(f.now, hip);
+        for (let i = 0; i < 6 && far > BALL.leg && f.heel < 1.15; i++) {
+          // Too far behind for a leg: up on the ball of the foot.
+          f.heel += 0.12;
+          this.#onBall(f);
+          far = dist(f.now, hip);
+        }
+        const d = dutyOf(g.v);
+        if (moving && ((phase >= d && phase < 0.93 && (other.t >= 1 || runs(g.v) > 0.05)) || far > BALL.leg + 0.03)) {
+          this.#lifts(f, Math.min(phase, 0.9));
+        } else if (!moving && other.t >= 1) {
+          this.#home(f);
+          const turned = Math.abs(wrapAngle(this.yaw - f.side * 0.2 - f.yaw));
+          const gone = Math.hypot(f.to[0] - f.p[0], f.to[2] - f.p[2]);
+          if (gone > 0.13 || turned > 0.6 || f.heel > 0.3) {
+            this.#lifts(f, -1);
+            f.T = 0.24 + 0.2 * gone;
+            f.lift = 0.035 + 0.06 * gone;
+          }
+        }
+      }
+      if (f.t < 1) this.#swings(f, phase, dt);
+      // The knee looks where the foot does, unless the body has turned too far away from it.
+      const turn = f.t >= 1 ? wrapAngle(this.yaw - f.side * 0.15 - f.yaw) : 0;
+      const pole = yawDir(f.yaw + turn - clamp(turn, -0.3, 0.3), V2);
+      // However the plan changes, a foot takes time to get there.
+      sub(f.now, hip, V4);
+      const far = Math.hypot(V4[0] - f.at[0], V4[1] - f.at[1], V4[2] - f.at[2]);
+      if (far > 15 * dt) mix(f.at, V4, (15 * dt) / far, f.at);
+      else set(f.at, V4[0], V4[1], V4[2]);
+      add(hip, f.at, V4);
+      limb(hip, V4, THIGH, SHIN, pole, 1, QA, QB, V3);
+      this.#steer(f.side > 0 ? PART.THIGH_R : PART.THIGH_L, QA, 26, 3200, dt);
+      this.#steer(f.side > 0 ? PART.SHIN_R : PART.SHIN_L, QB, 30, 3600, dt);
+    }
+  }
+
+  #lifts(f, s0) {
+    set(f.from, f.now[0], f.now[1], f.now[2]);
+    set(f.to, f.p[0], f.p[1], f.p[2]);
+    f.t = 0;
+    f.s0 = s0;
+    f.way = 0;
+  }
+
+  #stands(f, heel, dt) {
+    f.heel += clamp(heel - f.heel, -6 * dt, 14 * dt);
+    this.#onBall(f);
+  }
+
+  // The ankle goes round the ball of the foot.
+  #onBall(f) {
+    const s = Math.sin(f.heel);
+    const c = 1 - Math.cos(f.heel);
+    const d = yawDir(f.yaw, V3);
+    const ahead = BALL.ahead * c + BALL.sole * s;
+    set(f.now, f.p[0] + d[0] * ahead, f.p[1] + BALL.ahead * s - BALL.sole * c, f.p[2] + d[2] * ahead);
+  }
+
+  // Where a foot belongs when its owner stands about.
+  #home(f) {
+    const { gait: g, fr, pelvis } = this;
+    const out = f.side * (0.115 + 0.008 * this.walk) - g.side;
+    const ahead = f.side * (this.id % 2 === 0 ? 0.035 : -0.035);
+    this.#onFloor(f, pelvis.x + fr.r[0] * out + fr.f[0] * ahead, pelvis.z + fr.r[2] * out + fr.f[2] * ahead);
+  }
+
+  // The ankle's place when the foot comes down at x, z: on what lies there, unless that is too far up or down for a step, from the other foot or
+  // from the slope they are on.
+  #onFloor(f, x, z) {
+    const { ground, pelvis } = this;
+    const { n } = ground;
+    const { base } = this.feet[f.side > 0 ? 1 : 0];
+    const slope = n && n[1] > 0.5 ? ground.y - ((x - pelvis.x) * n[0] + (z - pelvis.z) * n[2]) / n[1] : base;
+    const hit = this.sim.ground.ray([x, pelvis.y + 0.3, z], DOWN, 2.4);
+    const y = hit ? pelvis.y + 0.3 - hit.t : base;
+    set(f.to, x, (y < Math.max(base, slope) + EASY.high && y > Math.min(base, slope) - EASY.deep ? y : base) + BALL.sole, z);
+  }
+
+  // A foot in the air, on the way to where the hips will need it.
+  #swings(f, phase, dt) {
+    const { gait: g, vel, ground, pelvis } = this;
+    let s;
+    let yaw = this.yaw;
+    if (f.s0 < 0) {
+      f.t = Math.min(1, f.t + dt / f.T);
+      s = f.t;
+      this.#home(f);
+      yaw -= f.side * 0.2;
+      set(SWING, smooth(s), Math.sin(s * Math.PI) * f.lift, 0);
+    } else {
+      s = phase >= f.s0 ? (phase - f.s0) / (1 - f.s0) : 1;
+      f.t = s;
+      const left = s < 1 ? (1 - phase) / g.rate : 0;
+      const v0 = Math.max(0, g.v);
+      const v1 = g.to > g.pace ? Math.min(g.to, g.pace + EASY.up * left) : Math.max(g.to, g.pace - EASY.stop * left);
+      const turn = clamp(g.spin * left, -0.9, 0.9);
+      const go = yawDir(this.yaw + turn * 0.5, V3);
+      const way = (v0 + v1) * 0.5 * left;
+      const front = frontOf(v1) * smooth(v1 / 0.7);
+      const beside = f.side * lerp(0.1, besideOf(v1), smooth(v1 / 0.8)) - g.side;
+      const there = yawDir(this.yaw + turn, V2);
+      yaw += turn - f.side * lerp(0.13, 0.05, runs(g.v));
+      const x = pelvis.x + go[0] * way + ground.vx * left + there[0] * front - there[2] * beside;
+      const z = pelvis.z + go[2] * way + ground.vz * left + there[2] * front + there[0] * beside;
+      this.#onFloor(f, x, z);
+      swingOf(s, g.v, SWING);
+    }
+    if (f.t >= 1) {
+      f.p = [f.to[0], f.to[1], f.to[2]];
+      f.base = f.to[1] - BALL.sole;
+      f.yaw = yaw;
+      f.heel = 0;
+      f.s0 = -1;
+      set(f.now, f.p[0], f.p[1], f.p[2]);
+      return;
+    }
+    let k = SWING[0];
+    const rise = f.to[1] - f.from[1];
+    f.base = f.p[1] - BALL.sole + (f.to[1] - f.p[1]) * k;
+    // Up a step the foot goes up first and then over; down a step it is the other way round.
+    const ky = rise > 0.02 ? smooth(Math.min(1, s / 0.45)) : rise < -0.12 ? smooth((s - 0.35) / 0.65) : k;
+    const y = f.from[1] + rise * ky + SWING[1];
+    if (f.to[1] - f.p[1] > 0.05 && s < 0.9) {
+      // Its edge is in the way until the foot is above it.
+      const d = yawDir(f.yaw, V3);
+      k = Math.min(k, f.way + 9 * dt);
+      const edge = this.sim.ground.floor(lerp(f.from[0], f.to[0], k) + d[0] * 0.17, lerp(f.from[2], f.to[2], k) + d[2] * 0.17, f.to[1] + 0.3);
+      if (edge !== null && edge.y + BALL.sole > y) k = f.way;
+    }
+    f.way = k;
+    const out = f.side * SWING[2];
+    const { r } = this.fr;
+    set(f.now, lerp(f.from[0], f.to[0], k) + r[0] * out, y, lerp(f.from[2], f.to[2], k) + r[2] * out);
+    f.yaw += wrapAngle(yaw - f.yaw) * Math.min(1, dt * 9);
+    f.heel = 0;
   }
 
   // Feet stay planted until the body has moved too far, then step: no skating.
@@ -2297,8 +2864,31 @@ export class Fighter {
     this.spot(-x, 0.5 - y, this.input.yaw, act.b);
   }
 
+  // Into the coat for the weapon and up with it, or the other way round. Bare hands only go up.
+  #coat(act, S, side, dt) {
+    const { fr, hold } = this;
+    const { w } = act;
+    const k = act.t / act.T.coat;
+    const at = act.kind === 'draw' ? AWAY.grasp : 1 - AWAY.grasp;
+    if (w === null) return ease(hold, HOLD_B, 16 * dt);
+    const first = Math.min(1, k / at);
+    const then = clamp((k - at) / (1 - at), 0, 1);
+    if (act.kind === 'draw') {
+      if (!act.done) return blendHold(act.from, coatHold(w, fr, side, false, HOLD_A), smooth(first), hold);
+      if (onBack(w) && then < 0.5) return blendHold(act.from, coatHold(w, fr, side, true, HOLD_A), smooth(then * 2), hold);
+      if (onBack(w)) return blendHold(coatHold(w, fr, side, true, HOLD_A), HOLD_B, smooth(then * 2 - 1), hold);
+      blendHold(act.from, HOLD_B, smooth(then), hold);
+      return mad(hold.h, fr.f, 0.12 * Math.sin(then * Math.PI), hold.h); // out in front, not through the belly
+    }
+    if (onBack(w) && first < 0.5) return blendHold(act.from, coatHold(w, fr, side, true, HOLD_A), smooth(first * 2), hold);
+    if (onBack(w)) return blendHold(coatHold(w, fr, side, true, HOLD_A), coatHold(w, fr, side, false, HOLD_C), smooth(first * 2 - 1), hold);
+    blendHold(act.from, coatHold(w, fr, side, false, HOLD_A), smooth(first), hold);
+    return mad(hold.h, fr.f, 0.1 * Math.sin(first * Math.PI), hold.h);
+  }
+
   #arms(dt, soft, flop) {
     const { fr, act, w } = this;
+    this.gait.hung = -1;
     const side = this.hand;
     const S = this.#shoulder(side || 1, V5);
     const aim = norm(sub(this.look, S, V9), V9, fr.f);
@@ -2324,6 +2914,9 @@ export class Fighter {
     } else if (!act || act.kind === 'crouch' || act.kind === 'butt') {
       ease(hold, HOLD_B, 13 * dt);
       if (act) fling = 0.8;
+    } else if (act.phase === 'coat') {
+      this.#coat(act, S, side || 1, dt);
+      omega = 40;
     } else if (act.kind === 'cock') {
       this.#cockLine(act);
       this.#swing(act, S, 0.02, side || 1, HOLD_A);
@@ -2408,7 +3001,7 @@ export class Fighter {
     const { dangling } = this.cond;
     const pair = w.kind === 'gun' && w.grip2 === null;
     const can = side && this.weapon && !this.isOff(fore) && this.stun <= 0 && dangling < 1 && this.aid <= 0;
-    const both = can && (pair ? !this.guard && (!act || act.kind === 'gun') : w.grip2 !== null && act?.kind !== 'throw' && !(w.kind === 'gun' && act?.kind === 'slash'));
+    const both = can && (pair ? !this.guard && (!act || act.kind === 'gun') : w.grip2 !== null && act?.kind !== 'throw' && act?.kind !== 'tuck' && !(w.kind === 'gun' && act?.kind === 'slash'));
     this.both = clamp(this.both + (both ? 9 : -9) * dt, 0, 1);
     const S2 = this.#shoulder(other, V7);
     const grip = add(S, hold.h, V6);
@@ -2450,6 +3043,41 @@ export class Fighter {
       }
       this.#arm(other, S2, V8, (both ? Math.max(omega, 24) : 20) * soft * flop, both ? strong : 3000, dt);
     }
+  }
+
+  // Arms that hang and swing. From wherever the hands were they get there in a moment.
+  #hang(dt) {
+    const { gait: g, fr, hold } = this;
+    if (g.hung < 0) g.hung = 0;
+    const fresh = g.hung === 0;
+    const k = 1 - smooth(g.hung / EASY.ease);
+    g.hung += dt;
+    const main = this.hand || 1;
+    // They swing in a plane between where the hips and where the shoulders look.
+    const d = yawDir(this.yaw + this.spine.twist * 0.6, V9);
+    const idle = Math.sin(this.sim.time * 1.5 + this.id) * (1 - g.go);
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? 1 : -1;
+      const at = side === main ? hold.h : this.free;
+      const off = g.hands[i];
+      const phase = side > 0 ? g.phase : (g.phase + 0.5) % 1;
+      const bad = this.cond.dangling > 0 && side !== main ? 0.3 : 1;
+      const { h, e } = armOf(ARM, phase, g.v, g.go * bad, this.walk, side > 0, idle * side);
+      const right = [-d[2] * side, 0, d[0] * side];
+      set(V8, d[0] * h[0] + right[0] * h[1], h[2], d[2] * h[0] + right[2] * h[1]);
+      if (fresh) sub(at, V8, off);
+      mad(V8, off, k, at);
+      if (this.isOff(side > 0 ? PART.ARM_R : PART.ARM_L)) continue;
+      const S = this.#shoulder(side, V5);
+      add(S, at, V6);
+      set(V2, d[0] * e[0] + right[0] * e[1], e[2], d[2] * e[0] + right[2] * e[1]);
+      limb(S, V6, UPPER_ARM, FOREARM, this.#swivel(side, S, V6, dt), -1, QA, QB, V3);
+      this.#steer(side > 0 ? PART.ARM_R : PART.ARM_L, QA, 24, 3000, dt);
+      this.#steer(side > 0 ? PART.FORE_R : PART.FORE_L, QB, 29, 3900, dt);
+    }
+    this.both = Math.max(0, this.both - 9 * dt);
+    setQ(this.wq0, this.wq1[0], this.wq1[1], this.wq1[2], this.wq1[3]);
+    qZY(hold.z, hold.y, this.wq1);
   }
 
   // The main hand slides along the haft of an axe: up to the head to lift it, down to the other hand as it falls.
@@ -2536,7 +3164,6 @@ export class Fighter {
   // never through that line, or it would flip over in an instant.
   #elbow(side, S, target, dt) {
     const { act, fr } = this;
-    const pole = this.poles[side > 0 ? 0 : 1];
     const main = side === this.hand;
     const swing = act && (act.kind === 'slash' || act.kind === 'cock');
     if (swing && (main || (this.w.grip2 !== null && this.weapon))) {
@@ -2545,10 +3172,16 @@ export class Fighter {
     } else if (act && (act.kind === 'stab' || act.kind === 'stoop') && main) stabPole(fr, side, V2);
     else if (act && act.kind === 'throw' && main) throwPole(fr, side, V2);
     else elbowPole(fr, side, V2);
+    return this.#swivel(side, S, target, dt);
+  }
+
+  // Turns an elbow towards V2.
+  #swivel(side, S, target, dt) {
+    const pole = this.poles[side > 0 ? 0 : 1];
     norm(sub(target, S, V1), V1, DOWN);
     mad(pole, V1, -dot(pole, V1), pole);
     mad(V2, V1, -dot(V2, V1), V2);
-    if (len(V2) < 0.1) return norm(pole, pole, fr.f); // the arm points that way itself: stay as we are
+    if (len(V2) < 0.1) return norm(pole, pole, this.fr.f); // the arm points that way itself: stay as we are
     norm(V2, V2);
     if (len(pole) < 0.05) return set(pole, V2[0], V2[1], V2[2]);
     norm(pole, pole);
@@ -2598,5 +3231,8 @@ const V6 = [0, 0, 0];
 const V7 = [0, 0, 0];
 const V8 = [0, 0, 0];
 const V9 = [0, 0, 0];
+const SWING = [0, 0, 0];
+const ARM = newArm();
 const HOLD_A = makeHold();
 const HOLD_B = makeHold();
+const HOLD_C = makeHold();

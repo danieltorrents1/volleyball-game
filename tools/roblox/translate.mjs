@@ -17,21 +17,26 @@ import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SHARED = path.join(HERE, '../../shared');
+const ROOT = path.join(HERE, '../..');
+const SHARED = path.join(ROOT, 'shared');
 
 /** What a Roblox game needs. Left out: room.js (who is connected: Roblox does that), qr.js, bytes.js (see bytes.luau). */
-export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'cast', 'grind', 'life', 'intent', 'pose', 'physics', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'awards', 'match', 'progress', 'skeleton', 'grip', 'figure', 'drill'];
+export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'awards', 'match', 'progress', 'skeleton', 'grip', 'figure', 'drill'];
 const BY_HAND = ['bytes'];
+/** What else a place needs (place.mjs): the parts of the page that know nothing about browsers. Paths from the top of the project. */
+export const CLIENT = ['client/net/timeline.js', 'client/camera.js', 'client/lock.js', 'client/pilot.js', 'client/input/aim.js', 'client/input/mark.js', 'client/input/strokes.js'];
 
 const RESERVED = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while continue type export math table string bit32 buffer next select error pcall assert require script setmetatable getmetatable rawget print tostring tonumber JS self'.split(' '));
 const KEYWORDS = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while'.split(' '));
 /** Methods of arrays and strings: functions of the runtime, called with the array as the first argument. */
-const BUILT_IN = new Set('push pop shift map filter forEach slice splice find findLast findIndex some every sort includes indexOf reduce join fill flatMap at concat keys subarray reverse startsWith endsWith toLowerCase toUpperCase trim replace split'.split(' '));
+const BUILT_IN = new Set('push pop shift map filter forEach slice splice find findLast findIndex findLastIndex some every sort includes indexOf reduce join fill flatMap at concat keys subarray reverse startsWith endsWith toLowerCase toUpperCase trim replace split'.split(' '));
 const MATH = { floor: 'math.floor', ceil: 'math.ceil', abs: 'math.abs', sqrt: 'math.sqrt', sin: 'math.sin', cos: 'math.cos', tan: 'math.tan', atan2: 'math.atan2', acos: 'math.acos', asin: 'math.asin', atan: 'math.atan', exp: 'math.exp', log: 'math.log', max: 'math.max', min: 'math.min', sign: 'math.sign', round: 'JS.round', hypot: 'JS.hypot', trunc: 'JS.trunc', pow: 'math.pow' };
 const BITS = { '&': 'bit32.band', '|': 'bit32.bor', '^': 'bit32.bxor', '<<': 'bit32.lshift' };
 const LEVEL = { or: 1, and: 2, '==': 3, '..': 4, '+': 5, '*': 6, unary: 7, '^': 8, atom: 9 };
 const NUMBERS = new Set(['-', '*', '/', '%', '**', '&', '|', '^', '<<', '>>', '>>>']);
 const COMPARES = new Set(['<', '>', '<=', '>=', '===', '!==', '==', '!=']);
+
+const TYPED = /^(Float32|Float64|Uint8|Uint16|Int16|Int32)Array$/;
 
 class Unsupported extends Error {}
 
@@ -39,12 +44,13 @@ class Unsupported extends Error {}
 export function readAll(names = MODULES) {
   const files = names.map((which) => {
     const name = path.basename(which, '.js');
-    const text = readFileSync(which === name ? path.join(SHARED, `${name}.js`) : which, 'utf8');
+    const where = which === name ? path.join(SHARED, `${name}.js`) : path.resolve(ROOT, which);
+    const text = readFileSync(where, 'utf8');
     const comments = [];
     const ast = acorn.parse(text, { ecmaVersion: 2023, sourceType: 'module', locations: true, onComment: comments });
-    return { name, text, ast, comments };
+    return { name, text, ast, comments, from: path.relative(ROOT, where).split(path.sep).join('/') };
   });
-  const known = { methods: new Set(), getters: new Set(), plain: new Set(), functions: new Set(), numeric: new Set() };
+  const known = { methods: new Set(), getters: new Set(), plain: new Set(), functions: new Set(), numeric: new Set(), typed: new Set() };
   const nameOf = (n) => (n.type === 'Identifier' || n.type === 'PrivateIdentifier' ? n.name : n.type === 'Literal' ? String(n.value) : null);
   const target = (n) => (n.type === 'Identifier' ? n.name : n.type === 'MemberExpression' && !n.computed ? n.property.name : null);
   const numeric = (n) => {
@@ -54,6 +60,7 @@ export function readAll(names = MODULES) {
   const isNumber = (n) => n && ((n.type === 'Literal' && (typeof n.value === 'number' || typeof n.value === 'string')) || n.type === 'TemplateLiteral' || (n.type === 'BinaryExpression' && !COMPARES.has(n.operator)) || (n.type === 'UnaryExpression' && '-+~'.includes(n.operator)) || (n.type === 'ConditionalExpression' && (isNumber(n.consequent) || isNumber(n.alternate))) || (n.type === 'LogicalExpression' && (isNumber(n.left) || isNumber(n.right))) || (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.object.name === 'Math'));
   const given = (to, value) => {
     if (to && isNumber(value)) numeric(to);
+    if (to && value?.type === 'NewExpression' && TYPED.test(value.callee.name) && target(to)) known.typed.add(target(to));
   };
   const method = (n) => {
     if (n.kind === 'get') known.getters.add(n.key.name);
@@ -106,8 +113,8 @@ export function translate(file, known) {
 }
 
 class Writer {
-  constructor({ name, text, ast, comments }, known) {
-    Object.assign(this, { name, text, ast, comments, known });
+  constructor({ name, text, ast, comments, from = `shared/${name}.js` }, known) {
+    Object.assign(this, { name, text, ast, comments, known, from });
     this.out = [];
     this.depth = 0;
     this.count = 0;
@@ -116,7 +123,7 @@ class Writer {
   }
 
   fail(n, why) {
-    throw new Unsupported(`shared/${this.name}.js:${n.loc.start.line}: ${why}: ${this.text.slice(n.start, n.end).split('\n')[0].slice(0, 90)}`);
+    throw new Unsupported(`${this.from}:${n.loc.start.line}: ${why}: ${this.text.slice(n.start, n.end).split('\n')[0].slice(0, 90)}`);
   }
 
   line(s) {
@@ -153,6 +160,11 @@ class Writer {
     return KEYWORDS.has(name) || !/^[A-Za-z_]\w*$/.test(name) ? `[${this.string(name)}]` : `.${name}`;
   }
 
+  /** A method may not be called like a word of Luau: s:end() cannot be written. */
+  method(name) {
+    return KEYWORDS.has(name) ? `${name}_` : name;
+  }
+
   key(n) {
     return n.type === 'PrivateIdentifier' ? `_${n.name}` : n.name;
   }
@@ -184,7 +196,7 @@ class Writer {
     this.line('--!nocheck');
     this.line('--!native');
     this.line('--!optimize 2');
-    this.line(`-- Made from shared/${this.name}.js by tools/roblox/translate.mjs. Change it there, not here.`);
+    this.line(`-- Made from ${this.from} by tools/roblox/translate.mjs. Change it there, not here.`);
     if (first) this.remarks(first);
     this.line('local JS = require(script.Parent.runtime)');
     for (const n of imports) {
@@ -578,7 +590,7 @@ class Writer {
       if (m.type !== 'MethodDefinition' || (m.static && m.kind !== 'method')) this.fail(m, 'only methods and fields');
       this.line('');
       this.remarks(m);
-      const own = m.kind === 'constructor' ? '_init' : m.kind === 'get' ? `get_${this.key(m.key)}` : m.kind === 'set' ? `set_${this.key(m.key)}` : this.key(m.key);
+      const own = m.kind === 'constructor' ? '_init' : m.kind === 'get' ? `get_${this.key(m.key)}` : m.kind === 'set' ? `set_${this.key(m.key)}` : this.method(this.key(m.key));
       this.line(`function ${name}${m.static ? '.' : ':'}${own}(${this.params(m.value)})`);
       this.body(m.value, m === make ? start : null);
       this.line('end');
@@ -611,8 +623,9 @@ class Writer {
     }
     if (left.type === 'MemberExpression' && !left.computed && left.property.name === 'length') {
       const o = this.value(left.object);
-      this.line(`JS.cut(${o}, ${this.value(right)})`);
-      return null;
+      const code = right.type === 'AssignmentExpression' ? this.assign(right, true) : this.value(right);
+      this.line(`JS.cut(${o}, ${code})`);
+      return wanted ? code : null;
     }
     // One place, worked out once.
     let to = this.place(left);
@@ -1051,7 +1064,7 @@ class Writer {
   _NewExpression(n) {
     const { name } = n.callee;
     const args = n.arguments;
-    if (/^(Float32|Float64|Uint8|Uint16|Int16|Int32)Array$/.test(name)) return `JS.zeros(${this.value(args[0])})`;
+    if (TYPED.test(name)) return `JS.zeros(${this.value(args[0])})`;
     if (name === 'Map' || name === 'Set') return `JS.${name}.new(${this.args(args)})`;
     return `${this.id(name)}.new(${this.args(args)})`;
   }
@@ -1092,7 +1105,9 @@ class Writer {
     const own = this.known.methods.has(name);
     const rest = this.args(n.arguments);
     if (BUILT_IN.has(name)) return own ? `JS.call(${o}, "${name}"${rest ? `, ${rest}` : ''})` : `JS.${name}(${o}${rest ? `, ${rest}` : ''})`;
-    if (own || ['get', 'set', 'has', 'add', 'delete', 'clear', 'values', 'entries'].includes(name)) return `${o}:${name}(${rest})`;
+    // Lists of plain numbers are plain tables here, so nobody but us can copy one into another.
+    if (name === 'set' && this.known.typed.has(c.object.type === 'MemberExpression' ? c.object.property.name : c.object.name)) return `JS.put(${o}, ${rest})`;
+    if (own || ['get', 'set', 'has', 'add', 'delete', 'clear', 'values', 'entries'].includes(name)) return `${o}:${this.method(name)}(${rest})`;
     return `${o}${this.dot(name)}(${rest})`;
   }
 }
@@ -1119,10 +1134,20 @@ function inPattern(p) {
   return [];
 }
 
-/** All modules as { name: text }, those written by hand included. */
-export function everything(names = MODULES) {
+/**
+ * All modules as { name: text }, those written by hand included. more: paths of others that build on them. They do not
+ * change a letter in the first ones, so what check.mjs has proved stays proved.
+ */
+export function everything(names = MODULES, more = []) {
   const { files, known } = readAll(names);
   const made = Object.fromEntries(files.map((f) => [f.name, translate(f, known)]));
+  if (more.length) {
+    const all = readAll([...names, ...more]);
+    for (const f of all.files.slice(names.length)) {
+      if (made[f.name]) throw new Unsupported(`two modules called ${f.name}`);
+      made[f.name] = translate(f, all.known);
+    }
+  }
   for (const name of ['runtime', ...BY_HAND]) made[name] = readFileSync(path.join(HERE, `${name}.luau`), 'utf8');
   return made;
 }

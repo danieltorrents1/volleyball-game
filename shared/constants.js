@@ -2,7 +2,7 @@
 // Units: metres, seconds, kilograms, radians. Right-handed axes with y UP.
 // In the bind pose a fighter stands at the origin facing +z, so their right hand is at -x.
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
@@ -18,6 +18,7 @@ export const BTN = {
   GRAB: 8, // picks up, headbutts, throws; holding it is first aid
   FLOP: 16,
   HYPE: 32, // spend a full meter of it
+  DRAW: 64, // the weapon out of the coat, or back into it
 };
 
 /** Indexes into every `parts` array. */

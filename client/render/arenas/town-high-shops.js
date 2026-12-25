@@ -66,8 +66,8 @@ export const SHOPS = {
   },
 };
 
-/** What stands beside a house, for its flanks and its back: 1 = nobody, so all of it shows; a number of metres = shows from there on. [left, right], seen from the street. */
+/** From what height on the two sides of a house show: 0 = all of it, nobody stands beside it; 99 = never. [left, right], seen from the street. */
 export const FLANKS = {
   vinyl: [0, 7.3], chicken: [0, 0], cafe: [9, 0], phones: [0, 9], tools: [9, 0], norf: [9, 9], barber: [6.3, 9], basko: [0, 99],
-  chippy: [7.3, 9], hair: [9, 0], parcels: [0, 0], doner: [0, 9], saris: [9, 0], quid: [0, 9], mithai: [9, 9], empty: [9, 5],
+  chippy: [7.3, 9], hair: [9, 0], parcels: [0, 0], doner: [0, 9], saris: [9, 0], quid: [0, 9], mithai: [9, 9], empty: [9, 7.6],
 };

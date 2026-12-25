@@ -13,8 +13,9 @@
 /**
  * start: of somebody new; bots: by level, for good. k: how much one fight can move; far: a difference that makes it ten to one. fights: fair ones until
  * beating somebody is worth anything; least: a win that brings less does not count. walks: from here on people walk differently.
+ * row: of all that somebody dodges or parries in one fight no more than this counts for a street name.
  */
-export const WORD = { start: 900, floor: 100, top: 3000, bots: [800, 1000, 1200, 1400], k: 32, far: 400, fights: 5, least: 2, walks: [1150, 1300, 1450, 1600] };
+export const WORD = { start: 900, floor: 100, top: 3000, bots: [800, 1000, 1200, 1400], k: 32, far: 400, fights: 5, least: 2, walks: [1150, 1300, 1450, 1600], row: 5 };
 
 /** How they carry themselves: 0 like anybody, 4 like nobody else. */
 export const walkOf = (word) => WORD.walks.filter((n) => word >= n).length;
@@ -63,8 +64,8 @@ export function dirtied(save) {
 
 /** The order never changes: `marks` of a save counts by it. first: who has it on the first day, and with what. */
 export const NAMES = [
-  { key: 'ghost', name: 'the Ghost', first: ['Priya', 5] }, // blows dodged in a row
-  { key: 'wall', name: 'the Wall', first: ['Big Harj', 5] }, // parries in a row without being cut
+  { key: 'ghost', name: 'the Ghost', first: ['Priya', 5] }, // blows dodged in a row, in fights that were won
+  { key: 'wall', name: 'the Wall', first: ['Big Harj', 5] }, // parries in a row without being cut, the same
   { key: 'lefty', name: 'Lefty', first: ['Smiley', 1] }, // fair wins in one life with the right arm gone
   { key: 'hands', name: 'Hands', first: ['Big Kev', 3] }, // fair wins in one life with bare hands
   { key: 'gent', name: 'the Gent', first: ['Adeer Farah', 4] }, // let go one after the other
@@ -79,12 +80,15 @@ export const LAST_LEGS = 15;
 /** face: a number for a person, 0 = one of the cast. */
 export const newRecords = () => NAMES.map((n) => ({ who: n.first[0], face: 0, n: n.first[1] }));
 
-/** Is n better than the record for mark number i? Then it is theirs. Returns true if the name has gone to somebody else. */
-export function claim(records, i, who, face, n) {
+/**
+ * Is n better than the record for mark number i? Then it is theirs. step: how much of it the town has just seen with its own eyes. A record never
+ * goes up by more than that, whatever somebody says they have done elsewhere. Returns true if the name has gone to somebody else.
+ */
+export function claim(records, i, who, face, n, step) {
   const r = records[i];
   if (n <= r.n) return false;
   const news = r.face !== face || r.who !== who;
-  records[i] = { who, face, n };
+  records[i] = { who, face, n: Math.min(n, r.n + step) };
   return news;
 }
 
@@ -110,6 +114,26 @@ export function foxGoesTo(seats) {
 /** Has somebody kept it longer than whoever is on the plinth? */
 export const earnsStatue = (statue, secs) => secs >= FOX.first && (statue === null || secs > statue.secs);
 
+const KEPT = 24; // so many people the town remembers in connection with the fox
+/** The town counts for itself how long the fox has kept somebody company. Adds secs to that and returns how long it is in all. */
+export function keeps(town, face, secs) {
+  let one = town.kept.find((o) => o.face === face);
+  if (!one) {
+    if (town.kept.length >= KEPT) {
+      // Whoever has had it for the shortest time is forgotten.
+      let least = 0;
+      town.kept.forEach((o, i) => {
+        if (o.secs < town.kept[least].secs) least = i;
+      });
+      town.kept.splice(least, 1);
+    }
+    one = { face, secs: 0 };
+    town.kept.push(one);
+  }
+  one.secs += secs;
+  return one.secs;
+}
+
 // ------------------------------------------------------------------------------------------------
 // What the town remembers when everybody has gone home
 
@@ -117,8 +141,11 @@ const whole = (n, most) => (typeof n === 'number' && n > 0 && n <= 2 ** 53 ? Mat
 const text = (s) => (typeof s === 'string' ? s.slice(0, 24) : '');
 const few = (v, n) => Array.from({ length: n }, (_, i) => whole(Array.isArray(v) ? v[i] : 0, 99));
 
-/** walls: as newWalls in jobs.js makes them. cage: whatever cage.js wants to be remembered. */
-export const newTown = (walls) => ({ v: 1, records: newRecords(), statue: null, walls, cage: null });
+/**
+ * walls: as newWalls in jobs.js makes them. fox: the face of whoever had it last, 0 = nobody or a bot; kept: [{ face, secs }] for how long people have had it.
+ * cage: whatever cage.js wants to be remembered.
+ */
+export const newTown = (walls) => ({ v: 1, records: newRecords(), statue: null, walls, fox: 0, kept: [], cage: null });
 
 /** The same out of whatever was stored. */
 export function fitTown(v, walls) {
@@ -141,6 +168,10 @@ export function fitTown(v, walls) {
       if (!by || typeof by !== 'object' || whole(by.key, 2 ** 53) === 0) continue;
       w.by = { key: whole(by.key, 2 ** 53), name: few(by.name, 2), color: whole(by.color, 99), face: whole(by.face, 2 ** 53), who: text(by.who), hat: whole(by.hat, 99), skin: whole(by.skin, 99) };
     }
+  }
+  town.fox = whole(v.fox, 2 ** 53);
+  if (Array.isArray(v.kept)) {
+    for (const o of v.kept.slice(0, KEPT)) if (o && typeof o === 'object' && whole(o.face, 2 ** 53) > 0) town.kept.push({ face: whole(o.face, 2 ** 53), secs: whole(o.secs, 1e9) });
   }
   if (v.cage && typeof v.cage === 'object') town.cage = v.cage;
   return town;

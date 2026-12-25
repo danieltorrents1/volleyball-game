@@ -3,10 +3,22 @@
 // everybody is, and get back which way to walk.
 //
 // There is no luck in it: who goes where, and when, follows from the number of the person and the order of their errands.
+import { paceOf } from './gait.js';
 import { DOORS, PLACES, ROUNDS, WAYS } from './town.js';
 
 /** How fast they go: share of the stick. A stroll, a jog, and somebody who walks about with a weapon out. */
 export const PACE = { stroll: 0.5, jog: 1, prowl: 0.45 };
+/** How far to push the stick for so many m/s, with the weapon in the coat. */
+export function stickFor(v) {
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 24; i++) {
+    const m = (low + high) / 2;
+    if (paceOf(m) < v) low = m;
+    else high = m;
+  }
+  return high;
+}
 /** turn: this near to a corner they go on to the next one. there: this near to the end they stand. slow, sure: seconds without getting anywhere
  *  until they try a step aside, and until they look for another way. side: how long such a step lasts. */
 const WALK = { turn: 0.6, there: 0.4, slow: 0.7, sure: 4, side: 0.55 };
@@ -193,8 +205,8 @@ const DAYS = [
   ['norf 12', 'gym 18', 'doner 9', 'laces 11', 'board 6', 'tube'],
   ['run', 'cafe 12', 'tools 11', 'run', 'busk 12', 'tube'],
 ];
-/** What Nan does on a day when the shop minds itself: a round to the statue, where she sits down for a while. */
-const NAN = ['statue 40', 'cafe 15', 'laces 9', 'statue 45', 'tools 20'];
+/** What Nan does on a day when the shop minds itself: a round to the statue, where she sits down for a while, and over the bridge to the Wharf, because she likes a bargain. */
+const NAN = ['statue 40', 'busk 12', 'boot 16', 'cafe 15', 'kicks 8', 'statue 45', 'laces 9', 'boot 12'];
 export const NANS = 'Nan';
 /** Where one stands to look at the statue. */
 const STATUE = [-32, -12.1];

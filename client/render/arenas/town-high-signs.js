@@ -295,6 +295,9 @@ export const PAPERS = {
     rect(c, w * 0.08, h * 0.74, w * 0.84, h * 0.2, '#e4e0d2');
     words(c, 'STAND BACK. IT WILL NOT', w / 2, h * 0.84, w * 0.76, h * 0.05, '#5b5a55');
   }],
+  cctv: [0.84, 0.5, 125, plate('#f0c25a', [['SMILE', 0.27, 0.32, INK, 0.7], ['CAMERAS ALL THE WAY FROM HERE', 0.56, 0.13, INK], ['FIX YOUR HAIR', 0.8, 0.13, RED]])],
+  'no-cctv': [0.84, 0.5, 125, plate('#f4f1e8', [['CAMERAS END HERE', 0.27, 0.2, INK], ['GOOD LUCK', 0.57, 0.27, RED], ['THE COUNCIL', 0.84, 0.1, '#5b5a55']], { edge: RED })],
+  flowers: [2.3, 0.34, 120, plate('#1f5a4c', [['SORRY FLOWERS', 0.38, 0.42, '#ffe9b8'], ['FOR WHATEVER IT WAS YOU DID', 0.79, 0.19, WHITE]])],
   boxing: [1.4, 0.32, 140, plate('#15131d', [['PEOPLE WHO SIT HERE WAIT', 0.5, 0.34, '#f0c25a']])],
   // Shop doors
   open: [0.44, 0.2, 200, (c, w, h) => { rect(c, 0, 0, w, h, '#120e0e'); words(c, 'OPEN', w / 2, h / 2, w * 0.78, h * 0.5, '#ff6a48', { widest: 1.4 }); }],

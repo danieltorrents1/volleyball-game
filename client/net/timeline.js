@@ -1,9 +1,10 @@
 // Turns the host's snapshots, which arrive unevenly, into one smooth picture per frame: the `view` that renderer,
 // sound, camera and controls share. It always shows the very recent past, just far enough back that the next
 // snapshot has nearly always arrived.
-import { DT, PART_COUNT, PHASE, clamp, wrapAngle } from '../../shared/constants.js';
+import { ANKLE, DT, PART, PART_COUNT, PHASE, clamp, wrapAngle } from '../../shared/constants.js';
 import { Ground, HOME, MAPS, PADS, padDelivery, padNext } from '../../shared/maps.js';
 import { ALSO, FLAG, assemble } from '../../shared/protocol.js';
+import { turn } from '../../shared/rig.js';
 import { WEAPONS, WEAPON_LIST } from '../../shared/weapons.js';
 
 const STEP = DT * 1000;
@@ -12,6 +13,7 @@ const LONGEST = 160; // ms: never show anything older than this
 const STALE = 1000; // ms after which an event is old news
 const SPARE = 3; // ms on top of what the network seems to need
 const PACE = 0.82; // metres between two footsteps
+const LEAPS = 3; // metres: whoever is this much further on in the next snapshot has not walked there
 const REACH = 1.35; // how far Grab reaches: the same as in shared/sim.js
 
 export class Timeline {
@@ -24,6 +26,7 @@ export class Timeline {
     this.queue = []; // events that have arrived but not happened yet
     this.news = []; // what happens in this frame
     this.actors = new Map();
+    this.frames = 0;
     this.loose = new Map();
     this.bullets = new Map();
     this.offset = null; // host time minus our clock, for the packets that travelled fastest
@@ -142,13 +145,18 @@ export class Timeline {
     view.ground.at(view.t, view.dt);
 
     view.fighters.length = 0;
+    this.frames++;
     for (const fa of a.fighters) {
       let v = this.actors.get(fa.id);
-      if (!v) this.actors.set(fa.id, (v = newActor(fa)));
-      this.#pose(v, fa, b.fighters.find((o) => o.id === fa.id) || fa, k, span);
+      // On a big map people walk out of the picture and back into it somewhere else: then nothing of before counts.
+      if (!v || v.seen !== this.frames - 1) this.actors.set(fa.id, (v = newActor(fa)));
+      v.seen = this.frames;
+      const fb = b.fighters.find((o) => o.id === fa.id) || fa;
+      const there = apart(fa.root, fb.root) < LEAPS;
+      this.#pose(v, fa, there ? fb : fa, k, span);
       view.fighters.push(v);
     }
-    if (this.actors.size > view.fighters.length + 4) for (const id of this.actors.keys()) if (!a.fighters.some((f) => f.id === id)) this.actors.delete(id);
+    if (this.actors.size > view.fighters.length + 4) for (const [id, v] of this.actors) if (v.seen !== this.frames) this.actors.delete(id);
     for (const v of view.fighters) this.#gaze(v);
     this.#steps(dt);
 
@@ -157,7 +165,8 @@ export class Timeline {
     let reach = REACH;
     view.items.length = 0;
     for (const ia of a.items) {
-      const ib = b.items.find((o) => o.id === ia.id) || ia;
+      let ib = b.items.find((o) => o.id === ia.id) || ia;
+      if (apart(ia.p, ib.p) > LEAPS) ib = ia;
       let it = this.loose.get(ia.id);
       if (!it) this.loose.set(ia.id, (it = { id: ia.id, w: 0, p: [0, 0, 0], q: [0, 0, 0, 1], flying: false, stuck: false, fist: false, near: false }));
       mix3(ia.p, ib.p, k, it.p);
@@ -254,6 +263,8 @@ export class Timeline {
     v.mercy = also(ALSO.MERCY); // somebody lies at their feet: strike to finish, Grab to spare
     v.spared = also(ALSO.SPARED);
     v.stoop = also(ALSO.STOOP); // bent over a weapon, back open
+    v.away = also(ALSO.AWAY); // hands down, the weapon in the coat
+    v.walk = fa.walk; // how they walk then: 0 to 4
     v.aid = v.aiding ? fa.aid + (Math.max(fb.aid, fa.aid) - fa.aid) * k : 0;
     v.hyped = fa.hyped;
     v.hype = fa.hype;
@@ -283,6 +294,7 @@ export class Timeline {
   #steps(dt) {
     for (const v of this.view.fighters) {
       const speed = Math.hypot(v.vel[0], v.vel[2]);
+      if (this.#treads(v, dt, speed)) continue;
       if (!v.alive || v.down || v.air || speed < 1.1) {
         v.walked = Math.min(v.walked, PACE * 0.6);
         continue;
@@ -292,6 +304,26 @@ export class Timeline {
       v.walked -= PACE;
       this.news.push({ k: 'step', p: [v.pos[6], v.pos[7] - 0.9, v.pos[8]], f: v.id, v: speed });
     }
+  }
+
+  // People who walk about really put one foot down after the other, so the sound comes from there: the moment a foot stops.
+  #treads(v, dt, speed) {
+    const on = v.away && v.alive && !v.down && !v.air && dt > 0;
+    for (let i = 0; i < 2; i++) {
+      const shin = i === 0 ? PART.SHIN_R : PART.SHIN_L;
+      turn(v.rot, shin, ANKLE, SOLE);
+      for (let n = 0; n < 3; n++) SOLE[n] += v.pos[shin * 3 + n];
+      const was = v.feet[i];
+      const pace = was.gone < 0 ? 0 : Math.hypot(SOLE[0] - was.p[0], SOLE[2] - was.p[2]) / Math.max(dt, 1e-3) / Math.max(this.view.slow, 0.05);
+      was.p[0] = SOLE[0];
+      was.p[1] = SOLE[1];
+      was.p[2] = SOLE[2];
+      was.gone = on ? Math.max(0, was.gone) + pace * dt * this.view.slow : 0;
+      if (!on || pace > speed * 0.4 || was.gone < 0.25) continue;
+      was.gone = 0;
+      if (speed > 0.5) this.news.push({ k: 'step', p: [SOLE[0], SOLE[1] - 0.07, SOLE[2]], f: v.id, v: speed });
+    }
+    return on;
   }
 
   // What stands on the pads follows from the timetable; the host only says whether it is still there.
@@ -321,7 +353,9 @@ export class Timeline {
 }
 
 const ROOT = [0, 0, 0];
+const SOLE = [0, 0, 0];
 const CUT = new Float32Array(PART_COUNT * 3);
+const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 
 /** On a team everybody wears its colour. */
 export const colorOf = (p) => (!p ? 0 : p.team >= 0 ? p.team : p.color);
@@ -330,7 +364,7 @@ const newActor = (f) => ({
   id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, stamina: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1, ammo: 0, fuel: 1,
   alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, wanted: false,
   stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, face: false, sore: false, aiding: false, floor: false, mercy: false, spared: false, stoop: false, aid: 0, hyped: 0, hype: 0, wounds: 0, mended: 0, gush: 0, doll: f.doll, kit: f.kit, worn: f.worn,
-  vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0,
+  vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0, away: false, walk: 0, seen: 0, feet: [{ p: [0, 0, 0], gone: -1 }, { p: [0, 0, 0], gone: -1 }],
 });
 
 function mix3(a, b, k, out) {

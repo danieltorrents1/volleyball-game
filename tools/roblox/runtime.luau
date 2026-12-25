@@ -280,6 +280,15 @@ function JS.findLast(t, f)
 	return nil
 end
 
+function JS.findLastIndex(t, f)
+	for i = len(t) - 1, 0, -1 do
+		if JS.yes(f(t[i], i)) then
+			return i
+		end
+	end
+	return -1
+end
+
 function JS.some(t, f)
 	for i = 0, len(t) - 1 do
 		if JS.yes(f(t[i], i)) then
@@ -333,6 +342,14 @@ function JS.join(t, between)
 		parts[i + 1] = tostring(t[i])
 	end
 	return table.concat(parts, between or ",")
+end
+
+--- What typed arrays call set: the numbers of one list into another, from place `at` on.
+function JS.put(t, list, at)
+	at = at or 0
+	for i = 0, len(list) - 1 do
+		t[at + i] = list[i]
+	end
 end
 
 function JS.fill(t, x, from, to)

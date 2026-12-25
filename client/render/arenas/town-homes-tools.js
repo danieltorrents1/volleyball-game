@@ -18,6 +18,45 @@ export const BRICK = { stock: '#8d6f4c', red: '#7c4234', soot: '#5c4a3e' };
 /** A box from corner to corner, as the map gives them. o.bevel is 0 unless asked for: most of them are seen from afar. */
 export const block = (f, x0, x1, y0, y1, z0, z1, color, o = {}) => f.box(x1 - x0, y1 - y0, z1 - z0, color, { bevel: 0, ...o, p: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2] });
 
+/**
+ * A w x h wall facing +z, its lower left corner at the origin, with openings [x0, x1, y0, y1]. Like Flat.tiled for what the kit draws
+ * itself (brick, plaster), but cut into as few pieces as the openings allow: a front with sixty windows needs a sixth of the triangles.
+ * cell: the longest piece, so that lamplight shows. A dark card behind it hides hairlines where pieces of different length meet.
+ */
+export function wall(f, w, h, color, { mat = 'brick', holes = [], cell = 2.4, cutY = [0.55], back = true } = {}) {
+  const ys = [...new Set([0, h, ...cutY, ...holes.flatMap((q) => [q[2], q[3]])].filter((y) => y >= 0 && y <= h).map((y) => +y.toFixed(3)))].sort((a, b) => a - b);
+  const pos = [];
+  const idx = [];
+  for (let j = 0; j + 1 < ys.length; j++) {
+    const m = (ys[j] + ys[j + 1]) / 2;
+    const inside = holes.filter((q) => m > q[2] && m < q[3]).sort((a, b) => a[0] - b[0]);
+    const runs = [];
+    let at = 0;
+    for (const q of inside) {
+      if (q[0] > at + 1e-3) runs.push([at, q[0]]);
+      at = Math.max(at, q[1]);
+    }
+    if (at < w - 1e-3) runs.push([at, w]);
+    const rows = Math.max(1, Math.ceil((ys[j + 1] - ys[j]) / (cell * 1.4)));
+    for (let r = 0; r < rows; r++) {
+      const [y0, y1] = [r, r + 1].map((k) => ys[j] + ((ys[j + 1] - ys[j]) * k) / rows);
+      for (const [a, b] of runs) {
+        const n = Math.max(1, Math.ceil((b - a) / cell - 0.01));
+        const k = pos.length / 3;
+        for (let i = 0; i <= n; i++) pos.push(a + ((b - a) * i) / n, y0, 0, a + ((b - a) * i) / n, y1, 0);
+        for (let i = 0; i < n; i++) idx.push(k + i * 2, k + i * 2 + 2, k + i * 2 + 3, k + i * 2, k + i * 2 + 3, k + i * 2 + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+  g.setIndex(idx);
+  f.add(g, color, { mat });
+  if (back && holes.length) f.card(w - 0.02, h - 0.02, shade(color, 0.4), { p: [w / 2, h / 2, -0.16] });
+  return f;
+}
+
 /** A bar from a to b. sides: 4 looks square, 6 round. */
 export function strut(f, a, b, r, color, o = {}) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -46,9 +85,10 @@ export function footDark(f, x0, x1, z0, z1, d = 0.45, y = 0.014, sides = 'nsew')
 /** Cloth in stripes between two edges: a and b are [x, y, z] of the left end of its upper and lower edge, w its width along x. Seen from both sides. */
 export function awning(f, w, a, b, n, colors, o = {}) {
   const pos = [];
+  const away = b[2] < a[2]; // it slopes to the back: then the other side is the upper one
   const quad = (x0, x1, up) => {
     const list = [[x0, a[1], a[2]], [x0, b[1], b[2]], [x1, b[1], b[2]], [x1, a[1], a[2]]];
-    const order = up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    const order = up !== away ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
     for (const i of order) pos.push(...list[i]);
   };
   for (const up of [true, false]) {
@@ -63,13 +103,22 @@ export function awning(f, w, a, b, n, colors, o = {}) {
     });
   }
 }
-/** The teeth that hang from an awning's edge: h deep, from (x, y, z) along x. */
+/** The teeth that hang from an awning's edge: h deep, from (x, y, z) along x. Seen from both sides, six triangles each. */
 export function valance(f, w, [x, y, z], h, n, colors, o = {}) {
-  for (let i = 0; i < n; i++) {
-    const s = w / n;
-    const color = colors[i % colors.length];
-    for (const [turn, k] of [[0, 1], [Math.PI, 0.8]]) f.group([x + (i + 0.5) * s, y, z], [0, turn, 0], () => f.slab([[-s / 2, 0], [-s / 2, -h * 0.55], [-s * 0.25, -h], [s * 0.25, -h], [s / 2, -h * 0.55], [s / 2, 0]].reverse(), 0.004, shade(color, k), { mat: 'cloth', ...o }));
-  }
+  const s = w / n;
+  colors.forEach((color, k) => {
+    for (const front of [true, false]) {
+      const pos = [];
+      for (let i = k; i < n; i += colors.length) {
+        const at = [[0, 0], [0, -h * 0.55], [0.25, -h], [0.75, -h], [1, -h * 0.55], [1, 0]].map(([u, v]) => [x + (i + u) * s, y + v, z]);
+        for (const [a, b, c] of [[0, 1, 5], [5, 1, 4], [1, 2, 4], [4, 2, 3]]) pos.push(...at[a], ...at[front ? b : c], ...at[front ? c : b]);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 2 ? (front ? 1 : -1) : 0)), 3));
+      f.add(g, front ? color : shade(color, 0.8), { mat: 'cloth', ...o });
+    }
+  });
 }
 
 /** Points of a wire that hangs between a and b. */
@@ -144,14 +193,22 @@ export function bin(f, color, k = 1) {
   }, k);
 }
 
-/** A flowerpot with something round in it, r wide. Cheap enough for dozens. */
-export function pot(f, r, { clay = '#9a5236', leaf = '#456338', flower = null, h = r * 1.5, turn = 0 } = {}) {
-  f.cyl(r, r * 0.7, h, clay, { p: [0, h / 2, 0], seg: 6 });
-  for (let i = 0; i < 3; i++) {
-    const a = turn + i * 2.1;
-    lump(f, r * 1.05, i % 2 ? shade(leaf, 0.8) : leaf, [Math.cos(a) * r * 0.55, h + r * (0.75 + 0.3 * i), Math.sin(a) * r * 0.55]);
-  }
-  if (flower) for (let i = 0; i < 4; i++) bud(f, r * 0.34, flower, [Math.cos(turn + i * 1.7) * r * 1.2, h + r * (0.9 + 0.35 * (i % 3)), Math.sin(turn + i * 1.7) * r * 1.2]);
+/** A flowerpot, r wide, with a plant on crossed cards in it: 'leafy', 'blooms-red' or 'blooms-gold'. Cheap enough for dozens. */
+export function pot(f, r, { clay = '#9a5236', grows = 'leafy', h = r * 1.5, k = 1, turn = 0 } = {}) {
+  f.cyl(r, r * 0.7, h, clay, { p: [0, h / 2, 0], seg: 6, open: true });
+  f.disc(r * 0.98, TONE.soil, { p: [0, h * 0.86, 0], seg: 6 });
+  f.group([0, h * 0.8, 0], null, () => bush(f, grows, r * 4.2 * k, r * 3.4 * k, { turn }));
+}
+
+/** A satellite dish on its bracket; it looks out along +z and up, turned aside by `turn`. */
+export function dish(f, turn = 0.5, r = 0.27) {
+  f.group([0, 0, 0.17], [0.42, turn, 0], () => {
+    f.cyl(r, r * 0.35, 0.07, '#8f9296', { r: [HALF_PI, 0, 0], seg: 10, open: true });
+    f.disc(r, '#c4c6c8', { p: [0, 0, 0.034], r: [HALF_PI * 2, 0, 0], seg: 10 });
+    f.disc(r, '#c4c6c8', { p: [0, 0, 0.034], r: [HALF_PI, 0, 0], seg: 10 });
+    f.box(0.03, 0.03, 0.24, TONE.dark, { p: [0, -r * 0.5, 0.13], r: [-0.45, 0, 0], bevel: 0 });
+  });
+  f.box(0.05, 0.05, 0.2, TONE.dark, { p: [0, 0, 0.08], bevel: 0 });
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 import { CAGE } from '../../../shared/town.js';
 import { seeded, shade } from '../kit.js';
 import { gnome } from './town-homes-row.js';
-import { BRICK, FLAT_UP, HALF_PI, MADE_OF, TONE, bin, block, bud, bush, footDark, lump, planter, strut, through } from './town-homes-tools.js';
+import { BRICK, FLAT_UP, HALF_PI, MADE_OF, TONE, bin, block, bush, footDark, lump, planter, strut, through, wall } from './town-homes-tools.js';
 import { leafMesh, tree } from './trees.js';
 
 const COLD = [0.84, 0.93, 1];
@@ -105,20 +105,19 @@ function lockups(f, town) {
   f.group([b, 0, c], [0, Math.PI, 0], () => face(0));
   f.group([a, 0, c], [0, -HALF_PI, 0], () => face(2));
   function face(i) {
-    f.tiled('red', 6, h, { cell: 1.5, cutY: [0.5], holes: [[0.3, 2.8, 0, 2.15], [3.2, 5.7, 0, 2.15]] });
+    wall(f, 6, h, '#8a4c3a', { cell: 1.5, holes: [[0.3, 2.8, 0, 2.15], [3.2, 5.7, 0, 2.15]] });
     for (const k of [0, 1]) {
       f.picture('garage-door', { p: [1.55 + k * 2.9, 1.075, -0.06], tint: PAINT[i + k], glow: 0.05, nx: 2, ny: 2 });
       f.box(2.62, 0.16, 0.05, TONE.stone, { p: [1.55 + k * 2.9, 2.23, 0.02], bevel: 0 });
     }
     f.box(0.3, 0.14, 0.12, '#ffd79a', { p: [3, 2.4, 0.06], glow: 1.5, bevel: 0 });
   }
-  f.decal('tag-safe', { p: [-21.45, 1.15, c + 0.055 - 0.06], r: [0, Math.PI, 0], w: 0.01, h: 0.01 });
   f.group([b, 0, d], [0, HALF_PI, 0], () => {
-    f.tiled('red', 6, h, { cell: 1.5, cutY: [0.5] });
+    wall(f, 6, h, '#8a4c3a', { cell: 1.5 });
     f.decal('tag-peng', { p: [2.7, 1.2, 0.02], w: 4, h: 1.5 });
   });
   f.group([a, 0, d], null, () => {
-    f.tiled('red', 6, h, { cell: 1.5, cutY: [0.5] });
+    wall(f, 6, h, '#8a4c3a', { cell: 1.5 });
     f.decal('tag-safe', { p: [3, 1.2, 0.02], w: 3.6, h: 1.36 });
   });
   f.group([-18.45, 1.1, c - 0.02 + 0.075], [0, Math.PI, 0], () => f.decal('tag-allow', { w: 2.2, h: 0.86 }));
@@ -184,12 +183,12 @@ function skip(f) {
 
 const shrubs = (colors, flowers, seed) => (f, w, d) => {
   const rnd = seeded(seed);
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 7; i++) {
     const [x, z, r] = [(rnd() - 0.5) * w * 0.86, (rnd() - 0.5) * d * 0.86, 0.2 + 0.16 * rnd()];
     lump(f, r, colors[i % colors.length], [x, r * 0.75, z], { s: [1, 0.85, 1] });
-    if (i % 2) for (let k = 0; k < 3; k++) bud(f, 0.055, flowers[(i + k) % flowers.length], [x + Math.cos(k * 2.1) * r * 0.8, r * (1.1 + 0.25 * (k % 2)), z + Math.sin(k * 2.1) * r * 0.8]);
   }
-  for (let i = 0; i < 3; i++) f.group([(rnd() - 0.5) * w * 0.7, 0, (rnd() - 0.5) * d * 0.7], null, () => bush(f, 'buddleia', 0.9, 0.9, { turn: i }));
+  for (let i = 0; i < 7; i++) f.group([(rnd() - 0.5) * w * 0.8, 0, (rnd() - 0.5) * d * 0.8], null, () => bush(f, flowers[i % flowers.length], 1.1, 0.62, { turn: i * 0.9 }));
+  for (let i = 0; i < 2; i++) f.group([(rnd() - 0.5) * w * 0.7, 0, (rnd() - 0.5) * d * 0.7], null, () => bush(f, 'buddleia', 0.9, 0.9, { turn: i }));
 };
 
 export function buildYard(town, atlas) {
@@ -200,8 +199,8 @@ export function buildYard(town, atlas) {
   const g = town.flat(atlas, MADE_OF);
   const leaves = [];
   lockups(g, town);
-  planter(g, -41, -38.4, 26.4, 29, 0.55, BRICK.red, shrubs(['#4a7038', '#3a5a2e', '#5f8a44'], ['#f0ece0', '#e8c22e'], 3));
-  planter(g, -32, -29.4, 29.6, 32.2, 0.55, BRICK.red, shrubs(['#5f8a44', '#3a5a2e'], ['#e0567a', '#f0ece0'], 7));
+  planter(g, -41, -38.4, 26.4, 29, 0.55, BRICK.red, shrubs(['#4a7038', '#3a5a2e', '#5f8a44'], ['blooms-gold', 'blooms-red'], 3));
+  planter(g, -32, -29.4, 29.6, 32.2, 0.55, BRICK.red, shrubs(['#5f8a44', '#3a5a2e'], ['blooms-red'], 7));
   g.group([-39.7, 0.5, 27.7], null, () => tree(g, leaves, 6.2, 2));
   g.group([-30.7, 0.5, 30.9], null, () => tree(g, leaves, 5.4, 5));
   bench(g, -36.6, -34.4, 26.6, 27.1);
@@ -213,7 +212,7 @@ export function buildYard(town, atlas) {
 
   const h = town.flat(atlas, MADE_OF);
   skip(h);
-  planter(h, 13, 15, 8, 10, 0.55, BRICK.stock, shrubs(['#4a7038', '#5f8a44'], ['#ff8a5a', '#f0ece0'], 11));
+  planter(h, 13, 15, 8, 10, 0.55, BRICK.stock, shrubs(['#4a7038', '#5f8a44'], ['blooms-gold'], 11));
   h.group([14, 0.5, 9], null, () => tree(h, leaves, 5.8, 3));
   footDark(h, 13, 15, 8, 10, 0.35);
   binRow(h, 12.2, 13.2, 29.5, 32.5, ['#3f4a52', '#2f5a44'], HALF_PI);

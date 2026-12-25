@@ -7,13 +7,15 @@ import { INK, ROUND, TAU, WHITE, age, disc, fade, glowing, line, oval, plate, po
 
 /** Chain link, seen through: galvanised wire, lit from above. */
 function link(c, w, h) {
-  for (const [wide, color, d] of [[1.7, 'rgba(12,13,15,0.75)', 0.6], [1.1, 'rgba(136,144,146,0.95)', 0]]) {
+  const n = 14;
+  const d = w / n;
+  for (const [wide, color, off] of [[1.15, 'rgba(12,13,15,0.6)', 0.4], [0.75, 'rgba(150,160,162,0.95)', 0]]) {
     shape(c, null, () => {
-      for (const k of [-1, 0, 1]) {
-        c.moveTo(k * w - 5 + d, -5 + d);
-        c.lineTo(k * w + w + 5 + d, h + 5 + d);
-        c.moveTo(k * w + w + 5 + d, -5 + d);
-        c.lineTo(k * w - 5 + d, h + 5 + d);
+      for (let i = -n; i <= n * 2; i++) {
+        c.moveTo(i * d + off, off);
+        c.lineTo(i * d + h + off, h + off);
+        c.moveTo(i * d + off, off);
+        c.lineTo(i * d - h + off, h + off);
       }
     }, wide, color);
   }
@@ -39,6 +41,16 @@ const soft = (color, power) => (c, w, h) => {
 
 /** What stands on wet ground is dark at its foot: fades out from a hard edge at the bottom. */
 const foot = (c, w, h) => rect(c, 0, 0, w, h, fade(c, 0, 0, 0, h, 'rgba(8,8,12,0)', 'rgba(8,8,12,0.22)', 'rgba(8,8,12,0.62)'));
+
+/** Under every camera of a safe street: small, yellow, and it means it. */
+const camera = plate('#f0b32c', [['SAFE STREET', 0.62, 0.13, INK, 0.84], ['weapons stay in the coat', 0.76, 0.07, INK, 0.86], ['the camera has a nan, too', 0.88, 0.06, INK, 0.84]], { inner: INK });
+function cameraSign(c, w, h) {
+  camera(c, w, h);
+  round(c, w * 0.26, h * 0.2, w * 0.36, h * 0.17, 1.5, INK);
+  rect(c, w * 0.62, h * 0.235, w * 0.1, h * 0.1, INK);
+  rect(c, w * 0.4, h * 0.37, w * 0.05, h * 0.1, INK);
+  disc(c, w * 0.33, h * 0.285, 1.6, '#d8322c');
+}
 
 /** Smoke or steam: one soft lump. */
 function puff(c, w, h) {
@@ -76,6 +88,45 @@ function buddleia(c, w, h) {
     line(c, [[w / 2, h], [x, y]], 1, '#3c3a26');
     for (let k = 0.25; k < 0.86; k += 0.12) for (const s of [-1, 1]) oval(c, w / 2 + (x - w / 2) * k + s * 4, h + (y - h) * k, 6, 2, rnd() < 0.5 ? '#50663c' : '#3d5230', 0, INK, a + s * 0.8);
     for (let k = 0; k < 7; k++) disc(c, x + Math.cos(a) * (k * 2.3 - 7), y + Math.sin(a) * (k * 2.3 - 7), 3.7 - k * 0.42, k % 2 ? '#8a6ac0' : '#7658ac');
+  }
+}
+
+/** A bunch of flowers in front of leaves: for window boxes, planters and roofs of boats. */
+const blooms = (colors, seed) => (c, w, h) => {
+  const rnd = seeded(seed);
+  const at = () => {
+    const x = rnd();
+    return [w * (0.06 + 0.88 * x), h * (1 - rnd() * (0.42 + 0.5 * Math.sin(x * Math.PI) ** 0.6))];
+  };
+  for (let i = 0; i < 230; i++) {
+    const [x, y] = at();
+    const k = 0.45 + 0.55 * rnd();
+    oval(c, x, y, 4.6, 2.2, `rgb(${Math.round(84 * k)},${Math.round(124 * k)},${Math.round(56 * k)})`, 0, INK, rnd() * TAU);
+  }
+  for (let i = 0; i < 30; i++) {
+    const [x, y] = at();
+    const color = colors[Math.floor(rnd() * colors.length)];
+    const r = 1.9 + rnd() * 1.5;
+    for (let k = 0; k < 5; k++) disc(c, x + Math.cos(k * 1.257) * r, y - 3 + Math.sin(k * 1.257) * r, r * 0.82, color);
+    disc(c, x, y - 3, r * 0.6, '#f0c83a');
+  }
+};
+
+/** A house plant that has got out of hand: long leaves from one point at the bottom. */
+function leafy(c, w, h) {
+  const rnd = seeded(27);
+  for (let i = 0; i < 34; i++) {
+    const a = -Math.PI / 2 + (rnd() - 0.5) * 2.6;
+    const l = h * (0.4 + 0.52 * rnd());
+    const [x, y] = [w / 2 + Math.cos(a) * l * 0.62, h + Math.sin(a) * l];
+    const k = 0.5 + 0.5 * rnd();
+    const wide = 3 + 4 * rnd();
+    shape(c, `rgb(${Math.round(74 * k)},${Math.round(122 * k)},${Math.round(62 * k)})`, () => {
+      c.moveTo(w / 2, h);
+      c.quadraticCurveTo(w / 2 + (x - w / 2) * 0.4 - Math.sin(a) * wide, h + (y - h) * 0.6 + Math.cos(a) * wide, x, y);
+      c.quadraticCurveTo(w / 2 + (x - w / 2) * 0.4 + Math.sin(a) * wide, h + (y - h) * 0.6 - Math.cos(a) * wide, w / 2, h);
+    });
+    line(c, [[w / 2 + (x - w / 2) * 0.3, h + (y - h) * 0.45], [x, y]], 0.6, 'rgba(200,220,160,0.35)');
   }
 }
 
@@ -272,13 +323,14 @@ const poster = (paper, lines, extra = null) => (c, w, h) => {
 };
 
 export function signPictures(a) {
-  a.define('link', 1.1, 1.1, 118, link, true).define('bars', 1.2, 1, 96, bars, true);
+  a.define('link', 1.12, 1.12, 150, link, true).define('bars', 1.2, 1, 96, bars, true);
   a.define('pool', 1, 1, 96, soft('255,178,96', 0.24)).define('glow', 1, 1, 80, soft('255,206,140', 0.62)).define('blot', 1, 1, 64, soft('6,6,10', 0.72));
   a.define('foot', 0.3, 0.3, 64, foot, false).define('puff', 1, 1, 84, puff);
   a.define('ivy', 1.8, 2.2, 78, ivy).define('buddleia', 1.1, 1.1, 90, buddleia).define('weeds', 1.6, 0.5, 100, weeds);
+  a.define('leafy', 1, 0.95, 110, leafy).define('blooms-red', 1.1, 0.5, 130, blooms(['#e0405a', '#ff8aa8', '#fff0e8'], 3)).define('blooms-gold', 1.1, 0.5, 130, blooms(['#f0a02c', '#fff0c0', '#e8623a'], 8));
   a.define('lockside', 3.6, 0.8, 100, lockside).define('no-games', 0.9, 0.62, 190, noGames).define('cage-sign', 1.7, 0.75, 170, cageSign);
   a.define('heron', 5.6, 9, 44, heron).define('ghost', 5.2, 2.9, 66, ghost);
-  a.define('street', 1.15, 0.26, 200, streetPlate).define('notice', 0.42, 0.56, 190, shutOut);
+  a.define('camera', 0.42, 0.52, 200, cameraSign).define('street', 1.15, 0.26, 200, streetPlate).define('notice', 0.42, 0.56, 190, shutOut);
   a.define('tag-allow', 2.2, 0.8, 90, tag('ALLOW', '#f0b32c')).define('tag-peng', 2.2, 0.8, 90, tag('PENG', '#e0567a')).define('tag-safe', 2.2, 0.8, 90, tag('SAFE', '#3fb0a4'));
   a.define('bunting', 2.4, 0.3, 100, bunting, false).define('line', 1.2, 0.1, 80, paintLine).define('circle', 3, 3, 60, circle);
   a.define('poster-cat', 0.42, 0.6, 170, poster('#efe9da', [['LOST', 0.12, 0.13, '#c8232a'], ['one cat, large opinions', 0.78, 0.07, INK], ['He knows where you live', 0.9, 0.055, INK, 0.8]], (c, w, h) => {

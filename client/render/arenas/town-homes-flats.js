@@ -1,15 +1,13 @@
 // The Flats: two slab blocks called Lockside, with walkways that hang over the yard, front doors in all colours, and what
 // people keep outside them. A block is drawn in the frame of its front: x along it, y up, +z out over the yard.
 import { seeded, shade } from '../kit.js';
-import { dish } from './estate-props.js';
 import { number } from './town-homes-windows.js';
-import { BRICK, HALF_PI, MADE_OF, TONE, block, bud, facets, footDark, lump, pot, strut, through } from './town-homes-tools.js';
+import { BRICK, HALF_PI, MADE_OF, TONE, block, dish, facets, footDark, strut, through, wall } from './town-homes-tools.js';
 
 const GROUND = 3.2;
 const STOREY = 2.9;
 const DECK = 1.35; // how far the walkways stick out: nobody can walk into them, they begin above three metres
 const WARM = [1, 0.74, 0.44];
-const COLD = [0.86, 0.95, 1];
 const DOORS = ['#2f6fa8', '#c83a34', '#2f8a5a', '#e0a02c', '#7a4a9a', '#d8d4c8', '#1f5a66', '#e0762c', '#a82a5a', '#3a3f4a', '#6aa84a'];
 
 /** Where doors and windows are, from the left end of a front, and what its panels are painted with. */
@@ -19,7 +17,7 @@ const BLOCKS = [
     doors: [1, 6, 11, 20, 25, 30], small: [2.3, 7.3, 12.3, 21.3, 26.3, 31.3], big: [3.95, 8.95, 13.9, 22.95, 27.95, 32.9], seed: 4,
   },
   {
-    key: 'blockB', origin: [-12, 0, 35], turn: Math.PI, length: 28, floors: 5, stairs: [11.6, 16.4], panels: ['#e0983a', '#e3ddcc', '#e0983a'], brick: BRICK.red, first: 43,
+    key: 'blockB', origin: [-12, 0, 35], turn: Math.PI, length: 28, floors: 5, stairs: [11.6, 16.4], panels: ['#e0983a', '#e3ddcc', '#e0983a'], brick: '#96543f', first: 43,
     doors: [1, 6.4, 17.4, 22], small: [2.3, 7.7, 18.7, 23.3], big: [4.1, 9.5, 20.35, 25.4], seed: 9, wall: [11.6, 16.4],
   },
 ];
@@ -47,11 +45,11 @@ function front(f, b, town) {
   const holes = [[s0, s1, 0, top]];
   for (let j = 0; j < b.floors; j++) {
     const y = floorAt(j);
-    for (const x of b.doors) holes.push([x - 0.45, x + 0.45, y + 0.02, y + 2.12]);
-    for (const x of b.small) holes.push([x - 0.42, x + 0.42, y + 1.1, y + 2.1]);
-    for (const x of b.big) holes.push([x - 0.75, x + 0.75, y + 0.95, y + 2.1]);
+    for (const x of b.doors) holes.push([x - 0.45, x + 0.45, y, y + 2.1]);
+    for (const x of b.small) holes.push([x - 0.42, x + 0.42, y + 1, y + 2.1]);
+    for (const x of b.big) holes.push([x - 0.75, x + 0.75, y + 1, y + 2.1]);
   }
-  f.tiled('stock', b.length, top, { tint: b.brick, holes, cell: 2.2, cutY: [0.5] });
+  wall(f, b.length, top, b.brick, { holes });
   for (let j = 0; j < b.floors; j++) {
     const y = floorAt(j);
     b.doors.forEach((x, i) => {
@@ -61,12 +59,12 @@ function front(f, b, town) {
     });
     for (const x of b.small) {
       const lit = rnd() < 0.42;
-      f.picture(lit ? 'slim-home' : 'slim-dark', { p: [x, y + 1.6, -0.07], w: 0.84, h: 1, glow: lit ? 0.62 : 0.2 });
+      f.picture(lit ? 'slim-home' : 'slim-dark', { p: [x, y + 1.55, -0.07], w: 0.84, h: 1.1, glow: lit ? 0.62 : 0.2 });
     }
     for (const x of b.big) {
       const kind = BIG[Math.floor(rnd() * BIG.length)];
-      f.picture(`flat-${kind}`, { p: [x, y + 1.525, -0.07], glow: kind === 'dark' ? 0.2 : 0.66 });
-      f.box(1.62, 0.07, 0.12, TONE.stone, { p: [x, y + 0.92, 0], bevel: 0 });
+      f.picture(`flat-${kind}`, { p: [x, y + 1.55, -0.07], h: 1.1, glow: kind === 'dark' ? 0.2 : 0.66 });
+      if (j < 3) f.box(1.62, 0.07, 0.12, TONE.stone, { p: [x, y + 0.965, 0], bevel: 0 });
       if (kind === 'telly' && j < 4) town.halo(place(b, [x, y + 1.5, 0.12]), 1.1, 'telly');
     }
     if (!j) continue;
@@ -92,11 +90,11 @@ function walkway(f, b, j, y, rnd) {
       if (bare) through(f, (g) => {
         g.group([x - w / 2 + 0.06, y + 0.02, DECK - 0.03], null, () => g.tiled('bars', w - 0.12, 0.9, { cell: 3 }));
       });
-      else f.box(w - 0.1, 0.84, 0.06, b.panels[(i + j) % b.panels.length], { mat: 'paint', p: [x, y + 0.44, DECK - 0.03], bevel: 0 });
+      else f.card(w - 0.1, 0.86, b.panels[(i + j) % b.panels.length], { mat: 'paint', p: [x, y + 0.45, DECK] });
       what(f, b, x, y, j, rnd, w);
     }
     f.box(e - a, 0.06, 0.12, TONE.white, { p: [(a + e) / 2, y + 0.92, DECK - 0.03], bevel: 0 });
-    for (let i = 0; i <= n; i += 2) f.box(0.24, STOREY, 0.24, TONE.stone, { p: [Math.min(L - 0.12, Math.max(0.12, a + i * w)), y + STOREY / 2 - 0.24, DECK - 0.06], bevel: 0 });
+    if (j === 1) for (let i = 0; i <= n; i += 2) block(f, Math.min(L - 0.24, Math.max(0, a + i * w - 0.12)), Math.min(L, Math.max(0.24, a + i * w + 0.12)), y - 0.24, floorAt(b.floors), DECK - 0.18, DECK + 0.06, TONE.stone);
   }
 }
 
@@ -110,8 +108,7 @@ function what(f, b, x, y, j, rnd, w) {
   } else if (dice < 0.4) f.group([x + 0.3, y + 0.62, DECK + 0.02], null, () => dish(f, 0.5 - rnd()));
   else if (dice < 0.58) {
     f.box(1.5, 0.18, 0.2, '#6e4d33', { p: [x, rail + 0.02, DECK + 0.02], bevel: 0 });
-    for (let i = 0; i < 5; i++) lump(f, 0.17, i % 2 ? '#4a7038' : '#5f8a44', [x - 0.6 + i * 0.3, rail + 0.2, DECK + 0.02]);
-    for (let i = 0; i < 4; i++) bud(f, 0.09, ['#ff6a8a', '#ffd23a', '#fff0c8'][j % 3], [x - 0.5 + i * 0.32, rail + 0.34, DECK + 0.08]);
+    f.decal(rnd() < 0.5 ? 'blooms-red' : 'blooms-gold', { p: [x, rail + 0.3, DECK + 0.1], w: 1.7, h: 0.6 });
   } else if (dice < 0.66 && j < 5) {
     for (let i = 0; i < 9; i++) f.box(0.06, 0.08, 0.06, ['#ffe2a4', '#ff8a5a', '#8fe0c0', '#ff9ac0'][i % 4], { p: [x - w / 2 + 0.2 + (i * (w - 0.4)) / 8, rail - 0.1 - 0.16 * Math.sin((i / 8) * Math.PI), DECK + 0.04], glow: 1.6, bevel: 0 });
   }
@@ -125,7 +122,7 @@ function stairs(f, b, top, town) {
   const high = top + 2.6;
   const [g0, g1] = [w / 2 - 0.95, w / 2 + 0.95];
   f.group([a, 0, 0], null, () => {
-    f.tiled('stock', w, high, { tint: shade(b.brick, 0.82), cell: 2.2, cutY: [0.5], holes: [[g0, g1, from, high - 1.4], ...(b.wall ? [] : [[g0, g1, 0, 2.3]])] });
+    wall(f, w, high, shade(b.brick, 0.86), { holes: [[g0, g1, from, high - 1.4], ...(b.wall ? [] : [[g0, g1, 0, 2.3]])] });
     for (const s of [0, 1]) f.box(0.5, high - top, 5, shade(b.brick, 0.82), { mat: 'brick', p: [s ? w - 0.25 : 0.25, (top + high) / 2, -2.5], bevel: 0 });
     f.box(w + 0.3, 0.3, 5.4, TONE.stone, { p: [w / 2, high + 0.1, -2.4], bevel: 0 });
     f.box(1.9, high - 1.4 - from, 0.06, '#e8a85c', { p: [w / 2, (from + high - 1.4) / 2, -0.12], glow: 0.72, bevel: 0, to: '#c8843a' });
@@ -139,7 +136,7 @@ function stairs(f, b, top, town) {
     for (const s of [-1, 1]) f.box(0.72, 1.5, 0.03, '#e8a85c', { p: [w / 2 + s * 0.44, 1.35, -0.1], bevel: 0, glow: 0.7 });
     f.box(0.24, 0.42, 0.04, TONE.steel, { p: [w / 2 + 1.35, 1.45, 0.02], bevel: 0 });
     f.box(3, 0.16, 1.1, TONE.stone, { p: [w / 2, 2.68, 0.5], bevel: 0 });
-    f.picture('lockside', { p: [w / 2, 3.18, 0.07], w: 3.4, h: 0.76, glow: 0.35 });
+    f.picture('lockside', { p: [w / 2, 3.62, DECK + 0.1], w: 3.7, h: 0.82, glow: 0.4 });
   });
   town.halo(place(b, [x, from + 4, 0.5]), 3.4, 'door');
 }
@@ -155,7 +152,7 @@ export function buildFlats(town, atlas) {
     if (b.key === 'blockA') {
       // The end that looks over the lock: a heron as high as three floors.
       f.group([-44, 0, 8], [0, Math.PI, 0], () => {
-        f.tiled('stock', 8, top, { tint: b.brick, cell: 2.4, cutY: [0.5] });
+        wall(f, 8, top, b.brick);
         f.decal('heron', { p: [4, 8.5, 0.03], w: 6.5, h: 10.4, nx: 2, ny: 4, glow: 0.12 });
         f.box(0.12, top, 0.12, TONE.iron, { p: [7.6, top / 2, 0.06], bevel: 0 });
       });
@@ -164,7 +161,7 @@ export function buildFlats(town, atlas) {
       f.decal('no-games', { p: [-43.98, 1.85, 27.1], r: [0, HALF_PI, 0] });
       footDark(f, -52, -44, 8, 42, 0.5, 0.016, 'ne');
     } else {
-      for (const [x, turn] of [[-40, -HALF_PI], [-12, HALF_PI]]) f.group([x, 0, turn < 0 ? 35 : 42], [0, turn, 0], () => f.tiled('stock', 7, top, { tint: shade(b.brick, 0.9), cell: 2.4, cutY: [0.5] }));
+      for (const [x, turn] of [[-40, -HALF_PI], [-12, HALF_PI]]) f.group([x, 0, turn < 0 ? 35 : 42], [0, turn, 0], () => wall(f, 7, top, shade(b.brick, 0.9)));
       aerials(f, [[-18, top + 0.4, 37], [-33, top + 0.4, 38]]);
       footDark(f, -40, -12, 35, 42, 0.5, 0.016, 'nw');
     }
@@ -178,4 +175,3 @@ function aerials(f, list) {
     for (let i = 0; i < 3; i++) strut(f, [x - 0.5, y + 1.6 + i * 0.4, z], [x + 0.5, y + 1.6 + i * 0.4, z], 0.014, TONE.steel, { seg: 3 });
   }
 }
-export { pot };
