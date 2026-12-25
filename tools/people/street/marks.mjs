@@ -33,7 +33,7 @@ export function letters(c, F, text, { x = 0, y, size, width = size * 0.2, color 
 export function norf(c, F, x, y, size, { back = false, lift = 0.012, patch = 'ink', color = 'white' } = {}) {
   const dir = back ? -1 : 1;
   const w = size * 2.75;
-  if (patch) c.patch(F, [[x - w, y - size * 0.95, x + w, y - size * 0.95], [x - w, y + size * 0.95, x + w, y + size * 0.95]], patch, { back, lift, thick: 0.009, across: 2, bone: 'trunk', fine: 3.4, even: true, until: 1, stiff: true, name: 'badge' });
+  if (patch) c.patch(F, [[x - w, y - size * 0.95, x + w, y - size * 0.95], [x - w, y + size * 0.95, x + w, y + size * 0.95]], patch, { back, lift, thick: 0.03, across: 2, bone: 'trunk', fine: 3.4, even: true, until: 1, stiff: true, name: 'badge' });
   [0.55, 0.85, 1.15].forEach((h, i) => {
     const u = x - dir * size * (2.2 - i * 0.42);
     c.stroke(F, [[u, y - size * 0.5], [u, y + size * (h - 0.5)]], size * 0.27, i === 2 ? 'own' : color, { back, lift: lift + 0.002, bone: 'trunk' });

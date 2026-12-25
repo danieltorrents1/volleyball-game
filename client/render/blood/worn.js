@@ -14,15 +14,15 @@ worn = texture2D(cutMap, vMapUv);
   float bruise = smoothstep(0.02, 0.27, worn.r) * (1.0 - bloody) * (1.0 - smoothstep(0.02, 0.08, worn.g));
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.27, 0.34), bruise * 0.65);
   // Soaked in it is the colour of the cloth, darkened and red; where it lies thick it covers.
-  vec3 through = diffuseColor.rgb * vec3(0.26, 0.03, 0.03) + vec3(0.06, 0.003, 0.003);
-  vec3 thick = mix(vec3(0.05, 0.012, 0.009), vec3(0.13, 0.005, 0.005), worn.g);
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(through, thick, smoothstep(0.55, 0.95, worn.r)), bloody);
+  vec3 through = diffuseColor.rgb * vec3(0.21, 0.016, 0.014) + vec3(0.026, 0.001, 0.001);
+  vec3 thick = mix(vec3(0.036, 0.007, 0.005), vec3(0.09, 0.0025, 0.0025), worn.g);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(through, thick, smoothstep(0.62, 1.0, worn.r) * 0.85), bloody);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.13, 0.08), lip * 0.6); // fat and torn edge
   float inside = smoothstep(0.78, 1.0, worn.b);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.24, 0.02, 0.018), vec3(0.045, 0.002, 0.003), inside * worn.a), gash);
 }`;
 /** After <roughnessmap_fragment>. */
-export const ROUGH = 'roughnessFactor = mix(roughnessFactor, mix(0.78, 0.42, worn.g), max(bloody * smoothstep(0.4, 0.9, worn.r), gash));';
+export const ROUGH = 'roughnessFactor = mix(roughnessFactor, mix(0.8, 0.36, worn.g), max(bloody * smoothstep(0.45, 0.95, worn.r), gash));';
 /** After <normal_fragment_maps>: the edges of a wound stand up, its middle lies deep. */
 export const BUMP = `
 {

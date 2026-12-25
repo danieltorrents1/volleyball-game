@@ -1,15 +1,17 @@
-// The street style: eighteen Londoners drawn in code, no photographs and no source package. build.mjs asks for one look
-// at a time and gets the same kind of pieces that the realistic people are made of.
+// Eighteen Londoners drawn in code: no photographs, no files from elsewhere. build.mjs asks for one look at a time and gets
+// the pieces it consists of.
 import { HATS } from '../../../shared/constants.js';
 import { SKELETON } from '../../../shared/skeleton.js';
 import { BONES } from '../skeleton.mjs';
 import { Cloth } from './cloth.mjs';
+import { measure } from './fit.mjs';
+import { MOODS, drawHead } from './heads.mjs';
 import { OUTFITS } from './outfits.mjs';
 import { sewn } from './shape.mjs';
 
 export { bake } from './bake.mjs';
 export const LOOKS = HATS.map((h) => h.key);
-/** Triangles of the three sizes. The cuts at the joints add a few hundred, so that 6000, 3000 and 1300 come out. */
+/** Triangles of the three sizes. */
 export const GOALS = [5000, 2400, 1000];
 
 /** The skeleton as build.mjs wants it, from shared/skeleton.js: names of the parents, and each bone's axes as rows. */
@@ -38,25 +40,17 @@ function flesh() {
 }
 const BODY = flesh();
 
-/** The head and its moods come from heads.mjs. Until a look has one there, a plain egg on a neck stands in. */
-let heads = null;
-try { heads = await import('./heads.mjs'); } catch (e) { console.warn(`no heads yet: ${e.message.split('\n')[0]}`); }
-function egg(c) {
-  c.on('neck', () => c.loft([[1.44, 0.062], [1.5, 0.058], [1.6, 0.06]], 'skinLo', { to: 'skin', seg: 12 }));
-  c.on('head', () => c.orb([0, 1.72, 0.01], [0.14, 0.18, 0.15], 'skin', { seg: 16 }));
-}
-
+/**
+ * One look: { body: bare limbs, pieces, flats, morphs, fit: see fit.mjs }.
+ */
 export function dress(key) {
-  const draw = (mood, all = true) => {
+  const draw = (mood) => {
     const c = new Cloth();
-    if (heads) heads.drawHead(c, key, mood);
-    else egg(c);
-    const own = c.shapes.length;
-    if (all) OUTFITS[key](c);
-    return { c, own };
+    drawHead(c, key, mood);
+    OUTFITS[key](c);
+    return c;
   };
-  const { c } = draw(undefined);
   // The clothes are the same in every mood, so the drawings match point for point.
-  const moods = heads ? heads.MOODS.map((name, i) => [name, draw(Object.assign(new Array(heads.MOODS.length).fill(0), { [i]: 1 })).c]) : [];
-  return { body: BODY, sheer: [], ...sewn(c, moods) };
+  const made = sewn(draw(), MOODS.map((name, i) => [name, draw(MOODS.map((_, k) => (k === i ? 1 : 0)))]));
+  return { body: BODY, ...made, fit: measure(made.pieces) };
 }

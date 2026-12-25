@@ -1,26 +1,38 @@
-// Head-and-shoulders pictures of the characters for menus and score boards.
+// Pictures of the characters' faces for menus and score boards, where they are as small as a thumbnail and round.
 import { PARTS, PART_COUNT } from '../../shared/constants.js';
 import { NO_KIT } from '../../shared/gear.js';
 import { THREE } from './kit.js';
 import { PersonView } from './people.js';
 import { loadLook, lookNow } from './people/load.js';
 
-/** Where the camera stands (radians round the sitter, metres above the middle), and the lowest thing in the picture. */
-const SITTING = { turn: 0.5, up: 0.12, away: 3, chest: 1.36, room: 0.05 };
+/** Where the camera stands (radians round the sitter, metres above the middle), and how much is in the picture: from the chin to the hat. */
+const SITTING = { turn: 0.42, up: 0.05, away: 3, middle: 1.745, tall: 0.54 };
 /** Drawn this many times larger, then shrunk, which smooths the edges. */
 const FINER = 2;
 
 const studio = new WeakMap(); // renderer -> scene
 
-/** The same kinds of light as in a match, so that the graphics card can use the programs it already has. */
-function makeStudio(renderer) {
+/** The same kinds of light as in a match, so that the graphics card can use the programs it already has, but a bright day: faces have to be known at a glance. */
+function makeStudio(kit, renderer) {
+  const { plain, mirror } = kit.level || {};
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog('#ffffff', 900, 1000);
-  const sun = new THREE.DirectionalLight('#fff4e0', 2.5);
-  sun.position.set(-1.2, 3.4, 4);
+  const sun = new THREE.DirectionalLight('#fff4e6', plain ? 2.9 : 2.5);
+  sun.position.set(-0.6, 2.6, 4);
   sun.castShadow = renderer.shadowMap.enabled;
   sun.shadow.mapSize.set(16, 16);
-  scene.add(sun, new THREE.HemisphereLight('#e4ecff', '#6a5a70', 1.7), new THREE.PointLight('#ffffff', 0));
+  scene.add(sun, new THREE.HemisphereLight('#eef3ff', '#a08c8a', plain ? 2.7 : 1.5));
+  // Where a match has the flash of its guns, here a lamp behind the shoulder draws the edge of dark hair.
+  const lamp = new THREE.PointLight('#dfe8ff', 7, 14, 1.6);
+  lamp.position.set(-1.6, 2.5, -1.4);
+  if (!plain) scene.add(lamp);
+  if (mirror) {
+    const walls = new THREE.Scene();
+    walls.background = new THREE.Color('#aab0bc');
+    const maker = new THREE.PMREMGenerator(renderer);
+    scene.environment = maker.fromScene(walls, 0, 0.1, 10, { size: mirror }).texture;
+    maker.dispose();
+  }
   return { scene, camera: new THREE.PerspectiveCamera(20, 1, 0.5, 20) };
 }
 
@@ -40,7 +52,7 @@ function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT }) {
 }
 
 /**
- * Head and shoulders of a character on a transparent background, px pixels square.
+ * The face of a character on a transparent background, px pixels square.
  * look = { color, hat, skin, team?, kit? } as in the view. The renderer is left as it was. Keep the result: it is
  * drawn afresh on every call. The first time somebody wears a look its files are still on their way: then the canvas
  * comes back empty and `canvas.pending` is a promise that keeps when the picture is on it.
@@ -55,19 +67,16 @@ export function portrait(kit, renderer, look, px) {
 
 function shoot(kit, renderer, look, px, out) {
   let room = studio.get(renderer);
-  if (!room) studio.set(renderer, (room = makeStudio(renderer)));
+  if (!room) studio.set(renderer, (room = makeStudio(kit, renderer)));
   const { scene, camera } = room;
   const f = sitter(look);
   const view = new PersonView(kit, f, { quality: kit.level?.plain ? 'low' : 'medium' });
   const moment = { dt: 0.05, time: 1, ground: null };
   for (let i = 0; i < 8; i++) view.update(f, moment);
   view.body.receiveShadow = view.body.castShadow = false;
-  if (view.hair) view.hair.castShadow = false;
   scene.add(view.group);
 
-  const top = view.top + SITTING.room;
-  const tall = top - SITTING.chest;
-  const middle = (top + SITTING.chest) / 2;
+  const { middle, tall } = SITTING;
   camera.position.set(Math.sin(SITTING.turn) * SITTING.away, middle + SITTING.up, Math.cos(SITTING.turn) * SITTING.away);
   camera.fov = (Math.atan(tall / 2 / SITTING.away) * 360) / Math.PI;
   camera.lookAt(0, middle, 0);

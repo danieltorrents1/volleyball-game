@@ -46,7 +46,7 @@ export function chain(c, F, { y = 1.338, r = 0.0088 } = {}) {
 export function bag(c, F) {
   c.on('trunk', () => {
     const line = (pts, back, l) => pts.map(([x, y]) => [...F.point(F.angle(x, y, back), y, l), 0.0125, 0.0045]);
-    c.sweep([...line([[-0.118, 1.13], [-0.06, 1.22], [0.012, 1.32], [0.075, 1.41], [0.102, 1.45]], false, 0.009), [0.112, 1.485, 0, 0.0125, 0.0045], ...line([[0.102, 1.45], [0.06, 1.38], [-0.02, 1.27], [-0.1, 1.15], [-0.14, 1.12]], true, 0.007)], 'ink', { seg: 4, face: [0, 0.4, 0.9], name: 'strap', fine: 0.4 });
+    c.sweep([...line([[-0.118, 1.13], [-0.06, 1.22], [0.012, 1.32], [0.075, 1.41], [0.102, 1.45]], false, 0.009), [0.112, 1.485, 0, 0.0125, 0.0045], ...line([[0.102, 1.45], [0.074, 1.4], [0.042, 1.35], [0.006, 1.3], [-0.03, 1.25], [-0.066, 1.2], [-0.1, 1.15], [-0.14, 1.12]], true, 0.011)], 'ink', { seg: 4, face: [0, 0.4, 0.9], name: 'strap', fine: 0.4 });
     c.group(F.point(F.angle(-0.058, 1.19), 1.19, 0.03), [0.02, -0.36, -0.42], () => {
       c.box(0.15, 0.1, 0.05, 'knit', { to: 'knitHi', bevel: 0.014, name: 'bag' });
       c.box(0.11, 0.05, 0.018, 'knitHi', { p: [0, -0.012, 0.028], bevel: 0.006, name: 'bag', until: 1 });
@@ -67,7 +67,7 @@ export function bread(c, F) {
 export function pearls(c) {
   c.on('trunk', () => {
     const B = new Form([[1.47, 0.09, 0.098, 0.098], [1.53, 0.086, 0.094, 0.092]]);
-    for (let i = -3; i <= 3; i++) c.orb(B.point(i * 0.2, 1.487 + Math.abs(i) * 0.004, 0.002), 0.0125, 'pearl', { seg: 6, gloss: 0.7, until: i % 2 ? 0 : 1, name: 'pearl', fine: 0.7 });
+    for (let i = -3; i <= 3; i++) c.orb(B.point(i * 0.2, 1.487 + Math.abs(i) * 0.004, 0.002), 0.0125, 'pearl', { seg: 6, gloss: 0.7, until: i % 2 ? 0 : 1, name: 'pearl', fine: 0.7, care: 60 });
   });
 }
 

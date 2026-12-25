@@ -338,18 +338,18 @@ export class Cloth {
 
   /**
    * Down quilting: a tube round a Form whose surface swells between seams. seams: heights from bottom to top.
-   *   stamina   [lift at a seam, lift between two], or (y) => such a pair     pucker   how much the cloth gathers at the seams
+   *   puff   [lift at a seam, lift between two], or (y) => such a pair     pucker   how much the cloth gathers at the seams
    *   arc    [from, to] or (y) => such a pair leaves the tube open; its two edges bend in by `tuck`
    *   rolls  rows inside a roll as [place, how full]
    */
-  quilt(form, seams, stamina, color, o = {}) {
+  quilt(form, seams, puff, color, o = {}) {
     const closed = !o.arc;
     const arc = typeof o.arc === 'function' ? o.arc : () => o.arc || [-Math.PI, Math.PI];
     const n = Math.round(this.sides(o.seg || 20) / 2) * 2; // even, because every other column is gathered
     const angles = (y) => { const [a0, a1] = arc(y); return Array.from({ length: closed ? n : n + 1 }, (_, i) => a0 + (i / n) * (a1 - a0)); };
     const rows = [];
     const hard = [];
-    const swell = typeof stamina === 'function' ? stamina : () => stamina;
+    const swell = typeof puff === 'function' ? puff : () => puff;
     const add = (y, k) => {
       const [lo, hi] = swell(y);
       const [, w, f, b, q, z, x] = form.at(y);
@@ -439,7 +439,14 @@ export class Cloth {
   }
 
   /** A ribbon of constant width along a line of [x, y] points on a Form: seams, stripes, stitches, letters. */
-  stroke(form, points, width, color, o = {}) {
+  stroke(form, given, width, color, o = {}) {
+    // What is only printed has to follow the curve of the body closely, or the line breaks up.
+    const points = o.thick || o.loop ? given : given.flatMap((p, i) => {
+      const q = given[i + 1];
+      if (!q) return [p];
+      const m = Math.max(1, Math.ceil(Math.max(Math.abs(q[0] - p[0]) / 0.03, Math.abs(q[1] - p[1]) / 0.05)));
+      return Array.from({ length: m }, (_, k) => [0, 1, 2].map((j) => (j < 2 ? p[j] + ((q[j] - p[j]) * k) / m : (p[2] ?? 1) + (((q[2] ?? 1) - (p[2] ?? 1)) * k) / m)));
+    });
     const n = points.length;
     const rows = points.map((p, i) => {
       const a = points[o.loop ? (i + n - 1) % n : Math.max(0, i - 1)];

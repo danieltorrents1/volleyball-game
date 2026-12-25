@@ -1,16 +1,14 @@
-// Cuts the characters out of grids of points: rounded shapes laid round the physics capsules, down quilting, thin
-// pieces sewn on top of them, and a matching hull for the ink line. Works on top of the kit's Batch.
+// Cuts what people wear on top of their clothes out of grids of points: rounded shapes laid round a doll (doll.js) and
+// thin pieces sewn on to them. Works on top of the kit's Batch.
 //
-// Colours are given by palette name ('main', 'skin', 'boot'...), not as hex values. One cut can then
+// Colours are given by palette name ('main', 'skin', 'steel'...), not as hex values. One cut can then
 // be dyed for any player in a fraction of a millisecond: see `dye`.
-import { Batch, THREE } from './kit.js';
+import { Batch, THREE, surfaceData } from './kit.js';
+import { code } from './surfaces/table.js';
 
 const TAU = Math.PI * 2;
-
-/** Metres that the ink material pushes a hull outwards. A shape asks for a thinner line with `ink: 0.007`. */
-export const LINE = 0.016;
-/** Lines up to this wide are left out at low quality. */
-const FINE = 0.008;
+/** Everything whose second number in `mail` is above 30 is painted as mail. */
+const MAIL = 40;
 
 const NM = new THREE.Matrix3();
 const C = new THREE.Color();
@@ -128,25 +126,18 @@ const unit = (v) => {
 };
 
 /**
- * A Batch for clothes. Options shared by every shape, besides the Batch's own `bone` and `glow`:
+ * A Batch for clothes. Options shared by every shape, besides the Batch's own `bone`, `glow` and `mat`:
  *   to     palette colour at the top, for a vertical gradient
- *   ink    width of the outline in metres, or false for none
  *   tint   (x, y, z) => brightness, to fake the shadow in corners
- *   hush   (x, y, z) => 0..1, how far the outline is hidden there: joints use it so that limbs flow together
- *   wear   [joint y, radius]: wounds and bandages can appear on this shape, measured from that joint
+ *   mail   radius in metres: knitted from rings, which the material draws (sewing.js) as wide as they are on a tube of this size
  */
 export class Cloth extends Batch {
-  /** detail: 1 = full, less = fewer sides on everything. */
-  constructor(detail = 1) {
-    super();
+  /** detail: 1 = full, less = fewer sides on everything. mats: what the colours are made of, { name: key of surfaces/table.js }. */
+  constructor(detail = 1, mats = {}) {
+    super({ mats });
     this.detail = detail;
-    this.wear = [];
+    this.mail = [];
     this.dyes = [];
-  }
-
-  /** Coarse cuts do without the finest lines. */
-  inked(ink = LINE) {
-    return ink !== false && (this.detail >= 0.8 || ink > FINE);
   }
 
   sides(n) {
@@ -171,16 +162,13 @@ export class Cloth extends Batch {
   /** Any shape of the kit's Batch. Colour and gradient are kept as numbers for `dye`. */
   add(geometry, color, o = {}) {
     const v = this.pos.length / 3;
-    const h = this.hull.pos.length;
-    super.add(geometry, '#000000', { ...o, to: o.to ? '#ffffff' : '#000000' });
+    super.add(geometry, '#000000', { ...o, mat: o.mat || this.mats[color], to: o.to ? '#ffffff' : '#000000' });
     const n = this.pos.length / 3;
     for (let i = v; i < n; i++) {
       this.col[i * 3 + 1] = o.tint ? o.tint(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]) : 1;
-      this.wear.push(0, 9);
+      this.mail.push(0, 0);
     }
     this.dyes.push([v, n, color, o.to || color]);
-    const pull = LINE - (o.ink || LINE);
-    if (pull) for (let i = h; i < this.hull.pos.length; i++) this.hull.pos[i] -= this.hull.nor[i] * pull;
     return this;
   }
 
@@ -189,7 +177,7 @@ export class Cloth extends Batch {
    * Each row is a flat array x, y, z, x, y, z...
    *   closed       the last column joins the first
    *   base, top    'round' or 'flat' closes that end of a tube       hard   rows with a sharp edge
-   *   uv           [u per column, v per row] in metres, for wounds
+   *   uv           [u per column, v per row] in metres, for mail
    *   bright       brightness per column
    */
   grid(rows, color, o = {}) {
@@ -200,6 +188,7 @@ export class Cloth extends Batch {
     const flip = M.determinant() < 0 !== !!o.flip;
     const N = NM.getNormalMatrix(M).elements;
     const bone = o.bone ?? this.boneIndex;
+    const made = code(o.mat || this.mats[color] || this.mat);
     const first = this.pos.length / 3;
     const wrap = o.closed && o.uv ? cols + 1 : cols;
     let y0 = Infinity;
@@ -210,7 +199,6 @@ export class Cloth extends Batch {
         y1 = Math.max(y1, row[c * 3 + 1]);
       }
     }
-    const hullN = !this.inked(o.ink) ? null : new Float64Array((R * cols + 2) * 3);
     const P = (r, c) => {
       const k = (o.closed ? (c + cols) % cols : Math.max(0, Math.min(cols - 1, c))) * 3;
       return [rows[r][k], rows[r][k + 1], rows[r][k + 2]];
@@ -232,16 +220,11 @@ export class Cloth extends Batch {
       this.nor.push(m[0], m[1], m[2]);
       this.col.push(o.to ? (y - y0) / (y1 - y0 || 1) : 0, (o.tint ? o.tint(X, Y, Z) : 1) * bright, 0);
       this.glow.push(o.glow || 0);
+      this.made.push(made);
       this.bone.push(bone);
-      this.wear.push(u, v);
+      this.mail.push(u, v);
     };
     const tri = (a, b, c) => (flip ? this.idx.push(a, c, b) : this.idx.push(a, b, c));
-    const sum = (k, n) => {
-      if (!hullN) return;
-      hullN[k * 3] += n[0];
-      hullN[k * 3 + 1] += n[1];
-      hullN[k * 3 + 2] += n[2];
-    };
 
     const cuts = [0, ...(o.hard || []), R - 1];
     const smooth = Array.from({ length: R }, () => null);
@@ -257,10 +240,9 @@ export class Cloth extends Batch {
           for (let k = 1; !n && k <= hi - lo; k++) n = slope(Math.min(hi, Math.max(lo, r + (r === lo ? k : -k))), c, lo, hi);
           n ||= o.up || [0, 1, 0];
           ns.push(n);
-          sum(r * cols + c, n);
         }
         smooth[r] = ns;
-        for (let c = 0; c < wrap; c++) put(P(r, c % cols), ns[c % cols], o.uv ? o.uv[0][c] : 0, o.uv ? o.uv[1][r] : 9, o.bright?.[c % cols]);
+        for (let c = 0; c < wrap; c++) put(P(r, c % cols), ns[c % cols], o.uv ? o.uv[0][c] : 0, o.uv ? o.uv[1][r] : 0, o.bright?.[c % cols]);
       }
       for (let r = 0; r < hi - lo; r++) {
         for (let c = 0; c < (o.closed ? cols : cols - 1); c++) {
@@ -272,7 +254,6 @@ export class Cloth extends Batch {
       }
     }
 
-    const caps = [];
     for (const [kind, r, sign] of [[o.base, 0, -1], [o.top, R - 1, 1]]) {
       if (!kind) continue;
       const mid = [0, 0, 0];
@@ -287,7 +268,7 @@ export class Cloth extends Batch {
       const n = unit(axis) || [0, 1, 0];
       const out = [n[0] * sign, n[1] * sign, n[2] * sign];
       // The columns run anticlockwise round +y, so their own normal points up the tube.
-      const v = o.uv ? o.uv[1][r] : 9;
+      const v = o.uv ? o.uv[1][r] : 0;
       const start = this.pos.length / 3;
       put(mid, out, 0, v);
       for (let c = 0; c < cols; c++) put(P(r, c), kind === 'flat' || !smooth[r] ? out : smooth[r][c], o.uv ? o.uv[0][c] : 0, v);
@@ -297,56 +278,10 @@ export class Cloth extends Batch {
         if (sign > 0) tri(start, a, b);
         else tri(start, b, a);
       }
-      caps.push([mid, out, r, sign]);
-      if (kind === 'flat') for (let c = 0; c < cols; c++) sum(r * cols + c, out);
     }
 
     this.dyes.push([first, this.pos.length / 3, color, o.to || color]);
-    if (hullN) this.#hull(rows, cols, hullN, caps, o, e, N, flip, bone);
     return this;
-  }
-
-  // The grid is already welded, so the outline is the same grid with one averaged normal per point.
-  #hull(rows, cols, normals, caps, o, e, N, flip, bone) {
-    const h = this.hull;
-    const start = h.pos.length / 3;
-    const R = rows.length;
-    const pull = LINE - (o.ink || LINE);
-    const put = (x, y, z, nx, ny, nz) => {
-      const X = e[0] * x + e[4] * y + e[8] * z + e[12];
-      const Y = e[1] * x + e[5] * y + e[9] * z + e[13];
-      const Z = e[2] * x + e[6] * y + e[10] * z + e[14];
-      const m = unit([N[0] * nx + N[3] * ny + N[6] * nz, N[1] * nx + N[4] * ny + N[7] * nz, N[2] * nx + N[5] * ny + N[8] * nz]) || [0, 1, 0];
-      const k = pull + (o.hush ? 0.03 * o.hush(X, Y, Z) : 0);
-      h.pos.push(X - m[0] * k, Y - m[1] * k, Z - m[2] * k);
-      h.nor.push(m[0], m[1], m[2]);
-      h.bone.push(bone);
-    };
-    const tri = (a, b, c) => (flip ? h.idx.push(a, c, b) : h.idx.push(a, b, c));
-    for (let r = 0; r < R; r++) {
-      for (let c = 0; c < cols; c++) {
-        const k = (r * cols + c) * 3;
-        put(rows[r][c * 3], rows[r][c * 3 + 1], rows[r][c * 3 + 2], normals[k], normals[k + 1], normals[k + 2]);
-      }
-    }
-    for (let r = 0; r < R - 1; r++) {
-      for (let c = 0; c < (o.closed ? cols : cols - 1); c++) {
-        const a = start + r * cols + c;
-        const b = start + r * cols + ((c + 1) % cols);
-        tri(a, b, b + cols);
-        tri(a, b + cols, a + cols);
-      }
-    }
-    for (const [mid, out, r, sign] of caps) {
-      const m = h.pos.length / 3;
-      put(mid[0], mid[1], mid[2], out[0], out[1], out[2]);
-      for (let c = 0; c < cols; c++) {
-        const a = start + r * cols + c;
-        const b = start + r * cols + ((c + 1) % cols);
-        if (sign > 0) tri(m, a, b);
-        else tri(m, b, a);
-      }
-    }
   }
 
   /** A closed solid through the sections of a Form, or of a list of sections. Ends are rounded by default. */
@@ -362,56 +297,13 @@ export class Cloth extends Batch {
       }
       return row;
     });
-    const uv = o.wear && [[...angles, Math.PI].map((a) => a * o.wear[1]), rings.map((r) => o.wear[0] - r[0])];
+    const uv = o.mail && [[...angles, Math.PI].map((a) => a * o.mail), rings.map((r) => MAIL - r[0])];
     return this.grid(rows, color, { base: 'round', top: 'round', ...o, closed: true, uv });
-  }
-
-  /**
-   * Down quilting: a tube round a Form whose surface swells between seams. seams: heights from bottom to top.
-   *   puff   [lift at a seam, lift between two], or (y) => such a pair     pucker   how much the cloth gathers at the seams
-   *   arc    [from, to] leaves the tube open
-   */
-  quilt(form, seams, puff, color, o = {}) {
-    const [a0, a1] = o.arc || [-Math.PI, Math.PI];
-    const closed = !o.arc;
-    const n = Math.round(this.sides(o.seg || 20) / 2) * 2; // even, because every other column is gathered
-    const angles = Array.from({ length: closed ? n : n + 1 }, (_, i) => a0 + (i / n) * (a1 - a0));
-    const rows = [];
-    const hard = [];
-    const ys = [];
-    const swell = typeof puff === 'function' ? puff : () => puff;
-    const add = (y, k) => {
-      const [lo, hi] = swell(y);
-      const [, w, f, b, q, z, x] = form.at(y);
-      const row = [];
-      angles.forEach((a, i) => {
-        const l = lo + (hi - lo) * k * (i % 2 ? 1 : 1 - (o.pucker ?? 0.16));
-        row.push(...around([y + (o.dip ? o.dip(a, y) : 0), w + l, f + l, b + l, q, z, x], a));
-      });
-      rows.push(row);
-      ys.push(y);
-    };
-    for (let i = 0; i < seams.length - 1; i++) {
-      const h = seams[i + 1] - seams[i];
-      if (i) hard.push(rows.length);
-      add(seams[i], 0);
-      for (const [t, k] of [[0.16, 0.7], [0.58, 1]]) add(seams[i] + h * t, k);
-    }
-    add(seams[seams.length - 1], 0);
-    // Dark in the seams.
-    const deep = (x, y) => {
-      let d = 1;
-      for (const s of seams) d = Math.min(d, Math.abs(y - s));
-      return 0.5 + 0.5 * Math.min(1, d / 0.009);
-    };
-    const uv = o.wear && [[...angles, a1].map((a) => a * o.wear[1]), ys.map((y) => o.wear[0] - y)];
-    return this.grid(rows, color, { base: closed && 'round', top: closed && 'round', tint: o.dip ? undefined : deep, ...o, hard, closed, uv });
   }
 
   /**
    * Something pulled over a head: skins a Form from height y0 to y1 and leaves a hole at the front.
    * hole = { y, h, w, n }: its middle, half height, half width as an angle, and how square it is.
-   * wear: where wounds are measured from, by default as on a head.
    * Returns `edge(t)`: the hole's outline as [angle, height], once round for t from 0 to 1.
    */
   cowl(form, y0, y1, hole, color, o = {}) {
@@ -433,8 +325,7 @@ export class Cloth extends Batch {
     const mid = [0, 1, 2].map((k) => last.reduce((sum, v, i) => sum + (i % 3 === k ? v : 0), 0) / (n + 1));
     mid[1] += 0.002;
     rows.push(Array.from({ length: n + 1 }, () => mid).flat());
-    const wear = o.wear || [1.86, 0.15];
-    this.grid(rows, color, { ...o, uv: [Array.from({ length: n + 1 }, (_, i) => (i / n) * TAU * wear[1]), [...levels, y1].map((v) => wear[0] - v)] });
+    this.grid(rows, color, o);
     const edge = (t) => {
       const a = t * TAU;
       const s = Math.sin(a);
@@ -468,7 +359,7 @@ export class Cloth extends Batch {
       });
       return row;
     });
-    return this.grid(rows, color, { ink: 0.008, ...o, closed });
+    return this.grid(rows, color, { ...o, closed });
   }
 
   /**
@@ -495,7 +386,7 @@ export class Cloth extends Batch {
       });
       return row;
     });
-    return this.#facing(out, form, color, { ink: thick ? 0.006 : false, ...o }, back);
+    return this.#facing(out, form, color, o, back);
   }
 
   /** A ribbon of constant width along a line of [x, y] points on a Form: seams, stripes, stitches, letters. */
@@ -536,15 +427,6 @@ export class Cloth extends Batch {
     return this.grid(rows, color, { up: [0, 0, back ? -1 : 1], ...o });
   }
 
-  /** A round button or stud with a raised middle, and a dark ring under it so that it reads from afar. */
-  button(form, x, y, r, color, o = {}) {
-    const a = form.angle(x, y, o.back);
-    const p = form.point(a, y, o.lift ?? 0.004);
-    const n = form.normal(a, y);
-    this.stud(p, n, r, color, o);
-    return this;
-  }
-
   /** A low cone at p facing along n. */
   stud(p, n, r, color, o = {}) {
     const side = unit(cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n));
@@ -559,8 +441,8 @@ export class Cloth extends Batch {
       return row;
     };
     const h = o.h ?? r * 0.6;
-    if (o.rim !== false) this.grid([ring(r * 1.45, -0.004), ring(r * 1.45, 0.0005)], o.rim || 'ink', { closed: true, top: 'flat', ink: false });
-    return this.grid([ring(r, 0), ring(r * 0.72, h)], color, { closed: true, top: 'round', ink: false, ...o });
+    if (o.rim !== false) this.grid([ring(r * 1.45, -0.004), ring(r * 1.45, 0.0005)], o.rim || 'ink', { closed: true, top: 'flat' });
+    return this.grid([ring(r, 0), ring(r * 0.72, h)], color, { closed: true, top: 'round', ...o });
   }
 
   /**
@@ -604,7 +486,7 @@ export class Cloth extends Batch {
       }
       return row;
     });
-    return this.grid(rows, color, { base: 'round', top: 'round', ink: 0.01, ...o, closed: true });
+    return this.grid(rows, color, { base: 'round', top: 'round', ...o, closed: true });
   }
 
   /** An egg at p with radii r. `lat` cuts it: [-1, 1] is whole, [0, 1] is the upper half. */
@@ -625,16 +507,9 @@ export class Cloth extends Batch {
     return this.loft({ rings }, color, { base: lo === -1 ? 'round' : 'flat', top: hi === 1 ? 'round' : 'flat', ...o, seg });
   }
 
-  /** Moves every vertex into the space of its bone: `origins` holds each bone's place in the bind pose. */
+  /** Moves every vertex into the space of its bone: `origins` holds each bone's place on the doll. */
   settle(origins) {
-    for (const [pos, bone] of [[this.pos, this.bone], [this.hull.pos, this.hull.bone]]) {
-      bone.forEach((b, i) => {
-        const o = origins[b];
-        pos[i * 3] -= o[0];
-        pos[i * 3 + 1] -= o[1];
-        pos[i * 3 + 2] -= o[2];
-      });
-    }
+    this.bone.forEach((b, i) => { for (let k = 0; k < 3; k++) this.pos[i * 3 + k] -= origins[b][k]; });
     return this;
   }
 
@@ -643,17 +518,9 @@ export class Cloth extends Batch {
     return {
       position: new THREE.Float32BufferAttribute(this.pos, 3),
       normal: new THREE.Int16BufferAttribute(packed(this.nor), 4, true),
-      glow: new THREE.Float32BufferAttribute(this.glow, 1),
-      wear: new THREE.Float32BufferAttribute(this.wear, 2),
+      glow: surfaceData(this.glow, this.made),
+      mail: new THREE.Float32BufferAttribute(this.mail, 2),
       skinIndex: new THREE.Uint8BufferAttribute(spread(this.bone), 4),
-    };
-  }
-
-  hullAttributes() {
-    return {
-      position: new THREE.Float32BufferAttribute(this.hull.pos, 3),
-      normal: new THREE.Int16BufferAttribute(packed(this.hull.nor), 4, true),
-      skinIndex: new THREE.Uint8BufferAttribute(spread(this.hull.bone), 4),
     };
   }
 }

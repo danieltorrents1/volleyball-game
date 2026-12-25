@@ -20,6 +20,9 @@ export function helmet(c, P, S) {
   // Rubber along the edge: only the part above the lower rim.
   rim(c, at, edge, 0.0115, 'ink', { part: [-0.31, 0.31], n: 14, seg: 5, fine: 0.4, gloss: 0.3 });
   lining(c, S, at, edge, '#1d1a24', { part: [-0.33, 0.33], n: 12 });
+  // Padding from its lower edge to the neck, or one would look into the back of the face from below.
+  const round = Array.from({ length: 11 }, (_, i) => 1.1 + (i / 10) * (TAU - 2.2));
+  c.grid([round.flatMap((a) => [Math.sin(a) * 0.02, 1.636, Math.cos(a) * 0.02 - 0.004]), round.flatMap((a) => at(a, 1.592))], '#1d1a24', { name: 'padding', fine: 0.3, until: 1 });
   // The visor, up, on two round hinges.
   c.group([0, 1.765, 0], [-0.62, 0, 0], () => {
     const V = new Form([[-0.07, 0.226, 0.245, 0.22, 2.1], [0, 0.23, 0.255, 0.223, 2.1], [0.05, 0.228, 0.252, 0.22, 2.1], [0.09, 0.222, 0.242, 0.21, 2.1]]);

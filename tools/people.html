@@ -1,66 +1,130 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>People bench</title>
-<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}canvas{width:100vw;height:100vh;display:block}#row{position:fixed;inset:0;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;background:linear-gradient(90deg,#2b3a67,#e8dcc0)}</style>
 <canvas id="c"></canvas>
 <script type="module">
-// People alone under a plain light, without the rest of the game:
-//   ?who=turban,nan  &skin=0..5  &color=  &pose=ready  &w=fists  &off=armR,head  &turn=degrees  &cam=x,y,z,x,y,z,fov  &gap=  &level=0  &face=0,0,1,1...
-import { Kit, THREE } from '../client/render/kit.js';
-import { PersonView, loadLook } from '../client/render/people.js';
-import { HATS } from '../shared/constants.js';
-import { mockFighter } from './mock.js';
-import { weaponMesh } from '../client/render/weapons.js';
+// The people on parade, drawn as the game draws them. Everything is set in the address:
+//   ?who=all | turban,nan | nan*8     looks by name, *8 = eight times over      &per=9  how many stand in a row   &gap=metres
+// One value for all of them, or one for each (they go round):
+//   &pose=ready,run  &w=sword,axe  &color=0..9  &skin=0..5  &turn=degrees  &mood=calm,fierce,guard,wince,stun,tired,down,dead,protect
+//   &off=armR head,shinL     what has come off, several with a space in between
+//   &kit=2-3-2-3,0-2-0-0     armour: head, body, arms, legs        &worn=1  battered
+//   &hurt= &wounds= &mended= &gush= &hyped=     numbers as in shared/injury.js
+//   &cam=x,y,z,x,y,z,fov     &quality=  &gore=  &map=studio  &level=0..2  how far away they are drawn as     &live=1  it moves
+// Instead of people: ?show=birds | portraits (&px=192) | cost (what drawing them costs, in the console)
+//                    ?show=loose  armour that has just been knocked off, &age=seconds
+//   every mood of one       ?who=nan*8&mood=calm,fierce,guard,wince,stun,tired,down,dead&cam=0,1.75,5.2,0,1.7,0,22&gap=.5
+//   everything that can go  ?who=trim*9&off=head,armR,foreR,armL,foreL,thighR,shinR,thighL,shinL
+//   every piece of armour   ?who=trim*10&per=5&kit=1-0-0-0,2-0-0-0,0-1-0-0,0-2-0-0,0-3-0-0,0-0-1-0,0-0-2-0,0-0-0-1,0-0-0-2,0-0-0-3
+import { PersonView, loadLook, portrait } from '../client/render/people.js';
+import { Stage } from '../client/render/stage.js';
+import { COLORS, HATS, SKINS } from '../shared/constants.js';
+import { mockView } from './mock.js';
 
 const q = new URLSearchParams(location.search);
-const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
-r.setPixelRatio(devicePixelRatio);
-r.setSize(innerWidth, innerHeight, false);
-r.toneMapping = THREE.ACESFilmicToneMapping;
-r.shadowMap.enabled = true;
-r.shadowMap.type = THREE.PCFSoftShadowMap;
-const kit = new Kit(r, { detail: 256 });
-const scene = new THREE.Scene();
-scene.background = new THREE.Color('#5c6066');
-const room = new THREE.Scene();
-room.background = new THREE.Color('#8f9db0');
-const lamp = new THREE.Mesh(new THREE.BoxGeometry(6, 0.1, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.5, 8) }));
-lamp.position.set(-1, 5, 2);
-room.add(lamp);
-scene.environment = new THREE.PMREMGenerator(r).fromScene(room, 0.03).texture;
-scene.environmentIntensity = 0.55;
-const sun = new THREE.DirectionalLight('#fff0dc', 2.6);
-sun.position.set(-3, 6, 5);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 4, bottom: -4 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.012;
-scene.add(sun);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: '#45484b', roughness: 0.95 }));
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-const who = q.get('who') === 'all' ? HATS.map((h) => h.key) : (q.get('who') || 'turban').split(',');
-const gap = +(q.get('gap') || 0.95);
-const cam = (q.get('cam') || '0,1.35,4.2,0,1.0,0,28').split(',').map(Number);
-const people = [];
-for (const [i, key] of who.entries()) {
-  const hat = HATS.findIndex((h) => h.key === key);
-  try { await loadLook(hat); } catch (e) { console.log('missing', key); continue; }
-  const f = mockFighter(q.get('pose') || 'ready', { id: i, hat, color: +(q.get('color') ?? i % 10), skin: +(q.get('skin') ?? i % 6), team: -1, w: q.get('w') || 'fists', yaw: (+(q.get('turn') || 0) * Math.PI) / 180, p: [(i - (who.length - 1) / 2) * gap, 0, 0], off: q.get('off')?.split(',') || [] });
-  const v = new PersonView(kit, f, { quality: 'ultra' });
-  for (let k = 0; k < 6; k++) v.update(f, { dt: 0.05, time: 1, ground: null });
-  if (q.has('face')) { const s = q.get('face').split(',').map(Number); v.state.face.set(s); v.state = { ...v.state, face: Float64Array.from(s) }; v.forced = true; v.look.morphs && v.update({ ...f }, { dt: 0, time: 1, ground: null }); }
-  if (q.has('level')) { const l = +q.get('level'); const g = v.look.body.ranges[l]; v.body.geometry.setDrawRange(g.start, g.count); if (v.hair) v.hair.geometry.setDrawRange(v.look.hair.ranges[l].start, v.look.hair.ranges[l].count); }
-  scene.add(v.group);
-  if (f.w) { const o = weaponMesh(kit, q.get('w')); o.position.set(...f.wp); o.quaternion.set(...f.wq); o.traverse((x) => { x.castShadow = true; }); scene.add(o); }
-  people.push(v);
+const num = (k, d) => (q.has(k) ? +q.get(k) : d);
+const show = q.get('show');
+/** The value of an option for number i. */
+const one = (k, i, d) => { const all = q.get(k)?.split(','); return all ? all[i % all.length] : d; };
+const digit = (k, i, d) => +one(k, i, d);
+
+const kinds = show === 'birds' || show === 'portraits' || (q.get('who') || 'all') === 'all' ? HATS.map((h) => h.key) : q.get('who').split(',').flatMap((s) => { const [key, n] = s.split('*'); return Array(+n || 1).fill(key); });
+const looks = kinds.map((key) => HATS.findIndex((h) => h.key === key));
+const per = Math.min(looks.length, num('per', looks.length > 9 ? 9 : looks.length));
+const gap = num('gap', 1);
+const people = show === 'birds' || show === 'portraits' ? [] : looks.map((hat, i) => [one('pose', i, 'ready'), {
+  id: i, hat, w: one('w', i, 'fists'), color: digit('color', i, i % COLORS.length), skin: digit('skin', i, i % SKINS.length), team: digit('team', i, -1),
+  yaw: (digit('turn', i, 0) * Math.PI) / 180, p: [((i % per) - (Math.min(per, looks.length) - 1) / 2) * gap + (Math.floor(i / per) % 2) * gap / 2, 0, Math.floor(i / per) * -2.2],
+  off: one('off', i, '').split(' ').filter(Boolean), kit: one('kit', i, '0-0-0-0').split('-').map(Number), worn: Array(4).fill(digit('worn', i, 0) > 0),
+  hurt: digit('hurt', i, 0), wounds: digit('wounds', i, 0), mended: digit('mended', i, 0), gush: digit('gush', i, 0), hyped: digit('hyped', i, 0),
+}]);
+
+const stage = new Stage(document.getElementById('c'), { quality: q.get('quality') || 'high', gore: q.get('gore') || 'real', dpr: devicePixelRatio });
+await Promise.allSettled(looks.map((h) => loadLook(h, stage.quality === 'low')));
+await document.fonts.load('700 20px "Archivo Narrow"');
+const view = Object.assign(mockView({ map: 'shop', t: 5, fighters: people }), { map: q.get('map') || 'studio', pads: [], doners: [] });
+const far = Math.max(3.6, ((per + 0.5) * gap) / (0.61 * (innerWidth / innerHeight))); // so that a row just fits in
+const [x, y, z, lx, ly, lz, fov] = (q.get('cam') || (show === 'birds' ? '0,.75,3.2,0,.5,0,30' : `0,1.7,${far},0,${looks.length > per ? 1.1 : 0.98},0,34`)).split(',').map(Number);
+const cam = { p: [x, y, z], look: [lx, ly, lz], fov };
+if (show === 'birds') view.birds = looks.map((hat, i) => ({ pid: i, color: i % COLORS.length, hat, yaw: ((i % 9) - 4) * -0.12, air: i > 8, p: [((i % 9) - 4) * 0.42, i > 8 ? 0.72 : 0, i > 8 ? -0.4 : 0], vel: [0, 0, 0] }));
+view.fighters.forEach((f, i) => {
+  const mood = one('mood', i, '');
+  f.look = cam.p;
+  Object.assign(f, { fierce: { charge: 1 }, guard: { guard: 1 }, stun: { stun: true }, tired: { stamina: 4 }, down: { down: true }, dead: { alive: false, dead: 3 }, protect: { protect: true } }[mood]);
+  if (f.off & 1) Object.assign(f, { alive: false, dead: 3 });
+});
+
+const resize = () => stage.resize(innerWidth, innerHeight);
+addEventListener('resize', resize);
+resize();
+stage.setMap(view.map);
+stage.draw(view, cam);
+for (let i = 0; i < 24; i++) {
+  view.time += 1 / 60;
+  view.fighters.forEach((f, k) => {
+    if (one('mood', k, '') === 'wince') f.blood -= 1;
+    stage.views.get(f.id).update(f, view);
+  });
+  for (const b of view.birds) stage.birds.get(b.pid).update(b, view);
 }
-const c = new THREE.PerspectiveCamera(cam[6], innerWidth / innerHeight, 0.05, 60);
-c.position.set(cam[0], cam[1], cam[2]);
-c.lookAt(cam[3], cam[4], cam[5]);
-r.render(scene, c);
-window.info = `${r.info.render.triangles} triangles, ${r.info.render.calls} calls`;
+if (show === 'loose') {
+  view.fighters.forEach((f, i) => {
+    const r = i % 4;
+    const v = stage.views.get(f.id);
+    const w = f.kit[r] || [2, 3, 1, 2][r];
+    v.update(Object.assign(f, { kit: f.kit.with(r, w) }), view);
+    v.event({ k: 'gear', f: f.id, r, w, p: f.pos, d: [0.5, 0, 0.8] });
+    f.kit = f.kit.with(r, 0);
+    for (let t = 0; t < num('age', 0.3); t += 1 / 60) v.update(f, view);
+  });
+}
+if (q.has('level')) for (const v of stage.views.values()) v.far = [[99, 99], [0, 99], [0, 0]][num('level', 0)];
+const { info } = stage.renderer;
+info.autoReset = false;
+info.reset();
+stage.draw(view, cam);
+window.info = { calls: info.render.calls, triangles: info.render.triangles };
+info.autoReset = true;
+
+if (show === 'portraits') {
+  const row = Object.assign(document.createElement('div'), { id: 'row' });
+  const px = num('px', 192);
+  const t = performance.now();
+  looks.forEach((hat, i) => row.append(portrait(stage.kit, stage.renderer, { hat, color: digit('color', i, i % COLORS.length), skin: digit('skin', i, i % SKINS.length), kit: one('kit', i, '0-0-0-0').split('-').map(Number) }, px * devicePixelRatio)));
+  window.info = { ms: Math.round(performance.now() - t) };
+  for (const c of row.children) c.style.cssText = `width:${px}px;height:${px}px`;
+  document.body.append(row);
+}
+if (show === 'cost') window.info = cost();
+
+/** Milliseconds of our own code, without the drawing: to make people and to move them for one frame. */
+function cost() {
+  const clock = (f, n = 1) => { const t = performance.now(); for (let i = 0; i < n; i++) f(i); return +((performance.now() - t) / n).toFixed(3); };
+  const views = [];
+  const make = clock((i) => views.push(new PersonView(stage.kit, view.fighters[i], { quality: stage.quality, gore: stage.gore })), view.fighters.length);
+  const frame = () => { view.time += view.dt; view.fighters.forEach((f, i) => views[i].update(f, view)); };
+  const first = clock(frame);
+  clock(frame, 600);
+  const update = clock(frame, 1200);
+  const cut = clock(() => { view.fighters[0].off = 8; views[0].update(view.fighters[0], view); });
+  views.forEach((v) => v.dispose());
+  return { people: view.fighters.length, make, first, update, cut };
+}
+
+window.view = view;
+window.stage = stage;
+if (q.get('live')) {
+  let last = performance.now();
+  requestAnimationFrame(function frame(now) {
+    view.dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    view.t += view.dt;
+    view.time += view.dt;
+    stage.draw(view, cam);
+    requestAnimationFrame(frame);
+  });
+}
 window.ready = true;
 </script>

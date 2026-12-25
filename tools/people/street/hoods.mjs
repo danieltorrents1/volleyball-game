@@ -18,11 +18,13 @@ export const drape = (low, high) => (x, y) => {
  * A sheet round the head with a hole at the front, closed at the crown. at(a, y) is its surface, levels the heights of its
  * rows; hole = { y, h, w, n }: middle, half height, half width as an angle, squareness. Returns edge(t), once round the hole: [angle, height].
  */
-export function sheet(c, at, levels, hole, color, { seg = 16, steps = 7, top = null, ...o } = {}) {
+export function sheet(c, at, levels, hole, color, { seg = 16, top = null, ...o } = {}) {
   const { y, h, w, n: q = 2.4 } = hole;
   const gap = (v) => w * Math.max(0, 1 - Math.min(1, Math.abs(v - y) / h) ** q) ** (1 / q);
-  const ys = levels.filter((v) => Math.abs(v - y) > h + 0.006);
-  for (let i = 0; i <= steps; i++) { const v = y + h * Math.sin((i / steps - 0.5) * Math.PI); if (v > levels[0] + 0.01) ys.push(v); }
+  // Rows beside the hole follow it, see below. The lowest one stays in any case: a helmet ends higher than its hole does.
+  const ys = [y, ...levels.filter((v, i) => !i || Math.abs(v - y) > h + 0.006)];
+  // Rows where the hole gets wider by even steps: its lower edge is nearly flat, and a row that leaps along it would cut through the chin.
+  for (const k of [0, 0.25, 0.48, 0.69, 0.86, 0.965]) for (const s of [-1, 1]) { const v = y + s * h * (1 - k ** q) ** (1 / q); if (v > levels[0] + 0.01) ys.push(v); }
   ys.sort((a, b) => a - b);
   const from = c.pos.length / 3;
   const rows = ys.map((v) => {
@@ -125,7 +127,7 @@ export function parka(c, P, S) {
   const at = (a, y) => PARKA.point(a, y);
   const fold = (p) => { const q = natural(p); const a = Math.abs(round(q)); return 0.004 * Math.sin(a * 4.6 - q[1] * 22) * step(0.9, 1.6, a) * step(1.9, 1.8, q[1]); };
   c.on(drape(1.47, 1.6), () => {
-    const edge = sheet(c, at, [1.465, 1.5, 1.542, 1.885, 1.918, 1.942], { y: 1.708, h: 0.158, w: 0.86, n: 2.3 }, 'mainMid', { to: 'main', name: 'hood', seg: 14, steps: 6, fine: 0.7, fold, top: [0, 1.957, -0.03], care: 1.2 });
+    const edge = sheet(c, at, [1.465, 1.5, 1.542, 1.885, 1.918, 1.942], { y: 1.708, h: 0.158, w: 0.86, n: 2.3 }, 'mainMid', { to: 'main', name: 'hood', seg: 14, fine: 0.7, fold, top: [0, 1.957, -0.03], care: 1.2 });
     lining(c, S, at, edge, 'peltLo');
     fur(c, at, edge);
   });
@@ -168,7 +170,7 @@ export function bally(c, P, S, move, m) {
   };
   const line = (p) => { const [x, y, z] = natural(p); return z > 0 ? ['knitLo', 0.95 * step(0.0062, 0.0035, Math.abs(y - M.y - 0.008 * (x / 0.04) ** 2 * (x > 0 ? 1 : 0.3))) * step(0.043, 0.036, Math.abs(x))] : null; };
   c.on(drape(1.475, 1.56), () => stirred(c, move, () => {
-    const edge = sheet(c, at, [1.43, 1.475, 1.515, 1.545, 1.572, 1.594, M.y, 1.626, 1.647, 1.845, 1.87, 1.888], { y: 1.737, h: 0.08, w: 0.88, n: 2.7 }, 'knit', { to: 'knitHi', name: 'wool', seg: 16, steps: 6, fold: ribs(44), paint: line, fine: 1.2, care: 1.6 });
+    const edge = sheet(c, at, [1.43, 1.475, 1.515, 1.545, 1.572, 1.594, M.y, 1.626, 1.647, 1.845, 1.87, 1.888], { y: 1.737, h: 0.08, w: 0.88, n: 2.7 }, 'knit', { to: 'knitHi', name: 'wool', seg: 16, fold: ribs(44), paint: line, fine: 1.2, care: 1.6 });
     rim(c, at, edge, 0.0118, 'knitLo', { to: 'knit', thick: 0.01, n: 20, seg: 5, care: 3, fine: 0.8, fold: (p) => 0.0012 * Math.sin(p.v * 420) });
   }));
 }
@@ -211,7 +213,7 @@ export function hijab(c, P, S, move) {
   c.on(drape(1.46, 1.56), () => stirred(c, follow, () => { const from = c.pos.length / 3; c.grid(ribbon, 'mainMid', { to: 'main', name: 'scarf', care: 3, fine: 0.9, fold: (p) => 0.004 * Math.sin(p.v * 250 + p.u * 9), ...holy }); relight(c, from, way.length); }));
   // Long at the front and the back; at the sides it ends at the neck, because the sleeves of a thick coat begin there.
   const n = 22;
-  const hem = (a) => { const k = Math.abs(Math.cos(a)); return 1.507 - step(0.3, 0.68, k) * (Math.cos(a) > 0 ? 0.118 + 0.034 * k : 0.1 + 0.026 * k) + 0.004 * Math.sin(a * 5 + 0.6); };
+  const hem = (a) => { const k = Math.abs(Math.cos(a)); return 1.507 - step(0.2, 0.98, k) * (Math.cos(a) > 0 ? 0.16 : 0.135) + 0.005 * Math.sin(a * 5 + 0.6) * k; };
   const rows = [0, 0.02, 0.3, 0.55, 0.78, 1].map((t, r) => Array.from({ length: n }, (_, i) => {
     const a = (i / n) * TAU - Math.PI;
     const y = hem(a) + (1.522 - hem(a)) * t;

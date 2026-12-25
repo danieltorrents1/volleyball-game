@@ -2,16 +2,16 @@
 // drawn in to the rest pose of shared/skeleton.js, and gets the bones it follows, smooth over every joint.
 //
 // How to draw a character: write functions (c, key, opts) => {} that add shapes to the Cloth c.
-//   Space     the pose of the OLD characters: metres, feet on y = 0, facing +z, the right side at -x, arms hanging straight down (shoulder
+//   Space     somebody standing at ease: metres, feet on y = 0, facing +z, the right side at -x, arms hanging straight down (shoulder
 //             (-0.235, 1.43), elbow y 1.14, wrist y 0.90), legs straight (hip (-0.1, 0.93), knee y 0.5, ankle y 0.07), palms to the thighs, thumbs to
-//             the front, chin about y 1.556, collar at y 1.47 to 1.50. Everything of client/render/{doll,faces,hats,outfits}.js fits without a change.
+//             the front, chin about y 1.556, collar at y 1.47 to 1.50. Armour is cut in the same space (client/render/doll.js).
 //   Bones     c.on(bone, () => ...) says what a shape belongs to; how it bends follows from the place of each point:
 //               'trunk'   hips, belly, chest and shoulders (a collar stays on the shoulders)
 //               'head'    the skull and whatever sits on it      'neck'  the neck: its lower end stays on the shoulders, its upper end goes with the head
 //               'armR'    from the shoulder to the wrist         'legR'  from the hip to the ankle        'footR'  shoes      'handR'  the palm      ('...L')
 //               'skirt'   like the trunk, and below the waist round both legs: long garments
 //               any name of a bone in SKELETON ('RightIndex2'), stiff      or (x, y, z) => [[name, weight], ...]
-//             `beneath('legR', hem)` for trousers under a coat. The old numbers of doll.js (BONE.CHEST ...) work too.
+//             `beneath('legR', hem)` for trousers under a coat.
 //   Colours   names of colours.mjs. 'main...' is the player's colour, 'skin...' the player's skin.
 //   Options   see cloth.mjs: to, tint, flat, paint, fine, gloss, stiff, care, until, holy.
 //   Moods     a head is drawn once per mood with the same number and order of shapes: build.mjs keeps the difference.
@@ -19,7 +19,7 @@
 //   import { Cloth, Form } from './cloth.mjs';
 //   export function beanie(c, key) { c.on('head', () => c.loft([[1.72, 0.14], [1.9, 0.12]], 'knit', { to: 'knitHi' })); }
 //
-// To look at it: node tools/people/build.mjs --style street --only beanie, then tools/people.html?who=beanie
+// To look at it: node tools/people/build.mjs --only beanie, then tools/people.html?who=beanie
 import { PARTS } from '../../../shared/constants.js';
 import { SKELETON } from '../../../shared/skeleton.js';
 
@@ -110,8 +110,8 @@ for (const [k, [S, s]] of Object.entries(SIDE)) {
     const d = (x * s - 0.1) * 0.5 - (y - 0.895) * 0.866;
     const leg = step(-0.1, 0.075, d);
     const hips = step(1.17, 1.02, y);
-    // In the middle both legs pull alike.
-    const mine = 0.5 + 0.5 * step(-0.045, 0.045, x * s);
+    // In the middle, up where they meet, both legs pull alike.
+    const mine = 1 - 0.5 * step(0.045, -0.045, x * s) * step(0.6, 0.76, y);
     const shin = step(0.565, 0.435, y);
     const foot = step(0.13, 0.075, y);
     const other = S === 'Right' ? 'Left' : 'Right';
@@ -139,24 +139,16 @@ export const beneath = (limb, hem) => Object.assign((x, y, z) => {
   return [...CHAINS[limb](x, y, z).map(([n, w]) => [n, w * (1 - k)]), ...CHAINS.skirt(x, y, z).map(([n, w]) => [n, w * k])];
 }, { limb });
 
-/** The numbers of the old doll.js, as chains. */
-const OLD = (b) => {
-  const parts = ['head', 'trunk', 'trunk', 'armR', 'armR', 'armL', 'armL', 'legR', 'legR', 'legL', 'legL'];
-  if (b < 11) return parts[b];
-  if (b < 17) return b % 2 ? 'handR' : 'handL';
-  if (b < 19) return b % 2 ? 'footR' : 'footL';
-  if (b === 38) return 'UpperTorso';
-  if (b < 42) return 'head';
-  if (b < 75) return parts[(b - 42) % 11];
-  if (b === 75) return 'neck';
-  if (b < 84) return ['neck', 'trunk', 'trunk', 'armR', 'armL', 'legR', 'legL'][b - 77];
-  return ['armR', 'armL', 'legR', 'legL'][b - 84];
-};
+/** The inside of a skirt is sewn to it: every point goes where the cloth `deep(y)` further out goes, or it would come through that in a kick. */
+export const sewnIn = (deep) => Object.assign((x, y, z) => {
+  const r = Math.hypot(x, z);
+  const k = r > 0.03 ? 1 + deep(y) / r : 1;
+  return CHAINS.skirt(x * k, y, z * k);
+}, { limb: 'skirt' });
 
 /** The bones of a point drawn on `bone`: at most four, [[index, weight], ...], heaviest first, adding up to 1. */
 export function follow(bone, x, y, z) {
-  const name = typeof bone === 'number' ? OLD(bone) : bone;
-  const row = typeof name === 'function' ? name(x, y, z) : CHAINS[name] ? CHAINS[name](x, y, z) : [[name, 1]];
+  const row = typeof bone === 'function' ? bone(x, y, z) : CHAINS[bone] ? CHAINS[bone](x, y, z) : [[bone, 1]];
   const all = new Map();
   for (const [n, w] of row) {
     if (!(w > 0.004)) continue;
@@ -167,9 +159,6 @@ export function follow(bone, x, y, z) {
   const sum = top.reduce((s, [, w]) => s + w, 0);
   return top.map(([b, w]) => [b, w / sum]);
 }
-
-/** A point of the drawing in the rest pose, for whoever measures something there. */
-export const atRest = (bone, p, n = [0, 0, 1]) => moved(follow(bone, ...p), p, n);
 
 /**
  * The shapes of a finished Cloth as pieces: { name, positions, normal, tris, uvTris, uv, weights, fine, care, until, clean, morph, drawn }.
@@ -186,7 +175,7 @@ export function sewn(c, moods = []) {
     const { o } = s;
     const drawn = { old: Float64Array.from(c.pos.slice(s.from * 3, s.to * 3)), nor: c.nor.slice(s.from * 3, s.to * 3), fade: c.fade.slice(s.from, s.to), dim: c.dim.slice(s.from, s.to), low: s.low, high: s.high, o, chain: c.bone[s.from] };
     const tris = c.idx.slice(s.first, s.last).map((v) => v - s.from);
-    const bone = typeof drawn.chain === 'number' ? OLD(drawn.chain) : drawn.chain;
+    const bone = drawn.chain;
     if (o.flat) { flats.push({ tris, normal: c.nor.slice(s.from * 3, s.to * 3), ...drawn }); continue; }
     const lowest = Math.min(...c.uvIdx.slice(s.first, s.last));
     const uvTris = c.uvIdx.slice(s.first, s.last).map((v) => v - lowest);

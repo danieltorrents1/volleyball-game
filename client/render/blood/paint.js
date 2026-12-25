@@ -365,6 +365,8 @@ void main() {
       float run = step(0.0, below) * (1.0 - smoothstep(reach * 0.86, reach + 0.004, below)) * (1.0 - smoothstep(width * 0.65, width * 1.2, beside + (ragged - 0.5) * 0.02));
       // Cloth draws it out sideways as well.
       float soak = 1.0 - smoothstep(0.82, 1.0, (length(from_ - g * reach * 0.3) - (kind > 3.5 ? wide * 0.5 : 0.0)) / (0.012 + how[k].w * 0.2) + (ragged - 0.5) * 0.6);
+      // Thicker here, thinner there: only the edge of the wound itself is covered everywhere.
+      near *= mix(1.0, 0.6 + 0.62 * ragged, smoothstep(0.002, 0.016, d));
       c.r = max(max(near, run * 0.92), soak * 0.62) * min(1.0, 0.55 + strong);
       c.g = max(max(near, run), soak * 0.35);
     }

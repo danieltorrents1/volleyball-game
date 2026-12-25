@@ -40,10 +40,10 @@ const SLEEK = [[0, 1.858], [0.35, 1.855], [0.7, 1.843], [0.98, 1.818], [1.16, 1.
 /**
  * What a look adds to the bare face: wear(c, P, S, move, m).
  *   shows   which skin is not covered      back  true: the skin goes all the way round
- *   mouth, neck, face  false: there is none to be seen
+ *   mouth, face  false: there is none to be seen
  */
 const WEAR = {
-  bally: { shows: oval(1.645, 1.83, 1.05), mouth: false, neck: false, wear: bally },
+  bally: { shows: oval(1.645, 1.83, 1.05), mouth: false, wear: bally },
   hood: { shows: oval(1.5, 1.85, 1.02), wear: (...a) => { hood(...a); snood(...a); } },
   cap: { shows: under(1.815), wear: (c, P, S) => { cap(c); scalp(c, P, S, { open: true, top: 1.835, temple: 1.22, burns: 1.672, wide: 0.13, ear: 1.75, nape: 1.605, jag: 0.012, lift: 0.0115, light: '#8a5c3a' }); } },
   beanie: { shows: under(1.8), wear: (c, P, S) => { beanie(c); scalp(c, P, S, { open: true, top: 1.8, temple: 1.24, burns: 1.7, wide: 0.13, ear: 1.75, nape: 1.625, lift: 0.009 }); } },
@@ -52,7 +52,7 @@ const WEAR = {
   trim: { back: true, wear: (c, P) => flattop(c, P) },
   hoops: { shows: under(1.88), wear: (c, P, S) => { scalp(c, P, S, { edge: SLEEK, rows: 4, lift: (a, y) => 0.0055 + 0.007 * step(0.9, 1.6, a) + 0.003 * step(1.84, 1.88, y), light: '#6d5550' }); bun(c, P.hair, '#6d5550'); hoops(c); } },
   helmet: { shows: oval(1.5, 1.83, 1.25), wear: helmet },
-  pigeon: { face: false, mouth: false, neck: false, wear: (c, P, S, move, m) => pigeon(c, m, drape) },
+  pigeon: { face: false, mouth: false, wear: (c, P, S, move, m) => pigeon(c, m, drape) },
   nan: { shows: under(1.82), wear: (c, P, S) => { rollers(c, P.hair); scalp(c, P, S, { open: true, top: 1.83, temple: 1.15, burns: 1.61, ear: null, nape: 1.602, jag: 0.014, lift: 0.018, light: '#ffffff' }); glasses(c); } },
   gaffer: { shows: under(1.82), wear: (c, P, S, move) => { flatcap(c); scalp(c, P, S, { open: true, top: 1.82, temple: 1.18, burns: 1.645, wide: 0.17, ear: 1.748, nape: 1.605, jag: 0.012, lift: 0.0125, light: '#e4e0de' }); moustache(c, P, S, move, { wide: 0.066, thick: 0.0215, drop: 0.047, y: 1.6365, light: '#e4e0de' }); } },
   turban: { shows: under(1.835), back: true, wear: (c, P, S, move) => { turban(c); beard(c, P, S, move, { long: 0.05, thick: 0.017, cheek: 0.6, point: 0.45 }); moustache(c, P, S, move, { wide: 0.058, thick: 0.0145, drop: 0.021 }); } },
@@ -72,7 +72,7 @@ function flattop(c, P) {
 function crop(c, P, S) {
   const edge = [[0, 1.834], [0.28, 1.836], [0.55, 1.832], [0.78, 1.818], [0.98, 1.79], [1.3, 1.787], [1.75, 1.79], [2.2, 1.782], [2.7, 1.772], [Math.PI, 1.768]];
   const tuft = (a, y) => 0.0045 * Math.sin(a * 9 + y * 60) * Math.sin(a * 4.3 + 1);
-  scalp(c, P, S, { edge, rows: 5, light: '#5a4a43', fold: curls(0.004, 150), lift: (a, y) => { const t = step(1.775, 1.87, y); return 0.004 + t * (0.017 + 0.016 * Math.max(0, Math.cos(a)) ** 2 + tuft(a, y)); } });
+  scalp(c, P, S, { edge, rows: 5, shade: false, light: '#5a4a43', fold: curls(0.004, 150), lift: (a, y) => { const t = step(1.775, 1.87, y); return 0.004 + t * (0.017 + 0.016 * Math.max(0, Math.cos(a)) ** 2 + tuft(a, y)); } });
 }
 
 /** Hair parted in the middle, streaked with grey and drawn back into a plait over her shoulder, with gold in ears and nose. */
@@ -108,7 +108,7 @@ export function drawHead(c, key, mood = REST) {
     brows(c, P, S, m);
     W.wear?.(c, P, S, move, m);
   }));
-  if (W.neck !== false) neck(c);
+  neck(c); // nobody sees it under a mask, until the head comes off
   // People look at faces: when a mesh is made lighter, a head gives up less than a coat.
   for (const s of c.shapes.slice(first)) s.o = { ...s.o, care: (s.o.care ?? 1) * CARE };
 }

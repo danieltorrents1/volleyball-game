@@ -51,7 +51,7 @@ export const OUTFITS = {
     sleeves(c);
     sleeveStripes(c, 'print');
     const F = trackTop(c);
-    collar(c, 'mainMid', { to: 'main', lift: 0.026, gap: 0.45, flare: 0.006, lining: 'mainLo' });
+    collar(c, 'mainMid', { to: 'main', lift: 0.026, gap: 0.06, flare: 0.006, lining: 'mainLo' }); // done up: it shows under the hood
     letters(c, F, 'TWO BOB', { y: 1.295, size: 0.056, width: 0.0145, gap: 0.24, color: 'print' });
     hands(c);
     trainers(c, { upper: 'knit', shine: 'knitHi', guard: 'knitLo', flash: 'cream', lace: 'cream' });
@@ -176,7 +176,7 @@ export const OUTFITS = {
       });
       c.on(side(s, 'arm'), () => {
         // Hard caps on the shoulders and elbows.
-        c.orb([-0.232, 1.41, 0], [0.087, 0.079, 0.09], 'down', { to: 'downHi', seg: 12, lat: [0.05, 1], name: 'pad', gloss: 0.4, paint: ({ x, z }) => (Math.abs(x) > 0.205 && Math.abs(Math.abs(z) - 0.03) < 0.005 ? 'jogLo' : null) });
+        c.orb([-0.226, 1.402, 0], [0.091, 0.085, 0.094], 'down', { to: 'downHi', seg: 12, lat: [-0.3, 1], name: 'pad', gloss: 0.4, care: 3, paint: ({ x, z }) => (Math.abs(x) > 0.205 && Math.abs(Math.abs(z) - 0.03) < 0.005 ? 'jogLo' : null) });
         armStrip(c, 1.256, 0.02);
         armStrip(c, 1.02, 0.016);
       });
@@ -221,7 +221,7 @@ export const OUTFITS = {
     const N = new Form([[0.56, 0.222, 0.188, 0.192, 2.5], [0.72, 0.214, 0.178, 0.184, 2.5], ...STOUT.rings]);
     const F = puffer(c, { form: N, hem: 0.595, rows: 7, zipper: 'brass' });
     norf(c, F, 0.1, 1.376, 0.021);
-    norf(c, F, 0, 1.318, 0.04, { back: true });
+    norf(c, F, 0, 1.318, 0.04, { back: true, lift: 0.021 });
     pearls(c);
     hands(c);
     slippers(c);
@@ -330,8 +330,8 @@ export const OUTFITS = {
   // Macawiis in a check, a white shirt, a brown jacket, a scarf in the player's colour.
   adeer(c) {
     legs(c, 'white', { low: 'cream', leg: LEGGINGS, fine: 0.4, under: 0.19 });
-    const W = new Form([[0.14, 0.224, 0.178, 0.186, 2.4], [0.3, 0.219, 0.173, 0.181, 2.4], [0.5, 0.212, 0.167, 0.174, 2.45], [0.7, 0.205, 0.159, 0.167, 2.5], [0.84, 0.196, 0.151, 0.16, 2.5], [0.91, 0.179, 0.137, 0.144, 2.5], [0.98, 0.166, 0.126, 0.13, 2.5], [1.04, 0.16, 0.122, 0.124, 2.5]]);
-    gown(c, 'main', { form: W, hem: 0.19, top: 1.03, waves: 0.004, lining: 'mainLo', name: 'macawiis', fold: hanging(1.0, 0.5, 0.005, 7), paint: astride(check('main', 'mainMid', 'cream', 0.115)) });
+    const W = new Form([[0.14, 0.224, 0.178, 0.186, 2.4], [0.3, 0.219, 0.173, 0.181, 2.4], [0.5, 0.212, 0.167, 0.174, 2.45], [0.7, 0.205, 0.159, 0.167, 2.5], [0.84, 0.196, 0.151, 0.16, 2.5], [0.89, 0.18, 0.136, 0.143, 2.5], [0.92, 0.162, 0.118, 0.122, 2.5], [0.98, 0.14, 0.1, 0.102, 2.5]]);
+    gown(c, 'main', { form: W, hem: 0.19, top: 0.97, waves: 0.004, lining: 'mainLo', name: 'macawiis', fold: hanging(1.0, 0.5, 0.005, 7), paint: astride(check('main', 'mainMid', 'cream', 0.115)) });
     // Folded over in front.
     c.on('skirt', () => c.stroke(W, [[-0.075, 0.2], [-0.07, 0.6], [-0.055, 0.89]], 0.007, 'mainLo', { lift: 0.01 }));
     const J = wider(TOP, 0.004);

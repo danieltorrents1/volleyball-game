@@ -5,79 +5,6 @@ import { BONES } from './skeleton.mjs';
 
 const N = BONES.length;
 
-/** Finds the nearest of many points, with a grid. */
-export class Near {
-  constructor(p, cell = 0.03, use = null) {
-    this.p = p;
-    this.cell = cell;
-    this.grid = new Map();
-    for (let v = 0; v < p.length / 3; v++) {
-      if (use && !use(v)) continue;
-      const k = this.key(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
-      const l = this.grid.get(k);
-      if (l) l.push(v);
-      else this.grid.set(k, [v]);
-    }
-  }
-
-  key(x, y, z, dx = 0, dy = 0, dz = 0) {
-    const c = this.cell;
-    return (Math.floor(x / c) + dx + 500) * 1e6 + (Math.floor(y / c) + dy + 500) * 1e3 + Math.floor(z / c) + dz + 500;
-  }
-
-  /** All points in reach as [index, distance 0..1 of the reach], which is `r` beyond the nearest one. */
-  around(x, y, z, r) {
-    this.find(x, y, z);
-    const far = this.d + r;
-    const n = Math.ceil(far / this.cell);
-    const out = [];
-    for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) for (let c = -n; c <= n; c++) {
-      for (const v of this.grid.get(this.key(x, y, z, a, b, c)) || []) {
-        const d = Math.hypot(this.p[v * 3] - x, this.p[v * 3 + 1] - y, this.p[v * 3 + 2] - z);
-        if (d < far) out.push([v, d / far]);
-      }
-    }
-    return out;
-  }
-
-  /** Index of the nearest point; its distance is left in `this.d`. */
-  find(x, y, z, far = 12) {
-    let best = -1;
-    let d = 1e9;
-    for (let r = 0; r <= far; r++) {
-      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) {
-        if (Math.max(Math.abs(a), Math.abs(b), Math.abs(c)) !== r) continue;
-        for (const v of this.grid.get(this.key(x, y, z, a, b, c)) || []) {
-          const q = Math.hypot(this.p[v * 3] - x, this.p[v * 3 + 1] - y, this.p[v * 3 + 2] - z);
-          if (q < d) { d = q; best = v; }
-        }
-      }
-      if (best >= 0 && d <= r * this.cell) break;
-    }
-    this.d = d;
-    return best;
-  }
-}
-
-/** Smooth normals of a plain triangle list. */
-export function normals(pos, tris) {
-  const n = new Float64Array(pos.length);
-  for (let i = 0; i < tris.length; i += 3) {
-    const [a, b, c] = [tris[i] * 3, tris[i + 1] * 3, tris[i + 2] * 3];
-    const [ux, uy, uz] = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]];
-    const [vx, vy, vz] = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
-    const x = uy * vz - uz * vy;
-    const y = uz * vx - ux * vz;
-    const z = ux * vy - uy * vx;
-    for (const o of [a, b, c]) { n[o] += x; n[o + 1] += y; n[o + 2] += z; }
-  }
-  for (let o = 0; o < n.length; o += 3) {
-    const l = Math.hypot(n[o], n[o + 1], n[o + 2]) || 1;
-    n[o] /= l; n[o + 1] /= l; n[o + 2] /= l;
-  }
-  return n;
-}
-
 /** Makes one mesh of pieces { positions, normal, tris, uvTris, uv, weights (rows of N) }. uv is in pixels of the atlas already. */
 export function join(pieces) {
   const m = { pos: [], uv: [], normal: [], tris: [], piece: [], from: [], same: [], weights: null };
@@ -275,27 +202,46 @@ export function lighter(m, goals, care, until = null) {
   return out;
 }
 
+/** Where the halves of a coat or a gown part when a leg comes off: the plane between the legs. */
+const MIDDLE = { p: [0, 0, 0], n: [1, 0, 0], kind: 'middle' };
+
 /**
  * Cuts a mesh at the joints before it is made lighter, so that every size has the same clean edges and no splinters
  * along them. Returns a mesh like that of `join` with the segment of every triangle and, for corners that lie on a cut,
- * `ring`: the number of that cut.
+ * `ring`: the number of that cut, or a number of their own if there are several. What nearly lies on a cut is put on it.
+ * hoods: pieces that are not cut at the neck but go with the head, as far down as they hang.
  */
-export function slice(m, list, near = 0.004) {
+export function slice(m, list, hoods, near = 0.004) {
   const count = m.piece.length;
   const pos = [...m.pos];
-  // What nearly lies on the plane already is put on it.
-  const on = new Array(count).fill(null);
-  for (const c of list) for (let v = 0; v < count; v++) {
-    let w = 0;
-    for (let b = 0; b < N; b++) if (c.gone[b]) w += m.weights[v][b];
-    if (w < 0.015 || w > 0.985 || (c.side && pos[v * 3] * c.side < -0.001)) continue;
-    const d = [0, 1, 2].reduce((s, k) => s + (m.pos[v * 3 + k] - c.p[k]) * c.n[k], 0);
-    if (Math.abs(d) > near) continue;
-    for (let k = 0; k < 3; k++) pos[v * 3 + k] = m.pos[v * 3 + k] - d * c.n[k];
-    on[v] = c;
+  const on = new Array(count).fill(null); // the cuts that a corner lies on
+  const put = (v, c) => (on[v] ||= []).push(c);
+  const share = (v, c) => { let w = 0; for (let b = 0; b < N; b++) if (c.gone[b]) w += m.weights[v][b]; return w; };
+  const hips = list.filter((c) => c.kind === 'hip');
+  const legs = (v) => share(v, hips[0]) + share(v, hips[1]);
+  // Both hips meet in the middle at this height. Whatever goes round both legs below it has to part there.
+  const fork = hips[0].p[1] + (hips[0].p[0] * hips[0].n[0]) / hips[0].n[1];
+  const low = new Map();
+  for (let i = 0; i < m.tris.length; i += 3) {
+    const t = [m.tris[i], m.tris[i + 1], m.tris[i + 2]];
+    if (!t.some((v) => pos[v * 3] > 0.004) || !t.some((v) => pos[v * 3] < -0.004) || !t.some((v) => legs(v) > 0.015)) continue;
+    const k = m.piece[t[0]];
+    low.set(k, Math.min(low.get(k) ?? 9, ...t.map((v) => pos[v * 3 + 1])));
   }
-  const { faces, extra } = split({ ...m, pos, on }, m.tris, list);
-  const out = { pos, uv: [...m.uv], normal: [...m.normal], piece: [...m.piece], from: [...m.from], same: [...m.same], weights: [...m.weights], ring: on.map((c) => list.indexOf(c) + 1), tris: [], segment: [] };
+  const parts = new Set([...low].filter(([, y]) => y < fork - 0.005).map(([k]) => k));
+  for (let v = 0; v < count; v++) if (parts.has(m.piece[v]) && Math.abs(pos[v * 3]) < near && legs(v) > 0.015) { pos[v * 3] = 0; put(v, MIDDLE); }
+  for (const c of list) for (let v = 0; v < count; v++) {
+    const w = share(v, c);
+    if (w < 0.015 || w > 0.985 || (c.kind === 'neck' && hoods.has(m.piece[v])) || (c.side && pos[v * 3] * c.side < -0.001)) continue;
+    const d = [0, 1, 2].reduce((s, k) => s + (pos[v * 3 + k] - c.p[k]) * c.n[k], 0);
+    if (Math.abs(d) > near) continue;
+    if (on[v]?.includes(MIDDLE)) pos[v * 3 + 1] -= d / c.n[1];
+    else for (let k = 0; k < 3; k++) pos[v * 3 + k] -= d * c.n[k];
+    put(v, c);
+  }
+  const { faces, extra } = split({ ...m, pos, on, hoods, apart: (f) => parts.has(m.piece[f.v[0]]) && f.v.some((v) => legs(v) > 0.015) }, m.tris, [MIDDLE, ...list]);
+  const number = (cuts, v) => (!cuts?.length ? 0 : cuts.length === 1 ? 1 + (cuts[0] === MIDDLE ? list.length : list.indexOf(cuts[0])) : 1000 + v);
+  const out = { pos, uv: [...m.uv], normal: [...m.normal], piece: [...m.piece], from: [...m.from], same: [...m.same], weights: [...m.weights], ring: on.map(number), tris: [], segment: [] };
   const places = new Map();
   for (const e of extra) {
     const v = out.piece.length;
@@ -311,7 +257,7 @@ export function slice(m, list, near = 0.004) {
     out.piece.push(out.piece[e.a]);
     out.from.push(-1);
     out.weights.push(e.weights);
-    out.ring.push(list.indexOf([...e.cuts][0]) + 1);
+    out.ring.push(number(e.cuts, v));
   }
   for (const f of faces) { out.tris.push(...f.v); out.segment.push(f.s); }
   return out;
@@ -331,8 +277,10 @@ export function cuts(rest) {
     limb('LowerArm', 'UpperArm', 'elbow');
     limb('Hand', 'LowerArm', 'wrist');
     limb('UpperLeg', 'UpperLeg', 'hip', [s * 0.1, 0.895, 0], [s * 0.5, -0.866, 0]);
+    // `side`: only this half of whatever goes round both legs.
     Object.assign(list.at(-1), { stays: 'LowerTorso', side: s });
     limb('LowerLeg', 'UpperLeg', 'knee');
+    list.at(-1).side = s;
     limb('Foot', 'LowerLeg', 'ankle');
   }
   list.push({ segment: 'LowerTorso', stays: 'Spine', p: [0, 1.1, 0], n: [0, -1, 0], kind: 'waist' });
@@ -350,38 +298,40 @@ export function cuts(rest) {
   return list;
 }
 
-/** Splits the triangles at every cut. Returns { tris, extra } where extra are new vertices { a, b, t } between two old ones. */
-export function split(m, tris, list) {
+/** Splits the triangles at every cut. Returns { faces: [{ v, s: segment }], extra } where extra are new corners { a, b, t } between two old ones. */
+function split(m, tris, list) {
   const extra = [];
   const count = m.piece.length;
   const val = (v) => (v < count ? null : extra[v - count]);
   const pos = (v, k) => { const e = val(v); return e ? e.pos[k] : m.pos[v * 3 + k]; };
   const row = (v) => { const e = val(v); return e ? e.weights : m.weights[v]; };
+  const on = (v) => { const e = val(v); return (e ? e.cuts : m.on[v]) || []; };
   let faces = [];
   for (let i = 0; i < tris.length; i += 3) faces.push({ v: [tris[i], tris[i + 1], tris[i + 2]], s: 'UpperTorso' });
-  const order = [...list].sort((a, b) => a.gone.filter(Boolean).length - b.gone.filter(Boolean).length).reverse();
   // From the trunk outwards, so that the last word has the outermost segment.
-  for (const c of [...order.filter((x) => x.segment === 'LowerTorso'), ...order.filter((x) => x.segment !== 'LowerTorso')]) {
+  const size = (c) => (c === MIDDLE ? 1000 : c.segment === 'LowerTorso' ? 999 : c.gone.filter(Boolean).length);
+  for (const c of [...list].sort((a, b) => size(b) - size(a))) {
     const memo = new Map();
     const d = (v) => {
       let x = memo.get(v);
       if (x !== undefined) return x;
-      let w = 0;
-      const r = row(v);
-      for (let b = 0; b < N; b++) if (c.gone[b]) w += r[b];
-      const e = val(v);
-      if ((e && e.cuts.has(c)) || (m.on && m.on[v] === c)) x = 0;
+      if (on(v).includes(c)) x = 0;
       else {
         x = (pos(v, 0) - c.p[0]) * c.n[0] + (pos(v, 1) - c.p[1]) * c.n[1] + (pos(v, 2) - c.p[2]) * c.n[2];
-        if (w > 0.985) x = Math.max(x, 1e-4);
-        // Round the neck the plane alone decides; elsewhere it also runs through parts that do not belong to the limb.
-        if (w < 0.015 && c.kind !== 'neck') x = Math.min(x, -1e-4);
-        if (c.side && pos(v, 0) * c.side < -0.001) x = Math.min(x, -1e-4);
+        if (c !== MIDDLE) {
+          let w = 0;
+          const r = row(v);
+          for (let b = 0; b < N; b++) if (c.gone[b]) w += r[b];
+          if (w > 0.985) x = Math.max(x, 1e-4);
+          // Round the neck the plane alone decides; elsewhere it also runs through parts that do not belong to the limb.
+          if (w < 0.015 && c.kind !== 'neck') x = Math.min(x, -1e-4);
+        }
         if (Math.abs(x) < 1e-5) x = 1e-5;
       }
       memo.set(v, x);
       return x;
     };
+    const mine = c === MIDDLE ? m.apart : c.side ? (f) => f.v.some((v) => pos(v, 0) * c.side > 0.0005) : () => true;
     const made = new Map();
     const middle = (a, b) => {
       const id = a < b ? `${a},${b}` : `${b},${a}`;
@@ -392,7 +342,8 @@ export function split(m, tris, list) {
         const w = new Float32Array(N);
         const [ra, rb] = [row(a), row(b)];
         for (let k = 0; k < N; k++) w[k] = ra[k] + (rb[k] - ra[k]) * t;
-        const e = { a, b, t, pos: [0, 1, 2].map((k) => mix((x) => pos(x, k))), weights: w, cuts: new Set([c]) };
+        const e = { a, b, t, piece: a < count ? m.piece[a] : extra[a - count].piece, pos: [0, 1, 2].map((k) => mix((x) => pos(x, k))), weights: w, cuts: [c, ...on(a).filter((x) => on(b).includes(x))] };
+        if (c === MIDDLE) e.pos[0] = 0;
         v = count + extra.length;
         extra.push(e);
         made.set(id, v);
@@ -401,10 +352,13 @@ export function split(m, tris, list) {
     };
     const next = [];
     for (const f of faces) {
+      if (!mine(f)) { next.push(f); continue; }
+      if (c.kind === 'neck' && m.hoods.has(m.piece[f.v[0] < count ? f.v[0] : extra[f.v[0] - count].piece])) { next.push({ v: f.v, s: c.segment }); continue; }
       const s = f.v.map(d);
       const up = s.filter((x) => x > 0).length;
       const down = s.filter((x) => x < 0).length;
-      if (!down) { next.push({ v: f.v, s: up ? c.segment : f.s }); continue; }
+      const falls = c === MIDDLE ? f.s : c.segment;
+      if (!down) { next.push({ v: f.v, s: up ? falls : f.s }); continue; }
       if (!up) { next.push(f); continue; }
       const poly = { 1: [], [-1]: [] };
       for (let i = 0; i < 3; i++) {
@@ -415,7 +369,7 @@ export function split(m, tris, list) {
         if (x * y < 0) { const v = middle(a, b); poly[1].push(v); poly[-1].push(v); }
       }
       for (const k of [1, -1]) {
-        for (let i = 1; i < poly[k].length - 1; i++) next.push({ v: [poly[k][0], poly[k][i], poly[k][i + 1]], s: k > 0 ? c.segment : f.s });
+        for (let i = 1; i < poly[k].length - 1; i++) next.push({ v: [poly[k][0], poly[k][i], poly[k][i + 1]], s: k > 0 ? falls : f.s });
       }
     }
     faces = next;
@@ -423,8 +377,8 @@ export function split(m, tris, list) {
   return { faces, extra };
 }
 
-/** Radius of a cross-section round `c.p`, seen in 24 directions, from edges that cross the plane. Returns { o, u, w, r }. */
-export function section(pos, tris, c, { weight, sectors = 24 } = {}) {
+/** The cross-section of a mesh at a cut, from triangles whose corners all count: { lines, o: their middle, u, w: the axes they are measured in }. */
+export function section(pos, tris, c, counts) {
   const [n, p] = [c.n, c.p];
   // w points to the front of the body, u to the right hand of somebody who looks along the normal.
   const front = Math.abs(n[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1];
@@ -437,7 +391,7 @@ export function section(pos, tris, c, { weight, sectors = 24 } = {}) {
   const lines = [];
   for (let i = 0; i < tris.length; i += 3) {
     const t = [tris[i], tris[i + 1], tris[i + 2]];
-    if (weight && !t.every(weight)) continue;
+    if (!t.every(counts)) continue;
     const s = t.map(d);
     const at = [];
     for (let e = 0; e < 3; e++) {
@@ -457,18 +411,68 @@ export function section(pos, tris, c, { weight, sectors = 24 } = {}) {
     o = [o[0] + (a[0] + b[0]) * q / 2, o[1] + (a[1] + b[1]) * q / 2];
     sum += q;
   }
-  o = o.map((v) => v / sum);
-  return { u, w, o, lines, r: (from) => {
-    const r = new Float64Array(sectors);
-    for (const [a, b] of lines) {
-      for (let i = 0; i <= 6; i++) {
-        const x = a[0] + (b[0] - a[0]) * i / 6 - from[0];
-        const y = a[1] + (b[1] - a[1]) * i / 6 - from[1];
-        const k = (Math.round((Math.atan2(y, x) / Math.PI / 2 + 1) * sectors)) % sectors;
-        r[k] = Math.max(r[k], Math.hypot(x, y));
-      }
+  return { u, w, o: o.map((v) => v / sum), lines };
+}
+
+/**
+ * The edges along which a mesh has been cut at c: a cross-section like that of `section`, in the same axes, and for every
+ * line the weights of its two ends. tris: a list of `lighter`; counts(piece): whether that piece matters; hoods: pieces that
+ * go through the cut in one, where the line is wherever the cut would be.
+ */
+export function seam(m, tris, c, { u, w, o }, counts, hoods = null) {
+  const falls = new Set(BONES.filter((_, i) => c.gone[i]).map((b) => b.segment));
+  const away = (v, axis) => axis[0] * (m.pos[v * 3] - c.p[0]) + axis[1] * (m.pos[v * 3 + 1] - c.p[1]) + axis[2] * (m.pos[v * 3 + 2] - c.p[2]);
+  const lines = [];
+  const ends = [];
+  for (let i = 0; i < tris.length; i += 3) {
+    const k = m.piece[tris[i]];
+    if (!falls.has(m.segment[tris.kept[i / 3]]) || !counts(k)) continue;
+    const t = [tris[i], tris[i + 1], tris[i + 2]];
+    let two = t.filter((v) => Math.abs(away(v, c.n)) < 3e-4).map((v) => [v, v, 0]);
+    if (hoods?.has(k)) two = t.map((v, e) => { const q = t[(e + 1) % 3]; const [x, y] = [away(v, c.n), away(q, c.n)]; return x < 0 !== y < 0 && [v, q, x / (x - y)]; }).filter(Boolean);
+    if (two.length !== 2) continue;
+    lines.push(two.map(([a, b, x]) => [u, w].map((axis) => away(a, axis) + (away(b, axis) - away(a, axis)) * x)));
+    ends.push(two.map(([a, b, x]) => m.weights[a].map((v, n) => v + (m.weights[b][n] - v) * x)));
+  }
+  return { u, w, o, lines, ends };
+}
+
+/**
+ * How far a cross-section reaches from the point `from` in `many` directions. Where it is open it goes on as beside the
+ * gap, but never past the middle. `by` of the result: for every direction the line it met and how far along it, [line, 0..1].
+ */
+export function outline({ lines, u, w }, from, many, c) {
+  const r = new Float64Array(many);
+  r.by = new Array(many).fill(null);
+  const way = (i) => [Math.cos((i / many) * Math.PI * 2), Math.sin((i / many) * Math.PI * 2)];
+  for (let i = 0; i < many; i++) {
+    const [x, y] = way(i);
+    for (let l = 0; l < lines.length; l++) {
+      const [a, b] = lines[l];
+      const [ex, ey] = [b[0] - a[0], b[1] - a[1]];
+      const det = x * ey - y * ex;
+      if (Math.abs(det) < 1e-12) continue;
+      const [px, py] = [a[0] - from[0], a[1] - from[1]];
+      const s = (px * y - py * x) / det;
+      const t = (px * ey - py * ex) / det;
+      if (s > -1e-4 && s < 1.0001 && t > r[i]) { r[i] = t; r.by[i] = [l, s]; }
     }
-    for (let i = 0; i < sectors; i++) if (!r[i]) { let a = i; let b = i; while (!r[a % sectors]) a++; while (!r[(b + sectors * 2) % sectors]) b--; r[i] = (r[a % sectors] + r[(b + sectors * 2) % sectors]) / 2; }
-    return r;
-  } };
+  }
+  const was = [...r];
+  for (let i = 0; i < many && lines.length; i++) {
+    if (!was[i]) {
+      let [a, b] = [1, 1];
+      while (a < many && !was[(i + a) % many]) a++;
+      while (b < many && !was[(i - b + many) % many]) b++;
+      r[i] = (was[(i + a) % many] * b + was[(i - b + many) % many] * a) / (a + b);
+      r.by[i] = r.by[(a < b ? i + a : i - b + many) % many];
+    }
+    if (c.side) {
+      const [x, y] = way(i);
+      const at = c.p[0] + from[0] * u[0] + from[1] * w[0];
+      const go = x * u[0] + y * w[0];
+      if (go * c.side < -1e-6) r[i] = Math.min(r[i], -(at + c.side * 0.003) / go);
+    }
+  }
+  return r;
 }

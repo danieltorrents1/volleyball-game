@@ -1,4 +1,4 @@
-// Paints the one picture of a character of the street style: every shape gets a field of its own, and in it its colours,
+// Paints the one picture of a character: every shape gets a field of its own, and in it its colours,
 // its pattern, whatever is sewn or printed on it (the `flat` shapes), folds, and the shadow in seams and corners, worked
 // out from the finished shape. No light from one side: that comes from the game.
 import { islands, pack } from '../atlas.mjs';
@@ -8,6 +8,7 @@ import { colour } from './colours.mjs';
 const GAP = 2; // pixels round every field, so that smaller versions of the picture do not mix neighbours
 const S = 2; // everything is painted this many times larger and then shrunk: smooth edges
 const SPOTS = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]];
+const FOUR = [-0.375, -0.125, 0.125, 0.375];
 const REACH = 0.035; // metres within which something flat is printed on what lies below it
 const RAYS = 28;
 const FAR = 0.13; // metres that shadows in corners reach
@@ -79,7 +80,7 @@ const FAN = Array.from({ length: RAYS }, (_, i) => {
 });
 
 /**
- * pieces and flats as shape.mjs makes them; stamps: extra pictures { w, h, color, rough }.
+ * pieces and flats as shape.mjs makes them; stamps: extra pictures { w, h, color, rough, skin (where, if at all) }.
  * Rewrites uv to 0..1 (v downwards) and returns { color, mask, scale, stamps: [[x, y, size]] }.
  * mask: r = the player's colour, g = skin, b = roughness.
  */
@@ -218,12 +219,28 @@ export function bake(pieces, flats, stamps, size) {
     }
   });
 
-  const big = new Float32Array(W * W * 6); // rgb, dye, skin, roughness
   const rows = pieces.map((p) => ({ low: colour(p.drawn.low), high: colour(p.drawn.high), o: p.drawn.o, limb: limb(p.drawn) }));
+  /** What is printed on pixel o, or i to the right and j below its middle; null: nothing. */
+  const printed = (o, i = 0, j = 0) => {
+    const { o: how, limb: mine } = rows[own[o]];
+    if (how.bare === true) return null;
+    const go = (step, k) => { const n = field[o + step] === field[o] ? 1 : field[o - step] === field[o] ? -1 : 0; return n ? (at[(o + n * step) * F + k] - at[o * F + k]) * n : 0; };
+    const [x, y, z, a, b, c] = [0, 1, 2, 3, 4, 5].map((k) => at[o * F + k] + (i ? go(1, k) * i : 0) + (j ? go(W, k) * j : 0));
+    const l = Math.hypot(a, b, c) || 1;
+    const [nx, ny, nz] = [a / l, b / l, c / l];
+    let best = -1;
+    let top = null;
+    print.cast(x - nx * 0.007, y - ny * 0.007, z - nz * 0.007, nx, ny, nz, REACH + 0.007, (tag, t) => { if (t > best && tag.limb === mine && tag.nor[0] * nx + tag.nor[1] * ny + tag.nor[2] * nz > 0.35) { best = t; top = tag; } return false; });
+    return top;
+  };
+  const prints = new Array(W * W).fill(null);
+  if (flats.length) for (let o = 0; o < W * W; o++) if (own[o] >= 0) prints[o] = printed(o);
+
+  const big = new Float32Array(W * W * 6); // rgb, dye, skin, roughness
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
     const o = y * W + x;
     if (own[o] < 0) continue;
-    const { low, high, o: how, limb: mine } = rows[own[o]];
+    const { low, high, o: how } = rows[own[o]];
     const a = o * F;
     const f = at[a + 12];
     let c = [0, 1, 2].map((k) => low.rgb[k] + (high.rgb[k] - low.rgb[k]) * f);
@@ -234,7 +251,6 @@ export function bake(pieces, flats, stamps, size) {
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
     const p = { u: uvAt[o * 2], v: uvAt[o * 2 + 1], x: X, y: Y, z: Z, nx, ny, nz };
-    const lay = (q, k = 1) => { c = c.map((v, i) => v + (q.rgb[i] - v) * k); dye += (q.dye - dye) * k; skin += (q.skin - skin) * k; };
     if (how.paint) {
       // Patterns are finer than pixels: they are asked in four places, between here and the next pixels of the same field.
       const plain = { rgb: c, dye, skin };
@@ -254,16 +270,23 @@ export function bake(pieces, flats, stamps, size) {
     }
     let gloss = how.gloss ?? (skin > 0.5 ? 0.42 : 0.12);
     let bright = dim[o];
-    if (flats.length && how.bare !== true) {
-      let best = -1;
-      let top = null;
-      print.cast(X - nx * 0.005, Y - ny * 0.005, Z - nz * 0.005, nx, ny, nz, REACH + 0.005, (tag, t) => { if (t > best && tag.limb === mine && tag.nor[0] * nx + tag.nor[1] * ny + tag.nor[2] * nz > 0.35) { best = t; top = tag; } return false; });
-      if (top) {
-        const s = sheets[top.n];
-        lay(s.low);
-        if (s.o.to) { const [i, j, k] = top.v; const h = (s.fade[i] + s.fade[j] + s.fade[k]) / 3; c = c.map((v, q) => v + (s.high.rgb[q] - v) * h); }
-        if (s.o.gloss !== undefined) gloss = s.o.gloss;
+    // Along the edge of a print a pixel gets as much of it as it covers.
+    const here = prints[o];
+    const edge = [1, -1, W, -W].some((k) => field[o + k] === field[o] && prints[o + k]?.n !== here?.n);
+    if (here || edge) {
+      const tops = edge ? FOUR.flatMap((j) => FOUR.map((i) => printed(o, i, j))) : [here];
+      const sum = [0, 0, 0, 0, 0, 0];
+      for (const top of tops) {
+        let q = [...c, dye, skin, gloss];
+        if (top) {
+          const s = sheets[top.n];
+          const h = s.o.to ? top.v.reduce((n, v) => n + s.fade[v], 0) / 3 : 0;
+          q = [...s.low.rgb.map((v, i) => v + (s.high.rgb[i] - v) * h), s.low.dye, s.low.skin, s.o.gloss ?? gloss];
+        }
+        for (let k = 0; k < 6; k++) sum[k] += q[k] / tops.length;
       }
+      c = sum.slice(0, 3);
+      [dye, skin, gloss] = sum.slice(3);
     }
     if (how.fold) {
       // Folds, seen from above: what looks up is lighter, what looks down darker, valleys darker still.
@@ -329,7 +352,8 @@ export function bake(pieces, flats, stamps, size) {
     const o = ((e.y + y) * size + e.x + x) * 4;
     const i = (Math.min(e.stamp.h - 1, Math.max(0, y - GAP)) * e.stamp.w + Math.min(e.stamp.w - 1, Math.max(0, x - GAP))) * 4;
     for (let k = 0; k < 3; k++) color.data[o + k] = e.stamp.color[i + k];
-    mask.data[o] = mask.data[o + 1] = 0;
+    mask.data[o] = 0;
+    mask.data[o + 1] = e.stamp.skin ? e.stamp.skin[i] : 0;
     mask.data[o + 2] = e.stamp.rough[i];
   }
   for (const p of pieces) {
@@ -337,5 +361,5 @@ export function bake(pieces, flats, stamps, size) {
     for (const [a, [x, y]] of p.at) { uv[a * 2] = x; uv[a * 2 + 1] = y; }
     p.uv = uv;
   }
-  return { color, mask, normal: null, rough: null, scale: lo, stamps: extra.map((e) => [(e.x + GAP) / size, (e.y + GAP) / size, e.stamp.w / size]) };
+  return { color, mask, scale: lo, stamps: extra.map((e) => [(e.x + GAP) / size, (e.y + GAP) / size, e.stamp.w / size]) };
 }

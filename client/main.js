@@ -355,6 +355,7 @@ class Game {
     }
     this.waiting = false;
     if (newRound) {
+      this.ready = null;
       this.camera.cut();
       this.overlay.forget();
       this.lock = new Lock();
@@ -457,7 +458,7 @@ class Game {
     const { camera, controls, size, session, stage, ui } = this;
     const { timeline, room } = session;
     const view = (this.shown = timeline.frame(now, dt));
-    if (!stage.has(view.map)) this.#curtain(view.map);
+    if (this.ready !== view.map) this.#curtain(view);
     const me = view.fighters.find((f) => f.id === view.me) || null;
     const playing = ui.screen === 'game';
     controls.active = playing && !ui.busy;
@@ -515,9 +516,10 @@ class Game {
     if (k < 1) for (const axis of ['x', 'y', 'z', 'roll']) shake[axis] *= k;
   }
 
-  // The arena is not ready: better a sign than a frozen picture.
-  #curtain(key) {
-    this.stage.prepare(key);
+  // A round begins. Whatever it can bring is made now, during the countdown, and not when the first blow lands.
+  #curtain(view) {
+    this.ready = view.map;
+    this.stage.warm(view, this.camera).catch((e) => console.warn('Not rehearsed:', e.message));
   }
 
   #hud(view, me, target, room, grab) {

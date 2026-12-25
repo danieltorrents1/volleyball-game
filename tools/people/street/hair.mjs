@@ -23,8 +23,9 @@ export const curls = (high = 0.003, n = 230) => (p) => high * Math.sin(p.u * n +
  *   ear          how high it is cut out over the ear, null: not at all      open  true: nothing at the front between the temples
  *   lift         metres off the skin, or (a, y) => metres                   jag   points along the nape
  *   edge         the hairline itself, instead of all of these: [[angle, height], ...] from the front to the nape
+ *   shade        false: there is skin at the back of the head, so nothing has to be closed there
  */
-export function scalp(c, P, S, { front = 1.822, temple = 1.02, burns = 1.7, wide = 0.17, ear = 1.745, nape = 1.6, lift = 0.012, top = null, open = false, jag = 0, rows = 3, edge = null, color = P.hair, light = '#54433a', ...o } = {}) {
+export function scalp(c, P, S, { front = 1.822, temple = 1.02, burns = 1.7, wide = 0.17, ear = 1.745, nape = 1.6, lift = 0.012, top = null, open = false, jag = 0, rows = 3, edge = null, shade = true, color = P.hair, light = '#54433a', ...o } = {}) {
   const off = typeof lift === 'function' ? lift : () => lift;
   const line = [[0, front], [temple * 0.5, front], [temple * 0.86, front - 0.005], [temple, front - 0.03], [temple + 0.09, burns + 0.02], [temple + 0.16, burns], [temple + 0.16 + wide, burns + 0.004]];
   if (ear) line.push([temple + 0.24 + wide, ear], [1.86, ear - 0.012], [2.02, nape + 0.05]);
@@ -34,11 +35,11 @@ export function scalp(c, P, S, { front = 1.822, temple = 1.02, burns = 1.7, wide
   const cols = open ? [...half, ...half.slice(0, -1).reverse().map(([a, y]) => [TAU - a, y])] : [...half.slice(1).reverse().map(([a, y]) => [-a, y]), ...half];
   if (!open) cols.shift(); // both ends of a closed sheet meet at the nape
   // Rows at even distances along the skull, up to the crown or to the edge of a hat.
-  const high = top ?? 1.8835;
+  const crown = top ?? 1.8835;
   const climb = (a, y0, t) => {
-    if (top) return y0 + (high - y0) * t;
+    if (top) return y0 + (crown - y0) * t;
     const n = 40;
-    const ys = Array.from({ length: n + 1 }, (_, i) => y0 + (high - y0) * (1 - (1 - i / n) ** 2));
+    const ys = Array.from({ length: n + 1 }, (_, i) => y0 + (crown - y0) * (1 - (1 - i / n) ** 2));
     const way = [0];
     for (let i = 1; i <= n; i++) { const [p, q] = [S.F.point(a, ys[i - 1]), S.F.point(a, ys[i])]; way.push(way[i - 1] + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }
     let i = 1;
@@ -53,6 +54,16 @@ export function scalp(c, P, S, { front = 1.822, temple = 1.02, burns = 1.7, wide
   const from = c.pos.length / 3;
   c.grid(list, color, { closed: !open, name: 'hair', fine: 0.9, gloss: 0.25, fold: grooves(), paint: strands(light), top: top ? null : 'round', ...o });
   relight(c, from, cols.length + (open ? 0 : 1), { closed: !open, rows: ts.length });
+  if (!shade) return;
+  // The face ends behind the ears and the hair above the neck. This closes the gap between them, or one would look into the
+  // head from behind: up the edge of the jaw, along the hairline, down on the other side.
+  const i = half.findIndex(([a]) => a > 1.98);
+  const [[a0, y0], [a1, y1]] = [half[i - 1], half[i]];
+  const high = y0 + ((y1 - y0) * (1.95 - a0)) / (a1 - a0);
+  const edgeOf = [0.002, 0.03, 0.06].map((d) => S.lo + d).filter((y) => y < high - 0.02).map((y) => [2.0, S.at(2.0, y)]);
+  const back = [...edgeOf, ...[[1.95, high], ...half.slice(i)].map(([a, y]) => [a, S.F.point(a, y + 0.002, -0.002)])];
+  const all = [...back, ...back.slice(0, -1).reverse().map(([a, [x, y, z]]) => [TAU - a, [-x, y, z]])];
+  c.grid([all.flatMap(([a, p]) => [Math.sin(a) * 0.05, Math.min(p[1], 1.604), Math.cos(a) * 0.05 - 0.004]), all.flatMap(([, p]) => p)], { skin: [0.42, 0.3, 0.29] }, { name: 'nape', fine: 0.4, even: true, care: 3 });
 }
 
 /**

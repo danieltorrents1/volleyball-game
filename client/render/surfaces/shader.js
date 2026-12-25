@@ -195,7 +195,7 @@ export function teach(o) {
       .replace('#include <roughnessmap_fragment>', (o.rough ? ROUGH_MAP : ROUGH) + (o.cut ? `\n${worn.ROUGH}` : ''))
       .replace('#include <metalnessmap_fragment>', o.rough ? METAL_MAP : METAL)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${o.skin ? SKIN : ''}`)
-      .replace('#include <opaque_fragment>', (o.plain ? SHEEN : '') + (o.old ? 'float edge = 0.0; // asked for by the first generation of fighters\n' : '') + GLOW);
+      .replace('#include <opaque_fragment>', (o.plain ? SHEEN : '') + GLOW);
     if (o.cut) s.uniforms.cutMap = { value: o.cut };
     if (o.tint) s.uniforms.ownTint = { value: o.tint };
     if (o.mask) s.uniforms.maskMap = { value: o.mask };

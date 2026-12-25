@@ -34,14 +34,49 @@ export function loadLook(hat, small = false) {
   return p;
 }
 
+/**
+ * Where everything is in the picture. At the milder levels of blood a cut shows one plain colour instead of the flesh:
+ * `mild` dark and shut, `off` their own skin, as if they were solid like a shop window dummy.
+ */
+export function cutsAt(look, gore) {
+  const { uv } = look.attributes;
+  const plain = look.plains?.[gore === 'mild' ? 0 : gore === 'off' ? 1 : -1];
+  if (!plain) return uv;
+  if (!look.shut[gore]) {
+    const a = uv.array.slice();
+    // The first half of the vertices of a lid is flesh, the rest is the lining of the clothes.
+    for (const corners of look.lids.values()) {
+      let [from, to] = [1e9, 0];
+      for (const v of corners) { from = Math.min(from, v); to = Math.max(to, v); }
+      for (let v = from; v < (from + to + 1) / 2; v++) for (let k = 0; k < 2; k++) a[v * 2 + k] = plain[k] * 65535;
+    }
+    look.shut[gore] = new THREE.BufferAttribute(a, 2, true);
+  }
+  return look.shut[gore];
+}
+
+/**
+ * A look is { attributes: of all vertices, index: the corners of the three sizes one after another, color, mask,
+ *   ranges    per size { start, count, parts: per bone that carries a segment [start, count] }
+ *   segments  per vertex the bone that carries the segment it belongs to; a lid belongs to the one it closes
+ *   stains    the corners of the finest size without what is worn for faith
+ *   lids      name -> corners
+ *   plains    places in the picture that a cut shows instead of flesh, see `cutsAt`
+ *   fit       how wide they are where armour goes, and `hem`, the lower end of what hangs round both legs (tools/people/street/fit.mjs)
+ *   morphs    [{ name, at: vertices, by: how far each of them goes }] }
+ */
 async function read(key, buffer, small) {
-  const head = new DataView(buffer);
-  const n = head.getUint32(12, true);
+  const n = new DataView(buffer).getUint32(12, true);
   const file = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, n)));
-  const bin = 28 + n;
-  const bytes = (view, Kind, count) => {
+  const bytes = (view, Kind, count, from = 0) => {
     const v = file.bufferViews[view];
-    return new Kind(buffer, bin + (v.byteOffset || 0), count ?? v.byteLength / Kind.BYTES_PER_ELEMENT);
+    return new Kind(buffer, 28 + n + (v.byteOffset || 0) + from, count ?? v.byteLength / Kind.BYTES_PER_ELEMENT);
+  };
+  const raw = (id) => {
+    const { bufferView, byteOffset, componentType, count, type } = file.accessors[id];
+    const Kind = KIND[componentType];
+    const { byteStride } = file.bufferViews[bufferView];
+    return bytes(bufferView, Kind, count * (byteStride ? byteStride / Kind.BYTES_PER_ELEMENT : WIDE[type]), byteOffset);
   };
   const picture = async (texture, srgb = false) => {
     const image = file.images[file.textures[texture].source];
@@ -55,88 +90,47 @@ async function read(key, buffer, small) {
     t.needsUpdate = true;
     return t;
   };
-  const raw = (id) => {
-    const { bufferView, byteOffset = 0, componentType, count, type } = file.accessors[id];
-    const { byteOffset: at = 0, byteStride } = file.bufferViews[bufferView];
-    const Kind = KIND[componentType];
-    return new Kind(buffer, bin + at + byteOffset, count * (byteStride ? byteStride / Kind.BYTES_PER_ELEMENT : WIDE[type]));
-  };
 
-  // Many meshes share their vertices, so each set is taken in once and gets a place in one long list.
-  const body = collector();
-  const hair = collector();
-  const caps = new Map();
-  const morphs = [];
-  for (const node of file.nodes) {
-    if (node.mesh === undefined) continue;
-    const [name, level] = node.name.split('@');
-    const p = file.meshes[node.mesh].primitives[0];
-    const into = p.material ? hair : body;
-    const at = into.place(p.attributes, raw, file.accessors[p.attributes.POSITION].count);
-    const index = raw(p.indices);
-    if (level !== undefined) into.mark(index, at, name);
-    const stain = file.asset.extras.stain?.[name] ?? index.length; // the triangles after these stay clean
-    if (level === undefined) caps.set(name, Uint16Array.from(index, (v) => v + at));
-    else into.levels[level].push([index, at, stain]);
-    if (level === '0' && p.targets) {
-      p.targets.forEach((t, i) => {
-        const { sparse } = file.accessors[t.POSITION];
-        morphs.push({ name: file.meshes[node.mesh].extras.targetNames[i], at: sparse ? bytes(sparse.indices.bufferView, Uint16Array, sparse.count).map((v) => v + at) : new Uint16Array(0), by: sparse ? bytes(sparse.values.bufferView, Int16Array, sparse.count * 3) : null });
-      });
-    }
-  }
-  const [skin, curls] = file.materials;
-  // Drawn people have neither a relief nor a picture of their gloss: that sits in the blue of the mask.
-  const maybe = (t) => (t ? picture(t.index) : null);
-  const [color, normal, rough, mask, strands] = await Promise.all([
-    picture(skin.pbrMetallicRoughness.baseColorTexture.index, true), maybe(skin.normalTexture),
-    maybe(skin.pbrMetallicRoughness.metallicRoughnessTexture), picture(file.textures.findIndex((t) => t.source === file.asset.extras.mask)),
-    curls ? picture(curls.pbrMetallicRoughness.baseColorTexture.index, true) : null,
-  ]);
-  return { key, body: body.done(), hair: hair.empty ? null : hair.done(), caps, morphs, color, normal, rough, mask, strands };
-}
+  const { parts, lids, fit, mask, plains } = file.asset.extras;
+  const meshes = file.meshes.map((m) => m.primitives[0]);
+  const { POSITION, NORMAL, TEXCOORD_0, JOINTS_0, WEIGHTS_0 } = meshes[0].attributes;
+  const attribute = (id, wide, normalized) => new THREE.BufferAttribute(raw(id), wide, normalized);
+  const attributes = { position: attribute(POSITION, 4, true), normal: attribute(NORMAL, 4, true), uv: attribute(TEXCOORD_0, 2, true), skinIndex: attribute(JOINTS_0, 4, false), skinWeight: attribute(WEIGHTS_0, 4, true) };
 
-/** Gathers the vertices of many meshes into one long list. */
-function collector() {
-  const sets = new Map(); // accessor of the positions -> where they begin
-  const parts = [];
-  const marks = []; // which corners belong to which segment
-  let n = 0;
-  return {
-    levels: Array.from({ length: LEVELS }, () => []),
-    get empty() { return n === 0; },
-    mark(index, at, segment) { marks.push([index, at, SKELETON.findIndex((b) => b.name === segment)]); },
-    place(attributes, raw, count) {
-      let at = sets.get(attributes.POSITION);
-      if (at === undefined) {
-        at = n;
-        n += count;
-        sets.set(attributes.POSITION, at);
-        parts.push({ at, count, arrays: [attributes.POSITION, attributes.NORMAL, attributes.TEXCOORD_0, attributes.JOINTS_0, attributes.WEIGHTS_0].map(raw) });
+  const sizes = meshes.slice(0, LEVELS).map((p) => raw(p.indices));
+  const index = new Uint16Array(sizes.reduce((s, l) => s + l.length, 0));
+  const segments = new Int8Array(attributes.position.count);
+  const stains = [];
+  let k = 0;
+  const ranges = sizes.map((list, l) => {
+    const range = { start: k, count: list.length, parts: SKELETON.map(() => [0, 0]) };
+    index.set(list, k);
+    for (const [name, counts] of Object.entries(parts)) {
+      const bone = SKELETON.findIndex((b) => b.name === name);
+      range.parts[bone] = [k, counts[l]];
+      for (let i = k; i < k + counts[l]; i++) {
+        segments[index[i]] = bone;
+        if (l === 0 && i < k + counts[LEVELS]) stains.push(index[i]);
       }
-      return at;
-    },
-    done() {
-      const join = (k, wide, Kind, normalized) => {
-        const all = new Kind(n * wide);
-        for (const p of parts) all.set(p.arrays[k].subarray(0, p.count * wide), p.at * wide);
-        return new THREE.BufferAttribute(all, wide, normalized);
-      };
-      const segments = new Int8Array(n).fill(-1);
-      for (const [index, at, segment] of marks) for (const v of index) segments[v + at] = segment;
-      const index = new Uint16Array(this.levels.reduce((s, l) => s + l.reduce((q, [i]) => q + i.length, 0), 0));
-      let k = 0;
-      const ranges = this.levels.map((l) => {
-        const start = k;
-        for (const [list, at] of l) for (const v of list) index[k++] = v + at;
-        return { start, count: k - start };
-      });
-      const stains = Uint16Array.from(this.levels[0].flatMap(([list, at, stain]) => Array.from(list.subarray(0, stain), (v) => v + at)));
-      return {
-        stains, // the near size without what is worn for faith
-        attributes: { position: join(0, 4, Int16Array, true), normal: join(1, 4, Int8Array, true), uv: join(2, 2, Uint16Array, true), skinIndex: join(3, 4, Uint8Array, false), skinWeight: join(4, 4, Uint8Array, true) },
-        index: new THREE.BufferAttribute(index, 1), ranges, segments,
-      };
-    },
-  };
+      k += counts[l];
+    }
+    return range;
+  });
+  const flesh = raw(meshes[LEVELS].indices);
+  const caps = new Map();
+  let at = 0;
+  for (const [name, count] of Object.entries(lids)) {
+    const own = flesh.subarray(at, at + count);
+    at += count;
+    caps.set(name, own);
+    const [falls, end] = name.split('_');
+    const bone = SKELETON.findIndex((b) => b.name === falls);
+    for (const v of own) segments[v] = end === 'CapUp' ? bone : SKELETON[SKELETON[bone].parent].segment;
+  }
+  const morphs = (meshes[0].targets || []).map((t, i) => {
+    const { sparse: s } = file.accessors[t.POSITION];
+    return { name: file.meshes[0].extras.targetNames[i], at: s ? bytes(s.indices.bufferView, Uint16Array, s.count) : new Uint16Array(0), by: s ? bytes(s.values.bufferView, Int16Array, s.count * 3) : null };
+  });
+  const [color, tint] = await Promise.all([picture(file.materials[0].pbrMetallicRoughness.baseColorTexture.index, true), picture(mask)]);
+  return { key, attributes, index: new THREE.BufferAttribute(index, 1), ranges, segments, stains: Uint16Array.from(stains), lids: caps, plains, shut: {}, fit, morphs, color, mask: tint };
 }

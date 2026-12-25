@@ -10,7 +10,7 @@
 //   KINDS                 neck, shoulder, elbow, wrist, hip, knee, ankle, waist
 //   PLAIN                 one colour for a cut that shows no flesh (blood level `mild`)
 
-export const PLAIN = '#3b1210';
+export const PLAIN = '#5c201a';
 
 /** Which cut shows when segment `name` (Roblox R15 names) comes off at its upper joint. */
 export const CUT_OF = {

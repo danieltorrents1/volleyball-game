@@ -37,10 +37,10 @@ export const onSleeve = (form, y, a, lift = 0) => ring(form, y - WRIST, lift)(a)
 
 /**
  * A sleeve from height y0 to y1 (measured along the arm, so 1.5 is well inside the shoulder).
- *   seams   heights (along the arm) of the seams of a quilted sleeve, stamina = [lift at a seam, between two]
+ *   seams   heights (along the arm) of the seams of a quilted sleeve, puff = [lift at a seam, between two]
  *   fold    height field of the folds, see `fold` in bake.mjs
  */
-export function sleeve(c, color, { form = SLEEVE, y0 = 0.915, y1 = 1.5, seams = null, stamina = [0, 0.02], pucker = 0.14, seg = 12, rows = [0.955, 1.02, 1.075, 1.11, 1.14, 1.17, 1.2, 1.26, 1.32, 1.365, 1.405, 1.445], ...o } = {}) {
+export function sleeve(c, color, { form = SLEEVE, y0 = 0.915, y1 = 1.5, seams = null, puff = [0, 0.02], pucker = 0.14, seg = 12, rows = [0.955, 1.02, 1.075, 1.11, 1.14, 1.17, 1.2, 1.26, 1.32, 1.365, 1.405, 1.445], ...o } = {}) {
   const n = Math.round(c.sides(seg) / 2) * 2;
   const angles = Array.from({ length: n }, (_, i) => PI / 2 + ((i + 0.5) / n) * PI * 2); // the seam of the picture runs down the inside
   const list = [];
@@ -49,9 +49,9 @@ export function sleeve(c, color, { form = SLEEVE, y0 = 0.915, y1 = 1.5, seams = 
   if (seams) {
     seams.forEach((y, i) => {
       if (i) hard.push(list.length);
-      add(y, stamina[0]);
+      add(y, puff[0]);
       if (i === seams.length - 1) return;
-      for (const [t, k] of [[0.2, 0.75], [0.62, 1]]) add(y + (seams[i + 1] - y) * t, stamina[0] + (stamina[1] - stamina[0]) * k, pucker);
+      for (const [t, k] of [[0.2, 0.75], [0.62, 1]]) add(y + (seams[i + 1] - y) * t, puff[0] + (puff[1] - puff[0]) * k, pucker);
     });
     hard.pop();
   } else [y0, ...rows.filter((y) => y > y0 + 0.01 && y < y1 - 0.01), y1].forEach((y) => add(y, 0));
@@ -96,7 +96,8 @@ export const HIPS = new Form([[CROTCH, 0.176, 0.11, 0.122, 2.5], [0.9, 0.178, 0.
  */
 export function trousers(c, color, { leg = JOGGERS, hips = HIPS, top = 1.06, seg = 13, under = null, ...o } = {}) {
   if (under !== null) {
-    const thin = (y) => 1 - 0.24 * smooth(under + 0.02, under + 0.13, y);
+    // Thinner where nobody sees it, and thinnest at the hip, so that a raised knee does not push it out at the back.
+    const thin = (y) => 1 - 0.24 * smooth(under + 0.02, under + 0.13, y) - 0.26 * smooth(0.74, 0.9, y);
     const rings = [...leg.rings, [0.9, ...leg.rings.at(-1).slice(1)]];
     const n = Math.max(8, c.sides(seg) - 2);
     c.grid(rings.map(([y, w, f, b, q, z, x]) => Array.from({ length: n }, (_, i) => {
