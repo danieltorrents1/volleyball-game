@@ -361,7 +361,9 @@ export const ROUNDS = [
   'e10 h1 h2 h5 h6 t6 t5 e9',
 ];
 
-for (const room of ROOMS.slice(BANDOS.length)) dig(room); // last of all, so that every other box keeps its number
+for (const room of ROOMS.slice(BANDOS.length)) dig(room); // from here on in the order in which it came, so that every other box keeps its number
+// At the Cage: Pat's corner, the trolley with the music; and the pole of the camera where the market meets the canal.
+add(box('pat', -22.7, -20.9, 0, 0.9, 10.2, 10.95), box('sound', -22.6, -20.9, 0, 1.2, 20.05, 20.75), box('cctv', -24.96, -24.84, 0, 4.3, -10.46, -10.34));
 
 /** The same shape as any other map, so that simulation, bench and drawing need to know nothing new; what is more is under its own names. */
 export const town = {
