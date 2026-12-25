@@ -41,7 +41,7 @@ const pick = (ui, key, name, choices) => el('div.setting', null, el('span', null
 export const optionsSheet = (ui) => ({
   title: 'Options',
   body: [
-    slider(ui, 'master', 'Volume'), slider(ui, 'sfx', 'Clanging'), slider(ui, 'music', 'Music'), slider(ui, 'voice', 'Announcer'),
+    slider(ui, 'master', 'Volume'), slider(ui, 'sfx', 'Fight sounds'), slider(ui, 'music', 'Music'), slider(ui, 'voice', 'Announcer'),
     pick(ui, 'gore', 'Blood', GORE),
     slider(ui, 'shake', 'Shaking'),
     pick(ui, 'quality', 'Picture', QUALITY),
@@ -57,7 +57,7 @@ export const optionsSheet = (ui) => ({
 const DEVICES = [['touch', 'Touch'], ['keys', 'Mouse and keys'], ['pad', 'Gamepad']];
 /** What the buttons are called on each device, and the pictures that go with them. */
 const CALLED = {
-  touch: { block: 'Block', dodge: 'Dodge', grab: 'Grab', nerve: 'Bottle' },
+  touch: { block: 'Block', dodge: 'Dodge', grab: 'Grab', nerve: 'Hype' },
   keys: { block: 'the right button', dodge: 'Space', grab: 'E', nerve: 'C' },
   pad: { block: 'LT', dodge: 'A', grab: 'X', nerve: 'B' },
 };
@@ -66,7 +66,7 @@ const GRAB = 'Picks up what is near. Nothing there? You throw what you hold';
 const BASICS = {
   touch: (left) => [
     ['walkTouch', 'Walk', `${left ? 'Right' : 'Left'} thumb`],
-    ['slashTouch', 'Slash', 'Swipe across the bit you want off'],
+    ['slashTouch', 'Slash', 'Swipe across the part you want off'],
     ['tapTouch', 'Stab or shoot', 'Tap the exact spot'],
     ['holdTouch', 'Heavy blow', 'Hold, then swipe or let go'],
     ['blockTouch', 'Block', 'Hold it. Drag to cover one side, down for the legs'],
@@ -75,7 +75,7 @@ const BASICS = {
   ],
   keys: () => [
     ['walkKeys', 'Walk', 'W A S D'],
-    ['slashMouse', 'Slash', 'Drag across the bit you want off'],
+    ['slashMouse', 'Slash', 'Drag across the part you want off'],
     ['tapMouse', 'Stab or shoot', 'Click the exact spot'],
     ['holdMouse', 'Heavy blow', 'Hold, then drag or let go'],
     ['blockMouse', 'Block', 'Right button or Shift. Drag to cover one side, down for the legs'],
@@ -94,24 +94,24 @@ const BASICS = {
     ['switchPad', 'Next enemy', 'If you have a choice'],
   ],
 };
-const share = (n) => (n === 0.5 ? 'half a bottle' : n === 1 ? 'a whole one' : `${n} bottles`);
+const share = (n) => (n === 0.5 ? 'half a bolt' : n === 1 ? 'a whole one' : `${n} bolts`);
 const TRICKS = (b) => [
   ['parry', 'Parry', `Press ${b.block} at most ${GUARD.parry} s before the blow lands: they lose their balance. Within ${GUARD.spotOn} s it is spot on, and they reel for longer.`],
   ['counter', 'Counter-cut', `Slash quickly at most ${COUNTER.window} s before their blow lands, towards the side it comes from. Theirs is knocked aside, yours carries on.`],
-  ['shave', 'Close shave', `Dodge late, so that the blow misses by a whisker. For ${SHAVE.lasts} s your answer comes quicker.`],
+  ['shave', 'Close shave', `Dodge late, so that the blow only just misses. For ${SHAVE.lasts} s your answer comes quicker.`],
   ['duck', 'Duck and hop', `Standing still, tap ${b.dodge} to duck high cuts for ${DUCK.time} s. Hold it longer than ${STEP.hold} s to hop over low ones.`],
-  ['butt', 'Headbutt', `${b.grab} when you are nose to nose, about ${BUTT.range.toFixed(1)}\u00a0m. Goes through any guard, but takes ${BUTT.windup} s: step back if you see it coming.`],
-  ['kick', 'Dropkick', `Walk at them and hold ${b.dodge}, from within ${KICK.range}\u00a0m. Boots beat a guard. Miss, and you are on the floor.`],
-  ['aid', 'First aid', `Hold ${b.grab} away from trouble. Each wound takes ${AID.takes} s, the worst first. Any blow interrupts it.`],
-  ['bottle', 'Bottle', `Nerve, earned by skill: a parry, close shave or headbutt is ${share(BOTTLE.parry)}, spot on or a counter-cut ${share(BOTTLE.spotOn)}. With all ${BOTTLE.max}, press ${b.nerve}: a stiff upper lip for ${BOTTLE.lasts} s. No injury counts, nothing bleeds, and it ends a stagger.`],
+  ['butt', 'Headbutt', `${b.grab} when you are nose to nose, about ${BUTT.range.toFixed(1)}\u00a0m. Beats any guard, but takes ${BUTT.windup} s: step back if you see it coming.`],
+  ['kick', 'Dropkick', `Walk at them and hold ${b.dodge}, from within ${KICK.range}\u00a0m. It beats a guard. Miss, and you are on the floor.`],
+  ['aid', 'First aid', `Hold ${b.grab} when nobody is near. Each wound takes ${AID.takes} s, the worst first. Any blow interrupts it.`],
+  ['hype', 'Hype', `Lightning bolts, earned by skill: a parry, close shave or headbutt is ${share(BOTTLE.parry)}, spot on or a counter-cut ${share(BOTTLE.spotOn)}. With all ${BOTTLE.max}, press ${b.nerve} and you are hyped for ${BOTTLE.lasts} s: injuries do not slow you, nothing bleeds, and it ends a stagger.`],
 ];
 const HARM = [
   ['cuts', 'Cuts', 'Sever tendons. Arm: weak grip, and a parry knocks the weapon away. Leg: slow feet. Keep at it and the limb comes off.'],
   ['stabs', 'Stabs', 'Open arteries, gut and lung. Arteries and gut bleed until somebody ties them off, so first aid or a quick win.'],
-  ['crushes', 'Crushing blows', 'Bats, fists and boots break bones and ribs: weak blows, dear leaps, short breath. The best answer to armour.'],
+  ['crushes', 'Crushing blows', 'Bats, fists and boots break bones and ribs: weak blows, costly dodges, less stamina. The best answer to armour.'],
 ];
 const DEADLY = [
-  ['Neck.', 'Cut it through. The head goes its own way.'],
+  ['Neck.', 'Cut it through. The head is off, bruv.'],
   ['Heart.', 'One charged stab, a little to their left.'],
   ['Brain.', 'Stabs and shots to the head add up.'],
   ['Out cold.', 'So do knocks on the head, but those wear off.'],
@@ -129,15 +129,15 @@ const moves = (list, cls = '') => el(`ul.moves${cls}`, null, list.map(([pic, nam
 const PAGES = {
   basics: ['Basics', (ui, device) => [
     moves(BASICS[device](ui.options.leftHanded)),
-    el('p.wise', null, `The blue bar is puff. Blows, blocks and dodges cost some, and it comes back ${PUFF.wait} s after the last. Out of puff is out of luck.`),
+    el('p.wise', null, `The blue bar is stamina. Blows, blocks and dodges cost some, and it comes back ${PUFF.wait} s after the last. Run out and it is peak for you.`),
   ]],
-  tricks: ['Tricks', (ui, device) => [el('h3', null, 'Tricks of the trade'), moves(TRICKS(CALLED[device]), '.long')]],
+  tricks: ['Tricks', (ui, device) => [el('h3', null, 'Tricks that win fights'), moves(TRICKS(CALLED[device]), '.long')]],
   harm: ['What hurts', () => [
     el('h3', null, 'What hurts how'),
     moves(HARM, '.long'),
     el('h3', null, 'The four deadly places'),
     el('div.deadly', null, picture('deadly'), el('ol.tips', null, DEADLY.map(([a, b]) => el('li', null, el('strong', null, a), ` ${b}`)))),
-    el('p.wise', null, 'Or simply bleed out. Tea helps, and grows back a limb.'),
+    el('p.wise', null, 'Or you just bleed out. Eat a doner: it heals you and grows back a limb. Nobody asks how.'),
   ]],
   armour: ['Armour', () => [
     el('p', null, `The host sets the limit: ${KITS.filter((k) => k.budget).map((k) => `${k.name} ${k.budget}`).join(', ')} of weight. Pick your pieces in the wardrobe beside your character.`),
@@ -149,9 +149,9 @@ const PAGES = {
     })),
     el('h3', null, 'What it costs'),
     el('ol.tips', null, [
-      ['Weight.', `Each point: ${PER_CENT(WEIGHT.run)} slower, ${PER_CENT(WEIGHT.regen)} less puff coming back, steps ${PER_CENT(WEIGHT.step)} dearer.`],
+      ['Weight.', `Each point: ${PER_CENT(WEIGHT.run)} slower, ${PER_CENT(WEIGHT.regen)} slower stamina, quick steps cost ${PER_CENT(WEIGHT.step)} more.`],
       ['Gaps.', 'Bare places stay bare. Some pieces only cover the front.'],
-      ['Wear.', 'What it stops still costs you puff, and battered pieces fall off.'],
+      ['Wear.', 'What it stops still costs you stamina, and battered pieces fall off.'],
     ].map(([a, b]) => el('li', null, el('strong', null, a), ` ${b}`))),
   ]],
 };
@@ -210,7 +210,7 @@ export function codeSheet(ui, code = '') {
     ui.closeSheet();
     ui.actions.joinCode(input.value, ui.look);
   };
-  return { title: 'Join with a code', body: [el('p', null, 'Four letters, from whoever is hosting.'), input], foot: go, focus: input };
+  return { title: 'Join with a code', body: [el('p', null, 'Type the four letters. The host has them on screen.'), input], foot: go, focus: input };
 }
 
 export function pauseSheet(ui) {
@@ -218,7 +218,7 @@ export function pauseSheet(ui) {
   const invite = ui.join && new Invite(ui);
   invite?.set(ui.join);
   return {
-    title: 'Hold on',
+    title: 'Hold tight',
     small: !invite,
     wide: !!invite,
     body: [el('div.pause', null,
@@ -235,8 +235,10 @@ export function pauseSheet(ui) {
 export const leaveSheet = (ui) => ({
   title: 'Leaving?',
   small: true,
-  body: [el('p', null, ui.isHost && ui.room?.players.some((p) => p.id !== ui.meId && (p.bot === null || p.bot === undefined))
-    ? 'You are the host. If you go, somebody else has to run the place.' : 'Your pint will be cleared away.')],
+  body: [el('p', null, !ui.isHost || !ui.room?.players.some((p) => p.id !== ui.meId && (p.bot === null || p.bot === undefined))
+    ? 'Say less. Your spot goes to somebody else.'
+    : ui.join?.kind === 'code' ? 'This phone runs the game. If you go, it closes for everybody.'
+      : 'You are the host. If you go, somebody else becomes the host.')],
   foot: el('div.row', null,
     el('button.btn.plain', { onclick: () => ui.closeSheet() }, 'Stay'),
     el('button.btn.main', { onclick: () => { ui.sound('ui.leave'); ui.closeSheet(true); ui.actions.leave(); } }, 'Leave')),

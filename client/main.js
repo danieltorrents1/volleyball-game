@@ -9,7 +9,7 @@ import { Camera } from './camera.js';
 import { Controls } from './input/controls.js';
 import { Marks } from './input/mark.js';
 import { Lock } from './lock.js';
-import { localLine, socketLine } from './net/lines.js';
+import { hostLine, localLine, peerLine, socketLine } from './net/lines.js';
 import { Session } from './net/session.js';
 import { News } from './news.js';
 import { Overlay } from './overlay.js';
@@ -76,6 +76,7 @@ class Game {
     this.stage.prepare('pub');
     this.#draw(performance.now(), 0); // compiles everything while the sign is still up
     this.ui.boot({ kind });
+    if (kind === 'static' && location.hash.length > 1) this.ui.openCode(location.hash.slice(1));
     this.sound.music('title');
     requestAnimationFrame((t) => this.#frame(t));
   }
@@ -90,6 +91,14 @@ class Game {
     $('touch').addEventListener('pointerdown', (e) => {
       if (this.ui.screen !== 'game' && this.scene === 'parade') this.parade.poke(...this.#place(e.clientX, e.clientY), this.camera, this.size);
     });
+    // The browser takes the lock away whenever nobody looks at the page.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      this.awake = null;
+      if (this.session) this.#stayAwake();
+    });
+    // An invitation opened while the page is already there only changes the end of the address.
+    addEventListener('hashchange', () => !this.session && location.hash.length > 1 && this.ui.openCode(location.hash.slice(1)));
     for (const type of ['gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault());
   }
 
@@ -151,6 +160,11 @@ class Game {
     const tell = (m) => (more) => this.session?.say(m, more);
     return {
       join: (look) => this.#enter(socketLine(new URL('ws', location.href.replace(/^http/, 'ws')).href), look),
+      host: (look) => this.#host(look),
+      joinCode: (code, look) => {
+        this.ui.toast('Looking for the host...');
+        this.#enter(peerLine(code), look);
+      },
       practise: (look, { level, count }) => this.#practise(look, { level, count }),
       drill: () => this.#practise(this.ui.look, { level: 0, count: 1 }),
       look: (patch) => {
@@ -200,8 +214,16 @@ class Game {
           if (state === 'lost') this.dropped = true;
         },
         refused: (why) => this.#refused(why),
+        other: (msg) => msg.m === 'away' && this.ui.connection(msg.away ? 'away' : 'ok'),
       },
     });
+  }
+
+  /** This phone hosts: the room is in this page, and the others come in by a code. */
+  #host(look) {
+    this.room = new Room();
+    this.#enter(localLine(this.room), look);
+    this.host = hostLine({ room: this.room, onState: (state) => state === 'offline' && this.ui.toast('No internet. New people cannot find you just now.') });
   }
 
   #practise(look, { level, count }) {
@@ -215,7 +237,10 @@ class Game {
   #leave(home = true) {
     this.session?.leave();
     this.session = null;
-    if (home) this.room = null;
+    if (home) {
+      this.host?.close();
+      this.host = this.room = null;
+    }
     this.ui.connection('ok');
     if (!home) return;
     this.ui.setJoin(null);
@@ -227,7 +252,7 @@ class Game {
 
   #refused(why) {
     this.#leave();
-    this.ui.toast({ old: 'This page is out of date. Reload it.', full: 'The pub is full.', kicked: 'You have been barred.', moved: 'You are playing in another window.' }[why] || 'They would not let you in.');
+    this.ui.toast({ old: 'This page is out of date. Reload it.', full: 'It is rammed in there. No room for one more.', kicked: 'You have been kicked out.', moved: 'You are playing in another window.', closed: 'The host has closed the game.', code: 'No game with that code.', offline: 'No internet. It is needed for a moment, to find the host.', away: 'The host does not answer. Is their screen on?', apart: 'This Wi-Fi keeps phones apart. Try a hotspot.' }[why] || 'They would not let you in.');
   }
 
   // ---------------------------------------------------------------- the room has news

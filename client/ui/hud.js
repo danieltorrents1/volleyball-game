@@ -4,12 +4,12 @@ import { GEAR, SLOTS } from '../../shared/gear.js';
 import { BOTTLE, FORCE, INJURIES, REGION_COUNT, REGION_OF } from '../../shared/injury.js';
 import { WEAPONS } from '../../shared/weapons.js';
 import { el, List, replay, setClass, setText, setVar, show } from './dom.js';
-import { bottle, doll, glyph, HANGS } from './glyphs.js';
+import { bolt, doll, glyph, HANGS } from './glyphs.js';
 
 const LOW = 30; // blood at which the bar starts to throb
-const FOG_WARNING = 20; // seconds of notice before the fog
+const FEDS_WARNING = 20; // seconds of notice before the feds close in
 const FEW = 5; // with more players than this everything along the top gets a size smaller
-const MAX_PINTS = 5; // more than this many glasses do not fit under a face
+const MAX_CONES = 5; // more than this many cones do not fit under a face
 const ROOMY_ROW = { faces: 3, width: 800 }; // up to here the kill feed fits beside the faces
 const FEED = { rows: 4, ms: 5000 };
 
@@ -86,11 +86,11 @@ class Body {
   }
 }
 
-/** Three gin bottles of nerve. While it is being spent they run dry together with the time that is left. */
-class Bottles {
+/** Three bolts of Hype. While it is being spent they go out together with the time that is left. */
+class Hype {
   constructor() {
-    this.all = Array.from({ length: BOTTLE.max }, bottle);
-    this.node = el('div.bottles', null, this.all);
+    this.all = Array.from({ length: BOTTLE.max }, bolt);
+    this.node = el('div.bolts', null, this.all);
   }
 
   set(full = 0, nerve = 0) {
@@ -104,15 +104,15 @@ class Vitals {
   constructor(ui) {
     this.ui = ui;
     this.blood = bar('blood');
-    this.puff = bar('puff');
-    this.bottles = new Bottles();
+    this.stamina = bar('stamina');
+    this.hype = new Hype();
     this.noteText = el('b');
     this.note = el('div.note', null, el('i'), this.noteText);
     this.body = new Body();
     this.icon = el('span.weapon');
     this.ammo = el('b.ammo');
     this.node = el('div.vitals', null,
-      el('div.bars', null, this.blood, this.puff, el('div.nerve', null, this.bottles.node, this.note)),
+      el('div.bars', null, this.blood, this.stamina, el('div.hype', null, this.hype.node, this.note)),
       this.body.node, el('div.arm', null, this.icon, this.ammo));
   }
 
@@ -120,11 +120,11 @@ class Vitals {
     show(this.node, !!me && me.alive !== false);
     if (!me) return;
     setVar(this.blood, '--v', part(me.blood));
-    setVar(this.puff, '--v', part(me.puff));
+    setVar(this.stamina, '--v', part(me.puff));
     setClass(this.blood, 'low', me.blood < LOW);
-    setClass(this.puff, 'low', me.puff < LOW);
+    setClass(this.stamina, 'low', me.puff < LOW);
     setClass(this.node, 'brave', me.nerve > 0);
-    this.bottles.set(me.bottle, me.nerve);
+    this.hype.set(me.bottle, me.nerve);
     if (this.weapon !== me.weapon) {
       this.weapon = me.weapon;
       this.icon.replaceChildren(this.ui.picture(me.weapon, 44));
@@ -134,9 +134,11 @@ class Vitals {
     setText(this.ammo, me.ammo ?? 0);
     setClass(this.ammo, 'low', !me.ammo);
     const aid = me.aid > 0;
-    const bleeds = !aid && me.gush > 0 && !(me.nerve > 0);
-    show(this.note, aid || bleeds || !!me.slack);
-    setText(this.noteText, aid ? 'Bandaging' : bleeds ? 'Bleeding' : 'Weak grip');
+    const hyped = !aid && me.nerve > 0;
+    const bleeds = !aid && !hyped && me.gush > 0;
+    show(this.note, aid || hyped || bleeds || !!me.slack);
+    setText(this.noteText, aid ? 'Bandaging' : hyped ? 'Hyped!' : bleeds ? 'Bleeding' : 'Weak grip');
+    setClass(this.note, 'up', hyped);
     setClass(this.note, 'aid', aid);
     setClass(this.note, 'bad', bleeds);
     setVar(this.note, '--v', aid ? Math.round(me.aid * 20) / 20 : 0);
@@ -178,8 +180,8 @@ class Chips {
     const key = `${rounds}/${many}/${target}/${n}`;
     if (r.key === key) return;
     r.key = key;
-    if (!rounds || many || target > MAX_PINTS) r.score.replaceChildren(rounds ? glyph('pint') : '', el('b', null, String(n)));
-    else r.score.replaceChildren(...Array.from({ length: target }, (_, i) => glyph('pint', i < n ? 'pip' : 'pip dry')));
+    if (!rounds || many || target > MAX_CONES) r.score.replaceChildren(rounds ? glyph('cone') : '', el('b', null, String(n)));
+    else r.score.replaceChildren(...Array.from({ length: target }, (_, i) => glyph('cone', i < n ? 'pip' : 'pip dry')));
   }
 
   life(players) {
@@ -199,10 +201,10 @@ export class Hud {
     this.vitals = new Vitals(ui);
     this.chips = new Chips(ui);
     this.clock = el('b.clock');
-    this.fog = el('b.fog');
-    this.foe = { name: el('b'), blood: bar('blood'), puff: bar('puff'), body: new Body(), bottles: new Bottles() };
+    this.feds = el('b.feds');
+    this.foe = { name: el('b'), blood: bar('blood'), stamina: bar('stamina'), body: new Body(), hype: new Hype() };
     this.foe.node = el('div.foe', null, this.foe.body.node, el('div', null,
-      el('div.title', null, this.foe.name, this.foe.bottles.node), el('div.bars', null, this.foe.blood, this.foe.puff)));
+      el('div.title', null, this.foe.name, this.foe.hype.node), el('div.bars', null, this.foe.blood, this.foe.stamina)));
     this.watching = el('p.watching');
     this.feedBox = el('ul.feed', { 'aria-live': 'off' });
     this.bannerText = el('b');
@@ -214,13 +216,13 @@ export class Hud {
     this.lessonNode = el('div.lesson', { role: 'status', hidden: true }, this.lessonText, this.lessonSteps);
     this.chartRows = el('ul');
     this.chartNode = el('aside.chart', { hidden: true, 'aria-label': 'What went wrong' },
-      el('header', null, el('strong', null, 'A&E, St Thomas\''), el('span', null, 'Seen in order of mess')),
+      el('header', null, el('strong', null, 'A&E, E21 General'), el('span', null, 'Worst first. Take a seat.')),
       this.chartRows,
-      el('p', null, 'Back on your feet by the next round. The NHS works wonders.'));
+      el('p', null, 'Good as new by the next round. The NHS works wonders.'));
     this.node = el('section.screen.hud', { 'aria-label': 'Fight' },
       el('div.top', null,
         el('div.left', null, this.menu, this.vitals.node, this.watching),
-        (this.middle = el('div.middle', null, el('div.line', null, this.clock, this.chips.node), el('div.line', null, this.fog, this.foe.node))),
+        (this.middle = el('div.middle', null, el('div.line', null, this.clock, this.chips.node), el('div.line', null, this.feds, this.foe.node))),
         this.feedBox),
       el('div.upper', null, this.lessonNode, this.bannerNode, this.count),
       this.chartNode);
@@ -243,19 +245,19 @@ export class Hud {
     this.chips.life(h.players);
     setText(this.clock, clockText(h.clock));
     show(this.clock, h.clock !== null && h.clock !== undefined);
-    const fog = h.fogIn !== null && h.fogIn !== undefined && h.fogIn <= FOG_WARNING;
-    show(this.fog, fog);
-    if (fog) setText(this.fog, h.fogIn > 0 ? `Fog in ${Math.ceil(h.fogIn)}` : 'Fog!');
+    const feds = h.fogIn !== null && h.fogIn !== undefined && h.fogIn <= FEDS_WARNING;
+    show(this.feds, feds);
+    if (feds) setText(this.feds, h.fogIn > 0 ? `Feds in ${Math.ceil(h.fogIn)}` : 'Feds!');
     const t = h.target;
     show(this.foe.node, !!t);
     if (t) {
       setText(this.foe.name, t.name);
       setVar(this.foe.node, '--c', COLORS[t.color]?.hex || '#f4f1e8');
       setVar(this.foe.blood, '--v', part(t.blood));
-      setVar(this.foe.puff, '--v', part(t.puff));
+      setVar(this.foe.stamina, '--v', part(t.puff));
       setClass(this.foe.node, 'open', t.guardless);
       setClass(this.foe.node, 'brave', t.nerve > 0);
-      this.foe.bottles.set(t.bottle, t.nerve);
+      this.foe.hype.set(t.bottle, t.nerve);
       this.foe.body.set(t);
     }
     show(this.watching, !!h.watching);

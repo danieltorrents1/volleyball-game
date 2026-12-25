@@ -26,25 +26,25 @@ export const SLOTS = ['head', 'body', 'arms', 'legs'];
 export const GEAR = {
   head: [
     { key: 'none', name: 'Nothing', weight: 0, life: 0, covers: [], stuff: 'padding', blurb: 'Fresh air.' },
-    { key: 'collar', name: 'Starched Collar', weight: 1, life: 34, covers: [NECK], stuff: 'mail', blurb: 'Keeps one good cut from your neck.' },
-    { key: 'grille', name: 'Cricket Grille', weight: 2, life: 60, covers: [HEAD], stuff: 'mail', blurb: 'For the face. The neck stays bare.' },
+    { key: 'collar', name: 'Cut-Proof Snood', weight: 1, life: 34, covers: [NECK], stuff: 'mail', blurb: 'Keeps one good cut from your neck.' },
+    { key: 'grille', name: 'Hockey Mask', weight: 2, life: 60, covers: [HEAD], stuff: 'mail', blurb: 'For the face. The neck stays bare.' },
   ],
   body: [
     { key: 'none', name: 'Nothing', weight: 0, life: 0, covers: [], stuff: 'padding', blurb: 'Room to breathe.' },
-    { key: 'tray', name: 'Tea Tray', weight: 2, life: 46, covers: [CHEST], stuff: 'plate', front: true, blurb: 'Solid tin, but only at the front.' },
+    { key: 'tray', name: 'Speed Sign', weight: 2, life: 46, covers: [CHEST], stuff: 'plate', front: true, blurb: 'Borrowed from a 20 zone. Solid, but only at the front.' },
     { key: 'vest', name: 'Stab Vest', weight: 3, life: 80, covers: [CHEST, PELVIS], stuff: 'padding', lets: [0.55, 0.3, 0.75], blurb: 'Does what it says. Bats do not care.' },
-    { key: 'cuirass', name: 'Horse Guard\'s Cuirass', weight: 5, life: 120, covers: [CHEST, PELVIS], stuff: 'plate', blurb: 'Steel all round, and you feel it.' },
+    { key: 'cuirass', name: 'Nicked Riot Gear', weight: 5, life: 120, covers: [CHEST, PELVIS], stuff: 'plate', blurb: 'Stops nearly everything. Weighs nearly everything.' },
   ],
   arms: [
     { key: 'none', name: 'Nothing', weight: 0, life: 0, covers: [], stuff: 'padding', blurb: 'Sleeves rolled up.' },
-    { key: 'mitts', name: 'Oven Gloves', weight: 1, life: 40, covers: [FORE_R, FORE_L], stuff: 'padding', blurb: 'Saves your fingers from the bat.' },
-    { key: 'sleeves', name: 'Butcher\'s Mail', weight: 3, life: 76, covers: [ARM_R, FORE_R, ARM_L, FORE_L], stuff: 'mail', blurb: 'Blades slide off. Points go through.' },
+    { key: 'mitts', name: 'Goalie Gloves', weight: 1, life: 40, covers: [FORE_R, FORE_L], stuff: 'padding', blurb: 'Saves your fingers from the bat.' },
+    { key: 'sleeves', name: 'Cut-Proof Sleeves', weight: 3, life: 76, covers: [ARM_R, FORE_R, ARM_L, FORE_L], stuff: 'mail', blurb: 'Blades slide off. Points go through.' },
   ],
   legs: [
     { key: 'none', name: 'Nothing', weight: 0, life: 0, covers: [], stuff: 'padding', blurb: 'Quick on your feet.' },
-    { key: 'wellies', name: 'Wellies', weight: 1, life: 40, covers: [SHIN_R, SHIN_L], stuff: 'padding', blurb: 'Rubber boots, to the knee.' },
-    { key: 'pads', name: 'Cricket Pads', weight: 2, life: 70, covers: [THIGH_R, SHIN_R, THIGH_L, SHIN_L], stuff: 'padding', front: true, blurb: 'Made for hard knocks from the front.' },
-    { key: 'greaves', name: 'Tower Greaves', weight: 4, life: 100, covers: [THIGH_R, SHIN_R, THIGH_L, SHIN_L], stuff: 'plate', blurb: 'Borrowed from the Tower. Do not run.' },
+    { key: 'wellies', name: 'Shin Pads', weight: 1, life: 40, covers: [SHIN_R, SHIN_L], stuff: 'padding', blurb: 'Under the football socks. The ref never checks.' },
+    { key: 'pads', name: 'Moto Pads', weight: 2, life: 70, covers: [THIGH_R, SHIN_R, THIGH_L, SHIN_L], stuff: 'padding', front: true, blurb: 'Made for hard knocks from the front.' },
+    { key: 'greaves', name: 'Riot Leg Guards', weight: 4, life: 100, covers: [THIGH_R, SHIN_R, THIGH_L, SHIN_L], stuff: 'plate', blurb: 'Fell off the back of a riot van. Do not run.' },
   ],
 };
 

@@ -113,10 +113,10 @@ export const HATS = [
 
 export const SKINS = ['#ffd9b8', '#f0bd92', '#d99c6c', '#b57648', '#87532f', '#5b3621'];
 
-/** Teams used by the North v South mode. */
+/** The two sides of Norf v Sarf. */
 export const TEAMS = [
-  { key: 'north', name: 'North London', hex: '#e8363c' },
-  { key: 'south', name: 'South London', hex: '#3a8bf0' },
+  { key: 'north', name: 'Norf Side', hex: '#e8363c' },
+  { key: 'south', name: 'Sarf Side', hex: '#3a8bf0' },
 ];
 
 /** Game phases, as sent in every snapshot. */
@@ -130,22 +130,22 @@ export const PHASE = {
 
 export const MODES = {
   last: {
-    name: 'Last Orders',
-    blurb: 'Last one standing wins the round.',
+    name: 'Last One Standing',
+    blurb: 'Everybody for themselves. Whoever is still up wins the round.',
     targets: [3, 5, 7, 10],
     target: 5,
     unit: 'rounds',
   },
   teams: {
-    name: 'North v South',
-    blurb: 'Two sides of the river. Last team standing wins the round.',
+    name: 'Norf v Sarf',
+    blurb: 'Two sides of the river. The last side standing wins the round.',
     targets: [3, 5, 7, 10],
     target: 5,
     unit: 'rounds',
   },
   rush: {
     name: 'Rush Hour',
-    blurb: 'You respawn. First to the kill target wins.',
+    blurb: 'You come straight back. First to the kill target wins.',
     targets: [10, 15, 20, 30],
     target: 15,
     unit: 'kills',
@@ -161,9 +161,9 @@ export const MODES = {
 
 export const BOT_LEVELS = [
   { key: 'tourist', name: 'Tourist' },
-  { key: 'commuter', name: 'Commuter' },
-  { key: 'local', name: 'Local' },
-  { key: 'legend', name: 'Legend' },
+  { key: 'commuter', name: 'Local' },
+  { key: 'local', name: 'Roadman' },
+  { key: 'legend', name: 'Final Boss' },
 ];
 
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);

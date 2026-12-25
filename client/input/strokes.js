@@ -12,13 +12,16 @@ const RULES = {
   recent: 110, // ms of movement that decide which way a cut goes
   longest: 700, // ms: whatever lies further back is not part of this movement
   look: 70, // ms over which its speed is measured
-  silence: 50, // ms without news from the finger
+  silence: 50, // ms without news from the finger, or so many frames where those take longer
+  frames: 2.5,
   creep: 0.09, // px per ms: slower than this it is resting
 };
 
 export class Strokes {
-  constructor({ scale = LEN } = {}) {
+  /** beat: ms from one frame to the next. Slow phones only tell where the finger is once per frame. */
+  constructor({ scale = LEN, beat = 16 } = {}) {
     this.scale = scale;
+    this.silence = Math.max(RULES.silence, beat * RULES.frames);
     this.down = false;
     this.path = []; // where it has been since the stroke began: [x, y, t]
     this.holding = false; // should the weapon be drawn back?
@@ -38,7 +41,7 @@ export class Strokes {
     if (!this.down) return;
     // Nothing is reported while a finger lies still, so silence means that it did until just now.
     const last = this.path[this.path.length - 1];
-    if (t - last[2] > RULES.silence) this.path.push([last[0], last[1], t - 16]);
+    if (t - last[2] > this.silence) this.path.push([last[0], last[1], t - 16]);
     this.path.push([x, y, t]);
     if (this.cut) this.#after(t);
     if (!this.cut && this.#far() >= RULES.swipe * this.scale) this.#slash(t);

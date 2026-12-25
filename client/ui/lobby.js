@@ -36,7 +36,7 @@ export class Invite {
     this.more = el('p.fine');
     this.share = el('button.btn.plain.slim', { onclick: () => this.send() }, glyph('share'), el('span', null, 'Send link'));
     this.card = el('div.notice', null, this.qr, el('div.how', null, this.head, this.address, this.more, this.share));
-    this.none = el('p.empty', null, 'Nobody can join this one. It is just you and the bots.');
+    this.none = el('p.empty', null, 'Nobody can join this one. Just you and the bots.');
     this.node = el('div', null, this.card, this.none);
   }
 
@@ -60,7 +60,7 @@ export class Invite {
     const url = this.join.kind === 'code' ? this.join.url : this.join.best;
     this.ui.sound('ui.tap');
     try {
-      if (navigator.share) await navigator.share({ title: 'London Simulator', text: 'Fancy a scrap?', url });
+      if (navigator.share) await navigator.share({ title: 'London Simulator', text: 'Got a game going. Get in here.', url });
       else {
         await navigator.clipboard.writeText(url);
         this.ui.toast('Link copied');
@@ -81,13 +81,13 @@ class Players {
     this.list = new List(this.box, (p) => this.make(p), (row, p) => this.update(row, p));
     this.bots = el('div.addbots', null, el('span', null, 'Add a bot'),
       el('div.fours', null, BOT_LEVELS.map((b, i) => el('button.btn.plain.slim', { onclick: () => { ui.sound('ui.tap'); ui.actions.addBot(i); } }, b.name))));
-    this.full = el('p.fine', null, 'Full house. Eight is plenty.');
+    this.full = el('p.fine', null, 'Full. Eight is bare people already.');
     this.node = el('div', null, this.bots, this.full, this.box);
   }
 
   make(p) {
     const r = { id: p.id, face: el('span.portrait'), name: el('b'), info: el('small'), bars: signal() };
-    r.star = glyph('crown', 'star');
+    r.star = glyph('star', 'star');
     r.swap = el('button.swap', { onclick: () => { this.ui.sound('ui.toggle'); this.ui.actions.team({ id: r.id, team: r.other }); } }, glyph('swap'));
     r.out = el('button.out', { 'aria-label': 'Remove', onclick: () => this.remove(r) }, glyph('close'), el('span', null, 'Sure?'));
     r.node = el('li.person', null, r.face, el('span.who', null, r.name, r.info), r.star, r.bars, r.swap, r.out);
@@ -150,7 +150,7 @@ class Players {
 
 export const mapName = (key) => (key === 'rotate' ? 'All of them, in turn' : MAPS[key]?.name || key);
 
-/** The pub blackboard: choices for the host, a plain summary for everybody else. */
+/** The council sign with the rules: choices for the host, a plain summary for everybody else. */
 class Rules {
   constructor(ui) {
     this.ui = ui;
@@ -203,7 +203,7 @@ class Rules {
       this.map.set(s.map);
       this.arms.set(s.arms);
       this.kit.set(kit.key);
-      setText(this.kitBlurb, kit.budget ? `Everybody may wear up to ${kit.budget} of weight.` : 'Shirt sleeves for everybody.');
+      setText(this.kitBlurb, kit.budget ? `Everybody may wear up to ${kit.budget} of weight.` : 'No armour. Just your own clothes.');
       show(this.armsBox, s.mode !== 'ladder');
       return;
     }

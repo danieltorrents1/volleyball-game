@@ -9,6 +9,7 @@ import { WEAPONS, WEAPON_LIST } from '../../shared/weapons.js';
 const STEP = DT * 1000;
 const KEEP = 60; // snapshots
 const LONGEST = 160; // ms: never show anything older than this
+const STALE = 1000; // ms after which an event is old news
 const SPARE = 3; // ms on top of what the network seems to need
 const PACE = 0.82; // metres between two footsteps
 const REACH = 1.35; // how far Grab reaches: the same as in shared/sim.js
@@ -115,7 +116,10 @@ export class Timeline {
         break;
       }
     }
-    while (this.queue.length && this.queue[0].at <= at + 0.5) news.push(this.queue.shift().e);
+    while (this.queue.length && this.queue[0].at <= at + 0.5) {
+      const { at: when, e } = this.queue.shift();
+      if (at - when < STALE) news.push(e); // a page that was hidden does not make up for all it has missed
+    }
     if (!a) {
       view.dt = dt;
       return view;

@@ -64,7 +64,7 @@ export class Results {
     const team = room.settings.mode === 'teams' ? TEAMS[room.winner?.team] : null;
     const me = win?.id === ui.meId;
     setText(this.winner, team ? `${team.name} wins` : !win ? 'Nobody wins' : me ? 'You win!' : `${win.name} wins`);
-    setText(this.kicker, team ? 'The river is theirs tonight.' : !win ? 'The pub is a mess, though.' : me ? 'Drinks are on everybody else.' : 'Get the winner a pint.');
+    setText(this.kicker, team ? 'They run the ends tonight.' : !win ? 'Everybody go home.' : me ? 'You run the ends. Allow the rest of them.' : 'Peak for everybody else.');
     this.plate.style.setProperty('--c', team?.hex || (win ? COLORS[win.color].hex : '#f4f1e8'));
     show(this.face, !!win && !team);
     if (win && !team) ui.setFace(this.face, win, 72);

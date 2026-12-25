@@ -29,6 +29,8 @@ export class Controls {
     this.strokes = null; // of the newest finger on the fight
     this.hover = null; // where the mouse is
     this.pad = { flick: false, trigger: false, next: false };
+    this.polled = 0;
+    this.beat = 16; // ms from one frame to the next, about
     this.taps = 0; // buttons pressed and let go between two frames
     this.next = false;
     this.done = [];
@@ -100,7 +102,7 @@ export class Controls {
     this.fingers.set(id, f);
     if (BIT[role]) this.taps |= BIT[role];
     if (role === 'fight') {
-      f.strokes = this.strokes = new Strokes({ scale: this.device === 'mouse' ? 0.8 : 1 });
+      f.strokes = this.strokes = new Strokes({ scale: this.device === 'mouse' ? 0.8 : 1, beat: this.beat });
       f.strokes.start(x, y, t);
       this.taps |= BTN.HOLD;
     }
@@ -224,6 +226,8 @@ export class Controls {
    * turn = above), at: [x, y] of the finger or mouse, strokes: [{ kind, a, b } or { kind, line }], next: change enemy }
    */
   poll(now) {
+    this.beat += (clamp(now - this.polled, 4, 200) - this.beat) * 0.1;
+    this.polled = now;
     const wish = { move: [0, 0], buttons: this.taps, guard: null, at: null, strokes: [], next: this.next };
     this.taps = 0;
     this.next = false;

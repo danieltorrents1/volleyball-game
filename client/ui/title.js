@@ -1,25 +1,25 @@
-// The front door: the nameplate, your name, and one big button. The character stands beside it in the 3D scene.
+// The front of the block: the nameplate, your name, and one big button. The character stands beside it in the 3D scene.
 import { COLORS, HATS, SKINS } from '../../shared/constants.js';
 import { Armour } from './armour.js';
 import { el, setClass, setText, show } from './dom.js';
-import { glyph, nameplate } from './glyphs.js';
+import { glyph, nameplate, tag } from './glyphs.js';
 import { cleanName, NAME_MAX, randomLook } from './store.js';
 
-/** Hat, coat, face and armour: tabs beside the character, each opening a tray at their feet. Also used in the lobby. */
+/** Look, colour, skin and armour: tabs beside the character, each opening a tray at their feet. Also used in the lobby. */
 export class Wardrobe {
   constructor(ui) {
     this.ui = ui;
     this.open = 'hat';
     const tab = (key, name, icon) => el('button.tab', { title: name, 'aria-label': name, onclick: () => this.pick(key) }, icon);
-    this.coat = el('span.dab', null, glyph('coat'));
+    this.paint = el('span.dab', null, glyph('can'));
     this.face = el('span.dab.face');
     this.tabs = {
-      hat: tab('hat', 'Hat', glyph('hat')),
-      color: tab('color', 'Coat', this.coat),
+      hat: tab('hat', 'Look', glyph('puffer')),
+      color: tab('color', 'Colour', this.paint),
       skin: tab('skin', 'Skin', this.face),
       armour: tab('armour', 'Armour', glyph('armour')),
     };
-    const dice = el('button.tab.dice', { title: 'Surprise me', 'aria-label': 'Surprise me', onclick: () => ui.changeLook(randomLook(), 'ui.toggle') }, glyph('dice'));
+    const dice = el('button.tab.dice', { title: 'Random look', 'aria-label': 'Random look', onclick: () => ui.changeLook(randomLook(), 'ui.toggle') }, glyph('dice'));
     this.hatName = el('b');
     const step = (d) => () => ui.changeLook({ hat: (ui.look.hat + d + HATS.length) % HATS.length }, 'ui.toggle');
     const swatches = (key, list) => list.map((c, i) => {
@@ -31,7 +31,7 @@ export class Wardrobe {
     this.skins = swatches('skin', SKINS);
     this.armour = new Armour(ui);
     this.trays = {
-      hat: el('div.tray.hats', null, el('button.arrow', { 'aria-label': 'Previous hat', onclick: step(-1) }, glyph('back')), this.hatName, el('button.arrow', { 'aria-label': 'Next hat', onclick: step(1) }, glyph('next'))),
+      hat: el('div.tray.hats', null, el('button.arrow', { 'aria-label': 'Previous look', onclick: step(-1) }, glyph('back')), this.hatName, el('button.arrow', { 'aria-label': 'Next look', onclick: step(1) }, glyph('next'))),
       color: el('div.tray.colors', null, this.colors),
       skin: el('div.tray.skins', null, this.skins),
       armour: this.armour.node,
@@ -56,8 +56,8 @@ export class Wardrobe {
       this.tabs[key].setAttribute('aria-expanded', String(this.open === key));
       show(this.trays[key], this.open === key);
     }
-    setText(this.hatName, HATS[look.hat].name);
-    this.coat.style.color = COLORS[look.color].hex;
+    setText(this.hatName, HATS[look.hat % HATS.length].name);
+    this.paint.style.color = COLORS[look.color].hex;
     this.face.style.background = SKINS[look.skin];
     this.colors.forEach((b, i) => setClass(b, 'on', i === look.color));
     if (this.open === 'armour') this.armour.update();
@@ -77,7 +77,7 @@ export class Title {
     this.name = el('input', {
       type: 'text', maxLength: NAME_MAX, value: ui.look.name, spellcheck: false, autocomplete: 'off', enterKeyHint: 'done',
       autocapitalize: 'words', 'aria-label': 'Your name', placeholder: 'Your name',
-      oninput: () => ui.changeLook({ name: cleanName(this.name.value) || 'Nobody' }),
+      oninput: () => ui.changeLook({ name: cleanName(this.name.value) || 'No Name' }),
       onfocus: () => this.name.select(),
       onkeydown: (e) => e.key === 'Enter' && this.name.blur(),
       onblur: () => (this.name.value = ui.look.name),
@@ -88,7 +88,7 @@ export class Title {
     this.code = kind === 'static' && el('button.btn.plain', { onclick: () => ui.openCode() }, 'Join with a code');
     this.bots = kind !== 'demo' && el('button.btn.plain', { onclick: () => ui.openPractice() }, 'Practise with bots');
     // Somebody new should learn to fight before anything else, so then this comes first and stands out.
-    this.drill = el(`button.btn.${ui.fresh ? 'brass' : 'plain'}`, { onclick: () => { ui.sound('ui.join'); ui.actions.drill(); } }, 'Learn to fight', ui.fresh && el('em.new', null, 'New? Start here'));
+    this.drill = el(`button.btn.${ui.fresh ? 'vis' : 'plain'}`, { onclick: () => { ui.sound('ui.join'); ui.actions.drill(); } }, 'Learn to fight', ui.fresh && el('em.new', null, 'New? Start here'));
     this.node = el('section.screen.title', { 'aria-label': 'Title' },
       el('div.panel', null,
         el('div.body', null,
@@ -99,7 +99,7 @@ export class Title {
           !ui.fresh && el('div.row', null, this.bots, this.drill),
           el('div.row.small', null,
             el('button.link', { onclick: () => ui.openOptions() }, glyph('gear'), 'Options'),
-            el('button.link', { onclick: () => ui.openHelp() }, glyph('help'), 'How to fight')))),
+            el('button.link', { onclick: () => ui.openHelp() }, glyph('help'), 'How to fight'), tag()))),
     );
   }
 

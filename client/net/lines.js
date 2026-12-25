@@ -48,3 +48,36 @@ export const localLine = (room) => ({ up, data, down }) => {
   });
   return line;
 };
+
+/**
+ * Straight to the phone that hosts under this code. What it takes for phones to talk to each other is in peer.js, which is
+ * only fetched when somebody wants it; see there for what else this line may say.
+ */
+export const peerLine = (code, options) => {
+  const fetched = import('./peer.js').then((m) => m.peerLine(code, options));
+  return (on) => {
+    let line = null;
+    let over = false;
+    fetched.then((open) => over || (line = open(on)), () => over || on.data('{"m":"no","why":"offline"}'));
+    return {
+      send: (msg) => line?.send(msg),
+      close: () => {
+        over = true;
+        line?.close();
+      },
+    };
+  };
+};
+
+/** Opens a room in this page to other phones: { room, onState } as for the Host in peer.js. Returns { close() }. */
+export const hostLine = (options) => {
+  let host = null;
+  let over = false;
+  import('./peer.js').then(({ Host }) => over || (host = new Host(options)), () => over || options.onState?.('offline'));
+  return {
+    close: () => {
+      over = true;
+      host?.close();
+    },
+  };
+};

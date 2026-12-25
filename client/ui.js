@@ -2,6 +2,7 @@
 // what is pressed through `actions`; it never decides anything about the game. See the methods marked "public".
 import { KITS, fitKit } from '../shared/gear.js';
 import { drawing, el, setClass, setText, show } from './ui/dom.js';
+import { handcuffs } from './ui/glyphs.js';
 import { Hud } from './ui/hud.js';
 import { Lobby } from './ui/lobby.js';
 import { Results } from './ui/results.js';
@@ -10,12 +11,14 @@ import { loadLook, loadOptions, loadPractice, save } from './ui/store.js';
 import { Title, Wardrobe } from './ui/title.js';
 
 const SHEETS = { options: optionsSheet, help: helpSheet, practice: practiceSheet, code: codeSheet, pause: pauseSheet, leave: leaveSheet };
-const TRIM = 7; // the brass edge beside a panel, in style.css
+const TRIM = 14; // the police tape beside a panel, in style.css
 const TOAST_MS = 2600;
 const LOST = {
-  lost: ['Mind the gap', 'The connection has dropped.'],
-  retrying: ['Mind the gap', 'Trying to get you back in...'],
+  lost: ['No signal', 'The connection has dropped.'],
+  retrying: ['No signal', 'Trying to get you back in...'],
+  away: ['Hold tight', 'No word from the host. Is their phone awake?'],
 };
+const OWN = { fog: handcuffs }; // pictures drawn here, the others come from the game
 const FOCUSABLE = 'button:not([disabled]), input, a[href], [tabindex="0"]';
 
 export class UI {
@@ -114,7 +117,7 @@ export class UI {
     const node = el('p', null, text);
     this.toasts.append(node);
     while (this.toasts.children.length > 3) this.toasts.firstChild.remove();
-    setTimeout(() => node.remove(), TOAST_MS);
+    setTimeout(() => node.remove(), Math.max(TOAST_MS, text.length * 70)); // long enough to read
   }
 
   connection(state) {
@@ -184,7 +187,7 @@ export class UI {
   picture(key, px) {
     const id = `${key}/${px}`;
     let art = this.faces.get(id);
-    if (!art) this.faces.set(id, (art = this.icon(key, px) || drawing('<svg viewBox="0 0 1 1"></svg>')));
+    if (!art) this.faces.set(id, (art = OWN[key]?.() || this.icon(key, px) || drawing('<svg viewBox="0 0 1 1"></svg>')));
     return copyOf(art);
   }
 

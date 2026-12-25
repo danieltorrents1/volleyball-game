@@ -84,6 +84,20 @@ test('a slow swipe with few samples is one cut, and lifting a finger that merely
   assert.deepEqual(trace(new Strokes(), [[600, 200, 0], [480, 200, 90], [480, 200, 900]]).map((g) => g.kind), ['slash', 'tap'], 'but a real second wind-up counts');
 });
 
+test('on a phone that only draws ten pictures a second, a swipe is still a cut and a rest is still a rest', () => {
+  const s = new Strokes({ beat: 100 });
+  s.start(300, 200, 0);
+  for (let i = 1; i <= 6; i++) s.move(300 + i * 30, 200, i * 105);
+  s.end(480, 200, 640);
+  assert.deepEqual(s.take().map((g) => g.kind), ['slash']);
+  const r = new Strokes({ beat: 100 });
+  r.start(300, 200, 0);
+  r.move(330, 200, 800);
+  assert.deepEqual(r.take(), [], 'a finger that has wound up and sets off slowly');
+  r.move(390, 200, 900);
+  assert.deepEqual(r.take().map((g) => g.kind), ['slash']);
+});
+
 test('a slow but deliberate swipe out of a wind-up is a cut, not a stab; the creep of a resting thumb is nothing', () => {
   assert.deepEqual(trace(new Strokes(), [[500, 200, 0], [503, 201, 700], [410, 200, 1150]]).map((g) => g.kind), ['slash']);
   const got = trace(new Strokes(), [[500, 200, 0], [512, 206, 900]]);

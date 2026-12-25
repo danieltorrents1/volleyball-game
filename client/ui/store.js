@@ -5,8 +5,8 @@ import { fitKit } from '../../shared/gear.js';
 export const NAME_MAX = 14;
 
 const NAMES = [
-  'Big Nige', 'Doris', 'Our Kev', 'Lady Muck', 'Tel', 'Auntie Pam', 'Baz', 'Sir Cumbrance', 'Mad Maureen',
-  'Gaz', 'Nan', 'Wee Jock', 'Shaz', 'Lord Biscuit', 'Dodgy Dave', 'Brenda',
+  'Big Kev', 'Lil Gaz', 'Nan', 'Smiley', 'Tiny', 'Biscuits', 'Wavey', 'Dizzy', 'Shaz', 'Crumbs', 'Sparky', 'Spudz',
+  'Nugget', 'Auntie P', 'Trims', 'Moped Dave', 'Peckish', 'Big Shell', 'Two Phones', 'Late Again',
 ];
 
 export const DEFAULTS = {

@@ -22,7 +22,7 @@ const FULL_RATE = 4; // up to this many people get 60 snapshots a second; more g
 const CLOGGED = 16384; // bytes still waiting: this line is too slow for yet another snapshot
 const TALK = { burst: 40, perSecond: 12, length: 2000 };
 const NAME_LENGTH = 14;
-const BOT_NAMES = ['Barry', 'Big Sue', 'Nigel', 'Auntie Pat', 'Colin', 'Shaz', 'Terry', 'Mad Maureen', 'Keith', 'Doris'];
+const BOT_NAMES = ['Big Kev', 'Lil Dave', 'Shaz', 'Tiny', 'Auntie Pat', 'Smiley', 'Spudz', 'Dizzy', 'Biscuits', 'Moped Mike'];
 
 export class Room {
   /** log: gets a line of text when somebody comes or goes. clock: the time in ms, running steadily. */
@@ -149,7 +149,7 @@ export class Room {
     if (this.players.length >= MAX_PLAYERS) return;
     const p = this.#enrol({ token: '', bot: level });
     const taken = new Set(this.players.map((o) => o.name));
-    p.name = BOT_NAMES.map((_, i) => BOT_NAMES[(p.id + i) % BOT_NAMES.length]).find((n) => !taken.has(n)) || 'Trevor';
+    p.name = BOT_NAMES.map((_, i) => BOT_NAMES[(p.id + i) % BOT_NAMES.length]).find((n) => !taken.has(n)) || 'Some Geezer';
   }
 
   // ---------------------------------------------------------------- names, colours, teams
