@@ -1,11 +1,11 @@
 // A knocked-out player comes back as a London pigeon in a tiny copy of what they had on their head and a scarf in their colour.
 // Built like the fighters: one mesh and its outline, moved by a small table of bones.
-import { HATS, clamp } from '../../shared/constants.js';
+import { clamp } from '../../shared/constants.js';
 import { THREE } from './kit.js';
 import { materials } from './fighter-paint.js';
 import { colored, palette, sew, strip } from './fighter-looks.js';
 import { Rig, hanger, hide, place, rigged, turn } from './fighter-rig.js';
-import { hat } from './hats.js';
+import { hat, lookOf } from './hats.js';
 import { Cloth } from './tailor.js';
 
 // Bones, and where they sit in the bind pose: feet at y = 0, facing +z, right side at -x.
@@ -199,7 +199,7 @@ function wings(c, s, k) {
 export class BirdView {
   constructor(kit, bird) {
     const mats = materials(kit, 'red');
-    const key = HATS[bird.hat % HATS.length].key;
+    const key = lookOf(bird.hat);
     const made = cut(key);
     this.geometry = colored(made, { ...palette({ color: bird.color, skin: 0, team: bird.team ?? -1 }, key, false), ...FEATHERS });
     this.size = made.triangles;

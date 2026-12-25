@@ -1,12 +1,20 @@
 // The headgear of the twelve looks. Each is recognisable from its outline alone and sits on the brow of every skull.
 // What is pulled over the head or grows out of it moves with the head; the rest has a bone of its own, so that it can
 // lean, bounce and settle. Built in the bind pose at natural size, then blown up with the head.
+import { HATS as LOOKS } from '../../shared/constants.js';
 import { BONE, bigHead } from './doll.js';
 import { mane, skull } from './faces.js';
 import { letters } from './outfits.js';
 import { Form } from './tailor.js';
 
 const TAU = Math.PI * 2;
+
+/** Looks that only the realistic figures have: until those are here, somebody dressed much the same stands in. */
+const STAND_IN = { turban: 'beanie', kurta: 'beanie', thobe: 'bucket', hijab: 'hood', auntie: 'nan', adeer: 'gaffer' };
+export const lookOf = (number) => {
+  const { key } = LOOKS[number % LOOKS.length];
+  return STAND_IN[key] || key;
+};
 
 /** Headgear that fits tightly: it does not hop when its owner is hit on the head. */
 export const SNUG = new Set(['bally', 'hood', 'parka', 'trim', 'hoops', 'helmet', 'pigeon', 'nan']);

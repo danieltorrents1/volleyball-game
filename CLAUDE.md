@@ -15,6 +15,8 @@ Check every change against this list. If two points clash, the higher one wins.
    Movements are slow enough to react to and fast enough not to bore.
 5. **Looks real, not cartoon.** Clean cuts, realistic blood, full human anatomy under the skin, real people in street clothes
    (tracksuits, puffers). No ink outlines, no comic stars or splats.
+   London is Indian, Muslim and Somali too: it shows in the characters, their names and the streets, proudly and with respect. What people
+   wear for their faith is never knocked off, torn or joked about; no religious symbols, writing or places; nobody's origin says how strong or good they are.
 6. **Well put together, never buggy.** Hands really hold the weapon, blows have weight, feet stand still, nothing clips, jitters or pops.
 7. **Choices with a price.** Lose the arm and the weapon falls with it; picking it up means bending down with your back open.
    One Life mode: lose and you lose your things, unless the winner spares you.

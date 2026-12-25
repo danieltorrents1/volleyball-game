@@ -111,6 +111,12 @@ export const HATS = [
   { key: 'pigeon', name: 'Pigeon mask' },
   { key: 'nan', name: 'Nan' },
   { key: 'gaffer', name: 'The Gaffer' },
+  { key: 'turban', name: 'Turban and puffer' },
+  { key: 'kurta', name: 'Kurta and gilet' },
+  { key: 'thobe', name: 'Thobe and puffer' },
+  { key: 'hijab', name: 'Hijab and tracksuit' },
+  { key: 'auntie', name: 'Auntie' },
+  { key: 'adeer', name: 'Adeer' }, // Somali for uncle, and what every older man is called
 ];
 
 export const SKINS = ['#ffd9b8', '#f0bd92', '#d99c6c', '#b57648', '#87532f', '#5b3621'];

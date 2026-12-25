@@ -2,9 +2,9 @@
 // bones. Everything a fighter wears is joined into one mesh and one outline, so a full kit costs as many draw
 // calls as a single hat. A piece that has had enough comes off as a copy that tumbles away by itself.
 import { GEAR, SLOTS } from '../../shared/gear.js';
-import { HATS } from '../../shared/constants.js';
 import { THREE } from './kit.js';
 import { BONE, BONES, FORMS, ORIGIN, bigHead } from './doll.js';
+import { lookOf } from './hats.js';
 import { BUILD, SKIRT, STOUT } from './outfits.js';
 import { DETAIL, palette, sew } from './fighter-looks.js';
 import { Rig, hide, rigged } from './fighter-rig.js';
@@ -497,7 +497,7 @@ const SPARE = 12;
  * the same: give it back with `takeOff`.
  */
 export function suit(f, kit, worn, quality) {
-  const build = STOUT.has(HATS[f.hat % HATS.length].key) ? 'stout' : 'trim';
+  const build = STOUT.has(lookOf(f.hat)) ? 'stout' : 'trim';
   const detail = DETAIL[quality];
   const id = `${kit.join()},${worn.map(Number).join()},${build},${detail},${f.team >= 0 ? `t${f.team}` : f.color}`;
   let made = suits.get(id);
@@ -510,7 +510,7 @@ export function suit(f, kit, worn, quality) {
       list.push(piece(i, kit[i], !!worn[i], build, detail));
     }
     if (!list.length) return null;
-    const colors = { ...palette(f, HATS[f.hat % HATS.length].key, false), ...KIT };
+    const colors = { ...palette(f, lookOf(f.hat), false), ...KIT };
     const body = join(list.map(({ attributes, index, dyes, col }) => ({ attributes: { ...attributes, color: new THREE.BufferAttribute(dye({ dyes, col }, colors), 3) }, index: index.array })));
     const line = join(list.map((p) => ({ attributes: p.line.attributes, index: p.line.index.array })));
     made = { body, line, users: 0, bones: [...new Set(list.flatMap((p) => p.bones))], size: [body.index.count / 3, line.index.count / 3] };

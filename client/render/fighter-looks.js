@@ -1,9 +1,9 @@
 // Looks: the cut of a costume depends only on the hat, so it is made once and dyed for each player.
-import { COLORS, HATS, SKINS, TEAMS } from '../../shared/constants.js';
+import { COLORS, SKINS, TEAMS } from '../../shared/constants.js';
 import { THREE, blend, shade } from './kit.js';
 import { BONE, ORIGIN, stumps } from './doll.js';
 import { facePalette, head } from './faces.js';
-import { hat } from './hats.js';
+import { hat, lookOf } from './hats.js';
 import { aid } from './fighter-aid.js';
 import { OUTFITS, STOUT } from './outfits.js';
 import { FACES } from './cast.js';
@@ -122,7 +122,7 @@ export function palette(f, hatKey, stuffed) {
  * gives it back with `undress`.
  */
 export function dress(f, gore, quality) {
-  const key = HATS[f.hat % HATS.length].key;
+  const key = lookOf(f.hat);
   const stuffed = gore !== 'red';
   const id = `${key},${f.color},${f.skin},${f.team},${stuffed},${DETAIL[quality]}`;
   let made = dyed.get(id);
