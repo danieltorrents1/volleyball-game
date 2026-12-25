@@ -5,21 +5,32 @@ Last worked on 25 December 2026. Branch `claude/amazing-planck-f77q3c`. Everythi
 ## Done
 - **The fight** (`shared/`): physics, blocking, parrying, dodging, boxing, 13 weapons with a style of their own, injuries, losing limbs and weapons. Held and swung as in reality
   (`docs/HOLDS.md`). Every weapon wins 43 to 55% against all others; the better player wins; six arenas in which the place hardly ever kills anybody by itself.
-- **One Life**: lose everything or be let go. **Lessons** with Big Kev. All in Luau as well (`node tools/roblox/check.mjs`).
+- **One Life**: lose everything or be let go. **Lessons** with Big Kev. **The grind** (`shared/grind.js`): body, knowing a weapon, looking after gear, Graft; its screens are still missing.
+- All of `shared/` plays the same in Luau (`node tools/roblox/check.mjs`).
 - **The page**: PC controls, settings, help, X-ray at bad injuries, chart of the body. Network play on one Wi-Fi with `node server.js`, phones by QR code.
-- **The map of the open district** (`shared/town.js`, `test/town.test.js`): only data, nothing to see yet.
+- **The map of the open district** with safe streets, road and the Cage (`shared/town.js`), and the frame its drawing hangs in (`client/render/arenas/town*.js`; pictures: `node tools/town.mjs <folder>`).
 
 ## In the middle of
-1. **The streets**, the owner's main wish: `docs/STREETS.md` is plan and contract, with the order of building at its end. Next is step 2.
-2. **The grind** (body, knowing a weapon, looking after gear, Graft): rules nearly finished, screens to follow, not merged yet.
-3. **The characters**: last touches to all 18 (seams, wounds on the new bodies, speed with eight). If `git log` does not say they are finished: see `docs/notes/look-*.md`.
+What each part is to become, word for word as the helpers got it: `docs/notes/orders/<name>.md` ("scratchpad" there was a temporary folder that no longer exists). A part is finished when `git log` says so.
+
+| part | order | what |
+|---|---|---|
+| The streets | `feet`, then `eyes` | walking with the weapon in the coat; free camera, controls, signs for safe and road |
+| | `rules`, then `panels` | shops, jobs, bando, crews, word, talk (`shared/streets.js` and others); their screens, phone, chat |
+| | `high`, `homes`, then `crowd` | drawing Camlock; passers-by, keepers, fox, onlookers at the Cage |
+| | `cage` | calling people out, the arena, borders between safe and road |
+| | `wear`, then `tailor` | clothes: research, table; clothes one can put on and mix |
+| Blows that look real | `bodies`, `films`, `react`, `flesh`, `judge` | knife is held by flesh, bat stops at bone, broken limbs bend, the body answers where it was hit |
+| The characters | `look` | last touches to all 18 (seams, wounds on the new bodies, speed with eight) |
+| Screens of the grind | `screens` | gym, weapon knowledge and care between the nights of One Life |
+| Roblox | `port` | not begun: a command that writes a place file one opens in Studio |
+
+After that: `play` (somebody plays all of it hard and mends it).
 
 ## Next
 - Balance again after every change of a weapon: `node tools/balance.mjs` (45 to 55% on average for each; the park railing is weakest now with 43).
-  Armour sets: tank and knight win 40 to 50%, butcher 55 to 63%: bring them together (`shared/gear.js`), measure with `node tools/tourney.mjs --suite kits`.
 - Sounds for newer events (punches, slip, beg, spare, stoop). First aid by touch, gamepad and WebRTC guests in One Life have not been tried.
 - Speed with eight fighters on an ordinary PC against the budgets in CLAUDE.md. Never tried: real phones, real hotspots, a real graphics card, sound by ear, Roblox Studio.
-- `docs/ROBLOX.md` up to date (it still talks of 18 modules), `docs/MMO.md` to fit the open district, credits, README (PC first, picture).
 - Theme and red lines: `docs/THEME.md`. Open reports: `docs/notes/life.md`, `docs/notes/desk.md`.
 
 ## Onto your own PC

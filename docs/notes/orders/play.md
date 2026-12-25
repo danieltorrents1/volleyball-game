@@ -1,0 +1,8 @@
+# Task `play`: is it any good?
+You are the first real player of the streets, and a hard one to please. Everything is built (reports below). Play the real page as three different people would, with Playwright, for a long time, in one and in two browsers at once:
+somebody of twelve who reads nothing and clicks everything; somebody who wants to win and looks for every trick (exploits, unfair spots, ways to double things, to rob without risk, to block a door); a group that only wants to hang about, talk and do up a house. At 1366 x 768 with the mouse, once at 844 x 390 with touch.
+Write down everything that is broken, ugly, confusing, slow, unfair or dull, with a picture or the numbers that prove it. Then **mend it yourself, worst first** (all files are yours now; small safe steps, tests green after each), and play again, until nothing worse than a trifle is left. Never explain the status things to players; check instead that
+somebody who plays for an hour must notice them. Measure: frame cost and draw calls in the busiest place with 8 people, bytes per second and player, a step of the simulation, memory after 20 minutes. Run all tests in parts side by side and `node tools/roblox/check.mjs` at the end.
+Bring `docs/STREETS.md` up to what is really there now, short. Report honestly what is left.
+
+**New (see `scratchpad/town/NEWS.md`):** play the Cage as well (call people out, step up, all three kinds, watch from the steps, try to break it: help from outside, leaving, dying, two browsers), cross the borders between safe and road in the middle of a fight in every way you can think of, buy clothes and lose them. Judge the moment a blow lands: weight, resistance, the right answer of the body.
