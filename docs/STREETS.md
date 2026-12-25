@@ -19,7 +19,7 @@ clothes store where you can buy clothes with money: road men street wear, chav s
    (takes everything you carry; that life is over: body and Graft gone). House, stash and crew stay.
 8. **Your name** is what nobody can take off you, and what everybody is after: see "Status". The game never explains it. People notice.
 9. Real time, always. Nobody waits for a turn, no fight is moved to another place, and shops do not stop the world.
-10. All rules are in `shared/` and run in Luau. The page only draws and asks.
+10. All rules are in `shared/` and run in Luau on Roblox's servers. In the page one walks about alone among bots; it is there to try things out. Both only draw and ask.
 
 ## Status: how the town says who is the best
 Never a number, a bar or a rank on the screen, never an explanation in the help. One sees it on others, wonders, asks around, and wants it.
@@ -129,23 +129,31 @@ awards, news (null), stops []`; `join(seat)`, `leave(id)`, `seat(id)`, `owner(bo
 - `ask(id, msg)`: what somebody wants, see below; answers nothing, but changes the world or puts a reason into the post.
 - `post`: list of `{ to: id or -1 for all, msg }`, emptied and sent by the room after every step.
 
-### Room messages
-To the host `{ m: 'do', a, ... }`: `use { place }` (step through a door, sleep, tip the trolley, paint, pick up the bag), `buy { thing }`, `sell { thing }`, `eat { n }`, `mend { thing }`, `train { what }`, `trade { n }` (minus = sell),
-`wear { kit, weapon }`, `dress { outfit }`, `put { thing }`, `take { thing }`, `tin { n }` (minus = out), `up { what }`, `job { key }` (null = drop it), `crew { name: [i, j], color }`, `ask { id }`, `join { id }`, `quit`, `say { text }`, `line { i }`; `call { id, kind }`, `answer { yes }`, `step { kind }`, `leave` (the Cage; kind = 0 hands, 1 straight, 2 for keeps).
+### Messages
+On Roblox they go through remote events, in the page straight to the room in the same page. To the rules `{ m: 'do', a, ... }`: `use { place }` (step through a door, sleep, tip the trolley, paint, pick up the bag), `buy { thing }`, `sell { thing }`, `eat { n }`, `mend { thing }`, `train { what }`, `trade { n }` (minus = sell),
+`wear { kit, weapon }`, `dress { outfit }`, `put { thing }`, `take { thing }`, `tin { n }` (minus = out), `up { what }`, `job { key }` (null = drop it), `crew { name: [i, j], color }`, `ask { id }`, `join { id }`, `quit`, `line { i }` (one of the set lines; whoever wants to type uses the chat of Roblox); `call { id, kind }`, `answer { yes }`, `step { kind }`, `leave` (the Cage; kind = 0 hands, 1 straight, 2 for keeps).
 To one player `{ m: 'mine', save, at, job, load, crewAsk, call: null or { by, name, kind, left }, wanted: null or { with, kind, left } }` after every change; `{ m: 'tell', k, ... }` for a short message (`k` = a key of `TELLS` in `client/ui/streets-words.js`).
-To all `{ m: 'town', ... }` when it changes, at most twice a second: `crews, walls, prices, trouble, sunk, bags, fox, statue, names, people: [{ id, crew, clean, walk, part, nick, outfit }], cage: { on: null or { a, b, kind, left }, list: [{ a, b, kind }], champ: null or { id, name, run, look, color }, shut }`; `{ m: 'talk', id, text }` or `{ m: 'talk', id, line }`.
+To all `{ m: 'town', ... }` when it changes, at most twice a second: `crews, walls, prices, trouble, sunk, bags, fox, statue, names, people: [{ id, crew, clean, walk, part, nick, outfit }], cage: { on: null or { a, b, kind, left }, list: [{ a, b, kind }], champ: null or { id, name, run, look, color }, shut }`; `{ m: 'talk', id, line }`.
 
 ### The save: `newStreet()`, `fitStreet(v)` in `shared/trade.js`
 `{ v: 1, life, cash, tin, stash (bits of THINGS), care of the stash, pairs, shelfPairs, house: [door, shelves, bed, bench, weights, sofa], wardrobe: [pieces], outfit: [ten small numbers], crew: null or { key, name, color, own }, word, run, clean, fox (seconds kept), age (minutes played), stats }`.
 `life` is a life as in One Life (`shared/life.js`: body, skill, graft, things and their care, kit, weapon), so that `train`, `gain`, `lose`, `wear`, `fitLife` are shared. The web page keeps it on the device, Roblox in a DataStore.
-The town itself remembers `{ v: 1, records, statue, walls }`: the host keeps it (`Room` gets `keep: { load, save }`).
+The town itself remembers `{ v: 1, records, statue, walls }` (`keep: { load, save }`; on Roblox a DataStore).
 
-### The page
-Snapshots carry a new bit `away`; whoever is more than 45 m off is left out of the packet for that player. `client/street/`: `walk.js` (free camera with walls, drawing and putting away), `prompts`, `sheets`, `phone` (map, jobs, crew, things), `chat`,
-`crowd.js` (passers-by and keepers: only drawn, their places follow from the clock), `fox.js`. The town: `client/render/arenas/town*.js`, `tell(state)` for what changes.
+### Screens: worked out once, drawn twice
+`shared/boards.js` works out what a screen says, as plain data. `client/street/boards.js` draws it with HTML, `tools/roblox/place/boards.luau` with ScreenGuis. The drawers know no words, prices or conditions.
+- `boardOf(see, at)`: a board or null. `see = { mine, town, me: { x, y, z, away }, news, t }`: what this player's side knows. `at = { key, tab, pick }`: what they have opened; only buttons change it.
+- Board `{ key, where: 'side' | 'low' | 'middle' | 'top', title, note, face: null or { hat, color, skin }, tabs: [Button], items: [Item], foot: [Button] }`.
+- Item `{ kind, name, note, icon, value, list, buttons: [Button] }`; kind `head`, `text`, `row`, `bar` (value 0 to 1), `curve` (list of 0 to 1), `mirror` (list = outfit), `map` (list of `{ x, z, sign, name }`). Nothing is ever missing: '' or null or [] instead.
+- Button `{ text, sign, key, main, why, act }`: a `why` that is not '' greys it out and is shown. `act`: `{ say: message }` to the rules, `{ open: at }`, or `{ close: true }`. Icon `{ kind: 'thing' | 'body' | 'wear' | 'food' | 'sign' | 'face', id, color }`.
+- `signsOf(see, view)`: what stands in the world, `[{ x, y, z, sign, key, text, far }]`: a name over a head, "E Eat", the way to a job. `linesOf(...)`: the one line at the top. All words are in `shared/words.js`.
+
+### Seen by one player
+Snapshots carry a new bit `away`; whoever is more than 45 m off is left out of the packet for that player. Without a browser, so that Roblox gets them through the translator: `client/camera.js`, `lock.js`, `pilot.js`, `client/street/walk.js` (free camera with walls, when is it a walk
+and when a fight), `shared/crowd.js` (passers-by and keepers: where they are and what they do follows from the clock), `shared/fox.js`. The page draws: `client/street/`, and the town with `client/render/arenas/town*.js`, `tell(state)` for what changes.
 
 ## Order of building
-1. Map (done). 2. Put away, walk, camera, controls. 3. Rules: saves, shops, jobs, bando, crews, word. 4. Drawing. 5. Screens, phone, chat. 6. Crowd, fox, statue. 7. Playing it, measuring it, mending it.
+1. Map (done). 2. Put away, walk, camera, controls. 3. Rules: saves, shops, jobs, bando, crews, word. 4. Drawing. 5. Screens and phone. 6. Crowd, fox, statue. 7. Playing it, measuring it, mending it. Each with its way to Roblox (`docs/ROBLOX.md`).
 Later: busking, limited drops of clothes, traffic, a second district, revenge as a letter, weekly statue across all servers.
 
 ## Rules one must not break

@@ -1,17 +1,17 @@
 # London Simulator
 
-3D ragdoll fighting game on today's London streets. A web page for people on the same Wi-Fi or hotspot; on Roblox it is to become a
-permadeath MMO.
+3D ragdoll fighting game on today's London streets, made for **Roblox**: a permadeath MMO. Roblox runs the servers and brings the players together.
+The web page in here is the workshop: one person against bots, to try, see and tune everything quickly. It connects nobody.
 Read this file first. It is the only one you always need; the table below says what else to read, and when.
 
 ## What the owner wants
 
 Check every change against this list. If two points clash, the higher one wins.
 
-1. **It HAS to work on Roblox.** Never build anything that cannot go there. See "Roblox rules" below.
+1. **It HAS to work on Roblox: that is where it will be hosted.** Never build anything that cannot go there, and bring its way there along with it. See "Roblox rules" below.
 2. **Efficient.** It must run well on an ordinary PC, not only on a high-end one. Optimisation is a feature: keep to the budgets
    below, measure before and after, and never ship something slower without saying so.
-3. **PC first**: mouse and keyboard, big screen. Phones must stay playable (touch, joining by QR code).
+3. **PC first**: mouse and keyboard, big screen. Phones must stay playable (touch).
 4. **Skill, never luck, and in real time.** Everybody moves, strikes, blocks and dodges at the same moment; never anything turn based, no waiting
    for one's go. Timing, aim, distance, reading the other player. No random damage, no random loot, no random crits.
    Movements are slow enough to react to and fast enough not to bore.
@@ -38,6 +38,9 @@ Check every change against this list. If two points clash, the higher one wins.
 
 ## Roblox rules
 
+- **No servers, joining, chat or saving of our own**: Roblox has them (`Players`, remote events, `TextChatService`, DataStores). What is ours: the rules that run on
+  its server, and what each player sees and presses.
+- What a screen says is worked out once, in `shared/`, as plain data, and drawn twice: by the page and by `tools/roblox/place/`. Camera and aiming are pure sums that get translated too.
 - Game logic lives in `shared/` only: no browser, no Node, no timers, no `Math.random`, no dates. `tools/roblox/` translates it to Luau and
   `node tools/roblox/check.mjs` proves that both play the same fight. Run it after every change in `shared/`.
 - Whatever can be seen must exist as a mesh with baked textures: at most 20,000 triangles per mesh, 4 bones per vertex, textures up to
@@ -53,14 +56,14 @@ Check every change against this list. If two points clash, the higher one wins.
 | triangles in view | 250,000 | 700,000 | 120,000 |
 | draw calls | 150 | 250 | 100 |
 
-Simulation: under 2 ms per step with eight fighters. Network: under 25 kB/s per player. Quality adjusts itself to the machine.
+Simulation: under 2 ms per step with eight fighters. Network on Roblox: under 25 kB/s per player. Quality adjusts itself to the machine.
 
 ## Commands
 
 ```
-node server.js                     play it: the page and its address appear in the terminal
+node server.js                     play it in the browser, alone against bots
 node --test test/*.test.js         all tests (split them up and run the parts side by side, it is quicker)
-node tools/smoke.mjs [folder]      does it really run? The real server, two people join and fight, one plays alone (before every push of the page)
+node tools/smoke.mjs [folder]      does the page really run? Title, a fight, One Life (before every push of the page)
 node tools/roblox/check.mjs        the game logic in Luau against the same in JavaScript
 node tools/tourney.mjs             bots fight bots: is it fair, does skill win?
 node tools/balance.mjs             every weapon against every other one
@@ -71,8 +74,8 @@ Whatever takes pictures needs Playwright (`npm install -g playwright`, then `npx
 ## Where things are
 
 - `shared/` the game itself: physics, fighters, weapons, injuries, maps, matches, rooms. Everything here goes to Roblox.
-- `client/` the page: `render/` 3D, `ui/` screens, `audio/`, input, network. `server.js` serves it and hosts rooms.
-- `tools/` test benches, bots' tournament, Roblox translator. `test/` tests. `docs/` details.
+- `client/` the page: `render/` 3D, `ui/` screens, `audio/`, input. `server.js` hands it to the browser.
+- `tools/roblox/` the way to Roblox: translator, proof, place file. `tools/` test benches, bots' tournament. `test/` tests. `docs/` details.
 
 | read this | when |
 |---|---|
@@ -81,7 +84,7 @@ Whatever takes pictures needs Playwright (`npm install -g playwright`, then `npx
 | `docs/ROBLOX.md` | before touching anything that has to be ported, and for the port itself |
 | `docs/MMO.md` | servers, saving, fairness and safety once strangers play |
 | `docs/BALANCE.md` | before changing any number of a weapon, armour, stamina or the grind |
-| `README.md` | how people start and join the game |
+| `README.md` | how to start it |
 
 ## Rules for working here
 

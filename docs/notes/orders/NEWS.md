@@ -1,3 +1,10 @@
+# News from the lead, 12:40 UTC: the owner has decided where the game lives. This rules over older words in your task
+"This doesn't need to be multiplayer anymore as it's going to be hosted on Roblox" and "And Roblox controls multiplayer servers".
+- The page is the workshop now: **one person among bots**. No Wi-Fi, codes, QR, second browser, typing chat, lists of people to mute. Do not write or test any of it.
+- The rules in `shared/` still know many people: on Roblox's servers they run for everybody who is there.
+- Everything one sees or presses needs its way to Roblox, so: **what a screen says is worked out once as plain data in `shared/boards.js` and drawn twice** (`docs/STREETS.md`, "Screens: worked out once, drawn twice"), and camera, lock, aiming, walking mode, passers-by and fox are pure sums without a browser that the translator can take
+  (rules for such code: your COMMON file). Talking: set lines and gestures only; whoever wants to type uses the chat of Roblox.
+
 # News from the lead, 12:10 UTC: two new wishes of the owner. They hold for everybody who works on the streets
 "There should also be an arena in Camden where the fights happens and you can challenge people. There should be safe zones. PvP zones ect. There should be a big emphasis on the animations looking realistic though, like when knife meets flesh or bat breaks arm ect."
 "Also there should be a clothes store where you can buy clothes with money. Look into London road men street wear, chav street wear, balaclavas, and then implement them"
