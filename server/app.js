@@ -115,7 +115,12 @@ async function tellInfo(req, res, room) {
   const { best, urls } = room.joinInfo;
   const body = JSON.stringify({ app: 'london-simulator', protocol: PROTOCOL, players: room.playerCount, best, urls });
   const isRead = req.method === 'GET' || req.method === 'HEAD';
-  res.writeHead(isRead ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...(!isRead && { allow: 'GET, HEAD' }) });
+  res.writeHead(isRead ? 200 : 405, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': isRead ? Buffer.byteLength(body) : 0,
+    'cache-control': 'no-store',
+    ...(!isRead && { allow: 'GET, HEAD' }),
+  });
   res.end(req.method === 'GET' ? body : undefined);
 }
 

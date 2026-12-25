@@ -617,7 +617,7 @@ test('options that make no sense are explained', async (t) => {
 });
 
 test('server.js can be read by very old versions of Node', () => {
-  const code = readFileSync(path.join(ROOT, 'server.js'), 'utf8').replace(/\/\/.*/g, '').replace(/'[^']*'/g, "''");
+  const code = readFileSync(path.join(ROOT, 'server.js'), 'utf8').replace(/'[^'\n]*'|\/\/.*/g, '');
   assert.ok(!/=>|`|\b(let|const|class|async|await|import|export|require)\b|\?\?|\?\.|\.\.\./.test(code), code);
 });
 

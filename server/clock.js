@@ -23,6 +23,7 @@ export class Metronome {
   #due = 0;
   #late = 0; // how late timers are on average
   #playing = false;
+  #over = false;
   #timer = null;
   #soon = null;
 
@@ -38,18 +39,24 @@ export class Metronome {
 
   /** True for 60 beats a second, false for a few. */
   set playing(on) {
-    if (on === this.#playing) return;
+    if (on === this.#playing || this.#over) return;
     this.#playing = on;
     this.#restart();
   }
 
+  /** For good: the last players to be thrown out must not set it going again. */
   stop() {
+    this.#over = true;
+    this.#silence();
+  }
+
+  #silence() {
     this.#time.clearTimeout(this.#timer);
     this.#time.clearImmediate(this.#soon);
   }
 
   #restart() {
-    this.stop();
+    this.#silence();
     this.#due = this.#time.now();
     this.#wait();
   }
