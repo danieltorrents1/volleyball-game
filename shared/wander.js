@@ -140,7 +140,8 @@ export function metresBetween(x, z, tx, tz, thin = false) {
 
 /**
  * Somebody on their way: { goal: [x, z], corners: numbers in WAYS still to pass, i: the one they are heading for, and what is
- * needed to notice that they are stuck }.
+ * needed to notice that they are stuck }. keep: metres to the right of the line on which they like to walk, so that not everybody treads in the same
+ * footsteps; aside: what of that there is room for just now.
  */
 export function setOff(x, z, goal, clear = null) {
   const to = cornerAt(goal[0], goal[1]);
@@ -160,7 +161,7 @@ export function setOff(x, z, goal, clear = null) {
   const direct = Math.hypot(goal[0] - x, goal[1] - z);
   const [fx, fz] = WAYS.nodes[from];
   if (corners.length === 1 && direct < Math.hypot(fx - x, fz - z) + Math.hypot(goal[0] - fx, goal[1] - fz)) corners = [];
-  return { goal: [goal[0], goal[1]], corners, i: 0, x, z, still: 0, dodge: 0, turns: 0, side: 1, looked: 0, here: false, lost: false };
+  return { goal: [goal[0], goal[1]], corners, i: 0, x, z, still: 0, dodge: 0, turns: 0, side: 1, looked: 0, here: false, lost: false, keep: 0, aside: 0 };
 }
 
 /**
@@ -172,13 +173,21 @@ export function onward(way, x, z, dt, out, others = [], clear = null) {
   let tx = way.goal[0];
   let tz = way.goal[1];
   while (way.i < way.corners.length) {
-    const [cx, cz] = WAYS.nodes[way.corners[way.i]];
+    let [cx, cz] = WAYS.nodes[way.corners[way.i]];
+    if (way.aside !== 0 && way.i > 0) {
+      const [px, pz] = WAYS.nodes[way.corners[way.i - 1]];
+      const k = way.aside / Math.hypot(cx - px, cz - pz);
+      const right = [(pz - cz) * k, (cx - px) * k];
+      cx += right[0];
+      cz += right[1];
+    }
     if (Math.hypot(cx - x, cz - z) > WALK.turn) {
       tx = cx;
       tz = cz;
       break;
     }
     way.i++;
+    way.aside = way.keep;
   }
   let dx = tx - x;
   let dz = tz - z;
@@ -191,7 +200,11 @@ export function onward(way, x, z, dt, out, others = [], clear = null) {
   way.looked += dt;
   if (clear !== null && !last && way.looked > WALK.looks) {
     way.looked = 0;
-    if (!clear(tx, tz, true)) way.lost = true;
+    if (!clear(tx, tz, true)) {
+      // Too narrow for a way of one's own: as far as the next corner down the middle, like everybody.
+      if (way.aside !== 0) way.aside = 0;
+      else way.lost = true;
+    }
   }
   dx /= d;
   dz /= d;

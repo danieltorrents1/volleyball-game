@@ -17,7 +17,8 @@ at the end. *Suggested* marks what the owner should decide. `CLAUDE.md` rules ov
   fighters, 1.7 with 8, 3.6 with 16 (at worst 7), and may cost 16. Roblox's own servers are not measured and may well be slower.
 - **A manor** (*suggested*): everybody belongs to one of many Camlocks with about 300 regulars, and Roblox is told to put them together (F12). Records,
   statue and walls belong to the manor (memory store, a key each), the fox to the server: it is where its person is. Friends can visit each other's.
-- **Doors**: eight bandos are enough for the web. For 16 people add the doors of Lockside to `BANDOS`: the rooms under the street are all alike.
+- **Doors**: eight houses with two flats each (`ROOMS` and `houseOf` in `shared/town.js`), enough for 16 people. Whoever has none gets the next one that
+  falls free.
 - Passers-by, trolleys, prices and strangers with a price on their head follow from the clock: no traffic, and everybody sees the same.
 - Later: a second district as a place of its own behind the station's gates; agreed fights and football on private servers.
 

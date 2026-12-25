@@ -12,6 +12,7 @@ import { DOORS, PLACES, SUNK } from '../shared/town.js';
 import { THINGS, gain } from '../shared/life.js';
 import { PAIRS, STALLS, asks, forget, gives, listed, newMarket, newStreet, trade, whyNotTrade } from '../shared/trade.js';
 import { canWalk, metresBetween, onward, setOff } from '../shared/wander.js';
+import { catchUp, newTalk } from '../shared/word.js';
 
 const OUT = [0, 0];
 /** Blows one after the other, so that no place is hit twice in a row: neck from both sides, chest, from above. */
@@ -112,10 +113,12 @@ export class Local {
     this.seat = seat;
     this.id = seat.id;
     this.mine = null;
-    this.town = {};
+    this.town = newTalk();
+    this.knows = new Set(); // the fields of the town they have been told about
     this.heard = []; // every word they have been told: [{ k, ... }]
     this.lines = []; // and what others have said: [{ id, line }]
     this.bytes = { mine: 0, town: 0, tell: 0, talk: 0, count: 0 };
+    this.longest = 0; // letters in the longest message
   }
 
   get body() {
@@ -128,11 +131,15 @@ export class Local {
 
   reads(msg, bytes = 0) {
     this.bytes[msg.m] += bytes;
+    this.longest = Math.max(this.longest, bytes);
     this.bytes.count++;
     if (msg.m === 'mine') this.mine = msg;
     else if (msg.m === 'tell') this.heard.push(msg);
     else if (msg.m === 'talk') this.lines.push(msg);
-    else if (msg.m === 'town') for (const k of msg.has) this.town[k] = msg[k];
+    else if (msg.m === 'town') {
+      catchUp(this.town, msg);
+      for (const k of msg.has) this.knows.add(k);
+    }
   }
 
   /** The last word they were told, or with a key the last one of that kind. */

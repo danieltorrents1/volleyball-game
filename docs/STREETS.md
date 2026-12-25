@@ -125,7 +125,8 @@ Loot: whoever finishes somebody takes Ps, weapon and armour; what does not fit o
 and one in the coat. Quid Pro Quo buys anything for half.
 
 ## The bando
-Eight in Boarded Row (`BANDOS` in `shared/town.js`), one for each person or crew, given out on arrival. Press Grab at the door: inside is a room under the street.
+Eight houses in Boarded Row (`BANDOS` in `shared/town.js`), each cut into two flats (`ROOMS`): one for everybody, up to sixteen people, given out on arrival, first those behind a door of their own. Press Grab at the door: inside is a room
+under the street, one's own or that of a mate. Whoever has had to do without gets the next one that falls free.
 
 | what | levels | does |
 |---|---|---|
@@ -136,10 +137,10 @@ Eight in Boarded Row (`BANDOS` in `shared/town.js`), one for each person or crew
 | Weights | 0 to 3 | training at home, 5, 10, 15% less Graft than at the gym. 150, 500, 1,350 Ps |
 | Sofa | 0 to 3 | crew of 2, 3, 4, 5. 100, 500, 1,300 Ps |
 
-From outside one sees how far it is: boards, then curtains and light, a painted door, a lamp, plants. Everything together costs about 15,000 Ps.
+From outside one sees how far it is, the better of the two flats: boards, then curtains and light, a painted door, a lamp, plants. Everything together costs about 15,000 Ps.
 
 ## Map
-`shared/town.js`: boxes, `PLACES` (counters, doors), `BANDOS`, `ROOM`, `STALLS`, `ARCHES`, `HOUSES`, `CARS`, `LAMPS`, `DOORS`, `SUNK`, `PARTS_OF_TOWN` (each with a wall), `WAYS` (net of paths),
+`shared/town.js`: boxes, `PLACES` (counters, doors), `BANDOS`, `ROOMS`, `ROOM` (what stands where in one), `STALLS`, `ARCHES`, `HOUSES`, `CARS`, `LAMPS`, `DOORS`, `SUNK`, `PARTS_OF_TOWN` (each with a wall), `WAYS` (net of paths),
 `ROUNDS` (what passers-by walk), `CANAL`. `test/town.test.js` walks every way. Change the map there and everything follows. Names are invented; the look is Camden's: loud shop
 fronts with giant things on them, brick, iron, water, wires with lamps, rain on asphalt at dusk.
 
@@ -155,7 +156,8 @@ awards, news (null), stops []`; `join(seat)`, `leave(id)`, `seat(id)`, `owner(bo
 On Roblox they go through remote events, in the page straight to the room in the same page. To the rules `{ m: 'do', a, ... }`: `use { place }` (step through a door, sleep, tip the trolley, paint, pick up the bag), `buy { thing }`, `sell { thing }`, `eat { n }`, `mend { thing }`, `train { what }`, `trade { n }` (minus = sell),
 `wear { kit, weapon }`, `dress { outfit }`, `put { thing }`, `take { thing }`, `tin { n }` (minus = out), `up { what }`, `job { key }` (null = drop it), `crew { name: [i, j], color }`, `ask { id }`, `join { id }`, `quit`, `line { i }` (one of the set lines; whoever wants to type uses the chat of Roblox); `call { id, kind }`, `answer { yes }`, `step { kind }`, `leave` (the Cage; kind = 0 hands, 1 straight, 2 for keeps).
 To one player `{ m: 'mine', save, at ('' or 'bando3'), home (number of their bando, 0 = none), job: null or { key, n, heat, secs, pay }, load: what is in their arms, rest: null or { what, secs }, crewAsk, call, wanted, ring }` after every change; `{ m: 'tell', k, ... }` for a short message: every `k` there is stands in `TOLD` (`shared/streets.js`), the sentences belong in `shared/words.js`; `{ m: 'saved', save }` from the room as they go home.
-To all `{ m: 'town', has: [the fields in it], ... }` when it changes, at most twice a second and only what has changed; whoever arrives gets all of it: `crews, walls, prices, van, trouble, sunk, bags, fox, statue, names, houses, people: [{ id, crew, clean, walk, part, home, load, nick, outfit }], cage` (see "The Cage"); `{ m: 'talk', id, line }` over a head. The longest in the wild plays of `test/street-chaos.test.js`: `mine` 1,100 letters, `town` 2,900 (limit 4,000).
+To all `{ m: 'town', has: [the fields in it], ... }` when it changes, at most twice a second and only what has changed; whoever arrives gets all of it, in two messages: `crews, walls, prices, van, trouble, sunk, bags, fox, statue, names, houses, people: [{ id, crew, clean, walk, part, home, load, nick, outfit }], cage` (see "The Cage"); `{ m: 'talk', id, line }` over a head.
+Of `people` only those are in a message of whom there is something new, and `gone` has the numbers of those who have left (null = this is everybody): `newTalk()` and `catchUp(talk, msg)` in `shared/word.js` put together what one knows, on the page and on Roblox. Sixteen people going about their day are 300 letters a second for each; the longest message there can be has 3,800 (limit 4,000, `test/street-chaos.test.js`).
 
 ### The save: `newStreet()`, `fitStreet(v)` in `shared/trade.js`
 `{ v: 1, life, broken (bits), cash, tin, stash (bits of THINGS), shelf (care of what is there), pairs, shelfPairs, paid, house: [door, shelves, bed, bench, weights, sofa], wardrobe: [pieces], outfit: [ten small numbers], crew: null or { key, name, color, own, with }, word, run, clean, marks, fair, fox (seconds kept), age (minutes in town), out (1 = in a fight, 2 = on the floor: whoever pulls the plug pays, `plugPulled`), stats }`. Anything without `v: 1` is read as a newcomer.

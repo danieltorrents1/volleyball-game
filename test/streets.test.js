@@ -3,14 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BTN, PART } from '../shared/constants.js';
+import { found, takeIn } from '../shared/crews.js';
 import { THINGS, owns } from '../shared/life.js';
 import { DONER, HAULS, TROLLEY, WALL, newWalls } from '../shared/jobs.js';
 import { TOLD, TOWN } from '../shared/streets.js';
-import { BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, SUNK, zoneAt } from '../shared/town.js';
+import { BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, ROOMS, SUNK, zoneAt } from '../shared/town.js';
 import { FOOD, PAIR, START, fitStreet, homeOf, priceOf } from '../shared/trade.js';
 import { LINES, SAYINGS } from '../shared/wander.js';
 import { PIECES, rackOf, readOutfit } from '../shared/wear.js';
-import { FOX, MARK, NAMES, WORD, newTown } from '../shared/word.js';
+import { FOX, MARK, NAMES, WORD, newTalk, newTown } from '../shared/word.js';
 import { Evening, OPEN, known, sound, thing } from './evening.js';
 
 const quiet = { crowd: 0, trouble: false };
@@ -26,7 +27,7 @@ test('arriving: at the station, among friends of nobody, and told everything the
   town.pass(0.6);
   assert.equal(a.seat.zone, 'safe');
   assert.ok(a.body.away && a.body.protect > 2);
-  for (const k of ['crews', 'walls', 'prices', 'van', 'trouble', 'sunk', 'bags', 'fox', 'statue', 'names', 'houses', 'people', 'cage']) assert.ok(k in a.town, k);
+  assert.deepEqual([...a.knows].sort(), Object.keys(newTalk()).sort());
   assert.deepEqual(a.town.names, NAMES.map((n) => n.first[0]));
   assert.deepEqual([a.save.cash, a.mine.at, a.mine.job, a.mine.home], [START, '', null, 1]);
   assert.equal(a.save.outfit.length, 10);
@@ -365,6 +366,41 @@ test('the bando: one own door, a bed, a tin, shelves, and everything one does up
     assert.deepEqual([a.last().k, a.body.blood, a.body.lost.length, a.body.inj.wounds], ['slept', 100, 0, 0]);
   })()], 160);
   assert.equal(town.streets.books.used.house, 220);
+  sound(town);
+});
+
+test('sixteen people and eight doors: a flat for everybody, two behind each door, and the next one for whoever has had to wait', () => {
+  const town = new Evening(quiet);
+  const { streets } = town;
+  const all = Array.from({ length: 17 }, (_, i) => town.join(i + 1, { save: known(100 + i) }));
+  town.pass(0.6);
+  assert.deepEqual(all.map((l) => l.mine.home), [...[...BANDOS, ...BANDOS].map((b) => b.n), 0]);
+  // The first and the ninth of them live behind the same door, and each gets into their own room, at the same time.
+  const [a, b, c] = [all[0], all[8], all[1]];
+  const { n, door } = BANDOS[0];
+  for (const l of [a, b, c]) l.body.place([door[0], door[1], door[2]], 0);
+  town.play([a.wants('use', { place: `bando${n}` }), b.wants('use', { place: `bando${n}` }), c.wants('use', { place: `bando${n}` })]);
+  assert.deepEqual([a.mine.at, b.mine.at, c.mine.at, c.last().k], [`bando${n}`, `bando${n}`, '', 'locked']);
+  for (const [l, room] of [[a, ROOMS[0]], [b, ROOMS[8]]]) assert.ok(Math.hypot(l.body.pelvis.x - room[0], l.body.pelvis.z - room[2]) < 2, 'in somebody else\'s room');
+  town.play([a.wants('tin', { n: 40 }), b.wants('tin', { n: 50 })]);
+  assert.deepEqual([a.save.tin, b.save.tin], [40, 50]);
+  // From outside one sees the better of the two.
+  b.seat.save.house = b.seat.save.house.map(() => 3);
+  town.pass(0.6);
+  assert.deepEqual(c.town.houses, [4, 0, 0, 0, 0, 0, 0, 0]);
+  // One of a crew gets into the flat of a mate, unless their own is behind the same door.
+  a.seat.save.house[5] = 1;
+  found(a.seat.save, a.seat.face, 1, [1, 2], 3);
+  takeIn(a.seat.save, c.seat.save, c.seat.face, [a.seat.face, c.seat.face]);
+  streets.leave(17);
+  town.join(17, { save: known(116) });
+  town.play([c.wants('use', { place: `bando${n}` })]);
+  assert.equal(c.mine.at, `bando${n}`);
+  assert.ok(Math.hypot(c.body.pelvis.x - ROOMS[0][0], c.body.pelvis.z - ROOMS[0][2]) < 2);
+  // Somebody goes for good, and their flat goes to the one who had none.
+  streets.leave(5);
+  town.pass(0.6);
+  assert.equal(town.locals.get(17).mine.home, BANDOS[4].n);
   sound(town);
 });
 

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Ground, MAPS } from '../shared/maps.js';
-import { ARCHES, BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, ROUNDS, SUNK, WAYS, partAt, town } from '../shared/town.js';
+import { ARCHES, BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, ROOMS, ROUNDS, SUNK, WAYS, houseOf, partAt, town, zoneAt } from '../shared/town.js';
 
 const ground = new Ground(town);
 const HIP = 0.78; // whatever is lower than this can be stepped on
@@ -78,10 +78,14 @@ test('one can stand at every counter, front door and wall', () => {
   assert.ok(ARCHES.some((a) => a.what === 'gym' && a.open));
 });
 
-test('eight bandos, each with a room of its own under the street', () => {
+test('eight bandos of two flats each, and every flat a room of its own that nobody gets into', () => {
   assert.equal(BANDOS.length, 8);
   assert.equal(new Set(BANDOS.map((b) => b.n)).size, 8);
-  for (const { room: [x, y, z] } of BANDOS) {
+  assert.equal(ROOMS.length, 16);
+  BANDOS.forEach((b, i) => assert.ok(b.room === ROOMS[i] && houseOf(i) === i && houseOf(i + 8) === i));
+  for (const [x, y, z] of ROOMS) {
+    assert.equal(zoneAt(x, y + 1, z), 'safe');
+    assert.equal(ROOMS.filter((r) => Math.hypot(r[0] - x, r[2] - z) < 8).length, 1, 'two rooms in one');
     for (const spot of ['door', 'tin', 'shelf', 'bench', 'bed', 'weights', 'sofa']) {
       const p = ROOM[spot];
       assert.equal(ground.floor(x + p[0], z + p[2], y + 1)?.y, y, spot);

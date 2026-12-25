@@ -396,6 +396,105 @@ const wet = (to, more) => {
   return { sim, f, go, news };
 };
 
+/** How hard the head is jolted to and fro (m/s²) while they go about it: jolt(f)() after every step, and .most. */
+function jolt(f) {
+  const head = f.parts[PART.HEAD];
+  const v = [head.vx, head.vz];
+  const told = () => {
+    told.most = Math.max(told.most, Math.hypot(head.vx - v[0], head.vz - v[1]) / DT);
+    v[0] = head.vx;
+    v[1] = head.vz;
+  };
+  told.most = 0;
+  return told;
+}
+
+test('a sharp turn at a jog keeps the feet under the hips and the head steady', () => {
+  for (const deg of [90, 135, 180]) {
+    for (let k = 0; k < 7; k++) {
+      const { f, go } = out({ p: [15, 0, -10], yaw: Math.PI / 2 });
+      go(1.5 + k * 0.05, 1, 0);
+      const a = Math.PI / 2 + (deg * Math.PI) / 180;
+      const head = jolt(f);
+      let beside = 0;
+      go(1.2, Math.sin(a), Math.cos(a), () => {
+        head();
+        for (const o of f.feet) beside = Math.max(beside, Math.abs((o.now[0] - f.pelvis.x) * f.fr.r[0] + (o.now[2] - f.pelvis.z) * f.fr.r[2]));
+      });
+      assert.ok(beside < 0.5, `${deg} degrees, begun at ${k}: a foot ${beside} m beside the hips`);
+      assert.ok(head.most < 60, `${deg} degrees, begun at ${k}: the head at ${head.most} m/s²`);
+      assert.ok(speed(f) > 4.5, 'and on they go');
+    }
+  }
+});
+
+test('up a slope, up kerbs and on to boats no foot stops in the air', () => {
+  for (const [name, p, yaw, secs] of [['the footbridge', [50, 0, -16], 0, 7], ['the other way', [50, 0, 11], Math.PI, 7], ['a kerb and a boat', [27.5, 0, -9], 0, 1.8]]) {
+    for (const m of [0.5, 1]) {
+      const { f, go } = out({ p, yaw });
+      const last = [null, null];
+      let still = 0;
+      let leaps = 0;
+      go(m === 1 ? secs * 0.35 : secs, Math.sin(yaw) * m, Math.cos(yaw) * m, () => {
+        f.feet.forEach((o, i) => {
+          const here = o.t < 0.9 && o.s0 >= 0 && f.gait.on ? [o.now[0], o.now[2], o.t] : null;
+          if (here && last[i] && here[2] > last[i][2]) {
+            const d = Math.hypot(here[0] - last[i][0], here[1] - last[i][1]);
+            if (d < 0.005 && f.gait.v > 1) still++;
+            if (d > 0.2) leaps++;
+          }
+          last[i] = here;
+        });
+      });
+      assert.ok(still <= 4, `${name}, ${m}: a foot in the air stood still in ${still} steps of the simulation`);
+      assert.equal(leaps, 0, `${name}, ${m}: a foot leapt`);
+    }
+  }
+});
+
+test('nobody runs into the next step, into a beam or into a pier', () => {
+  // From where, with which stick, for how long; how slow they may get after the first moments, and where they are then.
+  const ways = [
+    ['up the steps at the Cage from the side', [-24.5, 0, 13], 90, 1, 2.6, 0.4, (p) => p.x > -20],
+    ['the beam of the lock', [-19.5, 0, 2.2], 90, 1, 1.9, 0, (p) => p.x < -17.5],
+    ['a pier between the shutters', [48, 0, -28.6], -105, 0.5, 4.2, 1.2, (p) => p.x < 42],
+    ['the same at a jog', [48, 0, -28.6], -105, 1, 1.9, 1, (p) => p.x < 42.5],
+    ['a post dead ahead', [1, 0, 3.2], -90, 0.5, 4.2, 1.4, (p) => p.x < -5],
+    ['the same at a jog', [1, 0, 3.2], -90, 1, 1.9, 2.5, (p) => p.x < -6],
+    ['the inner corner of the yard', [-15.6, 0, 6.4], 137, 1, 1.9, 4, (p) => p.x > -11],
+  ];
+  for (const [name, p, deg, m, secs, least, there] of ways) {
+    const a = (deg * Math.PI) / 180;
+    const { f, go } = out({ p, yaw: a });
+    const head = jolt(f);
+    let slowest = 9;
+    go(secs, Math.sin(a) * m, Math.cos(a) * m, (i) => {
+      head();
+      if (i * DT > 0.6) slowest = Math.min(slowest, f.gait.v);
+    });
+    assert.ok(head.most < 60, `${name}: the head is jolted with ${head.most} m/s²`);
+    assert.ok(slowest >= least, `${name}: down to ${slowest} m/s`);
+    assert.ok(there(f.pelvis), `${name}: ends at ${f.pelvis.x}, ${f.pelvis.z}`);
+  }
+});
+
+test('whoever turns back beside a wall turns away from it', () => {
+  // Up and down in front of the row of houses, the stick a little towards it so that the shorter way round would lead into it.
+  for (const [z, from, to] of [[3, 0, -175], [13, 180, 5]]) {
+    const at = (deg) => [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)];
+    const { f, go } = out({ p: [-5.65, 0, z], yaw: (from * Math.PI) / 180 });
+    go(1.2, ...at(from));
+    const head = jolt(f);
+    let east = false;
+    go(1, ...at(to), () => {
+      head();
+      if (f.fr.f[0] > 0.8) east = true;
+    });
+    assert.ok(east, `from ${from} to ${to}: they looked at the street on the way round`);
+    assert.ok(head.most < 60, `from ${from} to ${to}: ${head.most} m/s²`);
+  }
+});
+
 test('into the canal and out again: at both banks, over both boats and by the planks of the lock', () => {
   for (const away of [true, false]) {
     for (const [p, ...to] of [
