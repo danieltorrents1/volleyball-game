@@ -1,14 +1,19 @@
 // One Life: what a player owns until somebody takes it. A life begins with a kitchen knife and nothing else, picks up
-// armour, weapons and upgrades night after night, and is over for good when the one who beat you finishes you. If they
-// spare you, you keep your life and nearly everything you have.
+// armour and weapons night after night, and is over for good when the one who beat you finishes you. If they spare you,
+// you keep your life and nearly everything you have. What one can train, learn and look after on the way is in grind.js.
 //
-// There is no luck in here. What is on offer depends only on how often a life has chosen before, so everybody can plan
+// There is no luck in here. What is on offer depends only on what a life has chosen before, so everybody can plan
 // ahead; who waits on the street depends only on how many nights it has won; and bots spare people by fixed rules.
 //
 // Pure calculations on plain data, like progress.js: the web game keeps a life on the phone, a Roblox server would keep
 // the very same one in a DataStore. A life is a handful of numbers:
-//   { nights, wins, kills, spared, picks, owned: bits of THINGS, upgrades: bits of UPGRADES, kit: what is worn, weapon: its id }
+//   { nights, wins, kills, spared, picks, at: where in the stall the next offer begins, owned: bits of THINGS,
+//     upgrades: bits of UPGRADES, kit: what is worn, weapon: its id, care: the state of every thing, and for grind.js
+//     career, graft, body: seven numbers, skill: points with every weapon, met: the last people they fought }
 import { GEAR, SLOTS } from './gear.js';
+import {
+  BODY, CARE, GOOD, MOST, STEPS, bodySum, fitGrind, knowing, newGrind, noPerks, pointsFor, polishPrice, remembered, stepPrice, stepsAt, takeHome, trained,
+} from './grind.js';
 import { WEAPONS, WEAPON_LIST } from './weapons.js';
 
 export const LIFE = {
@@ -16,6 +21,7 @@ export const LIFE = {
   grace: 0.7, // seconds in which no blow counts as an answer: the swing that beat them, and the one after it, finish nobody
   reach: 1.7, // how close the winner has to be to spare them
   ease: 0.4, // share of its weight that armour costs in this mode: what you have earned should be worth having
+  tear: 2.5, // and how much sooner than in a quick fight it has had enough: an edge, never the win. See the suite `grind` in tools/tourney.mjs
   past: 8, // how many lives that are over are remembered
 };
 /** What everybody has at home, and nobody can take away. */
@@ -42,37 +48,51 @@ for (const w of WEAPON_LIST) {
 }
 const EVERY_THING = 2 ** THINGS.length - 1;
 
-/** What is learned and cannot be taken off anybody, only lost with the life. Each changes one number a little. */
+/** The kitchen knife is none of the THINGS, for nobody can lose it. But it can be looked after like them, under this number. */
+export const KNIFE = THINGS.length;
+const KNIFE_WORTH = 2;
+
+/** What is picked up at the stall and cannot be taken off anybody, only lost with the life. */
 export const UPGRADES = [
-  { key: 'lungs', name: 'Good Lungs', text: 'Stamina comes back a fifth faster.', regen: 1.2 },
-  { key: 'feet', name: 'Quick Feet', text: 'You walk faster, and dodging costs a fifth less.', run: 1.05, step: 0.8 },
-  { key: 'skull', name: 'Thick Skull', text: 'Knocks to the head count a third less.', skull: 0.67 },
-  { key: 'milk', name: 'Drank Your Milk', text: 'Your bones take a third more before they break.', bones: 0.75 },
-  { key: 'blood', name: 'Thick Blood', text: 'Wounds bleed a third less.', bleed: 0.67 },
-  { key: 'hands', name: 'Steady Hands', text: 'Bandages take half the time.', aid: 0.5 },
   { key: 'star', name: 'Main Character', text: 'Every night starts with one bolt of Hype.', hype: 1 },
   { key: 'spare', name: 'Backup Knife', text: 'Lose your weapon and you pull out another, once a night.', backup: 1 },
 ];
 const EVERY_UPGRADE = 2 ** UPGRADES.length - 1;
 
-/** What a set of upgrades does to a fighter: numbers to multiply with, `hype` to begin with, and a second knife. */
-export function perksOf(upgrades) {
-  const p = { regen: 1, run: 1, step: 1, skull: 1, bones: 1, bleed: 1, aid: 1, hype: 0, backup: 0 };
+/** Everything a life has to say in a fight: see noPerks in grind.js. */
+export function perksOf(life) {
+  const p = noPerks();
+  trained(p, life.body);
   UPGRADES.forEach((u, i) => {
-    if ((upgrades & (1 << i)) === 0) return;
-    for (const k of ['regen', 'run', 'step', 'skull', 'bones', 'bleed', 'aid']) if (u[k] !== undefined) p[k] *= u[k];
+    if (!knows(life, i)) return;
     if (u.hype !== undefined) p.hype += u.hype;
     if (u.backup !== undefined) p.backup = 1;
   });
+  p.skill = life.skill.map((n) => Math.floor(stepsAt(n)));
+  p.worn = life.kit.map((n, s) => (n > 0 ? life.care[thingId(s, n)] : 0));
+  p.tool = life.care[toolOf(life)];
+  p.knife = life.care[KNIFE];
   return p;
 }
 
 // ------------------------------------------------------------------------------------------------
 // One life
 
-export const newLife = () => ({ v: 1, nights: 0, wins: 0, kills: 0, spared: 0, picks: 0, owned: 0, upgrades: 0, kit: [0, 0, 0, 0], weapon: FIRST });
+export const newLife = () => ({
+  v: 2, nights: 0, wins: 0, kills: 0, spared: 0, picks: 0, at: 0, owned: 0, upgrades: 0, kit: [0, 0, 0, 0], weapon: FIRST,
+  care: Array.from({ length: THINGS.length + 1 }, () => 0), ...newGrind(),
+});
 
-export const copyOf = (life) => ({ ...life, kit: [...life.kit] });
+export const copyOf = (life) => ({ ...life, kit: [...life.kit], care: [...life.care], body: [...life.body], skill: [...life.skill], met: [...life.met] });
+
+/** What comes after a life that is over: nothing, except that the hands remember half of what they knew. */
+export function nextLife(life) {
+  const next = newLife();
+  next.career = life.career;
+  next.skill = life.skill.map(remembered);
+  next.met = [...life.met];
+  return next;
+}
 
 export const owns = (life, id) => (life.owned & (1 << id)) !== 0;
 export const thingsOf = (life) => THINGS.filter((t) => owns(life, t.id));
@@ -81,13 +101,15 @@ const thingId = (slot, n) => {
   const t = THINGS.find((o) => o.slot === slot && o.n === n);
   return t ? t.id : -1;
 };
+/** The number under which the weapon they carry is looked after. */
+export const toolOf = (life) => (life.weapon === FIRST ? KNIFE : thingId(-1, life.weapon));
 
 /** Is there anything to lose? */
 export const isFresh = (life) => life.owned === 0 && life.upgrades === 0 && life.nights === 0;
 
-/** Everything they have, as one number. */
+/** Everything they have, as one number: three for each of the UPGRADES, one for every step of the body. */
 export function worthOf(life) {
-  let sum = 0;
+  let sum = bodySum(life);
   for (const t of THINGS) if (owns(life, t.id)) sum += t.worth;
   UPGRADES.forEach((u, i) => {
     if (knows(life, i)) sum += 3;
@@ -108,7 +130,7 @@ export function wear(life, kit, weapon) {
 
 const whole = (n, most) => (typeof n === 'number' && n > 0 && n < 1e9 ? Math.min(Math.floor(n), most) : 0);
 
-/** A life out of whatever was stored or sent: what makes no sense is left out. */
+/** A life out of whatever was stored or sent: what makes no sense is left out, and what nobody could have by now. */
 export function fitLife(v) {
   const life = newLife();
   if (!v || typeof v !== 'object') return life;
@@ -116,15 +138,42 @@ export function fitLife(v) {
   life.wins = Math.min(whole(v.wins, 9999), life.nights);
   life.picks = Math.min(life.picks, life.nights + 1);
   life.owned = whole(v.owned, EVERY_THING);
-  life.upgrades = whole(v.upgrades, EVERY_UPGRADE);
+  if (v.v === 2) {
+    life.at = whole(v.at, OFFERS.length - 1);
+    life.upgrades = whole(v.upgrades, EVERY_UPGRADE);
+    fitGrind(life, v);
+  } else carryOver(life, v);
+  life.care = life.care.map((_, id) => (id === KNIFE || owns(life, id) ? whole(Array.isArray(v.care) ? v.care[id] : 0, CARE.length - 1) : 0));
   wear(life, v.kit, v.weapon);
   return life;
 }
 
-/** Something new. It goes on at once if there is room for it, or if it is better than the kitchen knife. */
-export function gain(life, id) {
+/**
+ * Lives from before there was anything to train (v: 1). They had learned eight things at one go, one bit each. Six of
+ * them are now ways of ten steps: whoever had one keeps three steps of it, which is a good third of what it did,
+ * and gets Graft for every night lived. The other two stay as they are.
+ */
+const OLD = { body: ['lungs', 'legs', 'skull', 'bones', 'blood', 'hands'], steps: 3, graft: GOOD.graft / 2 };
+function carryOver(life, v) {
+  const bits = whole(v.upgrades, 255);
+  const body = BODY.map((b) => {
+    const i = OLD.body.indexOf(b.key);
+    return i >= 0 && (bits & (1 << i)) !== 0 ? OLD.steps : 0;
+  });
+  life.at = (life.picks * 3) % OFFERS.length;
+  UPGRADES.forEach((u, i) => {
+    if ((bits & (1 << (OLD.body.length + i))) !== 0) life.upgrades |= 1 << i;
+  });
+  fitGrind(life, { body, graft: OLD.graft * life.nights, career: life.nights });
+}
+
+/** Something new. It goes on at once if there is room for it, or if it is better than the kitchen knife. care: the state it is in. */
+export function gain(life, id, care = 0) {
   const t = THINGS[id];
-  if (!t || owns(life, id)) return false;
+  if (!t) return false;
+  // Of two that are alike one keeps the better one.
+  life.care[id] = Math.max(life.care[id], care);
+  if (owns(life, id)) return false;
   life.owned |= 1 << id;
   if (t.slot < 0) {
     if (life.weapon === FIRST) life.weapon = t.n;
@@ -137,6 +186,7 @@ export function lose(life, id) {
   const t = THINGS[id];
   if (!t || !owns(life, id)) return false;
   life.owned &= ~(1 << id);
+  life.care[id] = 0;
   let next = null;
   for (const o of THINGS) if (o.slot === t.slot && owns(life, o.id) && (next === null || o.worth > next.worth)) next = o;
   if (t.slot < 0) {
@@ -162,6 +212,51 @@ export function legIt(life) {
   return id;
 }
 
+/** Why something cannot be looked after now: 'none' (they do not have it), 'top' (it is Mint), 'graft' (too dear). '' = it can. id: of THINGS, or KNIFE. */
+export function whyNotPolish(life, id) {
+  if (!Number.isInteger(id) || id < 0 || id > KNIFE || (id < KNIFE && !owns(life, id))) return 'none';
+  if (life.care[id] >= CARE.length - 1) return 'top';
+  return life.graft < carePrice(life, id) ? 'graft' : '';
+}
+
+/** What the next step of care costs for something they own. 0 = there is none left. */
+export const carePrice = (life, id) => polishPrice(id === KNIFE ? KNIFE_WORTH : THINGS[id].worth, life.care[id]);
+
+/** Looks after one thing, one step. */
+export function polish(life, id) {
+  if (whyNotPolish(life, id) !== '') return false;
+  life.graft -= carePrice(life, id);
+  life.care[id]++;
+  return true;
+}
+
+/**
+ * What is within reach, the nearest first: [{ kind, what, step, nights }]. nights: good nights until then, 0 = now.
+ *   kind 'body'   what: a number in BODY. The one they have come furthest with: whoever has begun wants to see it through
+ *   kind 'skill'  what: the weapon they carry
+ *   kind 'care'   what: a number in THINGS, or KNIFE. The cheapest of what they wear and carry
+ */
+export function goalsOf(life) {
+  const goals = [];
+  const nights = (need, each) => Math.max(0, Math.ceil(need / each));
+  const taken = bodySum(life);
+  let i = -1;
+  life.body.forEach((n, k) => {
+    if (n < STEPS && (i < 0 || n > life.body[i])) i = k;
+  });
+  if (taken < MOST) goals.push({ kind: 'body', what: i, step: life.body[i] + 1, nights: nights(stepPrice(taken) - life.graft, GOOD.graft) });
+  const { step, points, next } = knowing(life, life.weapon);
+  if (next !== null) goals.push({ kind: 'skill', what: life.weapon, step: step + 1, nights: nights(next - points, GOOD.points) });
+  const mine = [toolOf(life)];
+  life.kit.forEach((n, s) => {
+    if (n > 0) mine.push(thingId(s, n));
+  });
+  let id = -1;
+  for (const k of mine) if (life.care[k] < CARE.length - 1 && (id < 0 || carePrice(life, k) < carePrice(life, id))) id = k;
+  if (id >= 0) goals.push({ kind: 'care', what: id, step: life.care[id] + 1, nights: nights(carePrice(life, id) - life.graft, GOOD.graft) });
+  return goals.sort((a, b) => a.nights - b.nights);
+}
+
 // ------------------------------------------------------------------------------------------------
 // One thing before the first night, and one after every night you live through
 
@@ -172,11 +267,10 @@ export const due = (life) => (offerOf(life).length > 0 ? life.nights + 1 - life.
 export const LEARN = 64;
 export const choiceName = (c) => (c >= LEARN ? UPGRADES[c - LEARN].name : THINGS[c].name);
 
-/** What is on offer, three at a time, from left to right. Whatever somebody has already is passed over. */
+/** What is on offer, three at a time, from left to right and then from the beginning again. Whatever somebody has already is passed over. */
 const STALL = [
-  'wellies', 'lungs', 'bat', 'collar', 'blood', 'umbrella', 'tray', 'feet', 'machete', 'mitts', 'milk', 'pistol',
-  'vest', 'hands', 'pike', 'grille', 'skull', 'smg', 'pads', 'star', 'sword', 'sleeves', 'spare', 'axe',
-  'greaves', 'trimmer', 'cuirass', 'musket', 'shotgun',
+  'wellies', 'bat', 'collar', 'umbrella', 'tray', 'machete', 'mitts', 'pistol', 'vest', 'pike', 'grille', 'smg',
+  'pads', 'star', 'sword', 'sleeves', 'spare', 'axe', 'greaves', 'trimmer', 'cuirass', 'musket', 'shotgun',
 ];
 const OFFERS = [];
 for (const key of STALL) {
@@ -188,21 +282,25 @@ for (const key of STALL) {
 
 const has = (life, c) => (c >= LEARN ? knows(life, c - LEARN) : owns(life, c));
 
-/** The three things a life can choose from now. ahead: 1 = what it will be next time, if nothing changes. */
+/**
+ * The three things a life can choose from now. ahead: 1 = what it will be next time if nothing changes, without what is
+ * on offer now: near the end of the stall that can be fewer than three.
+ */
 export function offerOf(life, ahead = 0) {
   const n = OFFERS.length;
-  const out = [];
-  const from = (life.picks + ahead) * 3;
-  for (let i = 0; i < n && out.length < 3; i++) {
-    const c = OFFERS[(from + i) % n];
-    if (!has(life, c) && !out.includes(c)) out.push(c);
+  const left = [];
+  for (let i = 0; i < n; i++) {
+    const c = OFFERS[(life.at + i) % n];
+    if (!has(life, c)) left.push(c);
   }
-  return out;
+  return left.slice(ahead * 3, ahead * 3 + 3);
 }
 
-/** Takes one of them. */
+/** Takes one of them. Next time the stall goes on behind the last one. */
 export function choose(life, c) {
-  if (due(life) <= 0 || !offerOf(life).includes(c)) return false;
+  const offer = offerOf(life);
+  if (due(life) <= 0 || !offer.includes(c)) return false;
+  life.at = (OFFERS.indexOf(offer[offer.length - 1]) + 1) % OFFERS.length;
   if (c >= LEARN) life.upgrades |= 1 << (c - LEARN);
   else gain(life, c);
   life.picks++;
@@ -217,14 +315,20 @@ const ACCIDENTS = ['thames', 'road', 'fall', 'train', 'hand', 'sign', 'nicked', 
 export const isAccident = (how) => ACCIDENTS.includes(how);
 
 /**
- * Settles a night. seats: [{ id, life, how, by }] in the order in which they went out, the winner last.
- *   how  'won', 'dead' (finished), 'spared', 'lost' (an accident) or 'away' (nobody made up their mind, or a draw)
- *   by   the id of whoever finished or spared them, or -1
+ * Settles a night. seats: [{ id, life, how, by, tally }] in the order in which they went out, the winner last.
+ *   how    'won', 'dead' (finished), 'spared', 'lost' (an accident) or 'away' (nobody made up their mind, or a draw)
+ *   by     the id of whoever finished or spared them, or -1
+ *   tally  what they did and to whom, see grind.js. None for bots, and for those who walked out: they learn nothing
  * Changes the lives; whoever is dead gets a new one. Returns what to tell everybody:
- *   [{ id, how, by, got: [things], lost: [things], over: the life that has ended, or null }]
+ *   [{ id, how, by, got: [things], lost: [things], finer: [things they had already, but not in such a good state],
+ *      over: the life that has ended, or null, earned: what the night has taught them (see takeHome in grind.js), or null }]
  */
 export function settle(seats) {
-  const news = seats.map((s) => ({ id: s.id, how: s.how, by: s.by, got: [], lost: [], over: null }));
+  const news = seats.map((s) => ({ id: s.id, how: s.how, by: s.by, got: [], lost: [], finer: [], over: null, earned: null }));
+  // First what everybody has learned, for that is theirs whatever happens next.
+  seats.forEach((s, i) => {
+    if (s.tally) news[i].earned = takeHome(s.life, s.tally, s.how === 'won');
+  });
   // Whoever takes everything off somebody can still lose it all the same night: hence the order.
   seats.forEach((s, i) => {
     const mine = news[i];
@@ -234,10 +338,13 @@ export function settle(seats) {
       mine.over = copyOf(s.life);
       for (const t of thingsOf(s.life)) {
         mine.lost.push(t.id);
-        if (winner && gain(winner, t.id)) news[k].got.push(t.id);
+        if (!winner) continue;
+        const was = winner.care[t.id];
+        if (gain(winner, t.id, s.life.care[t.id])) news[k].got.push(t.id);
+        else if (winner.care[t.id] > was) news[k].finer.push(t.id);
       }
       if (winner) winner.kills++;
-      Object.assign(s.life, newLife());
+      Object.assign(s.life, nextLife(s.life));
       return;
     }
     s.life.nights++;
@@ -246,8 +353,8 @@ export function settle(seats) {
       const id = winner ? bestOf(s.life, winner.owned) : -1;
       if (winner) winner.spared++;
       if (id >= 0) {
+        gain(winner, id, s.life.care[id]);
         lose(s.life, id);
-        gain(winner, id);
         mine.lost.push(id);
         news[k].got.push(id);
       }
@@ -281,8 +388,38 @@ const STREET = [
 ];
 
 /**
+ * What bots train, the first four of each: they too have to choose. Who has trained what depends on the night, so that no
+ * two in a row are alike. ahead: how far each level is with that, compared with a player who has won so many nights.
+ */
+const TRAINED = [
+  ['lungs', 'arms', 'legs', 'blood'],
+  ['arms', 'bones', 'skull', 'lungs'],
+  ['legs', 'lungs', 'hands', 'skull'],
+  ['blood', 'hands', 'bones', 'arms'],
+];
+const AHEAD = [0.3, 0.6, 0.9, 1.1];
+
+/** Gives a bot what somebody who has won so many nights would have by now. */
+function grow(life, level, wins) {
+  const nights = wins * AHEAD[level];
+  let graft = nights * GOOD.graft;
+  let taken = 0;
+  while (taken < MOST && graft >= stepPrice(taken)) {
+    graft -= stepPrice(taken);
+    const key = TRAINED[wins % TRAINED.length][taken % 4];
+    life.body[BODY.findIndex((b) => b.key === key)]++;
+    taken++;
+  }
+  life.skill[life.weapon] = Math.min(pointsFor(STEPS), Math.floor(nights * GOOD.points));
+  // Everything they have on them is in the same state: one step for every ten of the body.
+  const state = Math.min(CARE.length - 1, Math.floor(taken / 10));
+  for (const t of thingsOf(life)) life.care[t.id] = state;
+  life.care[KNIFE] = state;
+}
+
+/**
  * The night somebody with that many wins goes out to: { map, who: [{ name, level, life }], boss }. After the last one it starts
- * again, a level harder each time round.
+ * again, a level harder each time round, and every night they have all trained a little more.
  */
 export function streetOf(wins) {
   const n = wins % STREET.length;
@@ -301,7 +438,9 @@ export function streetOf(wins) {
       if (own >= 0) gain(life, own);
       life.weapon = WEAPONS[weapon].id;
       life.wins = wins;
-      return { name: names[harder % names.length], level: Math.min(level + harder, B), life };
+      const now = Math.min(level + harder, B);
+      grow(life, now, wins);
+      return { name: names[harder % names.length], level: now, life };
     }),
   };
 }
@@ -367,7 +506,7 @@ export function comeHome(book) {
   if (out === 0) return null;
   if (out === 2) {
     bury(book, life, '', 'left');
-    book.life = newLife();
+    book.life = nextLife(life);
     return { lost: -1, over: true };
   }
   return { lost: legIt(life), over: false };

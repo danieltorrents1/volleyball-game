@@ -9,6 +9,7 @@ import { BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE, STOOP } from './fighter.js'
 import { insideAt } from './anatomy.js';
 import { BLEED, HYPE, FATAL, FORCE, REGION, REGION_OF, SHOCK, madeOf } from './injury.js';
 import { GEAR, SLOTS, WINDED, coveredBy, letsThrough } from './gear.js';
+import { GRIP } from './grind.js';
 import { LIFE, isAccident } from './life.js';
 import { sweepOf, thrustOf } from './pose.js';
 import {
@@ -31,14 +32,15 @@ const WIND = 18; // crushing points in chest or belly that knock the wind out of
 export class Sim {
   /**
    * mercy: seconds a beaten fighter lies there until whoever beat them decides, 0 = beaten is dead (One Life, see life.js).
-   * ease: share of its weight that armour costs.
+   * ease: share of its weight that armour costs. tear: how much faster than usual blows wear it out.
    */
-  constructor({ map = HOME, arms = 'all', fedsStart = Infinity, friendly = false, mercy = 0, ease = 1 } = {}) {
+  constructor({ map = HOME, arms = 'all', fedsStart = Infinity, friendly = false, mercy = 0, ease = 1, tear = 1 } = {}) {
     this.map = MAPS[map];
     this.arms = arms;
     this.fedsStart = fedsStart;
     this.mercy = mercy;
     this.ease = ease;
+    this.tear = tear;
     this.friendly = friendly;
     this.ground = new Ground(this.map);
     this.world = new World(this.ground);
@@ -374,7 +376,7 @@ export class Sim {
     }
     act.done = true;
     f.recoil(0.5);
-    if (f.cond.slack && f.weapon) this.#knockAway(f, p, foe);
+    if (f.cond.slack && f.weapon && f.craft.grip < GRIP.counter) this.#knockAway(f, p, foe);
     answer.sure = true; // nothing stops it now
     if (answer.phase === 'windup') answer.t = Math.max(answer.t, answer.T.windup - 0.04);
     foe.spend(COUNTER.stamina);
@@ -419,10 +421,10 @@ export class Sim {
     if (quality === 'open') return 'hit';
     if (bare && w.sharp) return 'arms';
     if (quality === 'plain' && heavy && !bare) return this.#breakGuard(f, foe, p);
-    const cost = blow.dmg * foe.w.guard * (quality === 'strong' ? 0.28 : 0.62) * (heavy && bare ? 1.6 : 1) * (f.weapon ? 1 : 0.5) * foe.cond.guard;
+    const cost = blow.dmg * foe.w.guard * foe.craft.guard * (quality === 'strong' ? 0.28 : 0.62) * (heavy && bare ? 1.6 : 1) * (f.weapon ? 1 : 0.5) * foe.cond.guard;
     foe.spend(cost);
     if (foe.stamina <= 0) return this.#breakGuard(f, foe, p);
-    if (heavy && foe.cond.slack && foe.weapon) this.#knockAway(foe, p, f); // stopped, but what a grip
+    if (heavy && foe.cond.slack && foe.weapon && foe.craft.grip < GRIP.stop) this.#knockAway(foe, p, f); // stopped, but what a grip
     this.emit({ k: 'block', p, d, f: foe.id, by: f.id, w: w.id, h: heavy ? 1 : 0, s: quality === 'strong' ? 1 : 0 });
     foe.shunt(d[0] * 1.2, 0, d[2] * 1.2);
     foe.shove = Math.max(foe.shove, 0.1);
@@ -451,11 +453,12 @@ export class Sim {
     this.emit({ k: 'parry', p, d, f: foe.id, by: f.id, s: spotOn ? 1 : 0 });
     foe.guard = 1;
     f.spend(spotOn ? 18 : 10);
-    if (f.weapon && (heavy || !foe.weapon || f.cond.slack)) {
-      const { w, ammo, fuel } = f.weapon;
+    const firm = !spotOn && f.craft.grip >= (foe.weapon ? GRIP.parry : GRIP.bare);
+    if (f.weapon && !firm && (heavy || !foe.weapon || f.cond.slack)) {
+      const { w, ammo, fuel, care } = f.weapon;
       if (!foe.weapon) {
         this.emit({ k: 'disarm', p, f: f.id, w: w.id });
-        foe.arm(w.key, ammo, fuel); // caught it
+        foe.arm(w.key, ammo, fuel, care); // caught it
         f.arm('fists');
       } else this.#knockAway(f, p, foe);
     }
@@ -620,7 +623,7 @@ export class Sim {
         if (foe.controlled && foe.guard && foe.weapon && foe.faces(f.middle())) {
           if (foe.guard === 2) this.#parry(f, foe, { p, d, heavy: true });
           else {
-            foe.spend(7 * foe.w.guard);
+            foe.spend(7 * foe.w.guard * foe.craft.guard);
             this.emit({ k: 'block', p, d, f: foe.id, by: f.id, w: f.w.id, h: 0, s: 0 });
             if (foe.stamina <= 0) this.#breakGuard(f, foe, p);
           }
@@ -659,7 +662,6 @@ export class Sim {
       this.emit({ k: 'back', p, f: v.id, by });
     }
     const force = madeOf(kind).map((k) => k * dmg);
-    force[FORCE.CRUSH] *= region === REGION.HEAD ? v.perks.skull : v.perks.bones;
     const felt = dmg * this.#armoured(v, place, force, from, o);
     const [cut, deep, crush] = force;
 
@@ -674,7 +676,8 @@ export class Sim {
       v.blood -= lost;
       v.bleed += (cut * BLEED.cut + deep * BLEED.deep) * (neck ? 1.5 : 1);
       v.struck = place;
-      news = v.inj.add(region, neck, cut, deep, crush, there);
+      // Strong bones break later. What the blow has done to the rest of them is the same.
+      news = v.inj.add(region, neck, cut, deep, region === REGION.HEAD ? crush : crush / v.perks.bones, there);
       if (region === REGION.HEAD) {
         // Hit for six.
         if (heavy && kind === 'blunt' && crush >= FATAL.cold) off = true;
@@ -757,7 +760,7 @@ export class Sim {
     }
     if (before <= 0) return 1;
     v.spend((before - after) * WINDED);
-    v.life[slot] -= before - after;
+    v.life[slot] -= (before - after) * this.tear;
     this.emit({ k: 'armour', p, d, f: v.id, by, r: slot, w: v.kit[slot] });
     if (v.life[slot] <= 0) {
       this.emit({ k: 'gear', p, d, f: v.id, by, r: slot, w: v.kit[slot] });
@@ -816,10 +819,10 @@ export class Sim {
 
   // The fist stays closed: the weapon falls with the arm that held it, and both lie where they land.
   #clutch(v, part) {
-    const { w, ammo, fuel } = v.weapon;
+    const { w, ammo, fuel, care } = v.weapon;
     const arm = v.parts[part];
     const grip = arm.point(HAND);
-    const it = this.#item(w, grip, qMul([arm.qx, arm.qy, arm.qz, arm.qw], v.rel), ammo, fuel);
+    const it = this.#item(w, grip, qMul([arm.qx, arm.qy, arm.qz, arm.qw], v.rel), ammo, fuel, care);
     const { body } = it;
     arm.velocityAt(grip, V1);
     body.vx = V1[0];
@@ -983,8 +986,8 @@ export class Sim {
   // ---------------------------------------------------------------- things lying about
 
   #letGo(f, v, spin) {
-    const { w, ammo, fuel } = f.weapon;
-    const it = this.#item(w, f.wp, f.wq, ammo, fuel);
+    const { w, ammo, fuel, care } = f.weapon;
+    const it = this.#item(w, f.wp, f.wq, ammo, fuel, care);
     it.body.vx = f.vel[0] + v[0];
     it.body.vy = Math.max(0, f.vel[1]) + v[1];
     it.body.vz = f.vel[2] + v[2];
@@ -999,7 +1002,7 @@ export class Sim {
     return it;
   }
 
-  #item(w, p, q, ammo = w.ammo || 0, fuel = w.fuel || 0) {
+  #item(w, p, q, ammo = w.ammo || 0, fuel = w.fuel || 0, care = 0) {
     if (this.items.length >= MAX_ITEMS) this.discard(this.items.find((i) => !i.flying) || this.items[0]);
     const L = w.tip - w.butt;
     const mass = Math.max(0.5, w.mass);
@@ -1011,7 +1014,7 @@ export class Sim {
     body.spinDrag = 2.2;
     body.drag = 0.1;
     this.world.add(body);
-    const it = { id: this.nextItem++, w, body, ammo, fuel, flying: false, owner: -1, host: null, fist: null, shy: 0, born: this.time, seen: null, prev: [...p] };
+    const it = { id: this.nextItem++, w, body, ammo, fuel, care, flying: false, owner: -1, host: null, fist: null, shy: 0, born: this.time, seen: null, prev: [...p] };
     this.items.push(it);
     return it;
   }
@@ -1042,7 +1045,7 @@ export class Sim {
       f.arm(w.key);
     } else {
       w = best.item.w;
-      f.arm(w.key, best.item.ammo, best.item.fuel);
+      f.arm(w.key, best.item.ammo, best.item.fuel, best.item.care);
       this.discard(best.item);
     }
     this.emit({ k: 'grab', p: [...f.wp], f: f.id, w: w.id });
@@ -1077,14 +1080,14 @@ export class Sim {
   /** The end of a throw: the weapon leaves the hand. */
   launch(f, act) {
     if (!f.weapon) return;
-    const { w, ammo, fuel } = f.weapon;
+    const { w, ammo, fuel, care } = f.weapon;
     const t = w.throw;
     const speed = t.speed * (1 + act.charge * 0.35);
     const from = [...f.wp];
     const goal = [...act.a];
     if (f.target && act.aimed >= 0) mad(goal, f.target.vel, dist(from, goal) / speed, goal);
     const dir = aimThrow(from, goal, speed, 0.5);
-    const it = this.#item(w, from, qZY(dir, [0, 1, 0]), ammo, fuel);
+    const it = this.#item(w, from, qZY(dir, [0, 1, 0]), ammo, fuel, care);
     it.flying = true;
     it.body.gravity = 0.5;
     it.body.solid = false;
@@ -1221,13 +1224,13 @@ export class Sim {
         if (foe.guard === 2) {
           this.emit({ k: 'parry', p, d: dir, f: foe.id, by: it.owner, s: this.#reward(foe) ? 1 : 0 });
           if (!foe.weapon) {
-            foe.arm(w.key, it.ammo, it.fuel); // plucked out of the air
+            foe.arm(w.key, it.ammo, it.fuel, it.care); // plucked out of the air
             this.emit({ k: 'grab', p, f: foe.id, w: w.id });
             this.discard(it);
             return;
           }
         } else {
-          foe.spend(it.dmg * foe.w.guard * 0.6);
+          foe.spend(it.dmg * foe.w.guard * foe.craft.guard * 0.6);
           this.emit({ k: 'block', p, d: dir, f: foe.id, by: it.owner, w: w.id, h: 0, s: 0 });
           if (foe.stamina <= 0) this.#breakGuard({ id: it.owner }, foe, p);
         }
@@ -1326,7 +1329,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- bullets
 
-  /** Fires the gun in f's hand at act.a. The pattern of pellets and the climb of a burst never change. */
+  /** Fires the gun in f's hand at act.a. The pattern of pellets never changes, nor does that of a burst; who knows the gun keeps it lower. */
   shoot(f, act) {
     const { w } = f;
     qRot(f.wq, [0, 0, 1], V1);
@@ -1338,9 +1341,10 @@ export class Sim {
     const right = norm(cross(dir, [0, 1, 0]), [0, 0, 0], [1, 0, 0]);
     const up = cross(right, dir);
     const [cx, cy] = w.climb[Math.min(f.burst, w.climb.length - 1)];
+    const { climb } = f.craft;
     const start = mad(f.wp, dir, 0.05);
     for (const [ax, ay] of w.fan) {
-      const d = norm(add(dir, add(scale(right, Math.tan(ax + cx)), scale(up, Math.tan(ay + cy)))));
+      const d = norm(add(dir, add(scale(right, Math.tan(ax + cx * climb)), scale(up, Math.tan(ay + cy * climb)))));
       this.shots.push({ id: this.nextShot++, w, owner: f.id, team: f.team, p: [...start], d, v: w.speed, life: w.life, age: 0, muzzle, seen: null });
     }
     this.emit({ k: 'shot', p: muzzle, d: dir, f: f.id, w: w.id });

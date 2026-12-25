@@ -6,9 +6,9 @@
 import { BTN, GRAVITY, HAND, PART, PARTS, PART_COUNT, TARGETS, clamp, lerp, smooth, wrapAngle } from './constants.js';
 import { PUNCHES, WEAPONS, blowOf, lever } from './weapons.js';
 import { AID, HYPE, Injuries, REGION_OF, condition } from './injury.js';
-import { perksOf } from './life.js';
+import { CARE, craftOf, noPerks } from './grind.js';
 import { meant, newIntent } from './intent.js';
-import { GEAR, NO_KIT, SLOTS, WEIGHT, weightOf } from './gear.js';
+import { GEAR, NO_KIT, SLOTS, WEIGHT } from './gear.js';
 import { GRIPS } from './grip.js';
 import { Body, Joint } from './physics.js';
 import { BRANCH, FOREARM, ORDER, SHIN, THIGH, UPPER_ARM, limb } from './rig.js';
@@ -126,7 +126,8 @@ const FACING = makeFrame(0);
 export const noInput = () => ({ mx: 0, mz: 0, buttons: 0, target: -1, yaw: 0, ax: 0, ay: 0, guard: null, gestures: [] });
 
 export class Fighter {
-  constructor(sim, { id, pid, team = -1, p, yaw = 0, weapon = 'fists', kit = NO_KIT, upgrades = 0 }) {
+  /** perks: what they have earned in One Life, see perksOf in life.js. Without it everybody is the same. */
+  constructor(sim, { id, pid, team = -1, p, yaw = 0, weapon = 'fists', kit = NO_KIT, perks = null }) {
     this.sim = sim;
     this.id = id;
     this.pid = pid;
@@ -151,7 +152,7 @@ export class Fighter {
     this.struck = -1; // where the last blow landed, 11 = the neck
     this.inj = new Injuries(); // tendons, bones, arteries: see injury.js
     this.cond = condition(this.inj, 1, false, false); // and what they do to the way we fight
-    this.perks = perksOf(upgrades); // what they have learned in One Life, see life.js
+    this.perks = perks || noPerks(); // what fighting costs them less than others, see grind.js
     this.hype = this.perks.hype; // hyped, earned by skill
     this.hyped = 0; // seconds left of being hyped
     this.kit = NO_KIT; // armour worn: a piece of GEAR per slot
@@ -159,9 +160,10 @@ export class Fighter {
     this.load = 0; // weight of what is left of it
     this.dress(kit);
 
-    this.weapon = null; // {w, ammo, fuel}
+    this.weapon = null; // {w, ammo, fuel, care: the state it is in}
+    this.craft = null; // what it costs them to fight with it, see craftOf in grind.js
     this.empty = -9; // when they last lost one
-    this.arm(weapon);
+    this.arm(weapon, null, null, this.perks.tool);
     this.refresh();
 
     this.act = null; // the move in progress
@@ -431,15 +433,24 @@ export class Fighter {
   /** Puts on a kit: four numbers, see gear.js. */
   dress(kit) {
     this.kit = [...kit];
-    this.life = SLOTS.map((slot, i) => GEAR[slot][kit[i]].life);
-    this.load = weightOf(this.kit) * this.sim.ease;
+    this.life = SLOTS.map((slot, i) => GEAR[slot][kit[i]].life * CARE[this.perks.worn[i]].life);
+    this.#burden();
   }
 
   /** One piece has had enough. */
   undress(slot) {
     this.kit[slot] = 0;
     this.life[slot] = 0;
-    this.load = weightOf(this.kit) * this.sim.ease;
+    this.#burden();
+  }
+
+  // What has been looked after sits better, and weighs less.
+  #burden() {
+    let sum = 0;
+    SLOTS.forEach((slot, i) => {
+      sum += GEAR[slot][this.kit[i]].weight * CARE[this.perks.worn[i]].weight;
+    });
+    this.load = sum * this.sim.ease;
   }
 
   /** Call this whenever an injury, a missing limb or being hyped has changed what we can do. */
@@ -470,10 +481,12 @@ export class Fighter {
 
   // ---------------------------------------------------------------- weapon in hand
 
-  arm(key, ammo = null, fuel = null) {
+  /** care: the state this very weapon is in, which goes with it from hand to hand. */
+  arm(key, ammo = null, fuel = null, care = 0) {
     const w = WEAPONS[key];
     if (this.hold) this.#lead(1); // a weapon always goes into the right hand, if there is one
-    this.weapon = !w || w.kind === 'fists' ? null : { w, ammo: ammo ?? w.ammo ?? 0, fuel: fuel ?? w.fuel ?? 0 };
+    this.weapon = !w || w.kind === 'fists' ? null : { w, ammo: ammo ?? w.ammo ?? 0, fuel: fuel ?? w.fuel ?? 0, care };
+    this.craft = craftOf(this.perks, this.w.id, this.weapon ? care : 0);
     this.slide = this.slid = w ? w.grip || 0 : 0;
     this.second = w ? w.grip2 ?? 0 : 0;
     this.fist = 1;
@@ -481,6 +494,12 @@ export class Fighter {
     this.shotCool = Math.max(this.shotCool || 0, 0.12);
     // Whatever was being done with the old one is over.
     if (this.act && (this.act.kind === 'saw' || this.act.kind === 'gun' || this.act.kind === 'cock')) this.act = null;
+  }
+
+  /** A step further with weapon number w, in the middle of a fight. */
+  improve(w, step) {
+    this.perks.skill[w] = step;
+    if (this.w.id === w) this.craft = craftOf(this.perks, w, this.weapon ? this.weapon.care : 0);
   }
 
   /** Pose of the weapon part-way (0..1) through the tick, from where the arm really is. */
@@ -609,7 +628,7 @@ export class Fighter {
   // The other knife.
   #backup() {
     this.perks.backup = 0;
-    this.arm('knife');
+    this.arm('knife', null, null, this.perks.knife);
     this.sim.emit({ k: 'grab', p: [...this.wp], f: this.id, w: this.weapon.w.id });
   }
 
@@ -729,7 +748,7 @@ export class Fighter {
       this.step.t += dt;
       if (this.step.t > STEP.time) this.step = null;
     }
-    this.inj.rest(dt);
+    this.inj.rest(dt * this.perks.clear);
     this.staminaWait -= dt;
     if (this.staminaWait <= 0) {
       const rate = this.guard ? STAMINA.guardRegen : STAMINA.regen * this.cond.regen * (1 - WEIGHT.regen * this.load);
@@ -966,7 +985,7 @@ export class Fighter {
       const g = { ax: this.input.ax, ay: this.input.ay, yaw: this.input.yaw };
       if (this.act) return;
       if (w.auto) this.#fire(g);
-      else this.act = { kind: 'gun', phase: 'aim', t: 0, T: { windup: w.raise }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge: 0 };
+      else this.act = { kind: 'gun', phase: 'aim', t: 0, T: { windup: w.raise * this.craft.raise }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge: 0 };
       return;
     }
     if (w.kind === 'saw') {
@@ -1019,8 +1038,9 @@ export class Fighter {
     const punch = this.weapon ? '' : this.#punch(g, charge);
     const follows = lately && this.fist !== last;
     const m = punch ? PUNCHES[punch] : blowOf(w);
+    // Whoever has trained pays less, but is as tired as anybody else with as little left: the blow itself is the same.
     const tired = this.stamina < m.stamina * 0.6;
-    this.spend(m.stamina * (1 + charge * CHARGE.cost));
+    this.spend(m.stamina * (1 + charge * CHARGE.cost) * this.craft.blow);
     const slow = (tired ? 1.5 : 1) * (w.grip2 !== null ? this.cond.second : 1);
     const quick = this.riposte > 0 ? 0.55 : 1;
     this.riposte = 0;
@@ -1028,7 +1048,7 @@ export class Fighter {
     const T = {
       windup: m.windup * slow * quick * (slash ? this.cond.draw : 1),
       strike: m.strike * slow,
-      recover: m.recover * (1 + charge * CHARGE.after) * slow,
+      recover: m.recover * (1 + charge * CHARGE.after) * slow * this.craft.recover,
     };
     const act = {
       kind: slash ? 'slash' : 'stab',
@@ -1324,7 +1344,7 @@ export class Fighter {
       } else if (act.phase === 'strike') {
         // Holding ten kilos of screaming steel up at somebody is hard work, and it lasts only as long as the arms do.
         this.weapon.fuel = Math.max(0, this.weapon.fuel - dt);
-        this.spend(w.stamina * dt);
+        this.spend(w.stamina * dt * this.craft.blow);
         if (this.weapon.fuel <= 0 || this.stamina <= 0) this.act = null;
       }
       act.down = this.target && !this.target.controlled ? this.#downTo(this.spot(this.input.ax, this.input.ay, this.input.yaw, V6)[1], SAW + w.tip) : 0;
@@ -1705,7 +1725,7 @@ export class Fighter {
       return;
     }
     const up = this.sim.time - this.lastAim < 0.5; // the gun is already raised
-    this.act = { kind: 'gun', phase: 'windup', t: 0, sure: false, T: { windup: (up ? 0 : w.raise) + w.sure, recover: w.auto ? 0 : Math.min(0.25, w.cool * 0.5) }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge: 0 };
+    this.act = { kind: 'gun', phase: 'windup', t: 0, sure: false, T: { windup: (up ? 0 : w.raise * this.craft.raise) + w.sure, recover: w.auto ? 0 : Math.min(0.25, w.cool * 0.5) }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge: 0 };
     this.#line(this.act);
   }
 

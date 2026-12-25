@@ -1,6 +1,8 @@
 // Bots against bots without a screen, to check the balance of the game.
 //   node tools/tourney.mjs --levels 3,1 [--rounds 60] [--map shop] [--arms fists] [--weapons sword,axe] [--kit none] [--seed 1]
 //   node tools/tourney.mjs --suite levels|weapons|tricks|kits|arenas [--rounds 60] [--seed 1]
+//   node tools/tourney.mjs --suite grind [--part main|armour|better|body|craft|builds] [--levels 3] [--weapons sword] [--rounds 100] [--seed 1]
+//     what training is worth in One Life. 400 rounds take a minute or two: other seeds are other rounds, so add them up
 //   ... --try BLEED.gush=2,WEAPONS.bat.dmg=26 to see what other numbers would do, without touching the files
 // Prints who won how often, how long rounds took, what whoever drew first blood made of it, what people died of and
 // how often every move came up. The tests use the same functions.
@@ -10,12 +12,15 @@ import { FEDS, MAP_LIST } from '../shared/maps.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { KITS, fitKit } from '../shared/gear.js';
 import { BUTT, noInput } from '../shared/fighter.js';
+import { BODY, CARE, MOST, STEPS, pointsFor } from '../shared/grind.js';
+import { KNIFE, LIFE, THINGS, gain, newLife, perksOf, wear } from '../shared/life.js';
 import { Bot } from '../shared/bots.js';
 import { Sim } from '../shared/sim.js';
 import * as weapons from '../shared/weapons.js';
 import * as gear from '../shared/gear.js';
 import * as injury from '../shared/injury.js';
 import * as fighter from '../shared/fighter.js';
+import * as grind from '../shared/grind.js';
 import * as bots from '../shared/bots.js';
 
 // ---------------------------------------------------------------- people who know one trick
@@ -127,10 +132,11 @@ function sideOf(f, { kind, a, b }) {
 // ---------------------------------------------------------------- rounds
 
 /**
- * Lets two or more of them fight. who: [{ level or trick, weapon, kit }]. Weapons lie about only if `arms` says so.
- * Everybody keeps their seat, but the places they start from go round. Returns what there is to know about it.
+ * Lets two or more of them fight. who: [{ level or trick, weapon, kit, or a life instead of both (One Life) }]. Weapons lie
+ * about only if `arms` says so. ease, tear: what armour weighs and how fast it wears out, see Sim. Everybody keeps their
+ * seat, but the places they start from go round. Returns what there is to know about it.
  */
-export function bout({ who, rounds = 40, map = 'shop', arms = 'fists', seed = 1, limit = 100 }) {
+export function bout({ who, rounds = 40, map = 'shop', arms = 'fists', seed = 1, limit = 100, ease = 1, tear = 1 }) {
   const seats = who.map((o, i) => {
     const seat = { id: seed * 10 + i, body: null, input: noInput() };
     seat.bot = o.trick ? new Trick({ trick: o.trick, seat }) : new Bot({ level: o.level, seat, seed: seed * 10 + i });
@@ -140,11 +146,13 @@ export function bout({ who, rounds = 40, map = 'shop', arms = 'fists', seed = 1,
   const out = { who, n: 0, wins: who.map(() => 0), order: [], draws: 0, times: [], first: 0, firstOf: 0, how: {}, seen: {}, deaths: {}, left: 0 };
   const count = (o, k) => (o[k] = (o[k] || 0) + 1);
   for (let r = 0; r < rounds; r++) {
-    const sim = new Sim({ map: maps[r % maps.length], arms, fedsStart: FEDS.start });
+    const sim = new Sim({ map: maps[r % maps.length], arms, fedsStart: FEDS.start, ease, tear });
     seats.forEach((seat, i) => {
       const p = sim.map.spawns[(i + r) % Math.max(2, who.length)];
+      const { life } = who[i];
+      const mine = life ? { weapon: WEAPON_LIST[life.weapon].key, kit: life.kit, perks: perksOf(life) } : { weapon: who[i].weapon || 'sword', kit: who[i].kit };
       seat.input = noInput();
-      seat.body = sim.spawn({ pid: seat.id, p, yaw: Math.atan2(-p[0], -p[2]), weapon: who[i].weapon || 'sword', kit: who[i].kit });
+      seat.body = sim.spawn({ pid: seat.id, p, yaw: Math.atan2(-p[0], -p[2]), ...mine });
       seat.body.input = seat.input;
     });
     const ring = { sim, phase: PHASE.FIGHT, seats };
@@ -187,9 +195,12 @@ export function bout({ who, rounds = 40, map = 'shop', arms = 'fists', seed = 1,
   return out;
 }
 
-/** The same for a whole series of bouts, with every second one the other way round: [share of the first, all of them]. */
-export function series(a, b, { bouts = 4, seed = 1, ...o }) {
-  const all = Array.from({ length: bouts }, (_, i) => bout({ ...o, who: i % 2 ? [b, a] : [a, b], seed: seed + i }));
+/**
+ * The same for a whole series of bouts, with every second one the other way round: [share of the first, all of them].
+ * pairs: the same two bots twice, having changed places, so that nothing but what they have can make the difference.
+ */
+export function series(a, b, { bouts = 4, seed = 1, pairs = false, ...o }) {
+  const all = Array.from({ length: bouts }, (_, i) => bout({ ...o, who: i % 2 ? [b, a] : [a, b], seed: seed + (pairs ? i >> 1 : i) }));
   let won = 0;
   let of = 0;
   const times = [];
@@ -203,7 +214,7 @@ export function series(a, b, { bouts = 4, seed = 1, ...o }) {
     firstOf += r.firstOf;
   });
   times.sort((x, y) => x - y);
-  return { share: won / Math.max(1, of), of, median: times[times.length >> 1], blood: first / Math.max(1, firstOf), all };
+  return { share: won / Math.max(1, of), won, of, median: times[times.length >> 1], blood: first / Math.max(1, firstOf), all };
 }
 
 /** How often somebody who wins this share of the rounds is the first to `target` of them. */
@@ -232,7 +243,63 @@ export const BUILDS = {
   allround: [1, 3, 1, 2],
 };
 
+/** Forty steps for the body in different ways, see grind.js. */
+export const BODIES = {
+  best: { lungs: 10, legs: 10, arms: 10, blood: 10 },
+  runner: { lungs: 10, legs: 10, hands: 10, blood: 10 },
+  bruiser: { arms: 10, skull: 10, bones: 10, lungs: 10 },
+  bit: { lungs: 6, legs: 6, arms: 6, skull: 6, bones: 6, blood: 5, hands: 5 },
+};
+
+/** A life for the bench. body: see BODIES; step: how well they know their weapon; care: the state of everything they have. */
+export function lived({ weapon = 'sword', kit = [0, 0, 0, 0], body = {}, step = 0, care = 0 }) {
+  const life = newLife();
+  for (const t of THINGS) if ((t.slot < 0 && WEAPON_LIST[t.n].key === weapon) || (t.slot >= 0 && kit[t.slot] === t.n)) gain(life, t.id, care);
+  wear(life, kit, weapons.WEAPONS[weapon].id);
+  if (weapon === 'fists') life.weapon = 0; // for the bench only
+  life.care[KNIFE] = care;
+  life.body = BODY.map((b) => body[b.key] || 0);
+  life.skill[life.weapon] = pointsFor(step);
+  return life;
+}
+
+/** The best armour there is, whatever it weighs: in One Life nobody counts. */
+const BEST_KIT = [2, 3, 2, 3];
+
 const SUITES = {
+  // What years of training are worth: one side has everything, the other nothing.
+  grind({ rounds, seed, map, levels, arm, part = 'main' }) {
+    const line = (name, a, b) => {
+      const bouts = Math.max(2, Math.round(rounds / 20) * 2); // many short ones: no bot has the same habits as the next
+      const r = series(a, b, { bouts, pairs: true, rounds: Math.ceil(rounds / bouts), seed, map: map || 'shop,estate', ease: LIFE.ease, tear: LIFE.tear });
+      console.log(`  ${name.padEnd(34)} ${pc(r.share)}  won ${String(r.won).padStart(3)} of ${r.of}  median ${r.median.toFixed(1)} s`);
+      return r;
+    };
+    for (const level of levels || [3, 2]) {
+      for (const weapon of arm || ['sword', 'knife']) {
+        const full = { weapon, body: BODIES.best, step: STEPS, care: CARE.length - 1 };
+        const none = { level, life: lived({ weapon }) };
+        const top = { level, life: lived(full) };
+        console.log(`${NAMES[level]}, ${weapon}`);
+        if (part === 'main') line('everything v nothing', top, none);
+        if (part === 'armour') {
+          line('and armour v nothing', { level, life: lived({ ...full, kit: BEST_KIT }) }, none);
+          line('rough armour alone v nothing', { level, life: lived({ weapon, kit: BEST_KIT }) }, none);
+        }
+        if (part === 'better') for (let up = 1; level + up <= 3; up++) line(`everything v a ${NAMES[level + up]}`, top, { ...none, level: level + up });
+        if (part === 'body') for (const b of BODY) line(`${b.name} v nothing`, { level, life: lived({ weapon, body: { [b.key]: STEPS } }) }, none);
+        if (part === 'craft') {
+          line('body v nothing', { level, life: lived({ weapon, body: BODIES.best }) }, none);
+          line('knowing the weapon v nothing', { level, life: lived({ weapon, step: STEPS }) }, none);
+          line('looking after it v nothing', { level, life: lived({ weapon, care: CARE.length - 1 }) }, none);
+        }
+        if (part === 'builds') {
+          const names = Object.keys(BODIES);
+          names.forEach((a, i) => names.slice(i + 1).forEach((b) => line(`${a} v ${b}`, { level, life: lived({ ...full, body: BODIES[a] }) }, { level, life: lived({ ...full, body: BODIES[b] }) })));
+        }
+      }
+    }
+  },
   levels({ rounds, seed, map }) {
     for (let a = 3; a >= 0; a--) {
       for (let b = a; b >= 0; b--) {
@@ -284,7 +351,7 @@ const SUITES = {
 
 /** BLEED.gush=2 and so on, in the tables of this run only. */
 export function tryOut(list) {
-  const tables = { ...weapons, ...gear, ...injury, ...fighter, ...bots };
+  const tables = { ...weapons, ...gear, ...injury, ...fighter, ...grind, ...bots };
   for (const one of list.split(',')) {
     const [path, value] = one.split('=');
     const keys = path.split('.');
@@ -307,7 +374,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const began = performance.now();
   if (args.try) tryOut(args.try);
   const levels = args.levels?.split(',').map(Number);
-  const o = { rounds: +(args.rounds || 60), seed: +(args.seed || 1), map: args.map, levels };
+  const o = { rounds: +(args.rounds || 60), seed: +(args.seed || 1), map: args.map, levels, arm: args.weapons?.split(','), part: args.part };
   if (args.suite) SUITES[args.suite](o);
   else {
     const arm = (args.weapons || 'sword').split(',');

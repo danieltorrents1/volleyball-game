@@ -4,12 +4,14 @@
 // Players and host talk in two ways. Bytes: inputs in, snapshots out (see protocol.js). Text: JSON objects with the
 // kind of message in `m`.
 //   to the host   hello { protocol, look, token, life }, look { ... }, settings { ... }, bot { level }, unbot { id },
-//                 kick { id }, team { id, team }, start, stop, bye; for One Life also pick { c } and wear { kit, weapon }
+//                 kick { id }, team { id, team }, start, stop, bye; for One Life also pick { c }, wear { kit, weapon },
+//                 train { what: a key of BODY } and care { thing: its number }
 //   to a player   welcome { id }, room { ... }, join { join }, ev { n: tick, e: [events] }, no { why }
 import { BOT_LEVELS, COLORS, DT, HATS, MAX_PLAYERS, MODES, PHASE, PROTOCOL, SKINS } from './constants.js';
 import { CAST, personOf } from './cast.js';
 import { KITS, NO_KIT, fitKit } from './gear.js';
-import { botLife, choose, fitLife, newLife, streetOf, wear } from './life.js';
+import { train } from './grind.js';
+import { botLife, choose, fitLife, newLife, polish, streetOf, wear } from './life.js';
 import { HOME, MAPS } from './maps.js';
 import { RANKS } from './progress.js';
 import { Match, firstMap } from './match.js';
@@ -123,9 +125,10 @@ export class Room {
       id, token, bot, name: '', color: this.#freeColor(0), hat: (id * 7) % HATS.length, skin: (id * 5) % SKINS.length, kit: NO_KIT, rank: 0, team: north * 2 > this.players.length ? 1 : 0,
       client: null, gone: 0, ping: 0, packet: null, heard: 0, pressed: 0, gesture: 0, queue: [],
       life, // what they own in One Life: a match changes it when a night is over
+      face: bot === null ? faceOf(token) : 0,
     };
     this.players.push(p);
-    this.match?.join({ id, team: this.#teamOf(p), bot, kit: p.kit, life });
+    this.match?.join({ id, team: this.#teamOf(p), bot, kit: p.kit, life, face: p.face });
     this.dirty = true;
     return p;
   }
@@ -228,7 +231,7 @@ export class Room {
       this.log(`${p.name} has left`);
       this.#remove(p);
     } else if (msg.m === 'team') this.#changeTeam(p, msg);
-    else if (msg.m === 'pick' || msg.m === 'wear') this.#wardrobe(p, msg);
+    else if (msg.m === 'pick' || msg.m === 'wear' || msg.m === 'train' || msg.m === 'care') this.#wardrobe(p, msg);
     else if (p.id === this.hostId) this.#hostSays(msg);
   }
 
@@ -273,10 +276,13 @@ export class Room {
     this.dirty = true;
   }
 
-  // Between two nights: take one of the three things on offer, or put on something else of what you own.
-  #wardrobe(p, { m, c, kit, weapon }) {
+  // Between two nights: take one of the three things on offer, put on something else of what you own, or spend Graft on
+  // the body or on a thing. The rules themselves say what is allowed; the answer is always the life as it is now.
+  #wardrobe(p, { m, c, kit, weapon, what, thing }) {
     if (this.playing) return;
     if (m === 'pick') choose(p.life, c);
+    else if (m === 'train') train(p.life, what);
+    else if (m === 'care') polish(p.life, thing);
     else wear(p.life, kit, weapon);
     this.dirty = true;
   }
@@ -302,7 +308,7 @@ export class Room {
     const { players } = this;
     // A river needs two banks.
     if (this.settings.mode === 'teams' && players.every((p) => p.team === players[0].team)) players.forEach((p, i) => (p.team = i % 2));
-    this.match = new Match({ ...this.settings, map, first: this.played, seats: players.map((p) => ({ id: p.id, team: this.#teamOf(p), bot: p.bot, kit: p.kit, life: p.life })) });
+    this.match = new Match({ ...this.settings, map, first: this.played, seats: players.map((p) => ({ id: p.id, team: this.#teamOf(p), bot: p.bot, kit: p.kit, life: p.life, face: p.face })) });
     this.played++;
     this.dirty = true;
   }
@@ -450,6 +456,12 @@ export class Room {
 }
 
 const isIndex = (i, list) => Number.isInteger(i) && i >= 0 && i < list.length;
+
+/**
+ * A number that is always the same for the same person, so that a life can remember whom it has fought lately (see `again`
+ * in grind.js). Everybody gets to see it, but nobody can work out the token from it. Never 0: that is a bot.
+ */
+const faceOf = (token) => 1 + [...token].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 999983, 7);
 
 const say = (client, msg) => client.link.send(JSON.stringify(msg));
 
