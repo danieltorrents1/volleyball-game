@@ -12,6 +12,8 @@ import { note } from './synth.js';
 // How things ring when struck: [pitch ratio, level, how long it lasts compared to the lowest tone]
 const WOOD = [[1, 1, 1], [1.72, 0.6, 0.7], [2.9, 0.42, 0.45], [4.4, 0.25, 0.3]];
 const STEEL = [[1, 1, 1], [1.53, 0.5, 0.8], [2.76, 0.85, 0.75], [3.92, 0.45, 0.6], [5.4, 0.5, 0.45], [7.21, 0.3, 0.35], [8.93, 0.25, 0.28]];
+const KATANA = [[1, 1, 1], [2.02, 0.45, 0.8], [2.93, 0.3, 0.6]]; // long, thin and hard: hardly anything but one high line
+const ALLOY = [[1, 1, 1], [1.004, 0.6, 0.95], [2.32, 0.5, 0.55], [3.9, 0.3, 0.3], [5.7, 0.16, 0.2]]; // an aluminium tube
 const PLATE = [[1, 1, 1], [1.42, 0.85, 0.9], [1.91, 0.7, 0.8], [2.33, 0.6, 0.7], [3.12, 0.5, 0.55], [4.24, 0.35, 0.45], [5.63, 0.25, 0.35]];
 const GLASS = [[1, 1, 1], [2.32, 0.5, 0.6], [4.25, 0.3, 0.4], [6.63, 0.2, 0.25]];
 const CHIME = [[1, 1, 1], [2, 0.32, 0.7], [2.76, 0.3, 0.45], [5.4, 0.16, 0.2]];
@@ -23,7 +25,7 @@ const BELL = [[0.5, 0.4, 1.5], [1, 0.7, 1], [1.2, 0.75, 0.9], [1.5, 0.32, 0.7], 
 // Building blocks
 
 /** Something moving through the air: noise whose pitch and loudness follow its speed. */
-function whoosh(s, { len, peak = 0.45, f, q = 2.2, body = 0, air = 0, ring = 0, flap = 0, flaps = 0.6 }) {
+function whoosh(s, { len, peak = 0.45, f, q = 2.2, body = 0, air = 0, ring = 0, song = len, flap = 0, flaps = 0.6 }) {
   const t = len * peak;
   const after = len - t;
   const k = s.r(0.95, 1.05);
@@ -39,7 +41,7 @@ function whoosh(s, { len, peak = 0.45, f, q = 2.2, body = 0, air = 0, ring = 0, 
     s.noise({ f: [[0, 130], [t, 300], [len, 120]], q: 1.3, env, g: body, to });
     s.tone({ f: [[0, 66], [t, 124], [len, 60]], env, g: body * 0.25, to: s.drive(2) });
   }
-  if (ring) s.ring(2150 * k, STEEL, { at: t * 0.6, a: 0.05, d: len * 1.6, g: ring });
+  if (ring) s.ring(3150 * k, KATANA, { at: t * 0.6, a: 0.04, d: song, g: ring });
 }
 
 /**
@@ -105,7 +107,8 @@ const footstep = (hit) => (s, v) => hit(s, [1, 0.92, 1.09, 0.97][v % 4]);
 const SWINGS = {
   fists: [{ len: 0.15, f: [380, 1050, 420], q: 1.4 }, { len: 0.27, f: [230, 820, 260], q: 1.4, body: 0.3 }],
   knife: [{ len: 0.13, f: [2500, 6400, 3000], q: 2.4, air: 0.15 }, { len: 0.23, f: [1500, 5200, 1900], q: 2.4, air: 0.15 }],
-  sword: [{ len: 0.21, f: [800, 2900, 1100], air: 0.06, ring: 0.035 }, { len: 0.38, f: [350, 1950, 480], air: 0.05, body: 0.24, ring: 0.05 }],
+  sword: [{ len: 0.21, f: [800, 2900, 1100], air: 0.06, ring: 0.12, song: 0.5 }, { len: 0.38, f: [350, 1950, 480], air: 0.05, body: 0.24, ring: 0.16, song: 0.8 }],
+  machete: [{ len: 0.17, f: [1300, 4100, 1700], q: 1.9, air: 0.1, flap: 58, flaps: 0.45 }, { len: 0.31, f: [650, 3000, 900], q: 1.9, air: 0.08, body: 0.3, flap: 44, flaps: 0.5 }],
   axe: [{ len: 0.29, f: [230, 980, 280], q: 1.8, body: 0.3 }, { len: 0.48, f: [130, 760, 150], q: 1.8, body: 0.55, flap: 17, flaps: 0.45 }],
   pike: [{ len: 0.25, f: [600, 2100, 800], q: 3.4 }, { len: 0.42, f: [300, 1450, 380], q: 3.2, body: 0.2, flap: 26, flaps: 0.6 }],
   bat: [{ len: 0.23, f: [280, 1200, 340], q: 1.2, body: 0.1 }, { len: 0.4, f: [150, 860, 190], q: 1.2, body: 0.45 }],
@@ -115,7 +118,7 @@ const SWINGS = {
 export const SOUNDS = {};
 for (const key in SWINGS) {
   SWINGS[key].forEach((o, heavy) => {
-    SOUNDS[`swing.${key}.${heavy}`] = { n: 2, len: o.len + (o.ring ? 0.1 : 0.02), db: heavy ? -20 : -25, make: (s) => whoosh(s, o) };
+    SOUNDS[`swing.${key}.${heavy}`] = { n: 2, len: o.len + (o.song ? o.song * 0.6 : 0.02), db: heavy ? -20 : -25, make: (s) => whoosh(s, o) };
   });
 }
 
@@ -184,16 +187,28 @@ Object.assign(SOUNDS, {
       thump(s, { from: 300 * k, to: 92, fall: 0.03, d: 0.09, g: 0.34 });
     },
   },
-  // Leather on willow, middle of the bat: a dry hollow crack with a clean note in it, and the ground answering.
-  'hit.tock': {
-    n: 2, len: 0.55, db: -12,
+  // The middle of an aluminium bat: PING. One clean high note that hangs over the whole estate, with a knock under it.
+  'hit.ping': {
+    n: 2, len: 0.75, db: -12,
     make(s, v) {
-      const k = v ? 1.05 : 1;
-      const to = s.echoes([[0.118, 0.13], [0.205, 0.07]], 1900);
-      slap(s, { type: 'highpass', f: 1600, a: 0.0002, d: 0.005, g: 0.9, to });
-      s.ring(468 * k, [[1, 1, 1], [1.74, 0.85, 0.72], [2.71, 0.75, 0.5], [4.15, 0.48, 0.32], [6.1, 0.3, 0.2]], { a: 0.0004, d: 0.16, g: 0.55, to });
-      slap(s, { f: 1150 * k, q: 1.2, d: 0.02, g: 0.8, to });
-      thump(s, { from: 320 * k, to: 120, fall: 0.025, d: 0.08, g: 0.28 });
+      const k = v ? 1.04 : 1;
+      const to = s.echoes([[0.118, 0.13], [0.205, 0.07]], 3600);
+      slap(s, { type: 'highpass', f: 2600, a: 0.0002, d: 0.005, g: 0.9, to });
+      s.ring(1690 * k, ALLOY, { a: 0.0004, d: 0.62, g: 0.42, to });
+      s.ring(520 * k, WOOD, { d: 0.05, g: 0.5, to });
+      slap(s, { f: 1300 * k, q: 1, d: 0.02, g: 0.8, to });
+      thump(s, { from: 330 * k, to: 105, fall: 0.03, d: 0.1, g: 0.34 });
+    },
+  },
+  // The same bat, only a tap.
+  'hit.tink': {
+    n: 2, len: 0.32, db: -15,
+    make(s, v) {
+      const k = v ? 1.06 : 1;
+      s.ring(1510 * k, ALLOY, { d: 0.2, g: 0.3 });
+      slap(s, { f: 1300 * k, q: 0.7, d: 0.034, g: 1.1 });
+      s.noise({ type: 'lowpass', f: 700, a: 0.002, d: 0.08, g: 0.5 });
+      thump(s, { from: 300 * k, to: 92, fall: 0.03, d: 0.09, g: 0.34 });
     },
   },
   'hit.punch': {
@@ -235,7 +250,7 @@ Object.assign(SOUNDS, {
       s.grains({ at: 0.04, len: 0.34, n: 26, d: [0.002, 0.008], g: 0.5 });
     },
   },
-  // One bite of the hedge trimmer. Many of these follow each other, so each is short and dry.
+  // One bite of the disc cutter. Many of these follow each other, so each is short and dry.
   'hit.saw': {
     n: 3, len: 0.17, db: -16.5,
     make(s, v) {
@@ -290,7 +305,7 @@ Object.assign(SOUNDS, {
     },
   },
 
-  // Off it comes. Silly on purpose: a champagne cork, a wet squelch, and for a head a rubbery boing.
+  // Off it comes. Silly on purpose: a cork, a wet squelch, and for a head a rubbery boing.
   'sever.limb': {
     n: 3, len: 0.55, db: -12.5,
     make(s, v) {
@@ -331,6 +346,35 @@ Object.assign(SOUNDS, {
       s.ring(330 * k, WOOD, { d: 0.12, g: 0.8 });
       slap(s, { f: 950 * k, d: 0.02, g: 1 });
       thump(s, { from: 240, to: 105, fall: 0.025, d: 0.06, g: 0.25 });
+    },
+  },
+
+  'block.tin': {
+    n: 2, len: 0.3, db: -16,
+    make(s, v) {
+      const k = v ? 0.93 : 1;
+      s.ring(1180 * k, ALLOY, { d: 0.2, g: 0.36 });
+      slap(s, { f: 1000 * k, d: 0.022, g: 1 });
+      thump(s, { from: 250, to: 105, fall: 0.025, d: 0.06, g: 0.28 });
+    },
+  },
+  // Laid over whatever a samurai sword meets: a thin line that rings on after the knock is over.
+  'song.sword': {
+    n: 1, len: 0.85, db: -23,
+    make(s) {
+      s.ring(3150, KATANA, { at: 0.01, a: 0.004, d: 0.85, g: 0.5, to: s.room(0.5, 9000, 0.2) });
+    },
+  },
+  // The disc against anything that is harder than flesh: a scream of steel in a rain of sparks.
+  grind: {
+    n: 3, len: 0.26, db: -15.5,
+    make(s, v) {
+      const k = [1, 0.93, 1.08][v];
+      const teeth = s.tremolo(96, 0.6, s.out, 'square');
+      const env = [[0, 0.1], [0.008, 1], [0.12, 0.6], [0.25, 0.004]];
+      s.noise({ f: [[0, 4300 * k], [0.24, 5600 * k]], q: 3, env, g: 0.8, to: teeth });
+      s.tone({ wave: 'sawtooth', f: [[0, 1180 * k], [0.24, 1420 * k]], env, g: 0.24, to: s.filter('highpass', 1500, 1, teeth) });
+      s.grains({ at: 0.01, len: 0.22, n: 40, f: [4500, 11000], d: [0.003, 0.012], g: 0.4 });
     },
   },
   'block.soft': {
@@ -593,19 +637,18 @@ Object.assign(SOUNDS, {
     },
   },
 
-  // -------------------------------------------------------------------------------------- nerve and first aid
+  // -------------------------------------------------------------------------------------- hype and first aid
 
-  // A cork, and then three notes of brass with their chin up.
+  // Hyped: everything rushes upwards, hits the floor, and the whole estate goes "ohhh".
   nerve: {
-    n: 1, len: 1.15, db: -13.5,
+    n: 1, len: 1.35, db: -13.5,
     make(s) {
-      const to = s.room(0.8, 5000, 0.25);
-      pop(s, { from: 300, to: 1400, len: 0.045, g: 1 });
-      s.noise({ at: 0.03, type: 'highpass', f: 5000, a: 0.01, d: 0.22, g: 0.14 }); // fizz
-      brass(s, 65, { at: 0.13, len: 0.13, g: 0.5, to });
-      brass(s, 72, { at: 0.26, len: 0.13, g: 0.55, to });
-      brass(s, 77, { at: 0.39, len: 0.42, g: 0.65, bright: 3200, to });
-      brass(s, 65, { at: 0.39, len: 0.42, g: 0.35, to });
+      s.noise({ f: [[0, 380], [0.3, 5200]], q: 1.8, env: [[0, 0.02], [0.27, 1], [0.32, 0.003]], g: 0.6 });
+      s.tone({ wave: 'sawtooth', f: [[0, note(41)], [0.3, note(77)]], env: [[0, 0.03], [0.28, 0.9], [0.31, 0.003]], g: 0.3, to: s.filter('lowpass', [[0, 500], [0.3, 4500]], 2) });
+      thump(s, { at: 0.31, from: 340, to: note(29), fall: 0.12, d: 0.5, g: 0.8, k: 4 });
+      slap(s, { at: 0.31, type: 'highpass', f: 1800, d: 0.03, g: 0.7 });
+      s.grains({ at: 0.31, len: 0.22, n: 16, d: [0.001, 0.004], g: 0.5, crowd: 1.6 }); // a crackle of electricity
+      ohh(s, { at: 0.38, len: 0.92, g: 0.9 });
     },
   },
   // Cloth torn off a roll, a pat, and one kind note.
@@ -695,11 +738,20 @@ Object.assign(SOUNDS, {
       s.ring(1240 * k, STEEL.slice(0, 5), { at: 0.034, d: 0.04, g: 0.2 }); // the bolt slamming
     },
   },
+  // A crossbow: the trigger, the string, the stock kicking back. No bang at all, and the bolt is already gone.
   'gun.musket': {
-    n: 1, len: 1.75, db: -10,
-    make(s) {
-      s.noise({ type: 'highpass', f: 3500, a: 0.001, d: 0.03, g: 0.35 }); // the flash in the pan
-      gun(s, { at: 0.018, crack: 1.2, bright: 9000, crackLen: 0.1, body: 1.2, mid: 1150, bodyLen: 0.3, boom: 0.65, from: 240, to: 36, boomLen: 0.36, tail: 0.75, tailLen: 1.6, tailLp: 2100, roll: 9 });
+    n: 2, len: 0.75, db: -14,
+    make(s, v) {
+      const k = v ? 0.95 : 1;
+      slap(s, { type: 'highpass', f: 2600, a: 0.0002, d: 0.006, g: 0.8 });
+      // The string: it slackens as it stops, and hums between the limbs.
+      const string = s.filter('lowpass', [[0, 5200], [0.22, 900]], 2);
+      const hum = s.tone({ at: 0.006, wave: 'sawtooth', f: [[0, 330 * k], [0.05, 196 * k], [0.5, 175 * k]], a: 0.001, d: 0.5, g: 0.5, to: string });
+      s.lfo(hum.detune, 31, 45);
+      s.tone({ at: 0.006, wave: 'triangle', f: [[0, 660 * k], [0.05, 392 * k]], a: 0.001, d: 0.26, g: 0.26 });
+      s.ring(233 * k, WOOD, { at: 0.012, d: 0.11, g: 0.8 });
+      thump(s, { at: 0.01, from: 310 * k, to: 70, fall: 0.05, d: 0.15, g: 0.55 });
+      s.noise({ at: 0.012, f: [[0, 5200], [0.16, 1500]], q: 2.2, env: [[0, 0.1], [0.015, 1], [0.17, 0.004]], g: 0.45 }); // off it goes
     },
   },
   'gun.rocket': {
@@ -722,7 +774,7 @@ Object.assign(SOUNDS, {
     },
   },
 
-  // The Guy Fawkes Rocket: a flat bang, then the sky full of crackle.
+  // The firework rocket: a flat bang, then the sky full of crackle.
   'boom.rocket': {
     n: 1, len: 2.1, db: -9.5,
     make(s) {
@@ -888,19 +940,39 @@ Object.assign(SOUNDS, {
       shiver(s, { at: 0.02, f: 311 * k, len: 0.85, g: 0.6 });
     },
   },
-  // A long slurp, a contented sigh of a chord, the cup back on its saucer.
+
+  // A crossbow bolt going into something solid: tock.
+  'stick.bolt': {
+    n: 2, len: 0.5, db: -14.5,
+    make(s, v) {
+      const k = v ? 0.92 : 1;
+      slap(s, { type: 'highpass', f: 1900, a: 0.0002, d: 0.007, g: 0.9 });
+      s.ring(540 * k, WOOD, { a: 0.0004, d: 0.1, g: 1 });
+      thump(s, { from: 320 * k, to: 120, fall: 0.02, d: 0.07, g: 0.4 });
+      shiver(s, { at: 0.012, f: 466 * k, len: 0.42, g: 0.34 });
+    },
+  },
+  // Foil off a doner, one proper bite, two chews, and the warm chord of somebody who feels better.
   tea: {
     n: 1, len: 2.1, db: -17,
     make(s) {
-      const sip = s.tremolo(23, 0.85);
-      s.noise({ f: [[0, 520], [0.18, 900], [0.3, 760], [0.5, 2300]], q: 3.6, env: [[0, 0.02], [0.08, 0.7], [0.42, 1], [0.52, 0.004]], g: 0.8, to: sip });
-      s.noise({ type: 'highpass', f: 3000, env: [[0, 0.02], [0.1, 0.6], [0.44, 1], [0.52, 0.004]], g: 0.16, to: sip });
-      s.tone({ at: 0.56, f: [[0, 260], [0.07, 150]], a: 0.004, d: 0.1, g: 0.5 }); // gulp
-      s.ring(3100, GLASS, { at: 0.64, d: 0.12, g: 0.16 });
-      s.ring(2850, GLASS, { at: 0.73, d: 0.09, g: 0.09 });
+      const foil = s.filter('peaking', 5200, 0.9);
+      foil.gain.value = 6;
+      for (const [at, len, n] of [[0, 0.16, 34], [0.17, 0.24, 60]]) {
+        s.grains({ at, len, n, f: [2600, 9500], d: [0.002, 0.009], fade: 0.4, g: 0.5, to: foil });
+        s.noise({ at, f: [[0, 3400], [len, 6800]], q: 1, env: [[0, 0.03], [len * 0.6, 1], [len, 0.004]], g: 0.24 });
+      }
+      // The bite: crisp salad first, then something soft.
+      s.grains({ at: 0.47, len: 0.09, n: 26, d: [0.002, 0.006], g: 1.1, crowd: 1.4 });
+      slap(s, { at: 0.47, f: 1500, q: 0.8, d: 0.05, g: 1 });
+      thump(s, { at: 0.48, from: 260, to: 110, d: 0.07, g: 0.3 });
+      for (const [at, g] of [[0.7, 0.55], [0.92, 0.4]]) {
+        squelch(s, { at, len: 0.1, lo: 420, hi: 1100, n: 3, q: 3, g, drops: 3 });
+        s.grains({ at, len: 0.07, n: 9, d: [0.002, 0.005], g: g * 0.8 });
+      }
       const warm = s.filter('lowpass', 1500, 0.7, s.room(0.7, 2500, 0.3));
       [56, 63, 68, 72, 75, 79].forEach((n, i) => {
-        s.tone({ at: 0.62 + i * 0.028, wave: 'triangle', f: note(n), cents: i % 2 ? 5 : -5, a: 0.07, h: 0.15, d: 1.5, g: 0.24, to: warm });
+        s.tone({ at: 0.62 + i * 0.028, wave: 'triangle', f: note(n), cents: i % 2 ? 5 : -5, a: 0.07, h: 0.15, d: 1.5, g: 0.2, to: warm });
       });
     },
   },
@@ -925,12 +997,25 @@ Object.assign(SOUNDS, {
       slap(s, { at: 0.035, f: 700, q: 0.6, d: 0.05, g: 0.6 }); // the other foot
     },
   },
+  // Tiles that have been mopped, more or less: a hard click, and the sole letting go of them.
   'step.pub': {
-    n: 4, len: 0.13, db: -28,
+    n: 4, len: 0.16, db: -28,
     make: footstep((s, k) => {
-      s.ring(196 * k, WOOD, { d: 0.085, g: 0.8 });
-      slap(s, { f: 1300 * k, d: 0.014, g: 0.8 });
-      slap(s, { at: s.r(0.045, 0.06), f: 520, d: 0.03, g: 0.5 });
+      slap(s, { type: 'highpass', f: 2600, d: 0.006, g: 0.6 });
+      s.ring(1280 * k, WOOD, { d: 0.03, g: 0.6 });
+      thump(s, { from: 250 * k, to: 115, fall: 0.015, d: 0.045, g: 0.25 });
+      s.noise({ at: s.r(0.05, 0.065), f: [[0, 1900 * k], [0.05, 3100 * k]], q: 4, env: [[0, 0.03], [0.025, 1], [0.055, 0.004]], g: 0.24 });
+    }),
+  },
+  // Chunky trainers on wet asphalt: soft, with grit in it and a bit of a splash.
+  'step.estate': {
+    n: 4, len: 0.17, db: -28.5,
+    make: footstep((s, k) => {
+      slap(s, { f: 560 * k, q: 0.6, a: 0.002, d: 0.05, g: 0.9 });
+      thump(s, { from: 210 * k, to: 92, fall: 0.02, d: 0.05, g: 0.24 });
+      s.grains({ at: 0.004, len: 0.05, n: 10, d: [0.001, 0.003], g: 0.8 });
+      s.noise({ at: 0.025, type: 'highpass', f: 3400, env: [[0, 0.05], [0.02, 1], [0.12, 0.004]], g: 0.22 });
+      s.grains({ at: 0.04, len: 0.1, n: 5, f: [1500, 4200], d: [0.004, 0.012], chirp: 1.5, g: 0.3 });
     }),
   },
   'step.bridge': {
@@ -1095,13 +1180,14 @@ Object.assign(SOUNDS, {
       s.grains({ at: 0.18, len: 0.5, n: 14, f: [5000, 9500], d: [0.01, 0.04], g: 0.1, to });
     },
   },
+  // A wrapped one put down on the counter: foil, and "order up" on the bell.
   'pad.tea': {
-    n: 1, len: 0.7, db: -22,
+    n: 1, len: 0.75, db: -22,
     make(s) {
-      s.ring(2750, GLASS, { d: 0.16, g: 0.32 });
-      s.ring(3250, GLASS, { at: 0.075, d: 0.2, g: 0.4 });
-      s.ring(note(80), VIBES, { at: 0.075, d: 0.5, g: 0.5 });
-      s.ring(note(75), VIBES, { at: 0.075, d: 0.4, g: 0.35 });
+      s.grains({ len: 0.16, n: 30, f: [2800, 9000], d: [0.002, 0.008], g: 0.5 });
+      slap(s, { at: 0.02, f: 620, d: 0.04, g: 0.5 });
+      s.ring(note(92), CHIME, { at: 0.12, d: 0.55, g: 0.4 });
+      s.ring(note(80), VIBES, { at: 0.12, d: 0.45, g: 0.4 });
     },
   },
 
@@ -1182,20 +1268,20 @@ Object.assign(SOUNDS, {
   // Low bridge! One blast for the middle bus, two for the outer pair.
   'cue.horn1': { n: 1, len: 1.05, db: -14, rate: 16000, make: (s) => airHorn(s, [[0, 0.85]]) },
   'cue.horn2': { n: 1, len: 1.05, db: -14, rate: 16000, make: (s) => airHorn(s, [[0, 0.3], [0.44, 0.45]]) },
-  // Two lungfuls of river fog.
-  'cue.foghorn': {
-    n: 1, len: 4, db: -13.5, rate: 11025,
+  // The feds: sirens a few streets away that turn a corner, and suddenly they are here.
+  'cue.feds': {
+    n: 1, len: 4, db: -14, rate: 12000,
     make(s) {
-      const to = s.room(1.4, 900, 0.45);
-      const mouth = s.filter('peaking', 310, 1.6, s.filter('lowpass', 950, 0.9, to));
-      mouth.gain.value = 9;
-      for (const [t, len, n] of [[0, 1.9, 41], [2.05, 1.3, 36]]) {
-        const f = note(n);
-        for (const cents of [-6, 5]) {
-          s.tone({ at: t, wave: 'sawtooth', f: [[0, f * 0.9], [0.18, f], [len * 0.85, f], [len, f * 0.93]], cents, env: [[0, 0.01], [0.16, 0.8], [0.4, 1], [len * 0.85, 0.8], [len, 0.004]], g: 0.32, to: mouth });
-        }
-        s.noise({ at: t, f: 420, q: 1, env: [[0, 0.01], [0.2, 1], [len, 0.004]], g: 0.07, to });
-      }
+      const to = s.filter('lowpass', [[0, 800], [2.1, 1700], [2.5, 4200]], 0.8, s.room(1.1, 2000, 0.4));
+      const near = [[0, 0.05], [1.2, 0.2], [2.3, 0.6], [2.8, 1], [3.5, 0.9], [3.95, 0.004]];
+      const wail = [[0, 620], [0.7, 1250], [1.4, 640], [2.1, 1300], [2.4, 700]];
+      for (let t = 2.55; t < 3.95; t += 0.3) wail.push([t, 1350], [t + 0.15, 720]); // the yelp
+      s.tone({ wave: 'sawtooth', f: wail, env: near, g: 0.3, to });
+      s.tone({ wave: 'square', f: wail.map(([t, f]) => [t, f * 1.006]), env: near, g: 0.16, to });
+      // A second car, not quite together with the first.
+      s.tone({ at: 0.5, wave: 'triangle', f: [[0, 1100], [0.8, 560], [1.6, 1150], [2.4, 600], [3.4, 1100]], env: [[0, 0.02], [2, 0.6], [3, 0.7], [3.4, 0.004]], g: 0.3, to });
+      thump(s, { from: 240, to: 40, fall: 0.3, d: 0.8, g: 0.7, k: 4 });
+      s.tone({ wave: 'sawtooth', f: [[0, note(41)], [3.8, note(37)]], env: [[0, 0.1], [0.05, 1], [3, 0.6], [3.9, 0.004]], g: 0.3, to: s.filter('lowpass', 420, 1.6) });
     },
   },
 
@@ -1288,7 +1374,7 @@ Object.assign(SOUNDS, {
       [77, 80, 84].forEach((n, i) => s.ring(note(n), VIBES, { at: i * 0.07, d: 0.42, g: 0.6 }));
     },
   },
-  // The pips. Every British child knows what happens on the long one.
+  // Three short pips. Everybody knows what comes after them.
   'ui.count': {
     n: 1, len: 0.17, db: -18.5, rate: 16000,
     make(s) {
@@ -1311,20 +1397,21 @@ Object.assign(SOUNDS, {
       }
     },
   },
+  // A round to you: two rude stabs of horns and an 808 that slides down to the bottom.
   'ui.round': {
     n: 1, len: 1.7, db: -15.5,
     make(s) {
       const to = s.room(0.7, 4500, 0.25);
-      brass(s, 63, { at: 0, len: 0.13, to });
-      brass(s, 68, { at: 0.13, len: 0.13, to });
-      for (const n of [68, 72, 75]) brass(s, n, { at: 0.26, len: 0.85, g: 0.4, to });
-      brass(s, 56, { at: 0.26, len: 0.85, g: 0.45, bright: 1600, to });
-      s.ring(note(92), CHIME, { at: 0.26, d: 0.9, g: 0.16, to });
-      thump(s, { at: 0.26, from: 300, to: 62, d: 0.18, g: 0.42 });
-      s.noise({ at: 0.26, type: 'highpass', f: 6000, a: 0.002, d: 0.8, g: 0.12, to });
+      for (const [at, len, chord] of [[0, 0.1, [60, 65, 68]], [0.16, 0.1, [60, 65, 68]], [0.4, 0.6, [61, 65, 68, 73]]]) {
+        for (const n of chord) brass(s, n, { at, len, g: 0.34, bright: 3000, to });
+        thump(s, { at, from: 300, to: 62, d: 0.16, g: 0.36 });
+      }
+      slide808(s, [[0, note(41)], [0.35, note(41)], [0.5, note(29)]], { at: 0.4, len: 1.1, g: 0.26 });
+      s.ring(note(92), CHIME, { at: 0.4, d: 0.8, g: 0.14, to });
+      s.noise({ at: 0.4, type: 'highpass', f: 6000, a: 0.002, d: 0.6, g: 0.1, to });
     },
   },
-  // Oh dear. Two notes on a muted trombone.
+  // Unlucky. Two notes on a muted trombone.
   'ui.lose': {
     n: 1, len: 1.5, db: -17, rate: 16000,
     make(s) {
@@ -1340,24 +1427,21 @@ Object.assign(SOUNDS, {
       thump(s, { from: 280, to: 66, d: 0.16, g: 0.4 });
     },
   },
-  // The match is won: a fanfare that finds a major chord at the end, and the whole pub on its feet.
+  // The match is won: the air horn goes off, the tune is pulled up and rewound, and it drops again with everybody shouting.
   'ui.win': {
     n: 1, len: 4, db: -14, rate: 22050,
     make(s) {
-      const to = s.room(1, 4500, 0.28);
-      const beat = 0.16;
-      [[0, 65], [1, 65], [2, 65], [3, 72]].forEach(([b, n]) => {
-        brass(s, n, { at: b * beat, len: b === 3 ? 0.42 : 0.12, to });
-        brass(s, n - 5, { at: b * beat, len: b === 3 ? 0.42 : 0.12, g: 0.35, to });
-        thump(s, { at: b * beat, from: 290, to: 75, d: 0.1, g: 0.32 });
-      });
-      for (const n of [61, 65, 68]) brass(s, n, { at: 6 * beat, len: 0.3, g: 0.36, to });
-      for (const n of [63, 67, 70]) brass(s, n, { at: 8 * beat, len: 0.3, g: 0.36, to });
-      for (const n of [53, 65, 69, 72, 77]) brass(s, n, { at: 10 * beat, len: 1.5, g: 0.34, bright: 3200, to });
-      for (const b of [6, 8, 10]) thump(s, { at: b * beat, from: 310, to: 60, d: 0.2, g: 0.5 });
-      [89, 93, 96, 101].forEach((n, i) => s.ring(note(n), CHIME, { at: 10 * beat + i * 0.07, d: 0.9, g: 0.14, to }));
-      s.noise({ at: 10 * beat, type: 'highpass', f: 5500, a: 0.002, d: 1.5, g: 0.13, to });
-      cheer(s, { at: 1.35, len: 2.6, g: 0.42 });
+      const to = s.room(0.9, 4500, 0.25);
+      for (const [at, h] of [[0, 0.09], [0.17, 0.09], [0.34, 0.09], [0.51, 0.52]]) hornBlast(s, at, h, to);
+      thump(s, { from: 310, to: 60, d: 0.2, g: 0.5 });
+      rewind(s, 1.18, 0.86);
+      // The drop.
+      thump(s, { at: 2.12, from: 340, to: 46, fall: 0.1, d: 0.3, g: 0.7, k: 4 });
+      slide808(s, [[0, note(41)], [0.7, note(41)], [0.95, note(29)]], { at: 2.12, len: 1.6, g: 0.32 });
+      for (const n of [53, 60, 65, 69, 72]) brass(s, n, { at: 2.12, len: 0.9, g: 0.26, bright: 3000, to });
+      for (const [at, h] of [[2.12, 0.09], [2.3, 0.7]]) hornBlast(s, at, h, to, 0.8);
+      s.noise({ at: 2.12, type: 'highpass', f: 5500, a: 0.002, d: 1.2, g: 0.13, to });
+      cheer(s, { at: 1.95, len: 2, g: 0.42 });
     },
   },
   'ui.beaten': {
@@ -1372,26 +1456,83 @@ Object.assign(SOUNDS, {
 
   // ------------------------------------------------------------------------------------- odd noises off stage
 
-  'far.clink': {
-    n: 3, len: 0.42, db: -29,
+  // Somebody comes in, or thinks better of it: the bell on the door.
+  'far.bell': {
+    n: 2, len: 0.9, db: -30,
     make(s, v) {
-      const to = s.room(0.35, 3500, 0.5);
-      s.ring([2350, 2900, 1980][v], GLASS, { d: 0.22, g: 0.5, to });
-      s.ring([2510, 3080, 2140][v], GLASS, { at: 0.011, d: 0.18, g: 0.35, to });
-      if (v === 2) s.ring(2230, GLASS, { at: 0.13, d: 0.2, g: 0.3, to });
+      const to = s.room(0.4, 4500, 0.5);
+      for (const [at, g] of v ? [[0, 1], [0.13, 0.6], [0.3, 0.35]] : [[0, 1], [0.09, 0.5]]) s.ring(2480 * s.r(0.985, 1.015), BELL.slice(1, 8), { at, d: 0.42, g: 0.3 * g, to });
     },
   },
-  'far.cheer': { n: 1, len: 2.4, db: -31, rate: 11025, make: (s) => cheer(s, { len: 2.3, g: 0.8, lp: 1300 }) },
-  // An old two-tone police horn, streets away and going the other way.
+  // The long knife being put to the steel, twice, by a man who is not looking at it.
+  'far.knife': {
+    n: 2, len: 0.75, db: -31,
+    make(s, v) {
+      const to = s.room(0.35, 4500, 0.4);
+      for (const at of [0, 0.3]) {
+        s.noise({ at, f: [[0, 3000], [0.2, v ? 6400 : 5600]], q: 4, env: [[0, 0.03], [0.14, 1], [0.22, 0.004]], g: 0.5, to });
+        s.ring(3300, KATANA, { at: at + 0.12, a: 0.02, d: 0.25, g: 0.16, to });
+      }
+    },
+  },
+  // Streets away and going to somebody else: it wails, yelps at a junction, and is gone.
   'far.siren': {
     n: 1, len: 5, db: -33, rate: 8000,
     make(s) {
-      const to = s.filter('lowpass', 1300, 0.7, s.room(1.2, 1100, 0.7));
+      const to = s.filter('lowpass', 1500, 0.7, s.room(1.2, 1100, 0.7));
       const swell = s.amp({ env: [[0, 0.02], [1.6, 0.9], [2.6, 1], [4.8, 0.01]], to }).node;
-      for (let i = 0; i < 9; i++) {
-        const drift = 1.03 - 0.06 * (i / 8);
-        s.tone({ at: i * 0.53, wave: 'triangle', f: note(i % 2 ? 68 : 73) * drift, a: 0.03, h: 0.42, d: 0.09, g: 0.5, to: swell });
+      const cry = [[0, 700], [0.6, 1220], [1.3, 640], [1.9, 1210], [2.4, 640]];
+      for (let t = 2.55; t < 3.5; t += 0.32) cry.push([t, 1180], [t + 0.16, 700]);
+      cry.push([3.9, 1120], [4.8, 560]);
+      s.tone({ wave: 'triangle', f: cry, a: 0.03, h: 4.6, d: 0.2, g: 0.5, to: swell });
+    },
+  },
+  // A dog on a balcony with opinions.
+  'far.dog': {
+    n: 2, len: 1.5, db: -32, rate: 11025,
+    make(s, v) {
+      const to = s.filter('lowpass', 1900, 0.7, s.room(1, 1700, 0.6));
+      for (const [at, k] of v ? [[0, 1], [0.24, 1.05], [0.62, 0.95]] : [[0, 0.85], [0.38, 0.88]]) {
+        const f = 330 * k;
+        for (const [m, q, g] of [[720, 3, 1], [1350, 4, 0.6]]) {
+          s.tone({ at, wave: 'sawtooth', f: [[0, f * 0.8], [0.04, f * 1.35], [0.14, f * 0.7]], env: [[0, 0.03], [0.025, 1], [0.08, 0.6], [0.15, 0.004]], g, to: s.filter('bandpass', m * k, q, to) });
+        }
+        s.noise({ at, f: 1100, q: 1, a: 0.006, d: 0.08, g: 0.35, to });
       }
+    },
+  },
+  // A moped with a hole in its exhaust, along the road behind the flats.
+  'far.moped': {
+    n: 1, len: 4.2, db: -33, rate: 8000,
+    make(s) {
+      const to = s.filter('lowpass', 1300, 0.8, s.room(0.9, 1100, 0.5));
+      const env = [[0, 0.01], [1.5, 0.6], [2.1, 1], [2.7, 0.5], [4.1, 0.004]];
+      const f = [[0, 150], [1, 205], [1.15, 168], [2.1, 214], [2.5, 186], [4.1, 176]];
+      const pops = s.amp({ env, to }).node;
+      const buzz = s.tone({ wave: 'sawtooth', f, a: 0.02, h: 3.9, d: 0.2, g: 0.45, to: s.filter('bandpass', 620, 1.1, pops) });
+      s.lfo(buzz.detune, 23, 60);
+      s.noise({ f: 480, q: 1, a: 0.02, h: 3.9, d: 0.2, g: 0.3, to: s.tremolo(41, 0.8, pops) });
+    },
+  },
+  // Somebody else's football against somebody else's wall.
+  'far.ball': {
+    n: 2, len: 1.7, db: -32, rate: 11025,
+    make(s, v) {
+      const to = s.room(0.8, 1800, 0.6);
+      bounces(s, v ? [0, 0.52, 0.93, 1.22, 1.42] : [0, 0.6, 1.02], (at, g, k) => {
+        s.tone({ at, f: [[0, 250 * k], [0.05, 165 * k]], a: 0.002, d: 0.13, g: 0.7 * g, to });
+        s.ring(930 * k, ALLOY, { at, d: 0.06, g: 0.12 * g, to });
+        slap(s, { at, f: 900, d: 0.02, g: 0.4 * g, to });
+      });
+    },
+  },
+  // "Oi!", more or less, from the fourth floor. No words, only the tune of them.
+  'far.shout': {
+    n: 2, len: 1.6, db: -33, rate: 11025,
+    make(s, v) {
+      const to = s.filter('lowpass', 1900, 0.7, s.echoes([[0.19, 0.4], [0.31, 0.22]], 1300, s.room(1, 1500, 0.5)));
+      const f0 = v ? 285 : 190;
+      talker(s, { t0: 0, f0, vowels: [[500, 860], [390, 1950], [640, 1190]], times: v ? [[0, 0.2], [0.21, 0.42], [0.72, 0.3]] : [[0, 0.16], [0.17, 0.5], [0.8, 0.36]], g: 0.8, to });
     },
   },
   'far.gull': {
@@ -1452,35 +1593,40 @@ Object.assign(SOUNDS, {
       s.tone({ f: s.fit(349), g: 0.1 });
     },
   },
-  // A small two-stroke engine, ticking over...
+  // The disc cutter: a big, badly kept two-stroke, ticking over...
   'loop.idle': {
-    n: 1, loop: 1, db: -21, rate: 16000,
+    n: 1, loop: 1, db: -20, rate: 16000,
     make(s) {
-      const shell = s.filter('peaking', 520, 1.4, s.filter('highpass', 120));
+      const shell = s.filter('peaking', 420, 1.4, s.filter('highpass', 100));
       shell.gain.value = 8;
       s.every((t0) => {
-        for (let i = 0; i < 31; i++) {
-          const at = t0 + (i / 31) * s.loop + s.r(-0.0022, 0.0022) + 0.0024;
-          const g = s.r(0.6, 1) * (i % 5 === 4 ? 0.45 : 1);
-          s.tone({ at, f: [[0, 260], [0.02, 105]], a: 0.0015, d: 0.032, g: g * 0.5, to: shell });
-          s.noise({ at, f: 1700, q: 0.6, a: 0.001, d: 0.015, g: g * 0.6, to: shell });
+        for (let i = 0; i < 27; i++) {
+          const at = t0 + (i / 27) * s.loop + s.r(-0.0032, 0.0032) + 0.0034;
+          const g = s.r(0.55, 1) * (i % 5 === 4 ? 0.35 : 1);
+          s.tone({ at, f: [[0, 235], [0.02, 88]], a: 0.0015, d: 0.036, g: g * 0.6, to: shell });
+          s.noise({ at, f: 1500, q: 0.6, a: 0.001, d: 0.017, g: g * 0.7, to: shell });
         }
       });
       s.noise({ f: 2600, q: 1, g: 0.05 });
+      s.tone({ f: s.fit(1240), g: 0.015 }); // the disc, still turning
     },
   },
-  // ... and screaming, with the blades chattering.
+  // ... and flat out: the engine howls, and above it the thin scream of the disc.
   'loop.rev': {
-    n: 1, loop: 0.5, db: -15.5,
+    n: 1, loop: 0.5, db: -13.5,
     make(s) {
-      const f = s.fit(148);
-      const shell = s.filter('peaking', 1250, 1.1, s.filter('highpass', 180, 0.8));
+      const f = s.fit(196);
+      const shell = s.filter('peaking', 1050, 1, s.filter('highpass', 170, 0.8));
       shell.gain.value = 10;
-      s.tone({ wave: 'sawtooth', f, g: 0.4, to: s.drive(2.5, 0.5, shell) });
-      s.tone({ wave: 'square', f: f * 2, g: 0.14, to: shell });
-      s.tone({ wave: 'sawtooth', f: s.fit(f * 1.02), g: 0.16, to: shell });
-      s.noise({ f: 3900, q: 1.1, g: 0.36, to: s.tremolo(56, 0.95, s.out, 'square') });
-      s.noise({ f: 900, q: 0.8, g: 0.2, to: s.tremolo(28, 0.5, shell) });
+      const howl = s.drive(3.5, 0.55, shell);
+      const main = s.tone({ wave: 'sawtooth', f, g: 0.45, to: howl });
+      s.lfo(main.detune, 6, 22);
+      s.tone({ wave: 'sawtooth', f: s.fit(f / 2), g: 0.26, to: howl });
+      s.tone({ wave: 'square', f: s.fit(f * 1.02), g: 0.14, to: shell });
+      s.noise({ f: 900, q: 0.8, g: 0.26, to: s.tremolo(98, 0.7, shell, 'square') });
+      const disc = s.tone({ wave: 'triangle', f: s.fit(2790), g: 0.13 });
+      s.lfo(disc.detune, 14, 35);
+      s.noise({ f: 5200, q: 1.4, g: 0.26, to: s.tremolo(46, 0.5) });
     },
   },
   // Kettle on the boil. It is played at a rising speed as the fuse runs down.
@@ -1570,17 +1716,66 @@ Object.assign(SOUNDS, {
       for (const f of [174.6, 261.6, 277.2]) s.tone({ wave: 'triangle', f: s.fit(f), g: 0.09 });
     },
   },
-  // Standing in the fog: breath that is not yours.
-  'loop.fog': {
-    n: 1, loop: 3, db: -23, rate: 11025,
+  // The cordon: sirens streets away that never stop, idling engines, and a radio nobody can make out.
+  'loop.feds': {
+    n: 1, loop: 4, db: -25, rate: 8000,
     make(s) {
-      s.noise({ f: 520, q: 1.8, g: 0.6, to: s.tremolo(0.6667, 0.8) });
-      s.noise({ f: 2100, q: 1.2, g: 0.2, to: s.tremolo(1, 0.7) });
-      for (const [f, g] of [[103.8, 0.2], [110, 0.17], [155.6, 0.12]]) s.tone({ f: s.fit(f), g, to: s.drive(3, 0.3) });
+      const far = s.filter('lowpass', 1500, 0.7, s.room(1.1, 1300, 0.6));
+      for (const [f, hz, depth, g] of [[930, 0.25, 330, 0.34], [860, 0.5, 280, 0.2]]) {
+        const cry = s.tone({ wave: 'triangle', f: s.fit(f), g, to: far });
+        s.lfo(cry.frequency, hz, depth, 'triangle');
+      }
+      for (const [f, g] of [[52, 0.2], [104, 0.14], [155.5, 0.1]]) s.tone({ wave: 'triangle', f: s.fit(f), g, to: s.drive(3, 0.3) });
+      radio(s, [[0.5, 0.7], [2.6, 0.9]], 0.3);
+    },
+  },
+  // Out of bounds: one car right on top of you, yelping, and the radio is talking about you.
+  'loop.nicked': {
+    n: 1, loop: 1.6, db: -15.5, rate: 16000,
+    make(s) {
+      const horn = s.filter('peaking', 1300, 1, s.filter('lowpass', 4200, 0.8));
+      horn.gain.value = 7;
+      for (const [wave, g] of [['sawtooth', 0.22], ['square', 0.12]]) {
+        const cry = s.tone({ wave, f: s.fit(1010), g, to: horn });
+        s.lfo(cry.frequency, 2.5, 350, 'triangle');
+      }
+      s.tone({ f: s.fit(note(41)), g: 0.4, to: s.drive(3, 0.5, s.tremolo(2.5, 0.9)) });
+      radio(s, [[0.15, 0.6], [0.95, 0.45]], 0.5);
     },
   },
 
-  'air.pub': { n: 1, loop: 6, db: -33, rate: 11025, make: murmur },
+  // Late at the kebab shop: two fridges, the grill, a tired fan, and a few people who are not going home yet.
+  'air.pub': {
+    n: 1, loop: 6, db: -33, rate: 11025,
+    make(s) {
+      for (const [f, g] of [[100, 0.09], [150, 0.04], [200, 0.09], [300, 0.07], [400, 0.045]]) s.tone({ f: s.fit(f), g });
+      s.tone({ f: s.fit(101), g: 0.05 });
+      const grill = s.bus(1);
+      s.lfo(grill.gain, 0.3333, 0.3);
+      s.lfo(grill.gain, 0.8333, 0.2);
+      s.noise({ type: 'highpass', f: 2700, g: 0.17, to: grill });
+      s.every((t0) => s.grains({ at: t0, len: s.loop - 0.03, n: 520, d: [0.0006, 0.003], fade: 0, g: 0.55, to: grill }));
+      s.noise({ color: 'pink', f: 420, q: 0.7, g: 0.16, to: s.tremolo(11, 0.25) });
+      murmur(s, 4, 0.55);
+    },
+  },
+  // Dusk after rain: the city a long way off, wind between the blocks, a lamp that hums, and gutters still dripping.
+  'air.estate': {
+    n: 1, loop: 6, db: -34, rate: 11025,
+    make(s) {
+      s.noise({ color: 'pink', type: 'lowpass', f: 330, g: 0.5, to: s.tremolo(0.1667, 0.3) });
+      const wind = s.noise({ color: 'pink', f: 560, q: 1.3, g: 0.36, to: s.tremolo(0.3333, 0.8) });
+      s.lfo(wind.frequency, 0.1667, 200);
+      s.noise({ type: 'highpass', f: 2900, g: 0.045, to: s.tremolo(0.5, 0.4) }); // tyres on a wet road
+      for (const [f, g] of [[100, 0.05], [200, 0.045], [300, 0.02]]) s.tone({ f: s.fit(f), g });
+      s.every((t0) => {
+        for (let i = 0; i < 13; i++) {
+          const f = s.r(900, 2300);
+          s.tone({ at: t0 + ((i + s.r(0.05, 0.85)) / 13) * s.loop * 0.98, f: [[0, f], [0.03, f * 1.8]], a: 0.002, d: 0.045, g: s.r(0.05, 0.2) });
+        }
+      });
+    },
+  },
   'air.bridge': {
     n: 1, loop: 6, db: -33, rate: 11025,
     make(s) {
@@ -1702,11 +1897,11 @@ function talker(s, { t0, f0, vowels, times, g, to }) {
 
 const VOWELS = [[640, 1190], [530, 1840], [390, 1990], [570, 840], [440, 1020], [490, 1350], [300, 870]];
 
-/** The far end of a busy pub: a dozen people talking at once, none of them making sense. */
-function murmur(s) {
-  const to = s.filter('lowpass', 1500, 0.7, s.room(0.5, 1700, 0.6));
+/** The far end of a busy room: `people` talking at once, none of them making sense. */
+function murmur(s, people, level) {
+  const to = s.filter('lowpass', 1500, 0.7, s.room(0.5, 1700, 0.6, s.bus(level)));
   s.every((t0) => {
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < people; i++) {
       const times = [];
       const vowels = [];
       let t = s.r(0.03, 0.5);
@@ -1719,10 +1914,66 @@ function murmur(s) {
       talker(s, { t0, f0: i % 3 ? s.r(92, 145) : s.r(175, 235), vowels, times, g: s.r(0.25, 0.6), to });
     }
   });
-  s.noise({ color: 'pink', f: 500, q: 0.6, g: 0.12, to });
 }
 
-/** "Wheeeey!" A roomful of open mouths and a bit of clapping. */
+/** A radio on somebody's shoulder: a click, a voice squeezed flat, a click. `calls` = [[when, how long], ...] in a loop. */
+function radio(s, calls, g) {
+  const to = s.filter('bandpass', 1900, 1.3, s.bus(g));
+  s.every((t0) => {
+    for (const [at, len] of calls) {
+      const times = [];
+      const vowels = [];
+      for (let t = 0.06; t < len - 0.1; t += times[times.length - 1][1] + 0.02) {
+        times.push([t, s.r(0.08, 0.16)]);
+        vowels.push(VOWELS[Math.floor(s.rnd() * VOWELS.length)]);
+      }
+      talker(s, { t0: t0 + at, f0: s.r(120, 150), vowels, times, g: 1.6, to });
+      s.noise({ at: t0 + at, f: 2300, q: 0.9, env: [[0, 0.1], [0.01, 1], [0.04, 0.25], [len - 0.05, 0.25], [len - 0.02, 1], [len, 0.004]], g: 0.4, to });
+    }
+  });
+}
+
+/** An 808: a sine too low for a phone, driven until its overtones carry it there. `f` is a path of pitches. */
+function slide808(s, f, { at = 0, len, g }) {
+  const to = s.drive(4, g, s.filter('lowpass', 1400, 0.7));
+  s.tone({ at, f, a: 0.004, h: len * 0.45, d: len * 0.8, g: 0.9, to });
+}
+
+/** One blast of a dancehall air horn: three trumpets on nearly the same note, falling off its end. */
+function hornBlast(s, at, h, to, g = 1) {
+  const bell = s.filter('peaking', 1500, 1, s.filter('highpass', 350, 0.8, s.bus(g, to)));
+  bell.gain.value = 9;
+  for (const [n, cents, level] of [[72, 0, 0.3], [72, 28, 0.22], [77, -12, 0.2], [68, 9, 0.14]]) {
+    const f = note(n);
+    s.tone({ at, wave: 'sawtooth', f: [[0, f * 0.86], [0.03, f], [h + 0.02, f], [h + 0.09, f * 0.9]], cents, a: 0.008, h, d: 0.09, g: level, to: bell });
+  }
+}
+
+/** A record pulled back by hand: the groove squeals upwards, stutters, and stops dead. */
+function rewind(s, at, len) {
+  const scrub = s.tremolo(19, 0.5);
+  const env = [[0, 0.05], [0.04, 1], [len * 0.8, 0.8], [len, 0.004]];
+  const path = [[0, 160], [len * 0.12, 700], [len * 0.2, 380], [len * 0.62, 2600], [len * 0.7, 1500], [len, 3600]];
+  s.tone({ at, wave: 'sawtooth', f: path, env, g: 0.24, to: s.filter('bandpass', 1500, 0.8, scrub) });
+  s.tone({ at, wave: 'square', f: path.map(([t, f]) => [t, f * 1.19]), env, g: 0.12, to: s.filter('bandpass', 2000, 0.8, scrub) });
+  s.noise({ at, f: path.map(([t, f]) => [t, f * 1.8]), q: 1.6, env, g: 0.4, to: scrub });
+  slap(s, { at: at + len, f: 900, d: 0.03, g: 0.7 });
+}
+
+/** "Ohhhh!" Everybody at once, sliding down from how high they started. */
+function ohh(s, { at, len, g }) {
+  const to = s.room(0.7, 2400, 0.35, s.bus(g));
+  const env = [[0, 0.02], [len * 0.12, 1], [len * 0.5, 0.75], [len, 0.004]];
+  for (let i = 0; i < 7; i++) {
+    const f0 = i % 3 ? s.r(150, 225) : s.r(250, 330);
+    const start = s.r(0, 0.06);
+    for (const [f, q, level] of [[s.r(470, 560), 4, 1], [s.r(820, 960), 6, 0.6]]) {
+      s.tone({ at: at + start, wave: 'sawtooth', f: [[0, f0 * 0.9], [len * 0.15, f0 * 1.2], [len * 0.9, f0 * 0.72]], env, g: 0.24 * level, to: s.filter('bandpass', f, q, to) });
+    }
+  }
+}
+
+/** "Wheeeey!" A lot of open mouths and a bit of clapping. */
 function cheer(s, { at = 0, len, g, lp = 2600 }) {
   const to = s.filter('lowpass', lp, 0.7, s.room(0.8, 2600, 0.4, s.bus(g)));
   const env = [[0, 0.01], [len * 0.16, 0.9], [len * 0.45, 0.7], [len, 0.004]];

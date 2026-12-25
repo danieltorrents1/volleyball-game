@@ -1,4 +1,4 @@
-// The five arenas: solid boxes, moving parts, timed hazards, spawn points and weapon pads.
+// The six arenas: solid boxes, moving parts, timed hazards, spawn points and weapon pads.
 // Everything that moves is a pure function of the round clock `t` (seconds), so every phone can
 // work out where a train is without being told, and every player can learn the timetable.
 import { clamp, smooth } from './constants.js';
@@ -48,12 +48,50 @@ const at = (knots, t) => {
 const FAR = 500; // where movers wait when they are not in play
 
 // ------------------------------------------------------------------------------------------------
-// The Severed Arms: an enclosed pub. Nowhere to fall, plenty to climb on. Also the lobby.
+// The Ends: a caged football court between the flats. Nowhere to fall. The home of the game, and the lobby.
+
+const estate = {
+  key: 'estate',
+  name: 'The Ends',
+  place: 'An estate in E21',
+  half: [9, 6.5],
+  round: false,
+  indoor: false,
+  killY: -20,
+  killKind: 'fall',
+  boxes: [
+    box('floor', -9.6, 9.6, -1, 0, -7.1, 7.1),
+    box('wallN', -9.6, 9.6, 0, 7, -7.1, -6.5),
+    box('wallS', -9.6, 9.6, 0, 7, 6.5, 7.1),
+    box('wallW', -9.6, -9, 0, 7, -6.5, 6.5),
+    box('wallE', 9, 9.6, 0, 7, -6.5, 6.5),
+    box('table', -1.37, 1.37, 0, 0.76, -5, -3.5),
+    box('bench', -5.4, -3.2, 0, 0.48, 5.9, 6.45),
+    box('bench', 3.2, 5.4, 0, 0.48, 5.9, 6.45),
+    box('cube', -6.7, -5.6, 0, 0.9, 2.7, 3.7),
+    box('cube', 5.6, 6.7, 0, 0.9, 2.7, 3.7),
+    box('bins', -7.9, -6.6, 0, 1.05, -5.3, -4.5),
+    box('bins', 6.6, 7.9, 0, 1.05, -5.3, -4.5),
+  ],
+  movers: {},
+  spawns: [[-3.4, 0, 0.3], [3.4, 0, 0.3], [0, 0, 3.4], [0, 0, -2.3], [-7.4, 0, 0.6], [7.4, 0, 0.6], [-4.4, 0, -4.6], [4.4, 0, -4.6]],
+  pads: [
+    { p: [-5.6, 0, 0.4], set: 'side', offset: 0 },
+    { p: [5.6, 0, 0.4], set: 'side', offset: 0 },
+    { p: [0, 0.76, -4.25], set: 'power', offset: 0 },
+  ],
+  tea: [{ p: [0, 0, 5.2], offset: 0 }],
+  hazards: () => [],
+  cues: () => [],
+};
+
+// ------------------------------------------------------------------------------------------------
+// Organ Doner: an enclosed kebab shop. Nowhere to fall, plenty to climb on.
 
 const pub = {
   key: 'pub',
-  name: 'The Severed Arms',
-  place: 'A pub in Bermondsey',
+  name: 'Organ Doner',
+  place: 'Kebabs, E21, open late',
   half: [8, 6],
   round: false,
   indoor: true,
@@ -423,8 +461,11 @@ const bus = {
   ],
 };
 
-export const MAPS = { pub, bridge, tube, ben, bus };
-export const MAP_LIST = [pub, bridge, tube, ben, bus];
+/** Where people stand about before a match. */
+export const HOME = 'estate';
+
+export const MAPS = { estate, pub, bridge, tube, ben, bus };
+export const MAP_LIST = [estate, pub, bridge, tube, ben, bus];
 MAP_LIST.forEach((m, i) => {
   m.id = i;
 });

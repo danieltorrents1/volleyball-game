@@ -1,6 +1,6 @@
 // The characters. One fighter is one skinned mesh plus one outline mesh, moved by a table of matrices
 // that this file writes itself: the eleven body parts come straight from the view, everything else
-// (hands, boots, face, coat tails, stumps) is posed here. No allocation per frame.
+// (hands, shoes, face, chains, stumps) is posed here. No allocation per frame.
 import { ANKLE, HAND, PARTS, PART_COUNT, clamp, lerp } from '../../shared/constants.js';
 import { NO_KIT } from '../../shared/gear.js';
 import { INJURIES, REGION_COUNT, WOUND } from '../../shared/injury.js';
@@ -11,6 +11,7 @@ import { MOUTH, expression } from './faces.js';
 import { mark, materials } from './fighter-paint.js';
 import { Loose, suit, takeOff } from './armour.js';
 import { dress, dressings, undress } from './fighter-looks.js';
+import { SNUG } from './hats.js';
 import { L, Rig, copy, hanger, hide, place, rigged, turn } from './fighter-rig.js';
 
 export { BirdView } from './pigeon.js';
@@ -18,11 +19,9 @@ export { portrait } from './portrait.js';
 
 const HOST = new Int8Array(BONES);
 for (let b = BONE.EYE; b <= BONE.HAT; b++) HOST[b] = BONE.HEAD;
-HOST[BONE.TIE] = HOST[BONE.CAPE] = HOST[BONE.COLLAR] = BONE.CHEST;
-HOST[BONE.LIP] = BONE.HEAD;
+HOST[BONE.TIE] = HOST[BONE.COLLAR] = BONE.CHEST;
 [BONE.JOINT, 1, 2, 3, 5, 7, 9].forEach((host, r) => (HOST[BONE.BAND + r] = host));
 [4, 6, 8, 10].forEach((host, i) => (HOST[BONE.SPLINT + i] = host));
-HOST[BONE.TAIL] = HOST[BONE.TAIL + 1] = BONE.PELVIS;
 PARTS.forEach((p, i) => {
   if (p.parent < 0) return;
   HOST[BONE.STUMP + i] = i;
@@ -67,8 +66,6 @@ const LIMBS = [0, 3, 4, 5, 6, 7, 8, 9, 10];
  */
 const CLOTH = {
   tie: { lo: -1.1, hi: 0, side: 0.45, drag: 0.16, pull: 130, calm: 7 },
-  tail: { lo: 0, hi: 1.15, side: 0.16, drag: 0.15, pull: 110, calm: 8 },
-  cape: { lo: 0, hi: 1.05, side: 0.12, drag: 0.13, pull: 80, calm: 8 },
   hat: { hi: 0.13, drag: 0.55, pull: 190, calm: 11 },
 };
 const SURGE = new Float32Array(9); // how much the speeds of head, chest and pelvis changed in this frame
@@ -94,13 +91,6 @@ function swing(s, m, host, go, c, lo, hi, h) {
     s[0] = clamp(s[0], lo, hi);
     s[1] *= -0.2;
   }
-}
-
-/** How far a thigh points back from the pelvis, in radians. */
-function behind(m, thigh) {
-  const t = thigh * 16 + 4;
-  const p = BONE.PELVIS * 16;
-  return Math.atan2(m[t] * m[p + 8] + m[t + 1] * m[p + 9] + m[t + 2] * m[p + 10], Math.max(0.1, m[t] * m[p + 4] + m[t + 1] * m[p + 5] + m[t + 2] * m[p + 6]));
 }
 
 const FACE = {};
@@ -136,7 +126,7 @@ export class FighterView {
     this.line = this.#mesh(look.line, this.mats.line);
     this.stumps = null;
     this.quality = quality;
-    this.aid = null; // bandages, moustache and monocle: made when first needed
+    this.aid = null; // bandages and splints: made when first needed
     this.suit = null; // armour
     this.suitKey = 0;
     this.loose = [];
@@ -164,11 +154,10 @@ export class FighterView {
     this.flash = new Float32Array(PART_COUNT);
     this.blink = 1 + this.seed * 0.3;
     this.open = [-1, -1];
-    this.hair = look.key === 'mohawk';
+    this.hair = SNUG.has(look.key);
+    this.stare = look.key === 'pigeon' ? 0.45 : 1; // rubber eyes never look sleepy
     // Swinging cloth, each as angle and speed about x and then z.
     this.tie = new Float32Array(4);
-    this.cape = new Float32Array(4);
-    this.tails = [new Float32Array(4), new Float32Array(4)];
     this.hat = new Float32Array(6); // the same, then height and speed of a hop
     this.was = new Float32Array(9).fill(NaN); // last places of head, chest and pelvis
     this.go = new Float32Array(9); // their speeds, smoothed
@@ -244,10 +233,10 @@ export class FighterView {
     this.steel[1].geometry = next.line;
   }
 
-  /** Bandages on whatever has been seen to, and the face of a stiff upper lip. */
+  /** Bandages on whatever has been seen to. */
   #aid(f, m, kit) {
     const mended = f.mended | 0;
-    let show = f.nerve > 0 ? 1 << 12 : 0;
+    let show = 0;
     for (let r = 0; r < REGION_COUNT; r++) {
       const part = r < 3 ? 0 : r * 2 - 3;
       const gone = r ? part && f.off & (1 << part) : f.off & 1;
@@ -263,10 +252,8 @@ export class FighterView {
       this.dressed = show;
       if (this.aid) for (const a of this.aid) a.visible = show !== 0;
       for (let i = 0; i < 11; i++) if (!(show & (1 << i))) hide(m, BONE.BAND + i);
-      if (!(show & (1 << 12))) hide(m, BONE.LIP);
     }
     if (!show) return;
-    if (show & (1 << 12)) attach(m, BONE.LIP);
     for (let i = 0; i < 11; i++) {
       if (!(show & (1 << i))) continue;
       // Whoever wears armour is bandaged over it.
@@ -613,7 +600,7 @@ export class FighterView {
     this.pupil += (e.pupil - this.pupil) * k;
 
     this.blink -= dt;
-    let shut = this.lid;
+    let shut = this.lid * this.stare;
     if (this.blink < 0.13 && f.alive && !f.stun) {
       shut = Math.max(shut, 1 - Math.abs(this.blink - 0.065) / 0.065);
       if (this.blink < 0) this.blink = 1.4 + ((time * 13.7) % 1) * 3.2;
@@ -664,7 +651,7 @@ export class FighterView {
     attach(m, BONE.MOUTH + e.mouth, turn(0, 0, 0, 1, gape, 1));
   }
 
-  /** Coat tails, capes, ties and hats lag behind the body. */
+  /** Pendants and hats lag behind the body. */
   #cloth(f, m, dt, kit) {
     const h = Math.min(dt, 0.05);
     const { was, go, hat } = this;
@@ -681,22 +668,11 @@ export class FighterView {
     }
     const limp = f.down || !f.alive;
     swing(this.tie, m, BONE.CHEST, go, CLOTH.tie, limp ? -0.15 : CLOTH.tie.lo, 0, h);
-    // Armour holds the tie down, and pushes out what hangs over the back.
+    // Armour covers the pendant.
     if (kit[1]) hide(m, BONE.TIE);
     else attach(m, BONE.TIE, turn(this.tie[0], 0, this.tie[2]));
     if (kit[0] === 1 && !(f.off & 1)) copy(m, BONE.COLLAR, BONE.JOINT);
     else attach(m, BONE.COLLAR);
-    const back = kit[1] > 1 ? -0.028 : 0;
-    let kick = 0;
-    for (let s = 0; s < 2; s++) {
-      // A thigh that swings back takes the coat tail along instead of poking through it.
-      const push = f.off & (1 << (7 + s * 2)) ? 0 : clamp(behind(m, 7 + s * 2), 0, 1.2);
-      kick = Math.max(kick, push);
-      swing(this.tails[s], m, BONE.PELVIS, go, CLOTH.tail, push * 0.9, limp ? Math.max(0.12, push) : CLOTH.tail.hi, h);
-      attach(m, BONE.TAIL + s, turn(this.tails[s][0], 0, this.tails[s][2]), 0, 0, back);
-    }
-    swing(this.cape, m, BONE.CHEST, go, CLOTH.cape, kick * 0.22, limp ? 0.12 : CLOTH.cape.hi, h);
-    attach(m, BONE.CAPE, turn(this.cape[0], 0, this.cape[2]), 0, 0, back);
 
     // The hat leans against every change of speed, and jumps when its owner is hit on the head.
     const give = this.hair ? 0.4 : 1;

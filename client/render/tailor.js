@@ -1,4 +1,4 @@
-// Cuts the characters out of grids of points: rounded shapes laid round the physics capsules, thin
+// Cuts the characters out of grids of points: rounded shapes laid round the physics capsules, down quilting, thin
 // pieces sewn on top of them, and a matching hull for the ink line. Works on top of the kit's Batch.
 //
 // Colours are given by palette name ('main', 'skin', 'boot'...), not as hex values. One cut can then
@@ -367,6 +367,85 @@ export class Cloth extends Batch {
   }
 
   /**
+   * Down quilting: a tube round a Form whose surface swells between seams. seams: heights from bottom to top.
+   *   puff   [lift at a seam, lift between two], or (y) => such a pair     pucker   how much the cloth gathers at the seams
+   *   arc    [from, to] leaves the tube open
+   */
+  quilt(form, seams, puff, color, o = {}) {
+    const [a0, a1] = o.arc || [-Math.PI, Math.PI];
+    const closed = !o.arc;
+    const n = Math.round(this.sides(o.seg || 20) / 2) * 2; // even, because every other column is gathered
+    const angles = Array.from({ length: closed ? n : n + 1 }, (_, i) => a0 + (i / n) * (a1 - a0));
+    const rows = [];
+    const hard = [];
+    const ys = [];
+    const swell = typeof puff === 'function' ? puff : () => puff;
+    const add = (y, k) => {
+      const [lo, hi] = swell(y);
+      const [, w, f, b, q, z, x] = form.at(y);
+      const row = [];
+      angles.forEach((a, i) => {
+        const l = lo + (hi - lo) * k * (i % 2 ? 1 : 1 - (o.pucker ?? 0.16));
+        row.push(...around([y + (o.dip ? o.dip(a, y) : 0), w + l, f + l, b + l, q, z, x], a));
+      });
+      rows.push(row);
+      ys.push(y);
+    };
+    for (let i = 0; i < seams.length - 1; i++) {
+      const h = seams[i + 1] - seams[i];
+      if (i) hard.push(rows.length);
+      add(seams[i], 0);
+      for (const [t, k] of [[0.16, 0.7], [0.58, 1]]) add(seams[i] + h * t, k);
+    }
+    add(seams[seams.length - 1], 0);
+    // Dark in the seams.
+    const deep = (x, y) => {
+      let d = 1;
+      for (const s of seams) d = Math.min(d, Math.abs(y - s));
+      return 0.5 + 0.5 * Math.min(1, d / 0.009);
+    };
+    const uv = o.wear && [[...angles, a1].map((a) => a * o.wear[1]), ys.map((y) => o.wear[0] - y)];
+    return this.grid(rows, color, { base: closed && 'round', top: closed && 'round', tint: o.dip ? undefined : deep, ...o, hard, closed, uv });
+  }
+
+  /**
+   * Something pulled over a head: skins a Form from height y0 to y1 and leaves a hole at the front.
+   * hole = { y, h, w, n }: its middle, half height, half width as an angle, and how square it is.
+   * wear: where wounds are measured from, by default as on a head.
+   * Returns `edge(t)`: the hole's outline as [angle, height], once round for t from 0 to 1.
+   */
+  cowl(form, y0, y1, hole, color, o = {}) {
+    const { y, h, w, n: q = 2.4 } = hole;
+    const n = this.sides(o.seg || 18);
+    const gap = (v) => w * Math.max(0, 1 - Math.min(1, Math.abs(v - y) / h) ** q) ** (1 / q);
+    const levels = [y0, ...form.rings.map((r) => r[0]).filter((v) => v > y0 + 0.01 && v < y1 - 0.004 && Math.abs(v - y) > h + 0.012), y1];
+    for (let i = 0; i <= 8; i++) {
+      const v = y + h * Math.sin((i / 8 - 0.5) * Math.PI);
+      if (v > y0 + 0.004 && v < y1 - 0.004) levels.push(v);
+    }
+    levels.sort((a, b) => a - b);
+    const rows = levels.map((v) => {
+      const g = gap(v);
+      return Array.from({ length: n + 1 }, (_, i) => form.point(g + (i / n) * (TAU - 2 * g), v, o.lift || 0)).flat();
+    });
+    // Closed at the crown.
+    const last = rows[rows.length - 1];
+    const mid = [0, 1, 2].map((k) => last.reduce((sum, v, i) => sum + (i % 3 === k ? v : 0), 0) / (n + 1));
+    mid[1] += 0.002;
+    rows.push(Array.from({ length: n + 1 }, () => mid).flat());
+    const wear = o.wear || [1.86, 0.15];
+    this.grid(rows, color, { ...o, uv: [Array.from({ length: n + 1 }, (_, i) => (i / n) * TAU * wear[1]), [...levels, y1].map((v) => wear[0] - v)] });
+    const edge = (t) => {
+      const a = t * TAU;
+      const s = Math.sin(a);
+      const c = Math.cos(a);
+      const r = (Math.abs(s) ** q + Math.abs(c) ** q) ** (-1 / q);
+      return [s * r * w, y + c * r * h];
+    };
+    return edge;
+  }
+
+  /**
    * A band of cloth round a Form from height y0 to y1, standing `lift` off it: belts, cuffs, hems, collars.
    * `mids` adds rows in between so that a tall band follows a curved body; `arc` leaves it open.
    */
@@ -441,7 +520,9 @@ export class Cloth extends Batch {
     const c = Math.max(0, (rows[0].length / 6) | 0) - 1;
     const at = (i, j) => rows[i].slice(j * 3, j * 3 + 3);
     let score = 0;
-    for (let i = r; i < Math.min(rows.length - 1, r + 2); i++) {
+    // A ribbon that zigzags folds over itself at its corners, so all of it is asked.
+    const ribbon = rows[0].length === 6;
+    for (let i = ribbon ? 0 : r; i < (ribbon ? rows.length - 1 : Math.min(rows.length - 1, r + 2)); i++) {
       for (let j = Math.max(0, c); j < Math.min(rows[0].length / 3 - 1, c + 2); j++) {
         const p = at(i, j);
         const u = at(i, j + 1);

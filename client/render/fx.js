@@ -12,9 +12,9 @@ import { Tells } from './fx/tells.js';
 import { Toolbox } from './fx/toolbox.js';
 import { Trails } from './fx/trails.js';
 
-const HEALING = 1.1; // seconds that a cup of tea sparkles
+const HEALING = 1.1; // seconds that a doner sparkles
 /** Light of each gun going off: power, seconds. */
-const GUN_LIGHT = { pistol: [5, 0.06], smg: [3.5, 0.045], shotgun: [8, 0.08], musket: [9, 0.1], rocket: [8, 0.12] };
+const GUN_LIGHT = { pistol: [5, 0.06], smg: [3.5, 0.045], shotgun: [8, 0.08], rocket: [8, 0.12] };
 /** What a piece of armour is made of, by its sound. */
 const soundOf = (slot, piece) => STUFF[GEAR[SLOTS[slot]]?.[piece]?.stuff || 'padding'].sound;
 const STILL = [0, 0, 0];
@@ -217,13 +217,13 @@ export class Fx {
   #shot(e, f, mine) {
     bangs.muzzle(this.box, e, f);
     const key = WEAPON_LIST[e.w]?.key;
-    const [power, seconds] = GUN_LIGHT[key] || GUN_LIGHT.pistol;
-    this.#flash(e.p, '#ffc879', power, seconds);
+    // A crossbow gives no light.
+    if (key !== 'musket') this.#flash(e.p, '#ffc879', ...(GUN_LIGHT[key] || GUN_LIGHT.pistol));
     if (!mine) return;
     BACK[0] = -e.d[0];
     BACK[1] = -e.d[1];
     BACK[2] = -e.d[2];
-    this.shake.kick({ smg: 0.007, pistol: 0.014, shotgun: 0.04, musket: 0.038, rocket: 0.03 }[key] ?? 0.012, BACK);
+    this.shake.kick({ smg: 0.007, pistol: 0.014, shotgun: 0.04, musket: 0.022, rocket: 0.03 }[key] ?? 0.012, BACK);
   }
 
   #boom(e) {
@@ -267,9 +267,10 @@ export class Fx {
       if (b.air && this.air.get(b.pid) === false) moves.takeOff(box, b.p);
       this.air.set(b.pid, b.air);
     }
-    box.update(dt, this.stage.h * this.stage.renderer.getPixelRatio());
     const me = view.me >= 0 ? view.fighters.find((f) => f.id === view.me) : null;
-    this.fog.update(view, me ? Math.hypot(me.pos[3] - box.eye.p[0], me.pos[4] - box.eye.p[1], me.pos[5] - box.eye.p[2]) : 2.5);
+    const lamp = this.fog.update(view, me ? Math.hypot(me.pos[3] - box.eye.p[0], me.pos[4] - box.eye.p[1], me.pos[5] - box.eye.p[2]) : 2.5, box, me);
+    if (lamp) this.#flash(lamp.p, '#2f7dff', lamp.power, lamp.seconds);
+    box.update(dt, this.stage.h * this.stage.renderer.getPixelRatio());
     this.shake.update(dt);
   }
 }

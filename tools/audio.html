@@ -54,7 +54,7 @@ const EVENTS = {
   'heavy cut': { k: 'hit', f: 1, by: 0, part: 1, w: w('axe'), kind: 'cut', dmg: 60, h: 1 },
   'cut to the neck': { k: 'hit', f: 1, by: 0, part: 0, w: w('sword'), kind: 'cut', dmg: 40, h: 0, neck: 1 },
   stab: { k: 'hit', f: 1, by: 0, part: 1, w: w('pike'), kind: 'stab', dmg: 25, h: 0 },
-  'bat for six': { k: 'hit', f: 1, by: 0, part: 0, w: w('bat'), kind: 'blunt', dmg: 45, h: 1 },
+  'bat, full swing': { k: 'hit', f: 1, by: 0, part: 0, w: w('bat'), kind: 'blunt', dmg: 45, h: 1 },
   'bat tap': { k: 'hit', f: 1, by: 0, part: 1, w: w('bat'), kind: 'blunt', dmg: 16, h: 0 },
   punch: { k: 'hit', f: 1, by: 0, part: 0, w: 0, kind: 'punch', dmg: 8, h: 0 },
   dropkick: { k: 'hit', f: 1, by: 0, part: 1, w: 0, kind: 'kick', dmg: 20, h: 1 },
@@ -76,7 +76,7 @@ const EVENTS = {
   'headbutt through a guard': { k: 'butt', f: 1, by: 0, s: 1 },
   'two headbutts': { k: 'butt', f: 1, by: 0, s: 2 },
   winded: { k: 'winded', f: 1, by: 0 },
-  'stiff upper lip': { k: 'nerve', f: 0 },
+  hyped: { k: 'nerve', f: 0 },
   bandaged: { k: 'aid', f: 0, j: 0, r: 3 },
   ...Object.fromEntries(['TENDON_ARM_R', 'BONE_ARM_R', 'RIBS', 'LUNG', 'GUT', 'THROAT'].map((key) => [`injury: ${key.toLowerCase()}`, { k: 'injury', f: 1, by: 0, j: WOUND[key], r: 0, s: 0 }])),
   'armour: padding': { k: 'armour', f: 1, by: 0, r: 1, w: 2 },
@@ -88,18 +88,20 @@ const EVENTS = {
   disarmed: { k: 'disarm', f: 1, w: w('sword') },
   revolver: { k: 'shot', f: 0, w: w('pistol') },
   'sawn-off': { k: 'shot', f: 0, w: w('shotgun') },
-  'tommy gun': { k: 'shot', f: 0, w: w('smg') },
-  musket: { k: 'shot', f: 0, w: w('musket') },
-  'firework launcher': { k: 'shot', f: 0, w: w('rocket') },
+  'machine pistol': { k: 'shot', f: 0, w: w('smg') },
+  crossbow: { k: 'shot', f: 0, w: w('musket') },
+  'firework rocket': { k: 'shot', f: 0, w: w('rocket') },
   click: { k: 'dry', f: 0 },
   'bullet on wall': { k: 'spark', n: [0, 1, 0], w: w('pistol'), kind: 'shot' },
   'blade on wall': { k: 'spark', n: [0, 1, 0], w: w('sword'), kind: 'blade' },
+  'bolt on wall': { k: 'spark', n: [0, 1, 0], w: w('musket'), kind: 'shot' },
+  'disc cutter on a guard': { k: 'block', f: 0, by: 1, w: w('trimmer'), h: 0, s: 0 },
   firework: { k: 'boom', r: 2.6, w: w('rocket') },
   kettle: { k: 'boom', r: 2.6, w: w('kettle') },
   throw: { k: 'throw', f: 0, w: w('axe') },
   stick: { k: 'stick', w: w('axe') },
   grab: { k: 'grab', f: 0, w: w('sword') },
-  tea: { k: 'tea', f: 0 },
+  doner: { k: 'tea', f: 0 },
   leap: { k: 'leap', f: 0 },
   land: { k: 'land', f: 0, v: 6 },
   step: { k: 'step', f: 1, v: 5 },
@@ -112,8 +114,8 @@ const EVENTS = {
   spawn: { k: 'spawn', f: 0 },
   'side pad': { k: 'pad', w: w('bat'), set: 'side' },
   'power pad': { k: 'pad', w: w('rocket'), set: 'power' },
-  'tea pad': { k: 'pad', w: -1, set: 'tea' },
-  fog: { k: 'fog' },
+  'doner pad': { k: 'pad', w: -1, set: 'tea' },
+  'the feds': { k: 'fog' },
   poop: { k: 'poop' },
   splat: { k: 'splat' },
   ...Object.fromEntries(['train-soon', 'train', 'bridge-soon', 'bridge-up', 'bridge-down', 'hands', 'bong'].map((key) => [key, { k: 'cue', key }])),
@@ -144,7 +146,7 @@ function playEvent(e) {
 }
 
 group('Music', [...Object.keys(TRACKS), null].map((track) => [track || 'silence', () => sound.music(track)]));
-group('Announcer', ['Fight!', 'Last orders!', 'Mind the gap. The next train does not stop here.'].map((line) => [line, () => sound.say(line)]));
+group('Announcer', ['Fight!', 'The feds are here. Get inside the tape.', 'Mind the gap. The next train does not stop here.'].map((line) => [line, () => sound.say(line)]));
 group('Events, as the game sends them', Object.entries(EVENTS).map(([name, e]) => [name, () => playEvent(e)]));
 group('Menus', Object.keys(SOUNDS).filter((k) => k.startsWith('ui.')).map((k) => [k.slice(3), () => sound.ui(k.slice(3))]));
 

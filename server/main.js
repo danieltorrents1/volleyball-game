@@ -111,7 +111,7 @@ export async function main(words) {
   const stop = async () => {
     if (leaving) process.exit();
     leaving = true;
-    console.log('\nThat is closing time. Thanks for playing.');
+    console.log('\nThat is it for tonight. Get home safe.');
     await server.close();
     process.exit();
   };

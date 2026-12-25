@@ -52,7 +52,7 @@ export class Results {
     this.wait = el('p.wait');
     this.node = el('section.screen.results', { 'aria-label': 'Results' },
       el('div.panel', null,
-        el('div.body', null, this.plate, this.awards, this.tables.map((t) => t.node)),
+        el('div.body', null, this.plate, ui.rep.card, this.awards, this.tables.map((t) => t.node)),
         el('footer', null, el('button.icon', { 'aria-label': 'Leave', title: 'Leave', onclick: () => ui.openLeave() }, glyph('back')), this.again, this.back, this.wait)));
   }
 

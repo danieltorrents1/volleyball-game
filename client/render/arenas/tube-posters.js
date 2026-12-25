@@ -42,12 +42,12 @@ function rays(c, x, y, r, n, color) {
 function glue(c, w, h) {
   plain(c, w, h, '#f0b429');
   rays(c, w * 0.2, h * 0.6, w, 12, '#f7c64a');
-  // An arm in a pinstripe sleeve, freshly stuck back on.
+  // An arm in a tracksuit sleeve, freshly stuck back on.
   c.save();
   c.translate(w * 0.17, h * 0.99);
   c.rotate(0.1);
   shape(c, '#2c3a63', path([[-34, 10], [-30, -78], [30, -78], [36, 10]]), INK, 4);
-  for (const x of [-18, -4, 10, 22]) line(c, '#5c6da0', 2, [[x, 8], [x * 0.9, -76]]);
+  for (const x of [12, 23]) line(c, CREAM, 5, [[x, 8], [x * 0.9, -76]]);
   shape(c, '#fff7e6', (p) => pill(p, -34, -94, 68, 22, 5), INK, 4);
   shape(c, '#f3b98f', path([[-20, -92], [-22, -124], [-34, -150], [-30, -176], [14, -182], [24, -160], [20, -92]]), INK, 4);
   shape(c, '#f3b98f', (p) => pill(p, -10, -214, 20, 46, 10), INK, 4);
@@ -91,7 +91,7 @@ function seaside(c, w, h) {
   line(c, '#3d4a55', 6, [[w * 0.62, h * 0.47], [w, h * 0.47]]);
   for (let i = 0; i < 6; i++) line(c, '#3d4a55', 4, [[w * (0.64 + i * 0.066), h * 0.47], [w * (0.64 + i * 0.066), h * 0.62]]);
   shape(c, '#3d4a55', path([[w * 0.7, h * 0.46], [w * 0.7, h * 0.36], [w * 0.76, h * 0.29], [w * 0.82, h * 0.36], [w * 0.82, h * 0.46]]));
-  // A gentleman enjoying himself.
+  // Somebody enjoying himself, in a cap.
   c.save();
   c.translate(w * 0.24, h * 0.86);
   line(c, INK, 6, [[-34, 12], [26, -46]]);
@@ -99,8 +99,8 @@ function seaside(c, w, h) {
   shape(c, '#c0332f', path([[-24, -44], [-8, -50], [34, -2], [18, 6]]), INK, 3.5);
   shape(c, '#2c3a63', path([[-20, -48], [4, -56], [24, -18], [44, -14], [42, 0], [6, 2]]), INK, 3.5);
   shape(c, '#f3b98f', (p) => p.arc(-14, -64, 13, 0, 7), INK, 3.5);
-  shape(c, INK, (p) => p.arc(-15, -69, 13, Math.PI, 0));
-  line(c, INK, 5, [[-34, -68], [6, -70]]);
+  shape(c, '#ffd84a', (p) => p.arc(-15, -68, 14, Math.PI, 0), INK, 3);
+  line(c, INK, 5, [[-38, -66], [-12, -69]]);
   line(c, INK, 4, [[10, -30], [16, -104]]);
   shape(c, '#22252f', (p) => {
     p.moveTo(-42, -96);
@@ -185,48 +185,33 @@ function musical(c, w, h) {
   words(c, '\u201cIT ENDED\u201d  \u2605\u2605', w / 2, h * 0.935, w * 0.7, h * 0.045, '#ffd84a', NARROW);
 }
 
-function tea(c, w, h) {
-  plain(c, w, h, '#d8523f');
-  shape(c, '#e4705a', (p) => p.arc(w / 2, h * 0.52, w * 0.46, 0, 7));
-  for (const [x, k] of [[0.38, 1], [0.52, -1], [0.66, 1]]) {
-    c.strokeStyle = CREAM;
-    c.lineWidth = 6;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.moveTo(w * x, h * 0.42);
-    c.bezierCurveTo(w * (x + 0.08 * k), h * 0.38, w * (x - 0.08 * k), h * 0.34, w * x, h * 0.295);
-    c.stroke();
-  }
-  // A cup with legs, because that is what tea does.
-  line(c, INK, 10, [[w * 0.42, h * 0.66], [w * 0.36, h * 0.78]]);
-  line(c, INK, 10, [[w * 0.56, h * 0.66], [w * 0.64, h * 0.75]]);
-  shape(c, INK, path([[w * 0.38, h * 0.765], [w * 0.39, h * 0.8], [w * 0.22, h * 0.8], [w * 0.26, h * 0.775]]));
-  shape(c, INK, path([[w * 0.6, h * 0.745], [w * 0.66, h * 0.735], [w * 0.8, h * 0.735], [w * 0.76, h * 0.765], [w * 0.64, h * 0.775]]));
-  c.strokeStyle = INK;
-  c.lineWidth = 15;
-  c.beginPath();
-  c.arc(w * 0.77, h * 0.535, w * 0.09, -1.7, 1.8);
-  c.stroke();
-  c.strokeStyle = CREAM;
-  c.lineWidth = 7;
-  c.stroke();
-  shape(c, CREAM, (p) => {
-    p.moveTo(w * 0.17, h * 0.45);
-    p.lineTo(w * 0.79, h * 0.45);
-    p.quadraticCurveTo(w * 0.78, h * 0.68, w * 0.48, h * 0.68);
-    p.quadraticCurveTo(w * 0.18, h * 0.68, w * 0.17, h * 0.45);
+function trainers(c, w, h) {
+  plain(c, w, h, '#2a2350');
+  rays(c, w / 2, h * 0.5, h, 9, '#362c68');
+  shape(c, '#ff4f9a', (p) => p.arc(w / 2, h * 0.49, w * 0.4, 0, 7));
+  // One chunky trainer, floating on its own bubbles.
+  c.save();
+  c.translate(w * 0.49, h * 0.52);
+  c.rotate(-0.14);
+  c.scale(w / 150, w / 150);
+  shape(c, '#38e0b0', (p) => {
+    p.moveTo(-54, 12);
+    p.lineTo(-58, -38);
+    p.quadraticCurveTo(-42, -52, -20, -44);
+    p.quadraticCurveTo(-8, -20, 24, -14);
+    p.quadraticCurveTo(62, -8, 58, 14);
+    p.closePath();
   }, INK, 4);
-  shape(c, '#a35a26', (p) => p.ellipse(w * 0.48, h * 0.452, w * 0.27, h * 0.022, 0, 0, 7), INK, 3);
-  shape(c, INK, (p) => p.arc(w * 0.4, h * 0.545, 3.6, 0, 7));
-  shape(c, INK, (p) => p.arc(w * 0.56, h * 0.545, 3.6, 0, 7));
-  c.strokeStyle = INK;
-  c.lineWidth = 3;
-  c.beginPath();
-  c.arc(w * 0.48, h * 0.57, 9, 0.3, 2.84);
-  c.stroke();
-  words(c, 'TEA', w / 2, h * 0.16, w * 0.8, h * 0.17, CREAM, { outline: INK, line: 8 });
-  words(c, 'GROWS YOUR', w / 2, h * 0.865, w * 0.8, h * 0.055, CREAM);
-  words(c, 'LEGS BACK', w / 2, h * 0.94, w * 0.8, h * 0.055, CREAM);
+  shape(c, '#1fa883', path([[-55, 10], [-56, -16], [-30, -12], [-22, 10]]), INK, 3);
+  for (const k of [0, 1]) line(c, CREAM, 5, [[2 + k * 12, 8], [-6 + k * 12, -12]]);
+  for (let i = 0; i < 3; i++) line(c, CREAM, 4.5, [[-14 + i * 11, -28 + i * 6], [-24 + i * 11, -20 + i * 6]]);
+  shape(c, CREAM, (p) => pill(p, -62, 8, 126, 22, 11), INK, 4);
+  for (let i = 0; i < 5; i++) shape(c, i % 2 ? '#ff4f9a' : '#7fe3ff', (p) => p.arc(-46 + i * 23, 20, 6.5, 0, 7), INK, 2.5);
+  c.restore();
+  for (const [x, y, r] of [[0.2, 0.7, 7], [0.34, 0.75, 4], [0.62, 0.72, 9], [0.82, 0.66, 5], [0.76, 0.76, 4]]) shape(c, '#7fe3ff', (p) => p.arc(w * x, h * y, r, 0, 7), INK, 2.5);
+  words(c, 'BUBBLES', w / 2, h * 0.14, w * 0.88, h * 0.14, '#ffd84a', { outline: INK, line: 8 });
+  words(c, 'SO FRESH YOU WILL', w / 2, h * 0.865, w * 0.84, h * 0.05, CREAM);
+  words(c, 'WANT YOUR FEET BACK', w / 2, h * 0.94, w * 0.84, h * 0.05, CREAM);
 }
 
 function lost(c, w, h) {
@@ -455,21 +440,20 @@ function windows(c, w, h) {
     c.arc(0, -41, 13, 0, 7);
     c.fill();
     c.fillRect(-5, -32, 10, 10);
-    if (kind === 'bowler') {
+    if (kind === 'cap') {
       c.beginPath();
       c.arc(0, -47, 12.5, Math.PI, 0);
       c.fill();
-      c.fillRect(-19, -48, 38, 4);
-    } else if (kind === 'topper') {
-      c.fillRect(-10, -72, 20, 26);
-      c.fillRect(-18, -49, 36, 4);
-    } else if (kind === 'knight') {
-      c.fillRect(-13, -56, 26, 24);
-      c.fillStyle = '#ffd98a';
-      c.fillRect(-9, -45, 18, 3);
-      c.fillStyle = '#54384a';
+      c.fillRect(-2, -48, 25, 4);
+    } else if (kind === 'bucket') {
       c.beginPath();
-      c.ellipse(4, -62, 5, 12, 0.7, 0, 7);
+      for (const [x1, y1] of [[-10, -60], [10, -60], [13, -48], [21, -42], [-21, -42], [-13, -48]]) c.lineTo(x1, y1);
+      c.fill();
+    } else if (kind === 'hood') {
+      c.beginPath();
+      c.moveTo(-20, -18);
+      c.quadraticCurveTo(-22, -58, 2, -61);
+      c.quadraticCurveTo(20, -56, 19, -18);
       c.fill();
     } else if (kind === 'bun') {
       c.beginPath();
@@ -484,7 +468,7 @@ function windows(c, w, h) {
     }
     c.restore();
   };
-  const crowd = [['bowler', 'paper'], ['bun', 'phone', 'topper'], ['knight', 'bowler'], ['phone', 'paper', 'bun']];
+  const crowd = [['cap', 'paper'], ['bun', 'phone', 'bucket'], ['hood', 'cap'], ['phone', 'paper', 'bun']];
   let n = 0;
   // Each carriage: window, doors, two windows, doors, window.
   for (const [x0, kind] of [[0.02, 'w'], [0.185, 'd'], [0.345, 'w'], [0.515, 'w'], [0.685, 'd'], [0.845, 'w']]) {
@@ -519,7 +503,7 @@ export const PICTURES = {
   seaside: [2.8, 1.5, seaside, 150],
   gravy: [1, 1.5, gravy, 150],
   musical: [1, 1.5, musical, 150],
-  tea: [1, 1.5, tea, 150],
+  tea: [1, 1.5, trainers, 150], // (the key names the place on the wall)
   lost: [1, 1.5, lost, 150],
   lawyers: [1, 1.5, lawyers, 150],
   cereal: [1, 1.5, cereal, 150],

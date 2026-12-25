@@ -6,12 +6,12 @@ const RUN = 8; // seconds within which another perfect parry belongs to the same
 const EARSHOT = 11; // metres from the camera
 
 const LINES = {
-  run: ['Immaculate.', 'Read like a menu.', 'Textbook. Do it again.', 'Somebody has been practising.'],
-  counter: ['Beg your pardon.', 'After you. No, after me.', 'Right back at you.', 'Return to sender.'],
-  clonk: ['Great minds.', 'Two heads. No better.', 'Coconuts, anyone?'],
-  heart: ['Straight to the heart.', 'Heartfelt.', 'That one was personal.'],
-  cold: ['Out cold.', 'Lights out.', 'Night night.', 'Call me at tea time.'],
-  six: ['That is six!', 'Over the boundary!', 'Out of the ground!'],
+  run: ['Read him like a text.', 'Clean. Do that again.', 'Nah, that is levels.', 'Somebody has been practising.'],
+  counter: ['Say less.', 'Have that back.', 'Not today, bruv.', 'Return to sender.'],
+  clonk: ['Great minds.', 'Two heads. No better.', 'Both of you. Really.'],
+  heart: ['Straight to the heart.', 'Okay, that was personal.', 'Bit deep, that.'],
+  cold: ['Out cold.', 'Lights out.', 'Night night.', 'Somebody call his nan.'],
+  park: ['Out of the park!', 'That is on the roof now.', 'You are not getting that back.'],
 };
 
 export class Commentary {
@@ -44,7 +44,7 @@ export class Commentary {
     if (e.k === 'butt') return e.s === 2 ? 'clonk' : '';
     if (e.k !== 'die') return '';
     if (e.how === 'heart' || e.how === 'cold') return e.how;
-    return e.head && e.how === 'blunt' ? 'six' : '';
+    return e.head && e.how === 'blunt' ? 'park' : '';
   }
 
   /** Counts perfect parries. Anything less ends the run. */

@@ -5,7 +5,7 @@
 //   depth     red = how deep a pixel lies inside the shape, green = how much light it gets, blue = when it burns
 //             away. The shader finds the outline itself, so smoke can dissolve and keep a crisp ink line.
 // STAINS (lit, flat on the floor) hold red = tone (0 ink, 0.5 the stain's own colour, 1 white) and
-// green = cover, so one splat can be blood, tea or whitewash.
+// green = cover, so one splat can be blood, water or whitewash.
 import { INK, seeded } from '../kit.js';
 
 export const SIZE = 1024;
@@ -261,29 +261,91 @@ function feather(c, w, h) {
   c.stroke();
 }
 
-/** What is left of whoever fell off the bus. */
-function bowler(c, w, h) {
+/** What is left of whoever fell off the bus: one chunky trainer, box fresh until now. */
+function trainer(c, w, h) {
+  const X = (v) => v * w;
+  const Y = (v) => v * h;
+  const upper = () => {
+    c.beginPath();
+    c.moveTo(X(0.12), Y(0.7));
+    c.lineTo(X(0.13), Y(0.14));
+    c.quadraticCurveTo(X(0.27), Y(0.24), X(0.42), Y(0.12));
+    c.quadraticCurveTo(X(0.55), Y(0.42), X(0.76), Y(0.46));
+    c.quadraticCurveTo(X(0.93), Y(0.5), X(0.92), Y(0.72));
+    c.closePath();
+  };
+  const sole = () => {
+    c.beginPath();
+    c.moveTo(X(0.08), Y(0.66));
+    c.lineTo(X(0.93), Y(0.66));
+    c.quadraticCurveTo(X(0.98), Y(0.92), X(0.84), Y(0.92));
+    for (const x of [0.66, 0.46, 0.26, 0.1]) c.quadraticCurveTo(X(x + 0.1), Y(0.8), X(x), Y(0.92));
+    c.quadraticCurveTo(X(0.03), Y(0.8), X(0.08), Y(0.66));
+    c.closePath();
+  };
   c.lineJoin = c.lineCap = 'round';
   c.strokeStyle = INK;
-  c.fillStyle = '#34303f';
-  c.lineWidth = w * 0.07;
+  c.lineWidth = X(0.08);
+  upper();
+  c.stroke();
+  sole();
+  c.stroke();
+  upper();
+  c.fillStyle = '#ffffff';
+  c.fill();
+  c.save();
+  c.clip();
+  c.fillStyle = '#38e0b0';
+  c.fillRect(0, 0, X(0.24), h);
+  c.fillStyle = '#ff4f9a';
   c.beginPath();
-  c.moveTo(w * 0.24, h * 0.7);
-  c.bezierCurveTo(w * 0.2, h * 0.02, w * 0.8, h * 0.02, w * 0.76, h * 0.7);
+  c.ellipse(X(0.9), Y(0.62), X(0.17), Y(0.22), 0, 0, TAU);
+  c.fill();
+  c.restore();
+  sole();
+  c.fillStyle = '#e4f222';
+  c.fill();
+  c.lineWidth = X(0.035);
+  c.beginPath();
+  for (const x of [0.4, 0.5, 0.6]) {
+    c.moveTo(X(x - 0.05), Y(0.5 + (x - 0.4) * 0.3));
+    c.lineTo(X(x + 0.05), Y(0.32 + (x - 0.4) * 0.7));
+  }
+  c.stroke();
+}
+
+/** A small bolt of lightning. */
+function zap(c, w, h) {
+  c.lineJoin = 'round';
+  c.beginPath();
+  [[0.62, 0.06], [0.16, 0.56], [0.46, 0.56], [0.34, 0.94], [0.86, 0.38], [0.54, 0.38], [0.78, 0.06]].forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x * w, y * h));
   c.closePath();
+  c.strokeStyle = INK;
+  c.lineWidth = w * 0.2;
   c.stroke();
+  c.fillStyle = '#ffffff';
   c.fill();
-  c.fillStyle = '#d8232a';
-  c.fillRect(w * 0.235, h * 0.54, w * 0.53, h * 0.14);
-  c.fillStyle = '#5d566c';
-  c.beginPath();
-  c.ellipse(w * 0.4, h * 0.3, w * 0.05, h * 0.12, 0.5, 0, TAU);
-  c.fill();
-  c.fillStyle = '#34303f';
-  c.beginPath();
-  c.ellipse(w * 0.5, h * 0.76, w * 0.43, h * 0.13, 0, 0, TAU);
-  c.stroke();
-  c.fill();
+}
+
+/** A crossbow bolt flying to the right: steel point, black shaft, loud plastic feathers. */
+function quarrel(c, w, h) {
+  const m = h * 0.5;
+  const shape = (points, color) => {
+    c.beginPath();
+    points.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x * w, m + y * h));
+    c.closePath();
+    c.stroke();
+    c.fillStyle = color;
+    c.fill();
+  };
+  c.lineJoin = 'round';
+  c.strokeStyle = LINE;
+  c.lineWidth = h * 0.16;
+  shape([[0.04, -0.09], [0.84, -0.09], [0.84, 0.09], [0.04, 0.09]], INK);
+  c.strokeStyle = INK;
+  shape([[0.8, -0.27], [0.97, 0], [0.8, 0.27]], '#dfeaf5');
+  shape([[0.04, -0.36], [0.22, -0.36], [0.31, -0.06], [0.1, -0.06]], '#e4f222');
+  shape([[0.04, 0.36], [0.22, 0.36], [0.31, 0.06], [0.1, 0.06]], '#e4f222');
 }
 
 /** A tongue of water: broad foot at the bottom, curling tip at the top. */
@@ -802,7 +864,9 @@ const spriteList = {
   muzzleA: [176, 112, muzzle([[-0.8, 0.42, 0.055], [0.8, 0.42, 0.055], [-0.36, 0.62, 0.05], [0.36, 0.62, 0.05], [0, 1, 0.085]])],
   muzzleB: [192, 176, muzzle([[-1.05, 0.46, 0.055], [1.05, 0.46, 0.055], [-0.62, 0.78, 0.06], [0.62, 0.78, 0.06], [-0.27, 0.92, 0.06], [0.27, 0.92, 0.06], [0, 1, 0.07]])],
   feather: [48, 112, feather],
-  bowler: [128, 88, bowler],
+  trainer: [128, 88, trainer],
+  zap: [48, 72, zap],
+  quarrel: [176, 40, quarrel],
   jet: [176, 72, (c, w, h) => {
     // Drawn standing up, stored lying down: things that fly along a direction point to the right.
     c.translate(w, 0);
@@ -813,14 +877,14 @@ const spriteList = {
   shieldL: [96, 112, halfShield(-1)],
   shieldR: [96, 112, halfShield(1)],
   clang: [280, 112, word('CLANG!', '#ffffff', '#8fe0ff', 5)],
-  nope: [256, 112, word('NOPE!', '#ffffff', '#ffd935', 9)],
+  nah: [208, 112, word('NAH!', '#ffffff', '#ffd935', 9)],
   bonce: [280, 112, word('BONCE!', '#fff3b0', '#ff9a2e', 3)],
   headsup: [368, 112, word('HEADS UP!', '#fff3b0', '#ff9a2e', 8)],
-  six: [192, 112, word('SIX!', '#ffffff', '#ffd935', 2)],
+  ping: [240, 112, word('PING!', '#ffffff', '#ffd935', 2)],
   gap: [448, 100, word('MIND THE GAP!', '#ffffff', '#ff5a4a', 7)],
   bong: [240, 112, word('BONG!', '#fff3b0', '#e8b53a', 12)],
   duck: [240, 112, word('DUCK!', '#ffffff', '#ff5a4a', 4)],
-  howzat: [304, 112, word('HOWZAT!', '#ffffff', '#ffd935', 6)],
+  peak: [248, 112, word('PEAK!', '#ffffff', '#ffd935', 6)],
 };
 
 const stainList = {

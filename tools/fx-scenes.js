@@ -135,6 +135,9 @@ export const SCENES = {
   hand: { f: () => [me('ready'), foe('ready')], ev: [[0.05, hit('hand', 9, { d: [0.3, 0.3, -0.9], p: [D / 2, 0.4, 0] })]] },
   sign: { f: () => [me('ready'), foe('ready')], ev: [[0.05, hit('sign', 30, { d: [-0.95, 0.2, 0], p: [D / 2, 1.5, 0] })]] },
   fog: { f: () => [me('ready'), foe('ready')], ev: [], t0: 58, length: 8 },
+  outside: { f: () => [me('ready', { p: [-5.6, 0, 1] }), foe('ready', { p: [-1.5, 0, 0.4] })], ev: [], t0: 66, length: 6, cam: { p: [-8.2, 2.3, 2.6], look: [-3, 1, 0], fov: 55 } },
+  cutter: { f: () => [me('aim', { w: 'trimmer', running: true }), foe('guard')], ev: [0.1, 0.2, 0.3, 0.4].map((t) => [t, { k: 'block', p: [0.62, 1.4, 0], d: ACROSS, f: 2, by: 1, w: id('trimmer'), h: 0 }]) },
+  bolt: { f: () => [me('aim', { w: 'musket' }), foe('ready', { p: [1.2, 0, -1.4] })], ev: [shot('musket', 0.05), [0.1, { k: 'spark', p: [1.2, 0, 0.6], n: [0, 1, 0], w: id('musket'), kind: 'shot' }]], length: 3 },
 };
 
 /** Three explosions, two limbs off and four guns going at once. */

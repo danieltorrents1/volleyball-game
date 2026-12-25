@@ -2,7 +2,7 @@
 // sound, camera and controls share. It always shows the very recent past, just far enough back that the next
 // snapshot has nearly always arrived.
 import { DT, PART_COUNT, PHASE, clamp, wrapAngle } from '../../shared/constants.js';
-import { Ground, MAPS, PADS, padDelivery, padNext } from '../../shared/maps.js';
+import { Ground, HOME, MAPS, PADS, padDelivery, padNext } from '../../shared/maps.js';
 import { ALSO, FLAG, assemble } from '../../shared/protocol.js';
 import { WEAPONS, WEAPON_LIST } from '../../shared/weapons.js';
 
@@ -33,7 +33,7 @@ export class Timeline {
     this.at = -Infinity; // the host's time that is on the screen
     this.newest = 0;
     this.view = {
-      t: 0, time: 0, dt: 0, slow: 1, map: 'pub', phase: PHASE.LOBBY, clock: 0, arms: 'all', fogStart: Infinity, me: -1, ground: new Ground(MAPS.pub), fighters: [], items: [], shots: [], pads: [], tea: [], birds: [],
+      t: 0, time: 0, dt: 0, slow: 1, map: HOME, phase: PHASE.LOBBY, clock: 0, arms: 'all', fogStart: Infinity, me: -1, ground: new Ground(MAPS[HOME]), fighters: [], items: [], shots: [], pads: [], tea: [], birds: [],
     };
   }
 

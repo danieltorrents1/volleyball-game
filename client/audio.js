@@ -4,7 +4,7 @@
 //
 //   bank      makes the sounds in the background and keeps them     studio, synth   how they are made
 //   desk      mixes what is playing                                 reactions       event -> sound
-//   loops     engines, trains, weather                              jukebox, announcer, commentary
+//   loops     engines, trains, sirens                              jukebox, announcer, commentary
 import { PART } from '../shared/constants.js';
 import { Announcer } from './audio/announcer.js';
 import { Bank } from './audio/bank.js';
@@ -21,12 +21,13 @@ const VOLUMES = { master: 1, sfx: 1, music: 0.7, voice: 1 };
 const FIRST = [
   'ui.tap', 'ui.back', 'ui.toggle', 'ui.count', 'ui.fight', /^swing/, /^block/, 'parry', 'clash', 'hit.cut', 'hit.stab', 'hit.thwack',
   'hit.punch', 'hit.deep', 'hit.fall', 'heave', 'dodge', 'duck', 'lean', 'counter', /^butt/, /^sever/, 'guard.break', 'loop.wind', 'glint', 'leap', 'land', 'down',
-  /^injury/, 'shave', 'winded', /^armour/, 'hit.neck', 'hit.tock', 'hit.kick', 'die',
+  /^injury/, 'shave', 'winded', /^armour/, 'hit.neck', 'hit.ping', 'hit.tink', 'hit.kick', 'die',
   /^gun/, 'hit.shot', /^grab/, 'dry',
 ];
 // Only heard in one arena, and only kept while that is where the game is.
 const ARENAS = {
-  pub: ['step.pub', 'air.pub', 'far.clink', 'far.cheer'],
+  estate: ['step.estate', 'air.estate', 'far.dog', 'far.moped', 'far.siren', 'far.ball', 'far.shout'],
+  pub: ['step.pub', 'air.pub', 'far.bell', 'far.knife', 'far.moped'],
   bridge: ['step.bridge', 'air.bridge', 'far.siren', 'far.gull', 'cue.siren', 'cue.clunk', 'loop.machine', 'splash.thames'],
   tube: ['step.tube', 'air.tube', 'far.drip', 'cue.chime', 'loop.rumble', 'loop.train', 'hit.train'],
   ben: ['step.ben', 'air.ben', 'far.tick', 'cue.hands', 'cue.bong', 'loop.sweep', 'hit.hand', 'chip.glass', 'spark.glass', 'splash.fall'],

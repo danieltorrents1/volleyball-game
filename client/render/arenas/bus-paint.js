@@ -61,28 +61,36 @@ function neon(c, text, x, y, w, h, color, o = {}) {
 // ------------------------------------------------------------------------------------------------
 // Billboards
 
+/** A doner in three colours of neon, steaming. */
 function cuppa(c, w, h) {
   fade(c, w, h, '#2a1450', '#4a1d5c');
   c.save();
   c.translate(w * 0.2, h * 0.56);
-  for (const x of [-22, 0, 22]) tube(c, '#7fe9ff', 5, (p) => {
-    p.moveTo(x, -34);
-    p.bezierCurveTo(x + 14, -46, x - 14, -58, x, -72);
+  for (const x of [-26, 26]) tube(c, '#7fe9ff', 5, (p) => {
+    p.moveTo(x, -50);
+    p.bezierCurveTo(x + 12, -58, x - 12, -66, x, -76);
   });
-  tube(c, '#ff5fa2', 8, (p) => {
-    p.moveTo(-46, -20);
-    p.lineTo(46, -20);
-    p.quadraticCurveTo(44, 42, 8, 42);
-    p.lineTo(-8, 42);
-    p.quadraticCurveTo(-44, 42, -46, -20);
-  });
-  tube(c, '#ff5fa2', 7, (p) => p.arc(50, 4, 15, -1.4, 1.5));
   tube(c, '#ffb347', 6, (p) => {
-    p.moveTo(-54, 56);
-    p.lineTo(54, 56);
+    p.moveTo(0, -72);
+    p.lineTo(0, -52);
+    p.moveTo(-34, 56);
+    p.lineTo(34, 56);
+  });
+  tube(c, '#ff8a4a', 8, (p) => {
+    p.moveTo(-40, -44);
+    p.quadraticCurveTo(0, -56, 40, -44);
+    p.quadraticCurveTo(38, 8, 17, 44);
+    p.lineTo(-17, 44);
+    p.quadraticCurveTo(-38, 8, -40, -44);
+  });
+  tube(c, '#ffb347', 5, (p) => {
+    for (const [y, r] of [[-22, 27], [0, 22], [22, 15]]) {
+      p.moveTo(-r, y);
+      p.quadraticCurveTo(0, y + 9, r, y - 2);
+    }
   });
   c.restore();
-  neon(c, 'CUPPA!', w * 0.7, h * 0.4, w * 0.5, h * 0.3, '#ff5fa2');
+  neon(c, 'DONER!', w * 0.7, h * 0.4, w * 0.5, h * 0.3, '#ff5fa2');
   neon(c, 'GO ON THEN', w * 0.7, h * 0.74, w * 0.46, h * 0.12, '#7fe9ff');
 }
 
@@ -97,7 +105,7 @@ function nowt(c, w, h) {
   shape(c, '#20b7c4', (p) => p.rect(-40, -46, 80, 92));
   shape(c, '#c4d6da', (p) => p.ellipse(0, -70, 34, 7, 0, 0, 7), INK, 3);
   shape(c, '#7ee7ee', path([[-40, 46], [-40, 6], [40, -26], [40, 14]]));
-  words(c, 'NOWT', 0, 2, 74, 27, '#ffffff', { outline: INK, line: 7 });
+  words(c, 'PEAK', 0, 2, 74, 27, '#ffffff', { outline: INK, line: 7 });
   c.fillStyle = 'rgba(255,255,255,0.6)';
   c.fillRect(-34, -58, 8, 112);
   c.restore();
@@ -190,8 +198,8 @@ function passenger(c, kind, x, floor, k) {
   } else if (kind === 'kebab') {
     line(c, '#4b3450', 6, [[10, -10], [16, -22]]);
     shape(c, '#c47a3a', path([[10, -36], [23, -34], [17, -14]]));
-  } else if (kind === 'crown') {
-    shape(c, '#4b3450', path([[-11, -36], [-13, -52], [-5, -45], [0, -55], [5, -45], [13, -52], [11, -36]]));
+  } else if (kind === 'hood') {
+    shape(c, '#4b3450', path([[-16, -14], [-16, -36], [-9, -46], [2, -50], [12, -44], [15, -34], [15, -14]]));
   } else if (kind === 'cone') {
     shape(c, '#e2703a', path([[-11, -38], [0, -66], [11, -38]]));
     line(c, '#f6ead0', 4, [[-6, -50], [6, -50]]);
@@ -281,7 +289,7 @@ const glimpse = (kind) => (c, w, h) => {
     shape(c, '#e0703c', path([[w * 0.3, h * 0.5], [w * 0.4, h * 0.3], [w * 0.62, h * 0.3], [w * 0.72, h * 0.5]]));
     c.fillRect(w * 0.48, h * 0.5, w * 0.06, h * 0.5);
   } else {
-    passenger(c, 'crown', w * 0.5, h, w / 40);
+    passenger(c, 'hood', w * 0.5, h, w / 40);
   }
   c.fillStyle = 'rgba(150,60,70,0.85)';
   c.fillRect(0, 0, w * 0.16, h);
@@ -301,9 +309,9 @@ export const SIGNS = {
   catInWindow: [1, 1.6, glimpse('cat'), 56],
   danceInWindow: [1, 1.6, glimpse('dance'), 56],
   lampInWindow: [1, 1.6, glimpse('lamp'), 56],
-  kingInWindow: [1, 1.6, glimpse('king'), 56],
-  topDeck: [11.2, 1, deck([['party', 'asleep'], ['kebab'], ['crown', 'horns'], ['asleep'], ['cone', 'party'], ['kebab', 'asleep'], ['horns']], true), 74],
-  lowDeck: [11.2, 1, deck([['asleep'], [], ['kebab', 'party'], ['cone'], ['asleep', 'crown'], [], ['horns', 'kebab']], false), 74],
+  hoodInWindow: [1, 1.6, glimpse('hood'), 56],
+  topDeck: [11.2, 1, deck([['party', 'asleep'], ['kebab'], ['hood', 'horns'], ['asleep'], ['cone', 'party'], ['kebab', 'asleep'], ['horns']], true), 74],
+  lowDeck: [11.2, 1, deck([['asleep'], [], ['kebab', 'party'], ['cone'], ['asleep', 'hood'], [], ['horns', 'kebab']], false), 74],
   rear: [1.5, 0.7, (c, w, h) => {
     plain(c, w, h, YELLOW);
     words(c, 'HOW\u2019S MY DRIVING?', w / 2, h * 0.32, w * 0.9, h * 0.2, INK);
@@ -322,7 +330,7 @@ export const SIGNS = {
   bap: [5, 0.62, fascia('MIND THE BAP', '#1f5a4c', '#ffe9a8'), 74],
   chips: [5, 0.62, fascia('FRY ME A RIVER', '#2456a8', '#fff6df'), 74],
   kebabylon: [5, 0.62, fascia('KEBABYLON', '#e0862a', '#2a1420'), 74],
-  sweets: [5, 0.62, fascia('DEFINITELY JUST SWEETS', '#e85c9c', '#fff6df'), 74],
+  sweets: [5, 0.62, fascia('TOO MANY SWEETS', '#e85c9c', '#fff6df'), 74],
   pies: [5, 0.62, fascia('PIE HARD', '#5b2f6e', '#ffd24a'), 74],
   adGlue: [5.4, 0.6, banner('DR BODGER\u2019S LIMB GLUE: ARE YOU MISSING SOMETHING?', '#f0b429', '#7d1f2a'), 78],
   adMoist: [5.4, 0.6, banner('MOIST! THE MUSICAL. \u201cIT ENDED\u201d', '#1f3f74', '#ffd84a'), 78],

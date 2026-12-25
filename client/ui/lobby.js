@@ -2,6 +2,7 @@
 import { BOT_LEVELS, COLORS, MAX_PLAYERS, MODES, TEAMS } from '../../shared/constants.js';
 import { KITS } from '../../shared/gear.js';
 import { MAPS } from '../../shared/maps.js';
+import { RANKS } from '../../shared/progress.js';
 import { encodeQR } from '../../shared/qr.js';
 import { ARMOURY } from '../../shared/weapons.js';
 import { choice, el, List, setClass, setText, show } from './dom.js';
@@ -122,7 +123,8 @@ class Players {
     const host = p.id === room.hostId;
     const team = room.settings.mode === 'teams' ? TEAMS[p.team]?.name : null;
     const what = r.bot ? `Bot, ${BOT_LEVELS[p.bot]?.name || 'odd'}` : p.connected === false ? 'Lost signal' : me ? (host ? 'You, the host' : 'You') : host ? 'Host' : 'Ready';
-    setText(r.info, team ? `${team}. ${what}` : what);
+    const title = r.bot || p.connected === false ? '' : `. ${RANKS[p.rank || 0].name}`;
+    setText(r.info, (team ? `${team}. ${what}` : what) + title);
     r.node.style.setProperty('--c', team ? TEAMS[p.team].hex : COLORS[p.color].hex);
     setClass(r.node, 'gone', p.connected === false);
     r.star.toggleAttribute('hidden', !host);

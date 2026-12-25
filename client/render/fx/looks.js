@@ -24,8 +24,9 @@ export const CARTRIDGE = tint('#e23a34');
 export const TIN = tint('#c3ccd8');
 export const STEEL = tint('#dfeaf5');
 export const GOLD = tint('#ffd451');
-export const LEAF = tint('#4fae3c');
 export const SOOT = tint('#2a2430');
+export const VOLT = tint('#fff02a');
+export const FED = tint('#3f8cff');
 export const HAIR = tint('#4a3226');
 export const BONE = tint('#f6efdc');
 export const BANDAGE = tint('#ffc94d');
@@ -42,6 +43,9 @@ export const FIREWORKS = [
 /** What each arena is made of: [chips, dust] by the box that was struck, or for everything else. */
 const WOOD = [tint('#a9703c'), tint('#dcc09a')];
 const PLASTER = [tint('#ece0c8'), tint('#f1e8d6')];
+const BRICK = [tint('#a5553f'), tint('#c9a184')];
+const CONCRETE = [tint('#a7a59e'), tint('#c4c3bd')];
+const ASPHALT = [tint('#4b4e5c'), tint('#9a9ca8')];
 const STONE = [tint('#c9c1b0'), tint('#ddd6c8')];
 const TILE = [tint('#f2f4ef'), tint('#e6e9e6')];
 const ROAD = [tint('#5b5d69'), tint('#c0bab2')];
@@ -49,7 +53,8 @@ const STEELWORK = [tint('#5f93bd'), tint('#c8d3dc')];
 const REDPAINT = [tint('#dc2b2f'), tint('#dccac2')];
 const ENAMEL = [tint('#f4ecd6'), tint('#eee4cc')];
 export const MATTER = {
-  pub: { any: WOOD, wall: PLASTER },
+  estate: { any: ASPHALT, wall: BRICK, table: CONCRETE, cube: CONCRETE, bench: WOOD, bins: STEELWORK },
+  pub: { any: TILE, bar: STEELWORK, table: PLASTER, booth: REDPAINT, barrel: STEELWORK },
   bridge: { any: ROAD, gate: STONE, kerb: STONE, rail: STEELWORK },
   tube: { any: STONE, wall: TILE, pillar: TILE, bench: WOOD, machine: STEELWORK, pit: ROAD, train: REDPAINT },
   ben: { any: ENAMEL, hub: [tint('#e0b54a'), tint('#eadcb0')] },
@@ -86,7 +91,12 @@ export const LOOK = {
   dizzy: look({ pic: 'star', size: 0.12, lift: 0.3, layer: 'now', color: on('#ffd935') }),
   // A warning closes in, a perfect answer opens up.
   closing: look({ pic: 'ring', size: 1, k: 0.17, lift: 0.5, layer: 'now', color: on('#ffd451') }),
-  proud: look({ pic: 'ring', way: 'flat', size: 1, k: 0.15, lift: 0.1, layer: 'now', color: on('#ffd451') }),
+  proud: look({ pic: 'ring', way: 'flat', size: 1, k: 0.12, lift: 0.1, layer: 'now', color: on('#fff02a') }),
+  zap: look({ pic: 'zap', life: [0.14, 0.3], size: [0.13, 0.2], grow: 5, turn: [-0.5, 0.5], spin: [-2, 2], drag: 3, fade: 0.2, lift: 0.4, layer: 'front', color: on('#fff02a') }),
+  // The feds: a light on a roof, and the beam that has found somebody.
+  beacon: look({ pic: 'glow', size: 1, heat: 0.5, lift: 0.4, layer: 'now' }),
+  wanted: look({ pic: 'ring', way: 'flat', size: 1, k: 0.1, lift: 0.1, layer: 'now', color: on('#ff3b2f') }),
+  search: look({ pic: 'glow', way: 'flat', size: 1, heat: 0.3, lift: 0.1, layer: 'now', color: on('#bcd8ff') }),
   whisker: look({ pic: 'crescent', way: 'along', life: 0.34, size: [0.2, 0.26], long: [0.7, 0.95], grow: 1.5, fade: 0.25, alpha: 0.8, lift: 0.5, layer: 'front' }),
   breath: look({ pic: 'streak', way: 'along', life: [0.24, 0.3], size: [0.1, 0.03], long: [0.4, 0.14], grow: 2, fade: 0.4, lift: 0.4, layer: 'front', color: on('#fff6d8') }),
   shimmer: look({ pic: 'glint', size: 0.2, heat: 0.4, lift: 0.25, layer: 'now' }),
@@ -96,8 +106,12 @@ export const LOOK = {
   wideFlame: look({ pic: 'muzzleB', way: 'along', life: 0.07, size: [0.8, 1], grow: 3, fade: 0.1, lift: 0.4, layer: 'front' }),
   muzzleStar: look({ pic: ['burstA', 'burstB'], life: 0.05, size: [0.8, 1], grow: 3, turn: 'any', fade: 0.1, lift: 0.3, layer: 'front' }),
   wisp: look({ pic: PUFFS, life: [0.35, 0.65], size: [0.08, 0.26], grow: 2.4, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], drag: 4, fall: -0.9, fade: 0.2, alpha: 0.85, matte: 1, layer: 'back', color: on('#ece8e4'), lift: 0.1 }),
+  // What a crossbow leaves instead of smoke: the string still humming, and later the bolt in the wall.
+  twang: look({ pic: 'streak', way: 'along', life: 0.2, size: [0.09, 0.02], long: [0.5, 0.62], grow: 2, fade: 0.5, lift: 0.2, layer: 'front', color: on('#ffffff') }),
+  stuck: look({ pic: 'quarrel', way: 'along', life: 2.6, size: 0.1, fade: 0.1, lift: 0.05, matte: 1 }),
   // Drawn afresh every frame while the thing they belong to exists.
   tracer: look({ pic: 'streak', way: 'along', size: 1, long: 1, lift: 0.1, layer: 'now' }),
+  quarrel: look({ pic: 'quarrel', way: 'along', size: 1, long: 1, lift: 0.12, layer: 'now' }),
   slug: look({ pic: 'glow', size: 1, heat: 0.4, lift: 0.12, layer: 'now' }),
   warning: look({ pic: 'ring', size: 1, k: 0.16, lift: 0.5, layer: 'now', color: on('#ff3b2f') }),
   danger: look({ pic: 'ring', way: 'flat', size: 1, k: 0.02, lift: 0.1, layer: 'now', color: on('#ff3b2f') }),
@@ -114,7 +128,7 @@ export const LOOK = {
   ripple: look({ pic: 'ring', way: 'flat', life: 0.9, size: [0.3, 1], grow: 2.4, k: [0.24, 0.03], fade: 0.7, lift: 0.05, layer: 'back', color: on('#eefaff') }),
   jet: look({ pic: 'jet', way: 'along', life: [0.5, 0.75], size: [0.08, 0.3], long: [0.2, 1], grow: 0, fade: 0.08, lift: 0.05, layer: 'mid', matte: 1 }),
   feather: look({ pic: 'feather', life: [1.3, 2.3], size: [0.17, 0.17], turn: 'any', spin: [-1, 1], fall: 1.5, drag: 2.6, sway: 0.1, floor: 1, fade: 0.2, lift: 0.05, matte: 1 }),
-  bowler: look({ pic: 'bowler', life: 1.7, size: 0.4, turn: [-0.3, 0.3], spin: 3.2, fall: 7, drag: 0.7, fade: 0.1, lift: 0.5, matte: 1 }),
+  trainer: look({ pic: 'trainer', life: 1.7, size: 0.34, turn: [-0.3, 0.3], spin: 3.2, fall: 7, drag: 0.7, fade: 0.1, lift: 0.5, matte: 1 }),
 
   // Kindness ------------------------------------------------------------------------------------
   twinkle: look({ pic: 'twinkle', life: [0.35, 0.7], size: [0.15, 0.04], turn: [-0.2, 0.2], fall: -1.2, drag: 1.5, fade: 0.2, lift: 0.3, color: on('#ffe27a') }),
@@ -123,7 +137,7 @@ export const LOOK = {
 
 /** Lettering, for the biggest moments only. */
 export const WORD = Object.fromEntries(
-  ['clang', 'nope', 'bonce', 'headsup', 'six', 'howzat', 'gap', 'bong', 'duck'].map((pic) => [
+  ['clang', 'nah', 'bonce', 'headsup', 'ping', 'peak', 'gap', 'bong', 'duck'].map((pic) => [
     pic,
     look({ pic, life: 0.52, size: [0.72, 1], grow: 9, turn: [0.06, 0.16], fade: 0.12, lift: 2.6, layer: 'front' }),
   ]),
@@ -145,7 +159,6 @@ export const CHIP = {
   link: solid({ life: [0.7, 1.3], size: [0.034, 0.012, 0.034], vary: 0.2, spin: 20, bounce: 0.4 }),
   brass: solid({ life: [1.4, 2.2], size: [0.026, 0.026, 0.066], vary: 0.05, spin: 24, bounce: 0.46 }),
   shell: solid({ life: [1.6, 2.4], size: [0.042, 0.042, 0.09], vary: 0.05, spin: 18, bounce: 0.42 }),
-  leaf: solid({ life: [0.8, 1.6], size: [0.06, 0.006, 0.036], vary: 0.4, fall: 5, drag: 2.6, sway: 1, spin: 10, bounce: 0 }),
 };
 
 export const RIBBON = {
@@ -154,5 +167,5 @@ export const RIBBON = {
   thrust: ribbon({ style: 'line', life: 0.12, width: [0.1, 0], alpha: 0.9 }),
   flight: ribbon({ style: 'line', life: 0.24, width: [0.07, 0], alpha: 0.85 }),
   rocket: ribbon({ style: 'smoke', life: 0.6, width: [0.1, 0.36], alpha: 0.8, rise: 0.25 }),
-  musket: ribbon({ style: 'smoke', life: 0.75, width: [0.05, 0.2], alpha: 0.85, rise: 0.2 }),
+  musket: ribbon({ style: 'line', life: 0.26, width: [0.035, 0], alpha: 0.8 }),
 };

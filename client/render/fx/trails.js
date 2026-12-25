@@ -1,10 +1,10 @@
 // Things that follow something every frame: the sweep of a blade, the glint of a wound-up blow, shots in flight,
-// thrown weapons, the hedge trimmer's fumes, the kettle coming to the boil.
+// thrown weapons, the disc cutter's fumes and sparks, the kettle coming to the boil.
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qMix, qRot } from '../../../shared/math3.js';
 import { onPart } from '../../../shared/rig.js';
 import { Batch, THREE } from '../kit.js';
-import { CHIP, GOLD, LEAF, LOOK, PLAYER, RIBBON, STEEL, WHITE, tint } from './looks.js';
+import { GOLD, LOOK, PLAYER, RIBBON, STEEL, WHITE, tint } from './looks.js';
 
 const STEP = 0.13; // radians between two joints of a swing: fine enough to look round
 const ITEM = 1e6; // ribbon numbers: fighters use their id, items and shots start further up
@@ -15,7 +15,6 @@ const TRACER = {
   pistol: [0.17, 1.2, 0.075],
   shotgun: [0.11, 0.6, 0.05],
   smg: [0.13, 0.95, 0.055],
-  musket: [0.22, 1.1, 0.1],
   rocket: [0.34, 0.5, 0.16],
 };
 const HOT = tint('#ffb52e');
@@ -156,7 +155,7 @@ export class Trails {
     sprites.add(LOOK.shimmer, P[0], P[1], P[2], 0, 0, 0, 1, ready ? GOLD.screen : WHITE.screen).shape((ready ? 0.34 : 0.2) * beat, (ready ? 0.34 : 0.2) * beat, 0.35 + 0.6 * k);
   }
 
-  /** Two-stroke fumes, and whatever is left of the hedge. */
+  /** Two-stroke fumes, and sparks off the disc even when it is only cutting air. */
   #engine(f, w, s, dt) {
     const { box } = this;
     s.acc += dt * 11 * box.many;
@@ -164,10 +163,9 @@ export class Trails {
     s.acc -= 1;
     local(-0.17, 0.06, f.wp, f.wq, P);
     box.sprites.add(LOOK.wisp, P[0], P[1], P[2], box.range(-0.3, 0.3), 0.7, box.range(-0.3, 0.3), 0.62, STEEL.screen);
-    if (box.rnd() > 0.3) return;
-    local(w.edge[0] + (w.edge[1] - w.edge[0]) * box.rnd(), 0, f.wp, f.wq, P);
-    box.under(P);
-    box.chips.add(CHIP.leaf, P[0], P[1], P[2], box.range(-1.5, 1.5), box.range(1, 2.4), box.range(-1.5, 1.5), 1, LEAF.light, box.floor.y, box.floor.index);
+    local(w.edge[1] - 0.04, 0, f.wp, f.wq, P);
+    qRot(f.wq, OFF_DISC, B);
+    box.spray(LOOK.spark, 2, P, B, 0.45, 2, 5, 0.75);
   }
 
   /** Stars going round a head that has had its guard knocked away. */
@@ -195,12 +193,16 @@ export class Trails {
       if (w.key === 'rocket') {
         if (rockets < 4) this.#rocket(rockets++, s);
         this.#sparkle(s, view.dt);
+      } else if (w.key === 'musket') {
+        // A crossbow bolt: no light of its own, only itself and a thin line through the air.
+        const long = Math.min(BOLT, 0.16 + s.v * s.age);
+        box.sprites.add(LOOK.quarrel, x - dx * long * 0.4, y - dy * long * 0.4, z - dz * long * 0.4, 0, 0, 0, 1, WHITE.screen).aim(dx, dy, dz).shape(0.15, long, 1);
+        box.ribbons.feed(SHOT + s.id, RIBBON.musket, x - dx * long, y - dy * long, z - dz * long, x - dx * long, y - dy * long, z - dz * long, threat ? INCOMING.screen : WHITE.screen, 1);
       } else {
         box.sprites.add(LOOK.tracer, x - dx * length * 0.5, y - dy * length * 0.5, z - dz * length * 0.5, 0, 0, 0, 1, color).aim(dx, dy, dz).shape(wide * 1.7, length, 0.95);
         box.sprites.add(LOOK.tracer, x - dx * length * 0.3, y - dy * length * 0.3, z - dz * length * 0.3, 0, 0, 0, 1, WHITE.screen).aim(dx, dy, dz).shape(wide * 0.8, length * 0.6, 1);
         box.sprites.add(LOOK.slug, x, y, z, 0, 0, 0, 1, color).shape(head * 2.4, head * 2.4, 0.9);
         box.sprites.add(LOOK.slug, x, y, z, 0, 0, 0, 1, WHITE.screen).shape(head, head, 1);
-        if (w.key === 'musket') box.ribbons.feed(SHOT + s.id, RIBBON.musket, x, y, z, x, y, z, LINEN.screen, 1);
       }
       if (threat && w.key !== 'smg' && w.key !== 'shotgun') {
         const size = 0.3 + Math.min(0.5, threat * 0.9);
@@ -284,6 +286,8 @@ export class Trails {
 }
 
 const CROWN = [0, 0.27, 0];
+const OFF_DISC = [0, 0.8, 0.5]; // which way a disc cutter throws its sparks
+const BOLT = 0.62; // metres
 const TURN = new THREE.Quaternion();
 
 /** How far away (in seconds) a shot is from the fighter it is going to hit or nearly hit, or 0 if it will miss. */
@@ -296,7 +300,7 @@ function aimedAt(f, s) {
   return x * x + y * y + z * z - along * along < 0.8 ? along / s.v : 0;
 }
 
-/** Remember, remember: a red paper tube, a paper nose and a stick, nose along +z. */
+/** Straight off the market: a red paper tube, a paper nose and a stick, nose along +z. */
 function rocketShape() {
   const b = new Batch();
   const lie = [Math.PI / 2, 0, 0];

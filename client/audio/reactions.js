@@ -12,36 +12,39 @@ import { landsIn } from './timing.js';
 const id = (key) => WEAPONS[key].id;
 const byWeapon = (table) => {
   const list = [];
-  for (const key in table) list[id(key)] = table[key];
+  for (const key in table) if (WEAPONS[key]) list[id(key)] = table[key];
   return list;
 };
 
 const BAT = id('bat');
 const KETTLE = id('kettle');
 const TRIMMER = id('trimmer');
+const SWORD = id('sword');
+const CROSSBOW = id('musket');
 
-// Guns are clumsy clubs. The hedge trimmer is not here because its engine does the talking.
+// Guns are clumsy clubs. The disc cutter is not here because its engine does the talking.
 const SWING = byWeapon({
-  fists: 'fists', knife: 'knife', sword: 'sword', axe: 'axe', pike: 'pike', bat: 'bat', umbrella: 'umbrella',
+  fists: 'fists', knife: 'knife', machete: 'machete', sword: 'sword', axe: 'axe', pike: 'pike', bat: 'bat', umbrella: 'umbrella',
   pistol: 'fists', shotgun: 'bat', smg: 'bat', musket: 'bat', rocket: 'axe', kettle: 'fists',
 }).map((kind) => [`swing.${kind}.0`, `swing.${kind}.1`]);
 
 // What a guard is made of.
 const GUARD = byWeapon({
-  fists: 'soft', knife: 'steel', sword: 'steel', axe: 'steel', pike: 'wood', bat: 'wood', umbrella: 'soft', trimmer: 'steel',
+  fists: 'soft', knife: 'steel', machete: 'steel', sword: 'steel', axe: 'steel', pike: 'steel', bat: 'tin', umbrella: 'soft', trimmer: 'steel',
   pistol: 'steel', shotgun: 'wood', smg: 'steel', musket: 'wood', rocket: 'steel', kettle: 'steel',
 });
 const SHOT = byWeapon({ pistol: 'gun.pistol', shotgun: 'gun.shotgun', smg: 'gun.smg', musket: 'gun.musket', rocket: 'gun.rocket' });
 const GRAB = byWeapon({
-  knife: 'grab.blade', sword: 'grab.blade', axe: 'grab.blade', pike: 'grab.blade', bat: 'grab.wood', umbrella: 'grab.wood', trimmer: 'grab.gun',
+  knife: 'grab.blade', machete: 'grab.blade', sword: 'grab.blade', axe: 'grab.blade', pike: 'grab.blade', bat: 'hit.tink', umbrella: 'grab.wood', trimmer: 'grab.gun',
   pistol: 'grab.gun', shotgun: 'grab.gun', smg: 'grab.gun', musket: 'grab.gun', rocket: 'grab.gun', kettle: 'grab.gun',
 });
-const WOODEN = byWeapon({ bat: true, umbrella: true });
+const WOODEN = byWeapon({ umbrella: true, musket: true });
+const EDGED = byWeapon({ knife: true, machete: true, sword: true, axe: true, pike: true });
 const DART = byWeapon({ pike: true, umbrella: true, musket: true }); // thrown point first
 
 // What an arena is made of, and the boxes in it that are made of something else (see the tags in maps.js).
-const FABRIC = { pub: 'wood', bridge: 'stone', tube: 'stone', ben: 'glass', bus: 'metal' };
-const METAL = /^(rail|machine|train|hub|bus)/;
+const FABRIC = { estate: 'stone', pub: 'stone', bridge: 'stone', tube: 'stone', ben: 'glass', bus: 'metal' };
+const METAL = /^(rail|machine|train|hub|bus|bins|fence|cage)/;
 const TIMBER = /^(bench|table|bar|booth)/;
 
 // What the warning of a heavy blow was made for: see 'heave' in sounds.js.
@@ -92,9 +95,10 @@ function wound(s, e, view, hard) {
       if (heavy || e.dmg >= 40) s.at('hit.deep', e.p, hard * 0.6, about(1.1), 1);
       break;
     case 'blunt':
-      // The cricket bat's reward for a full wind-up that lands is the sound of a six.
-      if (e.w === BAT && heavy) s.at('hit.tock', e.p, hard, about(1, 0.02), 1.5);
-      else s.at('hit.thwack', e.p, hard, about(e.w === BAT ? 1 : 0.88), 1);
+      // The bat's reward for a full wind-up that lands is the ping of a ball that is not coming back.
+      if (e.w === BAT && heavy) s.at('hit.ping', e.p, hard, about(1, 0.02), 1.5);
+      else if (e.w === BAT) s.at('hit.tink', e.p, hard, about(1), 1);
+      else s.at('hit.thwack', e.p, hard, about(0.88), 1);
       if (heavy) s.at('hit.deep', e.p, hard * 0.4, about(0.95), 1);
       if (e.part === PART.HEAD) s.at('bonk', e.p, hard * 0.8, about(1.5), 1);
       break;
@@ -104,7 +108,8 @@ function wound(s, e, view, hard) {
       break;
     case 'kick': s.at('hit.kick', e.p, hard, about(1), 1.2); break;
     case 'shot':
-      s.at('hit.shot', e.p, hard, about(1.08 - 0.004 * Math.min(60, e.dmg || 0)), 1);
+      if (e.w === CROSSBOW) s.at('hit.stab', e.p, hard, about(0.9), 1.2);
+      else s.at('hit.shot', e.p, hard, about(1.08 - 0.004 * Math.min(60, e.dmg || 0)), 1);
       if (e.dmg >= 40) s.at('hit.deep', e.p, hard * 0.8, about(1), 1);
       break;
     case 'blast': s.at('hit.blast', e.p, hard, about(1), 1); break;
@@ -157,14 +162,15 @@ const REACTIONS = {
   block(s, e, view) {
     const w = s.fighter(view, e.f)?.w ?? 0;
     if (e.w === TRIMMER) {
-      s.at('clash', e.p, 0.45, about(1.25, 0.08), 1);
+      s.at('grind', e.p, 0.9, about(1, 0.06), 1.3);
       return;
     }
-    const kind = e.w === 0 && GUARD[w] === 'steel' ? 'soft' : GUARD[w];
+    const kind = e.w === 0 && GUARD[w] !== 'wood' ? 'soft' : GUARD[w];
+    if (kind === 'steel' && EDGED[e.w] && (w === SWORD || e.w === SWORD)) s.at('song.sword', e.p, 1, about(1, 0.02), 1.3);
     const gain = (e.h ? 1.2 : 1) * (e.s ? 1.05 : 0.9);
     s.at(`block.${kind}`, e.p, gain, about((e.h ? 0.92 : 1) * (e.s ? 1.1 : 0.94)), 1);
     if (e.h) s.at('hit.fall', e.p, 0.7, about(0.9), 1); // you feel it in your boots
-    if (e.s && kind !== 'soft') s.at(kind === 'steel' ? 'chip.metal' : 'chip.wood', e.p, 0.9, about(1.1), 1);
+    if (e.s && kind !== 'soft') s.at(kind === 'wood' ? 'chip.wood' : 'chip.metal', e.p, 0.9, about(1.1), 1);
   },
   parry(s, e, view) {
     const mine = e.f === view.me;
@@ -173,7 +179,10 @@ const REACTIONS = {
     if (e.s) s.at('parry.spot', e.p, mine ? 1 : 0.7, pitch, 2);
     s.dip(0.35, 0.7);
   },
-  clash: (s, e) => s.at('clash', e.p, 1, about(1), 1.3),
+  clash(s, e, view) {
+    s.at('clash', e.p, 1, about(1), 1.3);
+    if (s.fighter(view, e.f)?.w === SWORD || s.fighter(view, e.by)?.w === SWORD) s.at('song.sword', e.p, 1.2, about(1, 0.02), 1.5);
+  },
   guard: (s, e) => s.at('guard.break', e.p, 1, about(1, 0.02), 1.6),
   disarm: (s, e) => s.at(WOODEN[e.w] ? 'disarm.wood' : 'disarm.metal', e.p, 1, about(1), 1.3),
   shot(s, e) {
@@ -182,7 +191,10 @@ const REACTIONS = {
   dry: (s, e) => s.at('dry', e.p, 1.2, about(1), 1),
   spark(s, e, view) {
     const kind = fabric(view, e.p, e.n);
-    if (e.kind === 'shot') s.at(`spark.${kind}`, e.p, 1, about(1, 0.08), 1.2);
+    if (e.kind === 'shot' && e.w === CROSSBOW) s.at('stick.bolt', e.p, 1, about(1, 0.05), 1.5);
+    else if (e.kind === 'shot') s.at(`spark.${kind}`, e.p, 1, about(1, 0.08), 1.2);
+    else if (e.kind === 'blunt' && e.w === BAT) s.at('hit.tink', e.p, 0.8, about(1.08), 1);
+    else if (e.w === TRIMMER) s.at(kind === 'metal' || kind === 'stone' ? 'grind' : 'hit.saw', e.p, 0.8, about(1, 0.08), 1.2);
     else if (e.kind === 'blunt') s.at(kind === 'metal' ? 'chip.metal' : 'bonk', e.p, 1, about(1, 0.06), 1);
     else if (e.kind === 'thrown' && WOODEN[e.w]) s.at('disarm.wood', e.p, 0.8, about(1), 1);
     else if (e.kind === 'thrown') s.at('disarm.metal', e.p, 0.7, about(1), 1);
@@ -238,7 +250,7 @@ const REACTIONS = {
     s.at('land', e.p, hard, about(1.12 - 0.16 * hard), 1);
     s.at(s.step, e.p, 1.2 + hard, about(0.9), 1);
   },
-  // Your own feet are the least interesting thing on the pitch. Somebody else's behind you are not.
+  // Your own feet are the least interesting thing in the ends. Somebody else's behind you are not.
   step(s, e, view) {
     const g = clamp(0.35 + (e.v || 3) * 0.13, 0.4, 1.2);
     s.at(s.step, e.p, e.f === view.me ? g * 0.55 : g * 1.2, about(1, 0.06), 1);
@@ -258,7 +270,7 @@ const REACTIONS = {
   pad: (s, e) => s.at(e.w < 0 ? 'pad.tea' : e.set === 'power' ? 'pad.power' : 'pad.side', e.p, 1, 1, e.set === 'power' ? 3 : 1.5),
   cue: (s, e) => CUES[e.key]?.(s, e),
   fog(s) {
-    s.flat('cue.foghorn', 1);
+    s.flat('cue.feds', 1);
     s.dip(0.4, 3.4);
   },
   poop: (s, e) => s.at('poop', e.p, 1, about(1, 0.06), 1),

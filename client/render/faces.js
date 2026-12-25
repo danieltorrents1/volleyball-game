@@ -48,11 +48,12 @@ function doodle(c, p, R, points, width, color) {
   c.grid([right, left], color, { ink: false });
 }
 
-function eyes(c) {
+function eyes(c, { bird = false, lashes = false } = {}) {
   const { x, y, z, r, squash } = EYES;
   [-1, 1].forEach((s, k) => {
     const p = [x * s, y, z];
-    c.orb(p, [r * squash, r, r], 'white', { seg: 14, bone: BONE.HEAD, ink: 0.006, glow: 0.22 });
+    const lid = bird ? 'birdLo' : 'skinLid';
+    c.orb(p, [r * squash, r, r], bird ? 'iris' : 'white', { seg: 14, bone: BONE.HEAD, ink: 0.006, glow: 0.22 });
     c.on(BONE.EYE + k, () => {
       cap(c, p, r * 1.012, 0.46, 'pupil', { seg: 10 });
       cap(c, p, r * 1.03, 0.13, 'white', { seg: 5, rows: 1, yaw: 0.2 * -1, pitch: 0.2, glow: 0.6 });
@@ -70,11 +71,15 @@ function eyes(c) {
     c.on(BONE.LID + k, () => {
       const R = r * 1.09;
       visor([[0, r * 0.99], [0.0, R], [0.13, R]], R, 'lash');
-      visor([[0.13], [0.6], [1.1], [1.5]], R * 1.004, 'skinLid');
+      visor([[0.13], [0.6], [1.1], [1.5]], R * 1.004, lid);
+      if (lashes) for (const w of [0.5, 0.95, 1.35]) {
+        const at = (k, up) => [p[0] + s * Math.sin(w) * R * k * squash * 1.02, p[1] + up, p[2] + Math.cos(w) * R * k];
+        c.sweep([[...at(0.98, 0.002), 0.0055], [...at(1.16, 0.006), 0.0045], [...at(1.36, 0.022), 0.001]], 'lash', { seg: 4, ink: false });
+      }
     });
     c.on(BONE.BAG, () => {
       const R = r * 1.075;
-      visor([[-1.5], [-0.9], [-0.35], [0], [0, r * 0.99]], R, 'skinLid');
+      visor([[-1.5], [-0.9], [-0.35], [0], [0, r * 0.99]], R, lid);
     });
     c.on(BONE.DIZZY + k, () => {
       const turns = 2.1;
@@ -93,16 +98,17 @@ function eyes(c) {
   });
 }
 
-function brows(c, { thick = 0.0125, arch = 0.006, long = 1 } = {}) {
+function brows(c, { thick = 0.0125, arch = 0.006, long = 1, color = 'hair' } = {}) {
   [-1, 1].forEach((s, k) => {
     const X = (x) => s * x;
     c.sweep([
       [X(0.012), 1.784, 0.174, thick * 0.8, thick * 0.8], [X(0.036), 1.788 + arch * 0.6, 0.174, thick, thick * 0.9], [X(0.068), 1.79 + arch, 0.16, thick * 0.92, thick * 0.8], [X(0.068 + 0.03 * long), 1.782, 0.137, thick * 0.4, thick * 0.4],
-    ], 'hair', { seg: 6, bone: BONE.BROW + k, ink: 0.007 });
+    ], color, { seg: 6, bone: BONE.BROW + k, ink: 0.007 });
   });
 }
 
 const NOSES = {
+  none() {},
   bulb: (c) => {
     c.sweep([[0, 1.736, 0.15, 0.012], [0, 1.714, 0.166, 0.018], [0, 1.69, 0.18, 0.024]], 'skin', { seg: 8, ink: false });
     c.orb([0, 1.675, 0.187], [0.035, 0.031, 0.034], 'skin', { to: 'nose', seg: 12, ink: 0.008 });
@@ -116,12 +122,10 @@ const NOSES = {
 };
 
 const TACHES = {
-  handlebar: (c, F) => half(c, (X) => c.sweep([[X(0.0), 1.649, 0.172, 0.013], [X(0.024), 1.645, 0.172, 0.018], [X(0.05), 1.634, 0.16, 0.016], [X(0.074), 1.635, 0.142, 0.0105], [X(0.09), 1.653, 0.127, 0.0065], [X(0.086), 1.67, 0.125, 0.003]], 'hair', { seg: 7, ink: 0.008 })),
   walrus: (c) => half(c, (X) => {
     c.sweep([[X(0.0), 1.654, 0.17, 0.018], [X(0.026), 1.644, 0.174, 0.025, 0.02], [X(0.052), 1.62, 0.163, 0.024, 0.018], [X(0.066), 1.586, 0.148, 0.011, 0.01]], 'hair', { seg: 8, ink: 0.008 });
   }),
   chevron: (c) => half(c, (X) => c.sweep([[X(0.0), 1.65, 0.172, 0.014], [X(0.022), 1.646, 0.172, 0.017, 0.013], [X(0.046), 1.63, 0.16, 0.013, 0.011], [X(0.056), 1.616, 0.15, 0.005]], 'hair', { seg: 7, ink: 0.008 })),
-  pencil: (c) => half(c, (X) => c.sweep([[X(0.004), 1.646, 0.171, 0.006], [X(0.026), 1.641, 0.17, 0.0085], [X(0.052), 1.638, 0.156, 0.007], [X(0.076), 1.656, 0.14, 0.0055], [X(0.082), 1.676, 0.136, 0.0045], [X(0.07), 1.684, 0.143, 0.003]], 'hair', { seg: 6, ink: 0.007 })),
 };
 const half = (c, fn) => [-1, 1].forEach((s) => fn((x) => x * s));
 
@@ -134,10 +138,10 @@ const grow = (rows, e) => {
   return out;
 };
 
-function mouths(c, F, lift = 0) {
+function mouths(c, F, lift = 0, only = null) {
   const draw = (rows, color, l, o) => c.patch(F, rows, color, { lift: l + lift, across: 4, ...o });
   const line = (pts, w, color, l = 0.004) => c.stroke(F, pts, w, color, { lift: l + lift });
-  const on = (i, fn) => c.on(BONE.MOUTH + i, fn);
+  const on = (i, fn) => (!only || only.includes(i)) && c.on(BONE.MOUTH + i, fn);
   on(MOUTH.CALM, () => {
     line([[-0.034, 1.612], [-0.016, 1.608], [0.012, 1.609], [0.036, 1.619]], 0.0085, 'ink');
     line([[0.031, 1.628], [0.042, 1.612]], 0.007, 'ink');
@@ -182,6 +186,43 @@ function mouths(c, F, lift = 0) {
   });
 }
 
+/** Under a mask there are no lips to see: the wool moves with them instead. Only a dead tongue finds its way out. */
+function muffled(c, F, lift, color) {
+  const line = (i, pts, w = 0.0095) => c.on(BONE.MOUTH + i, () => c.stroke(F, pts, w, color, { lift }));
+  const ring = (rx, ry, n = 10) => Array.from({ length: n }, (_, i) => [Math.sin((i / n) * TAU) * rx, 1.603 + Math.cos((i / n) * TAU) * ry]);
+  line(MOUTH.CALM, [[-0.034, 1.605], [0, 1.602], [0.036, 1.611]]);
+  c.on(BONE.MOUTH + MOUTH.SNARL, () => c.stroke(F, ring(0.044, 0.024), 0.0095, color, { lift, loop: true }));
+  line(MOUTH.GRIT, [-0.045, -0.03, -0.015, 0, 0.015, 0.03, 0.045].map((x, i) => [x, 1.603 + (i % 2 ? 0.011 : -0.011)]));
+  c.on(BONE.MOUTH + MOUTH.OH, () => c.stroke(F, ring(0.021, 0.027), 0.0095, color, { lift, loop: true }));
+  line(MOUTH.WOBBLE, [-0.048, -0.032, -0.016, 0, 0.016, 0.032, 0.048].map((x, i) => [x, 1.605 + (i % 2 ? 0.008 : -0.008)]));
+  line(MOUTH.GRIN, [[-0.052, 1.623], [-0.034, 1.602], [0, 1.592], [0.034, 1.602], [0.052, 1.623]], 0.0115);
+}
+
+/** A pigeon's beak cannot smile, but it can hang open: the lower half swings on the mouths' bones. */
+function beaks(c) {
+  const drop = [0.2, 0.75, 0.16, 0.95, 0.4, 1.0, 0.6]; // how far each expression opens it
+  drop.forEach((d, i) => c.on(BONE.MOUTH + i, () => {
+    const at = (z, y) => [0, 1.652 + y - d * (z - 0.15) * 0.62, z];
+    c.sweep([[...at(0.15, -0.012), 0.038, 0.016], [...at(0.2, -0.014), 0.032, 0.014], [...at(0.244, -0.016), 0.021, 0.011], [...at(0.272, -0.017), 0.006, 0.005]], 'beak', { to: 'beakHi', seg: 7, face: [0, 1, 0], ink: 0.009 });
+    if (d > 0.5) c.sweep([[...at(0.16, 0.004), 0.018, 0.006], [...at(0.225, 0.004), 0.017, 0.006], [...at(i === MOUTH.DEAD ? 0.3 : 0.246, i === MOUTH.DEAD ? -0.012 : 0.0), 0.01, 0.005]], 'tongue', { seg: 6, face: [0, 1, 0], ink: 0.005 });
+  }));
+}
+
+/** Big round glasses on a chain. */
+function glasses(c) {
+  half(c, (X) => {
+    const n = 14;
+    const r = 0.064;
+    c.sweep(Array.from({ length: n + 1 }, (_, i) => {
+      const a = (i / n) * TAU;
+      return [X(0.063 + Math.sin(a) * r), 1.727 + Math.cos(a) * r * 0.92, 0.186 - Math.max(0, Math.sin(a)) ** 2 * 0.026, 0.0085];
+    }), 'ownLo', { to: 'own', seg: 6, ink: 0.007, face: [0, 0, 1], base: null, top: null });
+    c.sweep([[X(0.125), 1.735, 0.158, 0.008], [X(0.158), 1.74, 0.09, 0.007], [X(0.178), 1.738, 0.0, 0.006]], 'ownLo', { seg: 5, ink: 0.006 });
+    c.sweep([[X(0.13), 1.728, 0.155, 0.004], [X(0.168), 1.64, 0.1, 0.004], [X(0.165), 1.56, 0.04, 0.004], [X(0.12), 1.53, -0.03, 0.004]], 'brass', { seg: 4, steps: 2, ink: 0.005 });
+  });
+  c.sweep([[-0.012, 1.735, 0.189, 0.007], [0, 1.742, 0.192, 0.007], [0.012, 1.735, 0.189, 0.007]], 'own', { seg: 5, ink: 0.006 });
+}
+
 /**
  * Hair round the sides and back, from height y0 (nape) to y1 (under the hat), starting at angle `from`.
  * Its lower edge ends in `locks` points, `jag` metres long.
@@ -206,8 +247,9 @@ function burns(c, F, y0, wide = 0.03) {
 
 /**
  * Everything above the collar except the hat. face:
- *   skull, nose, tache, burns (height they reach down to), hair (options for `mane`, or null), stubble,
- *   beard ('king'), brow, ears, extra(c, F)
+ *   skull, nose, tache, burns (height they reach down to), hair (options for `mane`, or null), stubble, brow, lashes,
+ *   lines (of age), glasses, ears: false where the headgear covers them, lift: how thick a mask is,
+ *   mask: the colour in which a mouth shows through one, bird: eyes and beak of the rubber pigeon
  */
 export function head(c, face) {
   const F = skull(face.skull || 'square');
@@ -220,10 +262,10 @@ function features(c, F, face) {
   c.on(BONE.HEAD, () => {
     c.loft(F, 'skinLo', { to: 'skin', seg: 18, wear: [1.86, 0.15] });
     half(c, (X) => {
-      c.orb([X(0.158), 1.698, -0.008], [0.019, 0.04, 0.028], 'skin', { seg: 9, ink: 0.01 });
-      c.orb([X(0.172), 1.698, 0.0], [0.009, 0.024, 0.016], 'blush', { seg: 6, ink: false });
+      if (face.ears !== false) c.orb([X(0.158), 1.698, -0.008], [0.019, 0.04, 0.028], 'skin', { seg: 9, ink: 0.01 });
+      if (face.ears !== false) c.orb([X(0.172), 1.698, 0.0], [0.009, 0.024, 0.016], 'blush', { seg: 6, ink: false });
       // A little colour in the cheeks.
-      if (!face.pale) c.patch(F, lens([[1.64, 0.012], [1.65, 0.022], [1.662, 0.022], [1.672, 0.012]], X(0.098)), 'blush', { lift: 0.003, across: 2 });
+      if (!face.mask) c.patch(F, lens([[1.64, 0.012], [1.65, 0.022], [1.662, 0.022], [1.672, 0.012]], X(0.098)), 'blush', { lift: 0.003, across: 2 });
     });
     if (face.stubble) {
       const jaw = [];
@@ -233,20 +275,29 @@ function features(c, F, face) {
     NOSES[face.nose || 'bulb'](c, F);
     if (face.hair !== null) mane(c, F, face.hair);
     if (face.burns) burns(c, F, face.burns, face.burnsWide);
-    face.extra?.(c, F);
     if (face.tache) TACHES[face.tache](c, F);
   });
-  eyes(c);
+  if (face.lines) c.on(BONE.HEAD, () => half(c, (X) => {
+    c.stroke(F, [[X(0.046), 1.655], [X(0.062), 1.635], [X(0.066), 1.61]], 0.005, 'skinLo', { lift: 0.003 });
+    c.stroke(F, [[X(0.118), 1.735], [X(0.134), 1.742]], 0.0045, 'skinLo', { lift: 0.003 });
+    c.stroke(F, [[X(0.118), 1.722], [X(0.134), 1.718]], 0.0045, 'skinLo', { lift: 0.003 });
+  }));
+  if (face.glasses) c.on(BONE.HEAD, () => glasses(c));
+  eyes(c, face);
   brows(c, face.brow);
-  mouths(c, F, face.lift || 0);
+  if (face.bird) beaks(c);
+  else {
+    if (face.mask) muffled(c, F, face.lift, face.mask);
+    mouths(c, F, face.lift || 0, face.mask ? [MOUTH.DEAD] : null);
+  }
 }
 
 /** Skin tones, hair and the rest of the colours that belong to a face. */
 export function facePalette(hat, skinIndex, skin, { shade, blend }) {
   const dark = skinIndex >= 3;
   const HAIR = {
-    bowler: ['#6e4430', '#3b2a2a'], bearskin: ['#8a5530', '#33262a'], bobby: ['#c4622f', '#4a3028'], mohawk: ['#3a3140', '#2b2430'], flatcap: ['#9d9189', '#8a8382'],
-    deerstalker: ['#4a383d', '#2f262e'], crown: ['#d8854a', '#6b5852'], hardhat: ['#8f5a30', '#2f2629'], topper: ['#dcd7dc', '#cfc9d0'], bucket: ['#a06a36', '#3a2826'],
+    bally: ['#4a3630', '#2b2329'], hood: ['#4d3a35', '#2c252b'], cap: ['#5a4238', '#2b2429'], beanie: ['#6a5044', '#2f282d'], bucket: ['#4b3835', '#2b2429'], parka: ['#553d35', '#2b2429'],
+    trim: ['#3b3036', '#262028'], hoops: ['#453234', '#2a2229'], helmet: ['#4a3833', '#2c252a'], pigeon: ['#636c88', '#636c88'], nan: ['#dcd6de', '#d2ccd6'], gaffer: ['#a39a98', '#a09796'],
   };
   const hair = HAIR[hat][dark ? 1 : 0];
   return {
@@ -258,6 +309,7 @@ export function facePalette(hat, skinIndex, skin, { shade, blend }) {
     stubble: blend(skin, '#4a4048', dark ? 0.3 : 0.24),
     hair,
     hairLo: shade(hair, 0.66),
+    hairHi: blend(hair, '#a99bb0', 0.28),
   };
 }
 

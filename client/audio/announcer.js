@@ -1,4 +1,4 @@
-// The announcer: the phone's own speech engine with the most British voice it has.
+// The announcer: the phone's own speech engine with the most London voice it has.
 //
 // Speech cannot be routed through Web Audio, so its volume is set on each line, and the music is asked to
 // step back while it talks. Every phone has different voices and most of them turn up late, so the choice

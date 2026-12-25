@@ -172,11 +172,11 @@ function frame(b, x, y, w, h, color) {
   b.box(w + 0.06, h + 0.06, 0.02, shade(color, 0.55), { p: [x, y, 0.04], bevel: 0, ink: false });
 }
 
-/** The station's nameplate: a bowler hat, because somebody else already has the circle. */
+/** The station's nameplate: a cap, because somebody else already has the circle. */
 function hat(b, x, y) {
   const half = [[1.0, 0.13], [0.99, 0.5], [0.9, 0.78], [0.7, 0.97], [0.4, 1.07], [0, 1.1]];
   const crown = [...half, ...half.slice(0, -1).reverse().map(([a, c]) => [-a, c])];
-  const brim = [[-0.95, 0], [0.95, 0], [1.2, 0.05], [1.36, 0.2], [1.3, 0.25], [1.12, 0.17], [0.9, 0.14], [-0.9, 0.14], [-1.12, 0.17], [-1.3, 0.25], [-1.36, 0.2], [-1.2, 0.05]];
+  const brim = [[-0.95, 0], [0.95, 0], [1.75, -0.02], [1.8, 0.08], [1.6, 0.16], [0.9, 0.16], [-0.95, 0.14]];
   b.slab(crown, 0.07, '#1d4f45', { p: [x, y, 0.04], bevel: 0.018, to: '#2c7463' });
   b.slab(brim, 0.11, '#163f38', { p: [x, y, 0.06], bevel: 0.02 });
   b.slab([[-0.76, 0.62], [-0.6, 0.86], [-0.34, 0.97], [-0.4, 0.88], [-0.56, 0.78], [-0.66, 0.6]], 0.01, '#58a08b', { p: [x, y, 0.082], ink: false });

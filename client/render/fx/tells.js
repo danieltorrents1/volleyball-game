@@ -1,9 +1,9 @@
 // Warnings and states that belong to a fighter for a while: a heavy blow on its way, a low one being aimed, the crouch
-// before a dropkick, a stiff upper lip. They follow the body, so they are drawn afresh every frame.
+// before a dropkick, being hyped. They follow the body, so they are drawn afresh every frame.
 import { landsIn } from '../../audio/timing.js';
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qRot } from '../../../shared/math3.js';
-import { GOLD, LOOK, WHITE, tint } from './looks.js';
+import { GOLD, LOOK, VOLT, WHITE, tint } from './looks.js';
 
 const RED = tint('#ff3b2f');
 const P = [0, 0, 0];
@@ -116,16 +116,16 @@ export class Tells {
     box.sprites.add(LOOK.shock, P[0], P[1] - 0.02, P[2], 0, 0, 0, 0.4, dust.screen).aim(0, 1, 0);
   }
 
-  /** A stiff upper lip: a gold ring on the floor for as long as it lasts, blinking when it is nearly over. */
+  /** Hyped: an electric ring on the floor for as long as it lasts, bolts jumping off it, blinking when it is nearly over. */
   #proud(f, view) {
     if (!this.#floor(f)) return;
     const { box } = this;
     const over = f.nerve < 0.25 && Math.sin(view.time * 22) < 0;
     const size = 1.15 + 0.05 * Math.sin(view.time * 7);
     box.sprites.add(LOOK.proud, P[0], P[1] - 0.02, P[2], 0, 0, 0, 1).aim(0, 1, 0).shape(size, size, over ? 0.25 : 0.9);
-    if (box.rnd() < view.dt * 7 * box.many) {
+    if (box.rnd() < view.dt * 9 * box.many) {
       const a = box.rnd() * 6.28;
-      box.sprites.add(LOOK.twinkle, P[0] + Math.cos(a) * 0.5, P[1], P[2] + Math.sin(a) * 0.5, 0, 1.2, 0, 0.9, GOLD.screen);
+      box.sprites.add(LOOK.zap, P[0] + Math.cos(a) * 0.52, P[1] + box.range(0.1, 1.5), P[2] + Math.sin(a) * 0.52, 0, 0.8, 0, 1, (box.rnd() < 0.25 ? WHITE : VOLT).screen);
     }
   }
 }

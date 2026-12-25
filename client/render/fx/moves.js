@@ -1,12 +1,12 @@
-// The quieter events: feet, falls, water, deaths, pigeons, presents and cups of tea.
-import { CHIP, DROP, GOLD, LIME, LOOK, PAPER, BANDAGE, PLAYER, SOOT, STEEL, WATER, WHITE, tint } from './looks.js';
+// The quieter events: feet, falls, water, deaths, pigeons, deliveries and doners.
+import { CHIP, DROP, FED, GOLD, LIME, LOOK, PAPER, BANDAGE, PLAYER, SOOT, STEEL, TIN, VOLT, WATER, WHITE, tint } from './looks.js';
 
 const UP = [0, 1, 0];
 const D = [0, 0, 0];
 const P = [0, 0, 0];
 const MINT = tint('#a8ffd0');
 const FOAM = tint('#f4fcff');
-const CORK = tint('#c9965a');
+const LETTUCE = tint('#7ccf3f');
 const PLUM = tint('#cfc6d6');
 
 const set = (out, x, y, z) => {
@@ -78,15 +78,16 @@ export function winded(box, p) {
   box.spray(LOOK.dust, 6, set(P, p[0], p[1] + 0.22, p[2]), UP, 1.2, 1.2, 2.8, 0.6, [WHITE]);
 }
 
-/** A stiff upper lip begins: a cork, a gold ring, and chin up. */
+/** Hyped: the floor lights up, and lightning climbs all round them. */
 export function nerve(box, p) {
   box.under(p);
   const y = box.floor.y > -1e5 ? box.floor.y : p[1] - 0.95;
-  for (let i = 0; i < 2; i++) box.sprites.add(LOOK.shock, p[0], y + 0.03, p[2], 0, 0, 0, 0.75 + i * 0.25, GOLD.screen).aim(0, 1, 0).wait(i * 0.12);
-  box.chips.add(CHIP.shell, p[0], p[1] + 0.7, p[2], box.range(-0.8, 0.8), 5.5, box.range(-0.8, 0.8), 1.1, CORK.light, box.floor.y, box.floor.index);
-  for (let i = box.count(10); i > 0; i--) {
-    const a = box.rnd() * 6.28;
-    box.sprites.add(LOOK.twinkle, p[0] + Math.cos(a) * 0.42, y + box.range(0.1, 1.6), p[2] + Math.sin(a) * 0.42, 0, 1.6, 0, 1.2, (i % 3 ? GOLD : WHITE).screen).wait(box.rnd() * 0.25);
+  for (let i = 0; i < 2; i++) box.sprites.add(LOOK.shock, p[0], y + 0.03, p[2], 0, 0, 0, 0.75 + i * 0.3, (i ? WHITE : VOLT).screen).aim(0, 1, 0).wait(i * 0.1);
+  box.sprites.add(LOOK.flare, p[0], p[1], p[2], 0, 0, 0, 1.9, VOLT.screen);
+  const n = Math.max(6, box.count(12));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.283 * 2 + box.rnd() * 0.4;
+    box.sprites.add(LOOK.zap, p[0] + Math.cos(a) * 0.5, y + 0.2 + (i / n) * 1.6, p[2] + Math.sin(a) * 0.5, Math.cos(a) * 0.8, 1, Math.sin(a) * 0.8, box.range(1.2, 1.7), (i % 4 ? VOLT : WHITE).screen).wait((i / n) * 0.28);
   }
 }
 
@@ -152,7 +153,7 @@ function road(box, p) {
   }
   box.spray(LOOK.star, 7, p, UP, 0.9, 4, 8, 1.8);
   sprites.add(LOOK.bang, p[0], p[1] + 0.3, p[2], 0, 0, 0, 1.5);
-  sprites.add(LOOK.bowler, p[0], p[1] + 0.5, p[2], -1.4, 7.2, 0, 1.25);
+  sprites.add(LOOK.trainer, p[0], p[1] + 0.5, p[2], -1.4, 7.2, 0, 1.25);
 }
 
 /** Feathers, because the dead come back as pigeons. */
@@ -160,7 +161,7 @@ export function die(box, e) {
   const { p } = e;
   if (e.how === 'thames' || e.how === 'road') return;
   feathers(box, set(P, p[0], p[1] + 0.2, p[2]), 9, 2.4);
-  if (e.how === 'fog') box.spray(LOOK.smoke, 5, P, UP, 1, 0.5, 1.4, 0.7, [tint('#b7ab6c')]);
+  if (e.how === 'fog' || e.how === 'nicked') box.spray(LOOK.smoke, 5, P, UP, 1, 0.5, 1.4, 0.7, [FED]);
 }
 
 function feathers(box, p, n, speed) {
@@ -191,7 +192,7 @@ export function spawn(box, p, f) {
   }
 }
 
-/** The post has come. */
+/** A delivery. */
 export function pad(box, e) {
   const { p } = e;
   const gold = e.set === 'power';
@@ -208,12 +209,16 @@ export function grab(box, p) {
   box.spray(LOOK.twinkle, 4, p, UP, 1, 0.6, 1.6, 0.9);
 }
 
+/** A doner: foil goes everywhere, and some of the salad. */
 export function tea(box, p) {
+  box.under(p);
   box.sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, 0.9, MINT.screen);
-  box.spray(LOOK.wisp, 4, p, UP, 0.4, 0.8, 1.8, 0.9, [WHITE]);
+  box.scatter(box.chips, CHIP.plaster, 5, p, UP, 0.9, 1.8, 3.6, 0.8, [TIN, WHITE]);
+  box.scatter(box.chips, CHIP.chip, 4, p, UP, 0.9, 1.5, 3, 0.5, [LETTUCE]);
+  box.spray(LOOK.wisp, 2, p, UP, 0.4, 0.8, 1.6, 0.8, [WHITE]);
 }
 
-/** One frame of feeling better: hearts and glints climbing round whoever drank the tea. */
+/** One frame of feeling better: hearts and glints climbing round whoever ate the doner. */
 export function heal(box, f, dt) {
   for (let n = Math.floor(20 * box.many * dt + box.rnd()); n > 0; n--) {
     const a = box.rnd() * 6.28;

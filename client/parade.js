@@ -1,6 +1,7 @@
-// The people standing about in the pub behind the menus. They are real fighters in a real (if peaceful) simulation,
+// The people standing about on the estate behind the menus. They are real fighters in a real (if peaceful) simulation,
 // so they breathe, sway and can be knocked over by poking them.
 import { DT } from '../shared/constants.js';
+import { HOME } from '../shared/maps.js';
 import { packSnapshot, readSnapshot } from '../shared/protocol.js';
 import { Sim } from '../shared/sim.js';
 import { Timeline } from './net/timeline.js';
@@ -11,7 +12,7 @@ const ROW = { z: -1.9, x: 0.95, back: 0.95 }; // the first four in front, the ot
 
 export class Parade {
   constructor() {
-    this.sim = new Sim({ map: 'pub', arms: 'fists' });
+    this.sim = new Sim({ map: HOME, arms: 'fists' });
     this.timeline = new Timeline();
     this.people = new Map(); // player id -> { f, home }
     this.tick = 0;
@@ -40,7 +41,7 @@ export class Parade {
       }
       p.home = home;
     });
-    this.timeline.setRoom({ players, serial: 0, map: 'pub', arms: 'fists', fogStart: null }, spot ? players[0].id : -1);
+    this.timeline.setRoom({ players, serial: 0, map: HOME, arms: 'fists', fogStart: null }, spot ? players[0].id : -1);
   }
 
   #place(i, n) {

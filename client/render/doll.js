@@ -1,4 +1,4 @@
-// The body under the costume: which bone moves what, and the limbs, hands, boots and stumps that every
+// The body under the costume: which bone moves what, and the limbs, hands, trainers and stumps that every
 // character shares. All measurements are in the bind pose (see PARTS): feet at y = 0, facing +z,
 // the right side of the body at -x. Shapes stay close to the physics capsules, because those are what hits.
 import { ANKLE, HAND, PARTS } from '../../shared/constants.js';
@@ -19,14 +19,13 @@ export const BONE = {
   CROSS: 28, // both eyes crossed out
   MOUTH: 29, // one bone per mouth, see faces.js
   HAT: 37,
-  TIE: 38,
-  TAIL: 39, // coat tails: right, left
-  CAPE: 41,
+  TIE: 38, // what hangs from a chain
+  // 39 to 41 are free
   JOINT: 42, // the ball that fills each joint, hidden when it is cut: one per part, 0 to 10
   STUMP: 53, // the wound on the severed part's side of the cut, one per part
   SOCKET: 64, // the wound on the side of the parent, one per part
   COLLAR: 75, // a stiff collar: turns with the neck, and stays on the shoulders without a head
-  LIP: 76, // the moustache and monocle of a stiff upper lip
+  // 76 is free
   BAND: 77, // bandages: neck, chest, belly, right and left arm, right and left leg (as REGION)
   SPLINT: 84, // right and left forearm, right and left shin
 };
@@ -60,18 +59,15 @@ export const ORIGIN = (() => {
   [-1, 1].forEach((s, k) => {
     o[BONE.EYE + k] = o[BONE.LID + k] = o[BONE.DIZZY + k] = enlarged([EYES.x * s, EYES.y, EYES.z]);
     o[BONE.BROW + k] = enlarged([EYES.x * s * 1.1, 1.788, 0.16]);
-    o[BONE.TAIL + k] = [0.075 * s, 1.08, -0.1];
   });
   o[BONE.BAG] = enlarged([0, EYES.y, EYES.z]);
   o[BONE.CROSS] = enlarged([0, EYES.y, EYES.z + 0.05]);
   for (let i = BONE.MOUTH; i < BONE.HAT; i++) o[i] = enlarged([0, 1.612, 0.15]);
   o[BONE.HAT] = enlarged([0, 1.79, 0]);
   o[BONE.COLLAR] = PARTS[0].joint;
-  o[BONE.LIP] = PARTS[0].pos;
   [0, 1, 2, 3, 5, 7, 9].forEach((p, i) => (o[BONE.BAND + i] = i ? PARTS[p].pos : PARTS[0].joint));
   [4, 6, 8, 10].forEach((p, i) => (o[BONE.SPLINT + i] = PARTS[p].pos));
   o[BONE.TIE] = [0, 1.45, 0.11];
-  o[BONE.CAPE] = [0, 1.45, -0.07];
   return o;
 })();
 
@@ -87,26 +83,63 @@ export const FORMS = {
   seat: new Form([[0.838, 0.08, 0.07, 0.075, 2.4], [0.862, 0.135, 0.105, 0.115, 2.5], [0.91, 0.16, 0.12, 0.13, 2.5], [0.98, 0.165, 0.124, 0.132, 2.5], [1.05, 0.157, 0.118, 0.122, 2.4], [1.12, 0.13, 0.095, 0.1]]),
 };
 
-/** Trouser legs. The shade runs on from the thigh to the shin, so that the knee does not show as a step. */
-export function legs(c, { cloth = 'slate', mid = 'slateMid', low = 'slateLo', seg = 12, knee = mid } = {}) {
+const JOGGER = new Form([[0.218, 0.056, 0.058, 0.06], [0.232, 0.074, 0.077, 0.079], [0.262, 0.0805, 0.0815, 0.088], [0.32, 0.076, 0.075, 0.087], [0.39, 0.072, 0.07, 0.083], [0.45, 0.067, 0.071, 0.073], [0.49, 0.059, 0.063, 0.061], [0.506, 0.044]], { x: -0.1 });
+
+/**
+ * Joggers: loose above a ribbed cuff, with a sock showing. slim: leggings, which end at the ankle.
+ * The shade runs on from the thigh to the shin, so that the knee does not show as a step.
+ */
+export function joggers(c, { cloth = 'jogHi', mid = 'jog', low = 'jog', cuff = 'jogLo', sock = 'white', slim = false, seg = 12 } = {}) {
   c.on(BONE.PELVIS, () => c.loft(FORMS.seat, mid, { to: cloth, seg: 16, wear: [1.1, 0.15], hush: near(1.12, 0.05) }));
+  const shin = slim ? FORMS.shin : JOGGER;
   c.both((side) => {
     const k = side > 0 ? 0 : 2;
     c.loft(FORMS.thigh, mid, { to: cloth, seg, bone: BONE.THIGH + k, wear: [0.93, 0.095], hush: either(near(0.49), near(0.96, 0.05)) });
-    c.orb([-0.1, 0.5, 0.004], [0.066, 0.066, 0.07], knee, { seg: 10, bone: BONE.JOINT + 8 + k, ink: 0.009 });
+    c.orb([-0.1, 0.5, 0.004], [0.066, 0.066, 0.07], mid, { seg: 10, bone: BONE.JOINT + 8 + k, ink: 0.009 });
     c.orb([-0.1, 0.93, 0], [0.093, 0.09, 0.098], cloth, { seg: 9, bone: BONE.JOINT + 7 + k });
-    c.loft(FORMS.shin, low, { to: mid, seg, base: 'flat', bone: BONE.SHIN + k, wear: [0.5, 0.074], hush: near(0.52) });
+    c.loft(shin, low, { to: mid, seg, base: 'flat', bone: BONE.SHIN + k, wear: [0.5, 0.074], hush: near(0.52) });
+    c.on(BONE.SHIN + k, () => {
+      if (cuff) c.loft([[0.186, 0.052, 0.054, 0.056], [0.192, 0.0585, 0.0605, 0.0625], [0.228, 0.0595, 0.0615, 0.0635], [0.238, 0.052]], cuff, { x: -0.1, seg, ink: 0.008 });
+      if (sock) c.loft([[0.085, 0.05, 0.052, 0.056], [0.2, 0.051, 0.053, 0.055]], sock, { x: -0.1, seg: 10, base: null, top: null, ink: 0.009 });
+    });
+  });
+}
+
+/** Chunky trainers: a sole of bubbles, a mudguard, a padded tongue and collar, laces. */
+export function trainers(c, { upper = 'shoe', shine = 'shoeHi', guard = 'shoeLo', flash = 'own', sole = 'bubble', lace = 'white' } = {}) {
+  c.both((side) => {
+    c.on(BONE.FOOT + (side > 0 ? 0 : 1), () => {
+      c.group([-0.1, 0.052, 0.004], [Math.PI / 2, 0, 0], () => {
+        c.loft([[-0.088, 0.04, 0.02, 0.05, 2.5], [-0.07, 0.056, 0.024, 0.088, 2.6], [-0.015, 0.06, 0.024, 0.094, 2.5], [0.045, 0.058, 0.024, 0.068, 2.4], [0.1, 0.064, 0.024, 0.045, 2.5], [0.16, 0.061, 0.024, 0.038, 2.5], [0.19, 0.042, 0.02, 0.022, 2.3]], upper, { to: shine, seg: 11, ink: 0.013 });
+        c.loft([[0.105, 0.0675, 0.02, 0.036, 2.6], [0.16, 0.0655, 0.02, 0.037, 2.6], [0.194, 0.046, 0.018, 0.022, 2.3]], guard, { seg: 11, base: 'flat', ink: 0.008 });
+        c.loft([[-0.094, 0.036, 0.02, 0.06, 2.4], [-0.08, 0.056, 0.02, 0.075, 2.5], [-0.045, 0.0645, 0.02, 0.05, 2.5]], flash, { seg: 11, top: 'flat', ink: 0.008 });
+      });
+      // The tongue, and laces across it.
+      c.sweep([[-0.1, 0.1, 0.118, 0.03, 0.01], [-0.1, 0.128, 0.072, 0.034, 0.013], [-0.1, 0.148, 0.062, 0.03, 0.011]], guard, { to: shine, seg: 7, face: [0, 0.6, 0.8], ink: 0.008 });
+      for (const [y, z] of [[0.119, 0.108], [0.137, 0.085]]) c.sweep([[-0.138, y - 0.02, z - 0.008, 0.0065], [-0.1, y + 0.004, z + 0.002, 0.0065], [-0.062, y - 0.02, z - 0.008, 0.0065]], lace, { seg: 4, ink: false });
+      // The sole: a ring of bubbles round the edge.
+      const n = c.sides(13) * 2;
+      const ring = (y, r, b) => Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * Math.PI * 2 - Math.PI;
+        const s = Math.sin(a);
+        const k = r + (i % 2 ? b : -b);
+        const z = Math.cos(a);
+        const waist = 1 - 0.09 * Math.max(0, 1 - Math.abs(z + 0.1) * 2.2);
+        return [-0.1 + Math.sign(s) * Math.abs(s) ** 0.75 * (0.066 * waist + k), y, 0.054 + Math.sign(z) * Math.abs(z) ** 0.85 * (0.146 + k)];
+      }).flat();
+      c.grid([ring(0, -0.005, 0.002), ring(0.014, 0.005, 0.0055), ring(0.04, 0.004, 0.005), ring(0.055, -0.006, 0.001)], 'bubbleLo', { to: sole, closed: true, base: 'flat', top: 'flat', ink: 0.013 });
+    });
   });
 }
 
 /** Coat sleeves, one tube for each half of the arm and a ball at the shoulder and the elbow. */
-export function sleeves(c, { cloth = 'main', low = 'mainMid', cuff = 'mainLo', shirt = 'cream', seg = 12, pad = 1, deep = 0.05 } = {}) {
+export function sleeves(c, { cloth = 'main', low = 'mainMid', cuff = 'mainLo', shirt = 'cream', seg = 12, pad = 1, deep = 0.05, tubes = true } = {}) {
   c.both((side) => {
     const k = side > 0 ? 0 : 2;
-    c.loft(FORMS.upperArm, cloth, { seg, bone: BONE.ARM + k, wear: [1.43, 0.072], hush: either(near(1.13), near(1.45, 0.06)) });
+    if (tubes) c.loft(FORMS.upperArm, cloth, { seg, bone: BONE.ARM + k, wear: [1.43, 0.072], hush: either(near(1.13), near(1.45, 0.06)) });
     c.orb([-0.224, 1.404, 0], [0.074 * pad, 0.066 * pad, 0.076 * pad], cloth, { seg: 12, bone: BONE.JOINT + 3 + k });
     c.orb([-0.235, 1.14, -0.002], [0.057, 0.057, 0.061], cloth, { seg: 10, bone: BONE.JOINT + 4 + k, ink: 0.009 });
-    c.loft(FORMS.foreArm, low, { to: cloth, seg, base: 'flat', bone: BONE.FORE + k, wear: [1.14, 0.06], hush: near(1.16) });
+    if (tubes) c.loft(FORMS.foreArm, low, { to: cloth, seg, base: 'flat', bone: BONE.FORE + k, wear: [1.14, 0.06], hush: near(1.16) });
     c.on(BONE.FORE + k, () => {
       if (cuff) c.band(FORMS.foreArm, 0.899, 0.899 + deep, 0.009, cuff, { seg });
       if (shirt) c.loft([[0.874, 0.0475], [0.905, 0.0475]], shirt, { x: -0.235, seg: 10, base: 'flat', top: null, ink: 0.008 });
@@ -136,28 +169,6 @@ export function hands(c, { skin = 'skin', low = 'skinLo', palm = skin, palmLo = 
   });
 }
 
-/** Boots with a toe cap and a separate sole and heel. */
-export function boots(c, { leather = 'boot', shine = 'bootHi', sole = 'sole', toe = null, shaft = 0, long = 1, spat = null } = {}) {
-  c.both((side) => {
-    const k = side > 0 ? 0 : 1;
-    c.on(BONE.FOOT + k, () => {
-      // Lofted from heel to toe: the loft's height runs along +z, its front faces the floor.
-      c.group([-0.1, 0.046, 0], [Math.PI / 2, 0, 0], () => {
-        c.loft([
-          [-0.08, 0.034, 0.022, 0.034, 2.5], [-0.066, 0.049, 0.027, 0.068, 2.6], [-0.015, 0.054, 0.028, 0.084, 2.5], [0.045, 0.052, 0.028, 0.062, 2.4],
-          [0.095 * long, 0.061, 0.028, 0.046, 2.5], [0.155 * long, 0.06, 0.027, 0.042, 2.5], [0.186 * long, 0.04, 0.024, 0.025, 2.3],
-        ], leather, { to: shine, seg: 11, ink: 0.013 });
-        if (spat) c.loft([[-0.082, 0.04, 0.02, 0.04, 2.5], [-0.066, 0.054, 0.024, 0.074, 2.6], [-0.015, 0.059, 0.024, 0.09, 2.5], [0.05, 0.057, 0.022, 0.066, 2.4], [0.075, 0.06, 0.02, 0.058, 2.4]], spat, { seg: 11, ink: 0.008, top: 'flat' });
-        if (toe) c.loft([[0.11 * long, 0.065, 0.024, 0.05, 2.5], [0.157 * long, 0.064, 0.024, 0.046, 2.5], [0.19 * long, 0.043, 0.022, 0.028, 2.3]], toe, { seg: 11, base: 'flat', ink: 0.008 });
-      });
-      c.loft([[0.0, 0.063, 0.086 * long, 0.072, 2.7], [0.022, 0.066, 0.09 * long, 0.075, 2.7]], sole, { x: -0.1, z: 0.112 * long, seg: 11, base: 'flat', top: 'flat', ink: 0.012 });
-      c.loft([[0.0, 0.054, 0.041, 0.047, 2.8], [0.03, 0.057, 0.043, 0.05, 2.8]], sole, { x: -0.1, z: -0.036, seg: 9, base: 'flat', top: 'flat', ink: 0.012 });
-    });
-    if (shaft) c.loft([[0.07, 0.056, 0.056, 0.062], [0.12, 0.066, 0.066, 0.072], [shaft - 0.012, 0.079, 0.08, 0.09], [shaft, 0.074, 0.076, 0.085]], leather, { to: shine, x: -0.1, seg: 12, top: 'flat', bone: BONE.SHIN + k * 2 });
-    else c.loft([[0.06, 0.05, 0.052, 0.056], [0.11, 0.056, 0.058, 0.062]], spat || leather, { x: -0.1, seg: 9, top: null, bone: BONE.SHIN + k * 2 });
-  });
-}
-
 /** A clean comic cut: ragged cloth round a slice of meat and bone, or round a burst of cotton wool. */
 function wound(c, bone, p, dir, r, cloth, { stub = 0.012, sock = 0.03, stuffed = false } = {}) {
   const turn = { up: [0, 0, 0], down: [Math.PI, 0, 0], out: [0, 0, Math.PI / 2] }[dir];
@@ -183,7 +194,7 @@ function wound(c, bone, p, dir, r, cloth, { stub = 0.012, sock = 0.03, stuffed =
 }
 
 /** Both sides of every possible cut. They stay hidden until the part comes off. */
-export function stumps(c, { sleeve = 'mainMid', trouser = 'slateLo', stuffed = false } = {}) {
+export function stumps(c, { sleeve = 'mainMid', trouser = 'jogLo', stuffed = false } = {}) {
   c.both((side) => {
     const k = side > 0 ? 0 : 2;
     const x = -0.235;

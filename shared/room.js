@@ -8,7 +8,8 @@
 //   to a player   welcome { id }, room { ... }, join { join }, ev { n: tick, e: [events] }, no { why }
 import { BOT_LEVELS, COLORS, DT, HATS, MAX_PLAYERS, MODES, PHASE, PROTOCOL, SKINS } from './constants.js';
 import { KITS, NO_KIT, fitKit } from './gear.js';
-import { MAPS } from './maps.js';
+import { HOME, MAPS } from './maps.js';
+import { RANKS } from './progress.js';
 import { Match, firstMap } from './match.js';
 import { address, newer, packSnapshot, readInput } from './protocol.js';
 import { ARMOURY } from './weapons.js';
@@ -113,7 +114,7 @@ export class Room {
     const id = this.lastId;
     const north = this.players.filter((p) => p.team === 0).length;
     const p = {
-      id, token, bot, name: '', color: this.#freeColor(0), hat: (id * 7) % HATS.length, skin: (id * 5) % SKINS.length, kit: NO_KIT, team: north * 2 > this.players.length ? 1 : 0,
+      id, token, bot, name: '', color: this.#freeColor(0), hat: (id * 7) % HATS.length, skin: (id * 5) % SKINS.length, kit: NO_KIT, rank: 0, team: north * 2 > this.players.length ? 1 : 0,
       client: null, gone: 0, ping: 0, packet: null, heard: 0, pressed: 0, gesture: 0, queue: [],
     };
     this.players.push(p);
@@ -132,7 +133,7 @@ export class Room {
     }
     this.dirty = true;
     if (!this.players.some((o) => o.bot === null)) {
-      // The last one has gone home: chairs on the tables.
+      // The last one has gone home: lights out.
       this.players = [];
       this.match = null;
       this.hostId = -1;
@@ -160,6 +161,7 @@ export class Room {
     if (isIndex(look.color, COLORS)) p.color = this.#freeColor(look.color, p);
     if (isIndex(look.hat, HATS)) p.hat = look.hat;
     if (isIndex(look.skin, SKINS)) p.skin = look.skin;
+    if (isIndex(look.rank, RANKS)) p.rank = look.rank; // their own word for it, and worth nothing in a fight
     if (Array.isArray(look.kit)) {
       p.kit = fitKit(look.kit, Infinity);
       const seat = this.match?.seat(p.id);
@@ -385,13 +387,13 @@ export class Room {
       players: this.players.map((p) => {
         const seat = match?.seat(p.id);
         return {
-          id: p.id, name: p.name, color: p.color, hat: p.hat, skin: p.skin, kit: p.kit, team: this.#teamOf(p), bot: p.bot, ping: p.ping, connected: p.bot !== null || p.client !== null,
+          id: p.id, name: p.name, color: p.color, hat: p.hat, skin: p.skin, kit: p.kit, rank: p.rank, team: this.#teamOf(p), bot: p.bot, ping: p.ping, connected: p.bot !== null || p.client !== null,
           score: seat ? seat.score : 0, kills: seat ? seat.stats.kills : 0, deaths: seat ? seat.stats.deaths : 0, alive: !!seat?.body?.alive,
         };
       }),
       serial: this.serial & 255,
       round: match ? match.round : 0,
-      map: match ? match.map : 'pub',
+      map: match ? match.map : HOME,
       next: match && !over ? match.next : first,
       arms: match ? match.sim.arms : settings.arms,
       fogStart: match && match.sim.fogStart < 1e6 ? match.sim.fogStart : null,

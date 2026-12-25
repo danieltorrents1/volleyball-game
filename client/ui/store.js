@@ -1,6 +1,7 @@
 // What the player has chosen, kept on their own device. Works (for one visit) even where storage is blocked.
 import { COLORS, HATS, SKINS } from '../../shared/constants.js';
 import { fitKit } from '../../shared/gear.js';
+import { fitProfile } from '../../shared/progress.js';
 
 export const NAME_MAX = 14;
 
@@ -61,5 +62,9 @@ export function loadOptions(start) {
   for (const k of Object.keys(DEFAULTS)) if (typeof kept[k] === typeof DEFAULTS[k]) out[k] = kept[k];
   return out;
 }
+
+/** What this player has earned on this phone. */
+export const loadRep = () => fitProfile(load('rep'));
+export const loadLast = () => load('last')?.mark || null;
 
 export const loadPractice = () => ({ level: 1, count: 1, ...load('practice') });

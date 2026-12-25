@@ -1,13 +1,15 @@
-// The wardrobe: one costume per hat. In every one the coat is the player's colour, front, back and sleeves,
-// so that you can tell who is who from any side; everything else is a neutral that suits all ten colours.
-import { BONE, FORMS, boots, hands, legs, sleeves } from './doll.js';
+// The wardrobe: one set of clothes per look. In every one the big garment on top is the player's colour, front, back
+// and sleeves, so that you can tell who is who from any side; everything else is a neutral that suits all ten colours.
+// All brands are invented: NORF makes puffers, TWO BOB makes tracksuits, with two stripes and never three.
+import { BONE, FORMS, hands, joggers, sleeves, trainers } from './doll.js';
 import { Form } from './tailor.js';
 
 const PI = Math.PI;
 const TAU = PI * 2;
 
-/** Hats whose wearers are stout. Everybody else is trim. */
-export const STOUT = new Set(['bobby', 'crown', 'hardhat']);
+/** Looks that are stout. Everybody else is trim. */
+export const STOUT = new Set(['nan', 'gaffer']);
+/** Bodies without clothes. The thickest coat stands 3.5 cm off the chest and 2 cm off the arms, and armour is fitted over that. */
 export const BUILD = {
   trim: [[1.015, 0.08, 0.065, 0.065, 2.2], [1.045, 0.134, 0.106, 0.106, 2.3], [1.09, 0.153, 0.121, 0.119, 2.4], [1.16, 0.167, 0.137, 0.131, 2.5], [1.25, 0.187, 0.154, 0.146, 2.6], [1.33, 0.2, 0.157, 0.151, 2.6], [1.39, 0.207, 0.147, 0.147, 2.5], [1.43, 0.203, 0.124, 0.133, 2.4], [1.46, 0.166, 0.1, 0.112, 2.2], [1.485, 0.1, 0.078, 0.09, 2]],
   stout: [[1.015, 0.09, 0.09, 0.07, 2.2], [1.045, 0.146, 0.142, 0.112, 2.3], [1.09, 0.17, 0.172, 0.13, 2.35], [1.16, 0.186, 0.19, 0.142, 2.4], [1.25, 0.197, 0.186, 0.15, 2.5], [1.33, 0.204, 0.17, 0.152, 2.6], [1.39, 0.208, 0.15, 0.147, 2.5], [1.43, 0.203, 0.125, 0.133, 2.4], [1.46, 0.166, 0.1, 0.112, 2.2], [1.485, 0.1, 0.078, 0.09, 2]],
@@ -20,12 +22,12 @@ export const SKIRT = {
 export const NECK = new Form([[1.42, 0.13, 0.112, 0.12, 2.1, -0.002], [1.452, 0.094, 0.088, 0.098, 2, -0.002], [1.485, 0.077, 0.075, 0.083, 2, 0], [1.54, 0.079, 0.079, 0.085, 2, 0.002]]);
 
 /** The coat's body and skirt. Returns the Forms that everything else is sewn to. */
-function coat(c, { build = 'trim', cloth = 'main', low = 'mainMid', hem = 0.88, open = 0.06, lining = 'lining', skirt = true } = {}) {
+function coat(c, { build = 'trim', cloth = 'main', low = 'mainMid', hem = 0.88, open = 0.06, lining = 'lining', skirt = true, body = true } = {}) {
   const chest = new Form(BUILD[build]);
   const rings = SKIRT[build].map((r) => [...r]);
   if (hem !== 0.88) rings[0][0] = hem;
   const tail = new Form(rings);
-  c.loft(chest, low, { to: cloth, seg: 20, bone: BONE.CHEST, wear: [1.5, 0.17], hush: (x, y) => (y < 1.11 ? 1 : 0), tint: (x, y) => (y > 1.45 ? 0.82 : 1) });
+  if (body) c.loft(chest, low, { to: cloth, seg: 20, bone: BONE.CHEST, wear: [1.5, 0.17], hush: (x, y) => (y < 1.11 ? 1 : 0), tint: (x, y) => (y > 1.45 ? 0.82 : 1) });
   if (skirt) {
     // The front edges part below the last button. The hem is turned under, which also gives it an ink line.
     const dip = (a, y) => (y < 1 ? open * Math.max(0, 1 - Math.abs(a) / 0.45) : 0);
@@ -37,41 +39,168 @@ function coat(c, { build = 'trim', cloth = 'main', low = 'mainMid', hem = 0.88, 
   return { chest, skirt: tail };
 }
 
-/** Two flaps at the back that swing, dark on the inside. */
-function tails(c, form, { top = 1.075, hem = 0.79, wide = 0.15, narrow = 0.13, gap = 0.004, cloth = 'main', low = 'mainMid', trim = null, lift = 0.014, point = 0.012 } = {}) {
-  const long = new Form([[hem - 0.06, form.rings[0][1] + 0.006, 0.16, form.rings[0][3] + 0.012, 2.6], ...form.rings.filter((r) => r[0] > hem + 0.02)]);
-  [-1, 1].forEach((s, k) => c.on(BONE.TAIL + k, () => {
-    const spot = (x, y, l) => long.point(long.angle(x, y, true), y, l);
-    const rows = [];
-    const n = 4;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      const out = narrow + (wide - narrow) * t;
-      const row = [];
-      const across = [0, 0.34, 0.68, 1];
-      const y = (u) => hem + (top - hem) * t + (1 - t) * point * u;
-      for (const u of across) row.push(spot(s * (gap + (out - gap) * u), y(u), lift));
-      for (const u of [1, 0]) row.push(spot(s * (gap + (out - gap) * u), y(u), lift - 0.012));
-      rows.push((s > 0 ? row.reverse() : row).flat());
-    }
-    c.grid(rows, low, { to: cloth, closed: true, base: 'flat', ink: 0.012, bright: s > 0 ? [0.35, 0.35, 1, 1, 1, 1] : [1, 1, 1, 1, 0.35, 0.35] });
-    if (trim) c.patch(long, [[s * gap, hem - 0.004, s * (narrow + 0.004), hem + point - 0.004], [s * gap, hem + 0.03, s * (narrow + 0.006), hem + point + 0.03]], trim, { back: true, thick: lift, lift: lift + 0.006, across: 3 });
-  }));
+/** The upper lines of a Form, all of it wider by d. */
+const wider = (form, d) => new Form(form.rings.map(([y, w, f, b, n, z, x]) => [y, w + d, f + d, b + d, n, z, x]));
+
+/** Heights of the seams of a quilted piece. */
+const seams = (y0, y1, n) => Array.from({ length: n + 1 }, (_, i) => y0 + ((y1 - y0) * i) / n);
+
+/**
+ * A down jacket: baffles that swell between seams, on the chest, the hips and the arms.
+ *   yoke     colour of the shoulders and the upper arms, or null         cropped   ends above the waist
+ *   arms     quilted sleeves, or not                                     zip       colour of the zip
+ */
+function puffer(c, { build = 'trim', yoke = null, yokeHi = yoke, cropped = false, arms = true, cloth = 'main', low = 'mainSoft', zip = 'silver', hem = 0.925, collarTop = 1.538, gap = 0.5, rows = 4 } = {}) {
+  const chest = new Form(BUILD[build].map(([y, w, f, b, n]) => (y < 1.06 ? [y, w + 0.018, f + 0.014, b + 0.014, n] : [y, w, f, b, n])));
+  const skirt = new Form(SKIRT[build]);
+  const split = 1.342;
+  const fat = (y) => (y > 1.45 ? [0.002, 0.022] : y > 1.4 ? [0.004, 0.025] : y > 1.3 ? [0.006, 0.031] : [0.007, 0.034]);
+  const wear = [1.5, 0.17];
+  const start = cropped ? 1.108 : 1.048;
+  const low5 = seams(start, split, cropped ? 3 : rows);
+  const top = [split, 1.402, 1.452];
+  c.on(BONE.CHEST, () => {
+    c.quilt(chest, yoke ? low5 : [...low5, ...top.slice(1)], fat, low, { to: cloth, wear, seg: 22, base: cropped ? 'flat' : 'round' });
+    if (yoke) c.quilt(chest, top, fat, yoke, { to: yokeHi, wear, seg: 22, ink: 0.014 });
+    c.loft([[1.445, 0.172, 0.106, 0.118, 2.2], [1.478, 0.112, 0.092, 0.1, 2.1], [1.49, 0.09, 0.08, 0.088, 2]], yoke ? yokeHi : cloth, { seg: 18, base: null, ink: 0.012 });
+  });
+  if (!cropped) c.on(BONE.PELVIS, () => {
+    c.quilt(skirt, seams(hem + 0.02, 1.062, hem < 0.9 ? 3 : 2), [0.01, 0.027], low, { to: cloth, wear: [1.14, 0.17], seg: 22, base: null, top: null });
+    c.band(skirt, hem, hem + 0.026, 0.016, 'mainLo', { seg: 20, ink: 0.012 });
+    c.loft([[1.06, 0.172, 0.138, 0.138, 2.4], [1.11, 0.158, 0.128, 0.124, 2.4], [1.13, 0.13, 0.1, 0.1, 2.3]], low, { seg: 14, base: null, ink: false });
+  });
+  // The collar: two fat rolls, low enough at the front to show the throat.
+  c.on(BONE.CHEST, () => {
+    c.quilt(NECK, [1.452, 1.497, collarTop], (y) => (y > 1.49 ? [0.016, 0.036] : [0.012, 0.034]), yoke || low, { to: yoke ? yokeHi : cloth, arc: [gap, TAU - gap], seg: 16, ink: 0.012, dip: (a, y) => (y > 1.49 ? -0.02 * Math.max(0, Math.cos(a)) : 0) });
+    for (const s of [-1, 1]) c.sweep([[...NECK.point(s * gap, 1.456, 0.016), 0.019], [...NECK.point(s * gap, 1.494, 0.016), 0.018], [...NECK.point(s * gap, collarTop - 0.022, 0.018), 0.017]], yoke || low, { to: yoke ? yokeHi : cloth, seg: 6, ink: 0.01 });
+    // The zip.
+    const F = wider(chest, 0.0);
+    const at = (y) => F.point(0, y, 0.0285);
+    c.sweep([[...at(start + 0.004), 0.011, 0.008], [...at(1.15), 0.011, 0.008], [...at(1.25), 0.011, 0.008], [...at(1.35), 0.011, 0.008], [...F.point(0, 1.43, 0.022), 0.011, 0.008]], yoke ? 'downHi' : 'mainLo', { seg: 6, face: [0, 0, 1], ink: 0.006 });
+    c.stroke(wider(chest, 0.028), [[0, start + 0.004], [0, 1.33]], 0.0075, zip, { lift: 0.0095 });
+    c.stroke(wider(chest, 0.028), [[0, 1.33], [0, 1.425]], 0.0075, zip, { lift: 0.0085 });
+    c.patch(wider(chest, 0.033), [[-0.007, 1.375, 0.007, 1.375], [-0.005, 1.41, 0.005, 1.41]], zip, { lift: 0.009, thick: 0.008, ink: 0.006 });
+  });
+  if (arms) puffySleeves(c, { cloth, low, yoke, yokeHi });
+  return { chest: wider(chest, 0.028), skirt: wider(skirt, 0.026), bare: chest };
 }
 
-/** Notched or peaked lapels down to the button at y0. */
-function lapels(c, F, { y0 = 1.2, x0 = 0.006, wide = 0.062, color = 'mainLo', top = 1.445, notch = true, depth = 0.05 } = {}) {
-  [-1, 1].forEach((s) => {
-    const v = (y) => x0 + (depth * (y - y0)) / (top - y0); // the edge of the V
-    const row = (y, w) => [s * v(y), y, s * (v(y) + w), y];
-    const mid = (y0 + top) / 2;
-    c.patch(F, [[s * (x0 + 0.002), y0, s * (x0 + 0.004), y0 + 0.004], row(y0 + 0.05, wide * 0.42), row(mid, wide * 0.8), row(top - 0.055, wide * 1.18), [s * v(top - 0.03), top - 0.03, s * (v(top - 0.03) + wide * (notch ? 1.36 : 1)), top - 0.022], [s * v(top - 0.018), top - 0.018, s * (v(top) + wide * 0.62), top - 0.02], [s * v(top), top, s * (v(top) + wide * 0.72), top + 0.004]], color, { lift: 0.011, thick: 0.012, across: 2, ink: 0.007, bone: BONE.CHEST });
+/** Quilted sleeves: rolls on both halves of the arm. The upper ones can be in the colour of a yoke. */
+function puffySleeves(c, { cloth = 'main', low = 'mainSoft', yoke = null, yokeHi = yoke, cuff = 'mainLo', fat = [-0.001, 0.02] } = {}) {
+  const { upperArm: U, foreArm: L } = FORMS;
+  c.both((side) => {
+    const k = side > 0 ? 0 : 2;
+    c.on(BONE.ARM + k, () => {
+      const wear = [1.43, 0.072];
+      if (yoke) {
+        c.quilt(U, [1.148, 1.226, 1.304], fat, low, { to: cloth, wear, seg: 12 });
+        c.quilt(U, [1.304, 1.405], fat, yoke, { to: yokeHi, wear, seg: 12 });
+      } else c.quilt(U, [1.148, 1.23, 1.315, 1.405], fat, low, { to: cloth, wear, seg: 12 });
+    });
+    c.orb([-0.226, 1.404, 0], [0.087, 0.078, 0.091], yoke || cloth, { to: yoke ? yokeHi : cloth, seg: 13, bone: BONE.JOINT + 3 + k });
+    c.orb([-0.235, 1.14, -0.002], [0.069, 0.052, 0.073], low, { seg: 11, bone: BONE.JOINT + 4 + k, ink: 0.011 });
+    c.on(BONE.FORE + k, () => {
+      c.quilt(L, [0.918, 0.988, 1.06, 1.13], fat, low, { to: cloth, wear: [1.14, 0.06], seg: 12, base: 'flat' });
+      c.loft([[0.893, 0.05], [0.9, 0.0585], [0.919, 0.0585], [0.926, 0.05]], cuff, { x: -0.235, seg: 12, base: 'flat', ink: 0.009 });
+    });
   });
 }
 
-/** What shows in the V of a jacket. */
-function shirtfront(c, F, { y0 = 1.19, half = 0.058, top = 1.465, color = 'cream', lift = 0.004 } = {}) {
-  c.patch(F, [[-0.004, y0, 0.004, y0], [-half * 0.45, y0 + 0.08, half * 0.45, y0 + 0.08], [-half * 0.8, y0 + 0.17, half * 0.8, y0 + 0.17], [-half, y0 + 0.25, half, y0 + 0.25], [-half * 1.1, top, half * 1.1, top]], color, { lift, across: 4, bone: BONE.CHEST });
+/** Plain sleeves with a ribbed cuff. */
+function cuffed(c, { cuff = 'mainLo', cloth = 'main', low = 'mainMid', deep = 0.045, pad = 1, tubes = true } = {}) {
+  sleeves(c, { cloth, low, cuff, shirt: null, deep, pad, tubes });
+}
+
+/**
+ * The part of a long coat below the hips. Each half hangs round a thigh and goes where it goes, so that no leg
+ * ever pokes through; standing still, the two make one skirt that opens at the front and the back.
+ */
+function longTail(c, { hem = 0.74, stout = false, quilted = false, cloth = 'main', low = 'mainMid', trim = null, wide = 0, lap = 0.012 } = {}) {
+  const f = (stout ? 0.158 : 0.146) + wide;
+  const b = 0.154 + wide;
+  const w = (stout ? 0.112 : 0.108) + wide * 0.5 + lap * 0.5;
+  const T = new Form([[hem, w + 0.004, f + 0.004, b + 0.006, 3.5], [0.8, w, f, b, 3.5], [0.87, w - 0.004, f - 0.01, b - 0.01, 3.4], [0.93, w - 0.026, f - 0.04, b - 0.036, 2.5]], { x: -w + lap });
+  c.both((side) => c.on(BONE.THIGH + (side > 0 ? 0 : 2), () => {
+    if (quilted) c.quilt(T, seams(hem, 0.93, 3), [-0.002, 0.018], low, { to: cloth, seg: 18, base: null, top: null, wear: [0.93, 0.13] });
+    else c.loft(T, low, { to: cloth, seg: 18, base: null, top: null, wear: [0.93, 0.13] });
+    if (trim) fleece(c, T, hem - 0.008, hem + 0.05, { lift: 0.012, seg: 16 });
+    else c.band(T, hem - 0.004, hem + 0.016, 0.006, 'mainLo', { seg: 18, ink: 0.01 });
+  }));
+  return T;
+}
+
+/** Woolly edging. */
+function fleece(c, F, y0, y1, { lift = 0.014, seg = 18, arc, bone, low = 'creamLo', color = 'cream' } = {}) {
+  c.band(F, y0, y1, lift, low, { to: color, seg, arc, bone, mids: 1, edge: 0.008, ink: 0.012, flare: (k, a) => 0.01 * Math.sin(PI * k) + 0.004 * Math.sin(a * 11 + k * 5) });
+}
+
+/** A dark patch with the word NORF beside three towers of rising height. x, y: its middle; size: height of the letters. */
+function norf(c, F, x, y, size, { back = false, lift = 0.009, bone = BONE.CHEST, patch = 'ink', color = 'white' } = {}) {
+  const dir = back ? -1 : 1;
+  const w = size * 2.75;
+  if (patch) c.patch(F, [[x - w, y - size * 0.95, x + w, y - size * 0.95], [x - w, y + size * 0.95, x + w, y + size * 0.95]], patch, { back, lift, thick: 0.007, across: 2, ink: 0.004, bone });
+  [0.55, 0.85, 1.15].forEach((h, i) => {
+    const u = x - dir * size * (2.2 - i * 0.42);
+    c.stroke(F, [[u, y - size * 0.5], [u, y + size * (h - 0.5)]], size * 0.27, i === 2 ? 'own' : color, { back, lift: lift + 0.002, bone });
+  });
+  letters(c, F, 'NORF', { x: x + dir * size * 0.72, y, size, width: size * 0.23, gap: 0.2, back, lift: lift + 0.002, color, bone });
+}
+
+/** A short open zip pocket on the hip. */
+function pockets(c, F, { x = 0.115, y0 = 0.985, y1 = 1.045, bone = BONE.PELVIS, color = 'mainLine', lift = 0.004 } = {}) {
+  for (const s of [-1, 1]) c.stroke(F, [[s * (x + 0.02), y0], [s * x, y1]], 0.009, color, { lift, bone });
+}
+
+/** Tracksuit top: body, ribbed hem, zip. */
+function trackTop(c, { hem = 0.935, zipTop = 1.45, zip = 'silver', cloth = 'main', low = 'mainMid', rib = 'mainLo' } = {}) {
+  const made = coat(c, { open: 0, hem, cloth, low });
+  c.band(made.skirt, hem - 0.004, hem + 0.044, 0.007, rib, { seg: 20, bone: BONE.PELVIS, ink: 0.01 });
+  c.stroke(made.chest, [[0, 1.12], [0, zipTop]], 0.016, 'mainLine', { lift: 0.004, bone: BONE.CHEST });
+  c.stroke(made.chest, [[0, 1.12], [0, zipTop]], 0.007, zip, { lift: 0.006, bone: BONE.CHEST });
+  c.stroke(made.skirt, [[0, 0.985], [0, 1.09]], 0.007, zip, { lift: 0.005, bone: BONE.PELVIS });
+  pockets(c, made.skirt);
+  return made;
+}
+
+/** The two stripes of TWO BOB, over the shoulder and down the sleeve. */
+function twoStripes(c, color, width = 0.011, ats = [-0.24, 0.24]) {
+  sleeveStripes(c, color, width, ats);
+  c.both((s) => c.on(BONE.JOINT + (s > 0 ? 3 : 5), () => {
+    for (const z of [-0.0165, 0.0165]) c.sweep([[-0.16, 1.455, z, 0.0095, 0.004], [-0.21, 1.4685, z, 0.0095, 0.004], [-0.262, 1.4555, z, 0.0095, 0.004], [-0.2965, 1.412, z, 0.0095, 0.004], [-0.3, 1.38, z, 0.0095, 0.004]], color, { seg: 4, face: [-0.5, 1, 0], ink: false });
+  }));
+}
+
+/** A row of zigzag along [x, y] points: strokes with sharp corners. */
+const zag = (c, F, pts, w, color, o) => c.stroke(F, pts, w, color, o);
+
+/** A zigzag band round a limb. */
+function limbZag(c, F, y, h, color, lift = 0.006, n = 12) {
+  const row = (d) => Array.from({ length: n + 1 }, (_, i) => F.point((i / n) * TAU, y + d + (i % 2 ? 0.016 : -0.016), lift)).flat();
+  c.grid([row(-h / 2), row(h / 2)], color, { ink: false });
+}
+
+/** A pale strip that throws light back, with a yellow edge. */
+function reflective(c, F, y, bone, seg, lift = 0.006, h = 0.026) {
+  c.band(F, y - h, y + h, lift, 'flashEdge', { seg, bone, ink: 0.005 });
+  const n = c.sides(seg);
+  c.grid([-0.52, 0.52].map((k) => Array.from({ length: n }, (_, i) => F.point((i / n) * TAU, y + h * k, lift + 0.003)).flat()), 'flash', { closed: true, bone, ink: false, glow: 0.25 });
+}
+
+/** A gold chain that lies on the chest, with a pendant that swings. */
+function chain(c, F, { y = 1.352, r = 0.0105 } = {}) {
+  const p = (x, v, l = 0.014) => [...F.point(F.angle(x, v), v, l), r];
+  const half = [p(0, y, 0.016), p(0.034, y + 0.02), p(0.066, y + 0.068), p(0.084, y + 0.11, 0.012)];
+  const all = [...half.slice(1).reverse().map(([x, ...q]) => [-x, ...q]), ...half];
+  c.sweep(all, 'brass', { to: 'brassHi', steps: 3, seg: 5, ink: 0.009, bone: BONE.CHEST });
+  // Three towers on a plate.
+  c.on(BONE.TIE, () => {
+    const z = F.point(0, y - 0.04, 0.02)[2];
+    c.sweep([[0, y - 0.004, z, 0.008], [0, y - 0.018, z + 0.003, 0.008]], 'brassHi', { seg: 5, ink: 0.007 });
+    c.group([0, y - 0.05, z], [-0.08, 0, 0], () => {
+      c.box(0.07, 0.062, 0.012, 'brass', { to: 'brassHi', ink: 0.01, bevel: 0.004 });
+      [0.022, 0.032, 0.044].forEach((h, i) => c.box(0.012, h, 0.008, 'ownLo', { p: [(i - 1) * 0.018, -0.026 + h / 2, 0.008], ink: false, bevel: 0 }));
+    });
+  });
 }
 
 /** A collar standing round the neck, open at the front by `gap` radians each side. */
@@ -79,62 +208,10 @@ function collar(c, { y0 = 1.445, y1 = 1.503, lift = 0.016, gap = 0.55, color = '
   c.band(NECK, y0, y1, lift, color, { to, arc: [gap, TAU - gap], seg: 14, mids: 1, ink: 0.01, bone: BONE.CHEST, flare: () => flare, edge: 0.006, dip: (a) => dip * Math.max(0, Math.cos(a)) });
 }
 
-function shirtCollar(c, color = 'white') {
-  collar(c, { y0: 1.462, y1: 1.511, lift: 0.005, gap: 0.12, color });
-  [-1, 1].forEach((s) => c.patch(NECK, [[s * 0.05, 1.446, s * 0.052, 1.448], [s * 0.022, 1.473, s * 0.066, 1.477], [s * 0.004, 1.499, s * 0.07, 1.506]], color, { lift: 0.014, thick: 0.01, across: 2, ink: 0.006, bone: BONE.CHEST }));
-}
-
-/** A knotted tie whose blade swings on its own bone. */
-function tie(c, F, { len = 0.24, wide = 0.034, color = 'tie', stripe = null } = {}) {
-  const z = (y, l) => F.point(0, y, l)[2];
-  c.on(BONE.CHEST, () => c.sweep([[0, 1.486, z(1.468, 0.016), 0.015, 0.011], [0, 1.466, z(1.466, 0.022), 0.02, 0.014], [0, 1.444, z(1.444, 0.02), 0.013, 0.01]], color, { seg: 6, ink: 0.007, face: [0, 0, 1] }));
-  c.on(BONE.TIE, () => {
-    const rows = [];
-    for (let i = 0; i <= 5; i++) {
-      const t = i / 5;
-      const y = 1.45 - len * (1 - t);
-      const w = i === 0 ? 0.003 : wide * (1 - 0.62 * t);
-      rows.push([-w, y + (i === 0 ? -0.024 : 0), w, y + (i === 0 ? -0.024 : 0)]);
-    }
-    c.patch(F, rows, color, { lift: 0.019, thick: 0.01, across: 2, ink: 0.007 });
-    if (stripe) for (const y of [1.42, 1.365, 1.31]) c.stroke(F, [[-wide * 0.68, y - 0.018], [wide * 0.68, y + 0.018]], 0.012, stripe, { lift: 0.0205 });
-  });
-}
-
-/** Rows of buttons. */
-const buttons = (c, F, xs, ys, r, color, o) => xs.forEach((x) => ys.forEach((y) => c.button(F, x, y, r, color, { lift: 0.007, ...o })));
-
-/** Seam down the middle of the back, half belt and two buttons. */
-function backSeams(c, F, { belt = true, seam = true, color = 'mainLo', button = 'boneLo' } = {}) {
-  if (seam) c.stroke(F, [[0, 1.13], [0, 1.435]], 0.0075, 'mainLine', { back: true, lift: 0.004, bone: BONE.CHEST });
-  if (belt) {
-    c.patch(F, [[-0.105, 1.1, 0.105, 1.1], [-0.108, 1.136, 0.108, 1.136]], color, { back: true, thick: 0.012, lift: 0.011, across: 5, bone: BONE.CHEST });
-    c.on(BONE.CHEST, () => buttons(c, F, [-0.078, 0.078], [1.118], 0.012, button, { back: true, lift: 0.013 }));
-  }
-}
-
-/** A belt with a buckle, worn over the coat. */
-function belt(c, F, { y = 1.09, h = 0.044, color = 'leather', buckle = 'brass', bone = BONE.PELVIS, size = 0.03, lift = 0.012 } = {}) {
-  c.band(F, y - h / 2, y + h / 2, lift, color, { seg: 20, bone, ink: 0.008 });
-  if (!buckle) return;
-  c.on(bone, () => {
-    c.patch(F, [[-size, y - h * 0.62, size, y - h * 0.62], [-size, y + h * 0.62, size, y + h * 0.62]], buckle, { lift: lift + 0.007, thick: 0.01, across: 2, ink: 0.006 });
-    c.patch(F, [[-size * 0.5, y - h * 0.26, size * 0.5, y - h * 0.26], [-size * 0.5, y + h * 0.26, size * 0.5, y + h * 0.26]], color, { lift: lift + 0.0085, across: 1 });
-  });
-}
-
 /** Pocket flaps on the hips or the breast. */
 function flap(c, F, x, y, w, h, bone, { color = 'mainLo', button = null, tilt = 0 } = {}) {
   c.patch(F, [[x - w, y - h - tilt, x + w, y - h + tilt], [x - w * 1.04, y - tilt, x + w * 1.04, y + tilt]], color, { lift: 0.008, thick: 0.01, across: 2, ink: 0.006, bone });
   if (button) c.on(bone, () => c.button(F, x, y - h * 0.62, 0.008, button, { lift: 0.01 }));
-}
-
-/** Straps on the shoulders. They ride on the shoulder joint, half way between coat and sleeve. */
-function epaulettes(c, color, button) {
-  c.both((side) => c.on(BONE.JOINT + (side > 0 ? 3 : 5), () => {
-    c.sweep([[-0.152, 1.476, 0, 0.032, 0.008], [-0.205, 1.482, 0, 0.036, 0.009], [-0.256, 1.468, 0, 0.034, 0.009], [-0.287, 1.436, 0, 0.022, 0.007]], color, { seg: 8, face: [0, 1, 0], ink: 0.009 });
-    if (button) c.stud([-0.18, 1.491, 0], [0, 1, 0], 0.01, button, { h: 0.006 });
-  }));
 }
 
 /** Stripes down the outside of the trousers, or of the sleeves. `at` moves them forwards. */
@@ -159,38 +236,38 @@ function sleeveStripes(c, color, width, ats) {
   }));
 }
 
-/** Knotted kerchief, scarf or cravat round the neck. */
-function kerchief(c, { color = 'cream', low = 'creamLo', dots = null, knot = true, y = 1.476, h = 0.05 } = {}) {
-  c.on(BONE.CHEST, () => {
-    c.band(NECK, y - h / 2, y + h / 2, 0.02, low, { to: color, seg: 14, mids: 1, flare: (k) => 0.012 * Math.sin(PI * k), ink: 0.01 });
-    if (knot) {
-      c.orb([0, y - 0.012, 0.112], [0.024, 0.02, 0.017], color, { seg: 8, ink: 0.008 });
-      for (const s of [-1, 1]) c.sweep([[s * 0.006, y - 0.022, 0.116, 0.012, 0.008], [s * 0.024, y - 0.055, 0.139, 0.021, 0.007], [s * 0.042, y - 0.096, 0.153, 0.004, 0.004]], low, { to: color, seg: 6, face: [0, 0, 1], ink: 0.008 });
-    }
-    if (dots) for (let i = 0; i < 11; i++) {
-      const a = 0.55 + (i / 10) * (TAU - 1.1);
-      const v = y + (i % 2 ? 0.01 : -0.012);
-      c.stud(NECK.point(a, v, 0.031), NECK.normal(a, v), 0.0065, dots, { seg: 5, h: 0.001, rim: false });
-    }
-  });
-}
-
-/** Lettering for backs, painted with a broad brush. Glyphs are lines in a box one unit high. */
+/** The alphabet of backs and badges, painted with a broad brush: lines in a box one unit high. */
 const GLYPHS = {
-  O: [0.62, [[0.31, 1], [0.05, 0.8], [0, 0.45], [0.1, 0.12], [0.32, 0], [0.54, 0.14], [0.62, 0.5], [0.55, 0.84], [0.31, 1]]],
-  I: [0.16, [[0.08, 0], [0.08, 1]]],
-  '!': [0.16, [[0.08, 0.36], [0.08, 1]], [[0.08, 0], [0.08, 0.12]]],
-  1: [0.36, [[0.02, 0.74], [0.24, 1], [0.24, 0]]],
-  0: [0.58, [[0.29, 1], [0.04, 0.78], [0, 0.45], [0.09, 0.12], [0.29, 0], [0.5, 0.14], [0.58, 0.5], [0.52, 0.82], [0.29, 1]]],
+  A: [0.54, [[0, 0], [0.27, 1], [0.54, 0]], [[0.1, 0.34], [0.44, 0.34]]],
   B: [0.5, [[0, 0], [0, 1], [0.36, 0.96], [0.44, 0.76], [0.3, 0.55], [0.02, 0.52]], [[0.3, 0.54], [0.5, 0.34], [0.42, 0.06], [0, 0]]],
+  C: [0.52, [[0.52, 0.84], [0.28, 1], [0.04, 0.78], [0, 0.42], [0.12, 0.1], [0.32, 0], [0.52, 0.14]]],
   D: [0.52, [[0, 0], [0, 1], [0.36, 0.86], [0.52, 0.5], [0.36, 0.13], [0, 0]]],
   E: [0.42, [[0.42, 1], [0, 1], [0, 0], [0.42, 0]], [[0, 0.52], [0.34, 0.52]]],
-  L: [0.42, [[0, 1], [0, 0], [0.42, 0]]],
-  P: [0.48, [[0, 0], [0, 1], [0.38, 0.94], [0.46, 0.72], [0.36, 0.5], [0.02, 0.46]]],
+  F: [0.42, [[0.42, 1], [0, 1], [0, 0]], [[0, 0.52], [0.34, 0.52]]],
   G: [0.56, [[0.54, 0.84], [0.28, 1], [0.04, 0.78], [0, 0.42], [0.12, 0.08], [0.34, 0], [0.56, 0.16], [0.56, 0.46], [0.32, 0.46]]],
+  H: [0.5, [[0, 0], [0, 1]], [[0.5, 0], [0.5, 1]], [[0, 0.5], [0.5, 0.5]]],
+  I: [0.16, [[0.08, 0], [0.08, 1]]],
+  K: [0.5, [[0, 0], [0, 1]], [[0.48, 1], [0.04, 0.46], [0.5, 0]]],
+  L: [0.42, [[0, 1], [0, 0], [0.42, 0]]],
+  M: [0.66, [[0, 0], [0, 1], [0.33, 0.36], [0.66, 1], [0.66, 0]]],
+  N: [0.54, [[0, 0], [0, 1], [0.54, 0], [0.54, 1]]],
+  O: [0.62, [[0.31, 1], [0.05, 0.8], [0, 0.45], [0.1, 0.12], [0.32, 0], [0.54, 0.14], [0.62, 0.5], [0.55, 0.84], [0.31, 1]]],
+  P: [0.48, [[0, 0], [0, 1], [0.38, 0.94], [0.46, 0.72], [0.36, 0.5], [0.02, 0.46]]],
   R: [0.5, [[0, 0], [0, 1], [0.38, 0.94], [0.46, 0.72], [0.3, 0.5], [0.02, 0.48]], [[0.24, 0.48], [0.5, 0]]],
+  S: [0.48, [[0.46, 0.88], [0.24, 1], [0.03, 0.8], [0.1, 0.57], [0.4, 0.43], [0.47, 0.18], [0.24, 0], [0, 0.13]]],
   T: [0.52, [[0, 1], [0.52, 1]], [[0.26, 1], [0.26, 0]]],
+  U: [0.54, [[0, 1], [0.02, 0.26], [0.27, 0], [0.52, 0.26], [0.54, 1]]],
+  V: [0.54, [[0, 1], [0.27, 0], [0.54, 1]]],
+  W: [0.76, [[0, 1], [0.18, 0], [0.38, 0.7], [0.58, 0], [0.76, 1]]],
+  X: [0.52, [[0, 0], [0.52, 1]], [[0, 1], [0.52, 0]]],
+  Y: [0.54, [[0, 1], [0.27, 0.5], [0.54, 1]], [[0.27, 0.5], [0.27, 0]]],
   Z: [0.48, [[0, 1], [0.48, 1], [0, 0], [0.48, 0]]],
+  0: [0.58, [[0.29, 1], [0.04, 0.78], [0, 0.45], [0.09, 0.12], [0.29, 0], [0.5, 0.14], [0.58, 0.5], [0.52, 0.82], [0.29, 1]]],
+  1: [0.36, [[0.02, 0.74], [0.24, 1], [0.24, 0]]],
+  2: [0.5, [[0.02, 0.78], [0.22, 1], [0.46, 0.82], [0.42, 0.54], [0, 0], [0.5, 0]]],
+  3: [0.48, [[0.03, 0.86], [0.24, 1], [0.44, 0.8], [0.18, 0.54], [0.46, 0.3], [0.26, 0], [0, 0.13]]],
+  '!': [0.16, [[0.08, 0.36], [0.08, 1]], [[0.08, 0], [0.08, 0.12]]],
+  ' ': [0.2],
 };
 export function letters(c, F, text, { x = 0, y, size, width = size * 0.2, color = 'white', back = true, gap = 0.2, bone = BONE.CHEST, lift = 0.007, slant = 0, bounce = 0 }) {
   const list = [...text].map((ch) => GLYPHS[ch]);
@@ -205,436 +282,383 @@ export function letters(c, F, text, { x = 0, y, size, width = size * 0.2, color 
   });
 }
 
-/** Each costume dresses the whole body from the neck down, and names the cloth that shows at a cut. */
+/** Each look dresses the whole body from the neck down, and names the cloth that shows at a cut. */
 export const OUTFITS = {
-  // City gent: lounge suit, waistcoat, tie, handkerchief.
-  bowler(c) {
-    legs(c);
-    sleeves(c);
+  // The poster boy: boxy puffer with a black yoke, joggers, bubbly trainers.
+  bally(c) {
+    joggers(c);
+    legStripe(c, 'jogLo');
+    const { chest: F } = puffer(c, { yoke: 'down', yokeHi: 'downHi' });
     hands(c);
-    boots(c);
-    const { chest: F, skirt: S } = coat(c, { open: 0.1 });
-    shirtfront(c, F, { color: 'white', half: 0.06 });
-    c.patch(F, [[-0.006, 1.17, 0.006, 1.17], [-0.03, 1.25, 0.03, 1.25], [-0.047, 1.318, 0.047, 1.318], [-0.05, 1.345, 0.05, 1.345]], 'waistcoat', { lift: 0.007, across: 4, bone: BONE.CHEST });
-    c.on(BONE.CHEST, () => buttons(c, F, [0], [1.235, 1.28], 0.0075, 'brass', { lift: 0.01 }));
-    shirtCollar(c);
-    tie(c, F, { len: 0.12, wide: 0.026 });
-    lapels(c, F, { y0: 1.185, wide: 0.066 });
-    c.stroke(S, [[0.014, 1.13], [0.012, 1.06], [0.004, 0.985]], 0.007, 'mainLine', { lift: 0.003, bone: BONE.PELVIS });
-    collar(c, { gap: 0.8 });
-    c.on(BONE.CHEST, () => {
-      c.button(F, 0, 1.165, 0.0125, 'boneLo', { lift: 0.006 });
-      c.patch(F, [[0.092, 1.352, 0.148, 1.36], [0.09, 1.364, 0.15, 1.372]], 'mainLo', { lift: 0.006, thick: 0.008 });
-      c.patch(F, [[0.1, 1.366, 0.142, 1.372], [0.106, 1.388, 0.122, 1.394], [0.108, 1.392, 0.11, 1.394]], 'white', { lift: 0.009, thick: 0.006, ink: 0.005 });
-    });
-    for (const s of [-1, 1]) flap(c, S, s * 0.128, 1.02, 0.036, 0.024, BONE.PELVIS, { tilt: s * 0.004 });
-    backSeams(c, F);
-    tails(c, S, { hem: 0.81 });
-    return { trouser: 'slate' };
+    trainers(c);
+    norf(c, F, 0.098, 1.372, 0.021);
+    norf(c, F, -0.108, 1.372, 0.021, { back: true });
+    return { trouser: 'jog' };
   },
 
-  // Guardsman: white belt and gloves, brass buttons in pairs, dark collar and cuffs piped in white.
-  bearskin(c) {
-    legs(c, { cloth: 'navy', mid: 'navyMid', low: 'navyLo' });
-    legStripes(c, 'own', 0.019);
-    sleeves(c, { cuff: 'navy', shirt: null, deep: 0.066 });
-    c.both((s) => c.on(BONE.FORE + (s > 0 ? 0 : 2), () => {
-      c.band(FORMS.foreArm, 0.962, 0.973, 0.011, 'white', { seg: 12, ink: false, edge: 0.001 });
-      for (const y of [0.915, 0.942]) c.button(FORMS.foreArm, -0.27, y, 0.008, 'brass', { lift: 0.01 });
-    }));
-    hands(c, { skin: 'glove', low: 'gloveLo' });
-    boots(c, { sole: 'soleDark' });
-    const { chest: F, skirt: S } = coat(c, { open: 0.03 });
-    collar(c, { y1: 1.516, gap: 0.05, color: 'navy' });
-    collar(c, { y0: 1.507, y1: 1.519, lift: 0.0185, gap: 0.05, color: 'white', mids: 0, ink: 0.004 });
-    c.stroke(F, [[0.022, 1.12], [0.022, 1.45]], 0.011, 'white', { lift: 0.005, bone: BONE.CHEST });
-    c.stroke(S, [[0.022, 1.07], [0.022, 0.915]], 0.011, 'white', { lift: 0.005, bone: BONE.PELVIS });
-    c.on(BONE.CHEST, () => buttons(c, F, [-0.006], [1.158, 1.19, 1.258, 1.29, 1.358, 1.39], 0.0125, 'brass'));
-    epaulettes(c, 'navy', 'brass');
-    belt(c, S, { color: 'white', y: 1.092, h: 0.048, size: 0.036 });
-    c.on(BONE.PELVIS, () => {
-      for (const s of [-1, 1]) flap(c, S, s * 0.115, 1.03, 0.032, 0.05, BONE.PELVIS, { color: 'mainMid', button: 'brass' });
-      buttons(c, S, [-0.03, 0.03], [1.048], 0.0125, 'brass', { back: true, lift: 0.02 });
-    });
-    c.on(BONE.CHEST, () => {
-      for (const s of [-1, 1]) c.stroke(F, [[s * 0.07, 1.13], [s * 0.1, 1.25], [s * 0.125, 1.4]], 0.0075, 'mainLine', { back: true, lift: 0.004 });
-    });
-    tails(c, S, { hem: 0.8, trim: 'white', top: 1.06 });
+  // Matching tracksuit, legs a shade darker, two cream stripes everywhere.
+  hood(c) {
+    joggers(c, { cloth: 'mainLeg', mid: 'mainLeg', low: 'mainLegLo', cuff: 'mainLo' });
+    legStripes(c, 'print', 0.0105, [-0.19, 0.19]);
+    cuffed(c);
+    twoStripes(c, 'print');
+    hands(c);
+    trainers(c, { upper: 'knit', shine: 'knitHi', guard: 'knitLo', flash: 'cream', lace: 'cream' });
+    const { chest: F } = trackTop(c);
+    collar(c, { y0: 1.44, y1: 1.488, lift: 0.028, gap: 0.45, color: 'mainMid', to: 'main', flare: 0.006 });
+    for (const s of [-1, 1]) c.stroke(F, [[s * 0.075, 1.12], [s * 0.1, 1.25], [s * 0.13, 1.42]], 0.007, 'mainLine', { back: true, lift: 0.004, bone: BONE.CHEST });
+    letters(c, F, 'TWO BOB', { y: 1.295, size: 0.056, width: 0.0145, gap: 0.24, color: 'print', lift: 0.0075 });
+    letters(c, F, 'TWO BOB', { x: 0.116, y: 1.345, size: 0.0165, width: 0.0046, back: false, color: 'print', lift: 0.0105 });
+    return { trouser: 'mainLegLo' };
+  },
+
+  // Retro track top with a big collar open over a white tee, cross-body bag.
+  cap(c) {
+    joggers(c, { cloth: 'navy', mid: 'navyMid', low: 'navyLo', cuff: null });
+    legStripes(c, 'white', 0.0105, [-0.19, 0.19]);
+    cuffed(c, { cuff: 'navyLo' });
+    twoStripes(c, 'print', 0.013, [-0.27, 0.27]);
+    hands(c);
+    trainers(c, { upper: 'shoe', guard: 'marl', flash: 'own' });
+    const { chest: F, skirt: S } = trackTop(c, { rib: 'navyLo', zipTop: 1.33 });
+    tee(c, F, { y0: 1.315, half: 0.056 });
+    openCollar(c, F, { y0: 1.315, color: 'navyLo', to: 'navy' });
+    // A panel across the shoulders, with a stripe under it.
+    c.stroke(F, [[-0.165, 1.352], [0, 1.325], [0.165, 1.352]], 0.012, 'print', { back: true, lift: 0.005, bone: BONE.CHEST });
+    c.stroke(F, [[-0.168, 1.33], [0, 1.303], [0.168, 1.33]], 0.007, 'print', { back: true, lift: 0.005, bone: BONE.CHEST });
+    bag(c, F, S);
     return { trouser: 'navy' };
   },
 
-  // Police constable: silver buttons, whistle on a chain, duty band, truncheon and handcuffs on the belt.
-  bobby(c) {
-    legs(c, { cloth: 'navy', mid: 'navyMid', low: 'navyLo' });
-    sleeves(c, { cuff: 'mainLo', shirt: null });
-    hands(c);
-    boots(c, { sole: 'soleDark', shaft: 0 });
-    const { chest: F, skirt: S } = coat(c, { build: 'stout', open: 0.03, hem: 0.89 });
-    collar(c, { y1: 1.514, gap: 0.05, color: 'mainLo' });
-    c.on(BONE.CHEST, () => {
-      for (const s of [-1, 1]) {
-        c.stud(NECK.point(s * 0.42, 1.485, 0.017), NECK.normal(s * 0.42, 1.485), 0.011, 'silver', { seg: 6 });
-        flap(c, F, s * 0.108, 1.345, 0.038, 0.026, BONE.CHEST, { button: 'silver' });
-      }
-      c.stroke(F, [[0.022, 1.12], [0.022, 1.45]], 0.007, 'mainLine', { lift: 0.004 });
-      buttons(c, F, [-0.004], [1.165, 1.235, 1.305, 1.375, 1.435], 0.014, 'silver');
-      // Whistle chain from the second button to the breast pocket.
-      const link = (x, y, l = 0.014) => [...F.point(F.angle(x, y), y, l), 0.0055];
-      c.sweep([link(-0.004, 1.375), link(-0.03, 1.33), link(-0.062, 1.315), link(-0.094, 1.335)], 'silver', { seg: 5, steps: 2, ink: 0.006 });
-      for (const s of [-1, 1]) c.stroke(F, [[s * 0.075, 1.13], [s * 0.1, 1.25], [s * 0.125, 1.4]], 0.0075, 'mainLine', { back: true, lift: 0.004 });
-    });
-    epaulettes(c, 'mainLo', 'silver');
-    // The duty band on the left cuff.
-    c.on(BONE.FORE + 2, () => c.group(null, null, () => {
-      const a = FORMS.foreArm;
-      c.band(a, 0.955, 0.997, 0.008, 'white', { seg: 12, ink: 0.005 });
-      for (let i = 0; i < 7; i++) {
-        const w = (i / 7) * TAU;
-        c.grid([0.957, 0.995].map((y) => [...a.point(w - 0.2, y, 0.0105), ...a.point(w + 0.2, y, 0.0105)]), 'navy', { ink: false });
-      }
-    }, [-1, 1, 1]));
-    belt(c, S, { color: 'leather', buckle: 'silver', y: 1.085, h: 0.046, size: 0.034 });
-    c.on(BONE.PELVIS, () => {
-      // Handcuffs and truncheon.
-      for (const [x, y, t] of [[-0.075, 1.03, 0.3], [-0.115, 1.0, -0.4]]) {
-        const p = S.point(S.angle(x, y, true), y, 0.026);
-        const n = 9;
-        c.sweep(Array.from({ length: n + 1 }, (_, i) => [p[0] + Math.sin((i / n) * TAU) * 0.027, p[1] + Math.cos((i / n) * TAU) * 0.03, p[2] + Math.sin((i / n) * TAU) * 0.01 * t, 0.0075]), 'silver', { seg: 5, ink: 0.007 });
-      }
-      c.sweep([[0.15, 1.095, -0.125, 0.011], [0.168, 1.03, -0.142, 0.012], [0.172, 1.005, -0.147, 0.019], [0.178, 0.9, -0.16, 0.021], [0.181, 0.82, -0.166, 0.018]], 'tanLo', { seg: 7, to: 'leatherHi', ink: 0.01 });
-    });
-    tails(c, S, { hem: 0.82, top: 1.055 });
-    return { trouser: 'navy' };
-  },
-
-  // Punk: cropped biker jacket with studs, ripped jeans, tartan patch, big boots, and a message on the back.
-  mohawk(c) {
-    legs(c, { cloth: 'denim', mid: 'denimMid', low: 'denimLo' });
-    c.on(BONE.JOINT + 8, () => {
-      c.orb([-0.1, 0.505, 0.012], [0.055, 0.05, 0.068], 'skin', { seg: 9, ink: 0.004 });
-      for (const y of [0.485, 0.512, 0.537]) c.sweep([[-0.145, y, 0.057, 0.004], [-0.1, y + 0.006, 0.083, 0.004], [-0.055, y - 0.004, 0.057, 0.004]], 'cream', { seg: 4, ink: false });
-    });
-    c.on(BONE.THIGH + 2, () => c.group(null, null, () => {
-      const T = FORMS.thigh;
-      const at = (a, y, l) => T.point(a, y, l);
-      const quad = (a0, a1, y0, y1, l, color) => c.grid([[...at(a0, y0, l), ...at((a0 + a1) / 2, y0, l), ...at(a1, y0, l)], [...at(a0, y1, l), ...at((a0 + a1) / 2, y1, l), ...at(a1, y1, l)]], color, { ink: false });
-      quad(-0.62, 0.42, 0.665, 0.76, 0.006, 'ink');
-      quad(-0.55, 0.35, 0.672, 0.753, 0.008, 'tartan');
-      quad(-0.32, -0.16, 0.672, 0.753, 0.0095, 'tartanLo');
-      quad(0.04, 0.12, 0.672, 0.753, 0.0095, 'cream');
-      quad(-0.55, 0.35, 0.722, 0.735, 0.01, 'tartanLo');
-      quad(-0.55, 0.35, 0.69, 0.696, 0.01, 'cream');
-    }, [-1, 1, 1]));
-    sleeves(c, { cuff: null, shirt: null });
+  // Quilted gilet over a hoodie dyed to match, its grey hood hanging out, gloves.
+  beanie(c) {
+    joggers(c, { cloth: 'marl', mid: 'marl', low: 'marlLo', cuff: 'marlLo' });
+    cuffed(c, { cuff: 'marlLo', cloth: 'mainMid', low: 'mainMid', pad: 1.02 });
     c.both((s) => {
-      c.on(BONE.FORE + (s > 0 ? 0 : 2), () => {
-        c.band(FORMS.foreArm, 0.898, 0.917, 0.007, 'mainLo', { seg: 12, ink: 0.006 });
-        for (let i = 0; i < 4; i++) c.button(FORMS.foreArm, -0.282, 0.935 + i * 0.022, 0.0065, 'silver', { lift: 0.002, rim: false });
+      const k = s > 0 ? 0 : 2;
+      c.band(FORMS.upperArm, 1.215, 1.268, 0.0045, 'main', { seg: 12, bone: BONE.ARM + k, ink: 0.004 });
+      // The bound armhole of the gilet.
+      c.on(BONE.CHEST, () => c.sweep(Array.from({ length: 13 }, (_, i) => {
+        const a = (i / 12) * TAU;
+        return [-0.186 - 0.012 * Math.cos(a), 1.394 + Math.cos(a) * 0.083, Math.sin(a) * 0.088, 0.015];
+      }), 'mainLo', { seg: 6, base: null, top: null, ink: 0.01 }));
+    });
+    hands(c, { skin: 'knit', low: 'knitLo', palm: 'knitHi', palmLo: 'knit' });
+    trainers(c, { upper: 'marlHi', shine: 'white', guard: 'marlLo', flash: 'own' });
+    const { chest: F } = puffer(c, { arms: false, zip: 'white', gap: 0.62, collarTop: 1.522 });
+    // The hood of the hoodie lies on the back.
+    c.on(BONE.CHEST, () => c.loft([[1.365, 0.03, 0.012, 0.012, 2.2, -0.16], [1.385, 0.09, 0.022, 0.028, 2.2, -0.154], [1.42, 0.126, 0.04, 0.044, 2.3, -0.142], [1.46, 0.13, 0.056, 0.054, 2.3, -0.122], [1.505, 0.116, 0.06, 0.046, 2.2, -0.098], [1.522, 0.092, 0.05, 0.03, 2.2, -0.092]], 'marlLo', { to: 'marlHi', seg: 14, top: 'flat' }));
+    norf(c, F, 0.1, 1.372, 0.02);
+    return { trouser: 'marl', sleeve: 'mainLo' };
+  },
+
+  // Nineties shell suit: rustling panels in zigzags of own colour, white and dark.
+  bucket(c) {
+    joggers(c, { cloth: 'mainLeg', mid: 'mainLeg', low: 'mainLegLo', cuff: 'navyLo' });
+    puffySleeves(c, { fat: [0.006, 0.012], cloth: 'main', low: 'mainMid', cuff: 'navyLo' });
+    const { chest: F, skirt: S } = trackTop(c, { rib: 'navyLo', zip: 'white' });
+    hands(c);
+    trainers(c, { upper: 'white', guard: 'navy', flash: 'own' });
+    collar(c, { y0: 1.44, y1: 1.516, lift: 0.024, gap: 0.42, color: 'navyLo', to: 'navy', flare: 0.008 });
+    // Three teeth across the chest, and again across the back.
+    const teeth = (y, h, n, x) => Array.from({ length: n * 2 + 1 }, (_, i) => [-x + (i / (n * 2)) * 2 * x, y + (i % 2 ? h : -h)]);
+    for (const back of [false, true]) {
+      zag(c, F, teeth(1.318, 0.03, 3, 0.172), 0.052, 'print', { back, lift: 0.006, bone: BONE.CHEST });
+      zag(c, F, teeth(1.285, 0.03, 3, 0.172), 0.022, 'navyLo', { back, lift: 0.0085, bone: BONE.CHEST });
+      zag(c, F, teeth(1.19, 0.026, 3, 0.155), 0.016, 'mainLo', { back, lift: 0.006, bone: BONE.CHEST });
+    }
+    c.both((s) => {
+      const k = s > 0 ? 0 : 2;
+      c.on(BONE.ARM + k, () => {
+        limbZag(c, FORMS.upperArm, 1.312, 0.036, 'print', 0.0145);
+        limbZag(c, FORMS.upperArm, 1.285, 0.015, 'navyLo', 0.0155);
       });
-      // Studs over the shoulders.
-      c.on(BONE.JOINT + (s > 0 ? 3 : 5), () => {
-        for (const [x, y, z] of [[-0.2, 1.466, 0.03], [-0.24, 1.462, 0.028], [-0.273, 1.437, 0.026], [-0.2, 1.466, -0.03], [-0.24, 1.462, -0.028], [-0.273, 1.437, -0.026]]) {
-          const n = [(x + 0.224) / 0.074, (y - 1.404) / 0.066, z / 0.076];
-          c.stud([x, y, z], n.map((v) => v / Math.hypot(...n)), 0.0125, 'silver', { seg: 6, h: 0.022, ink: 0.005, rim: false });
+      c.on(BONE.SHIN + k, () => {
+        limbZag(c, FORMS.shin, 0.315, 0.034, 'print', 0.0205);
+        limbZag(c, FORMS.shin, 0.291, 0.014, 'navyLo', 0.0212);
+      });
+    });
+    c.stroke(F, [[0, 1.12], [0, 1.45]], 0.008, 'white', { lift: 0.0105, bone: BONE.CHEST });
+    // A back pocket's worth of attitude: the brand on the hem.
+    letters(c, S, 'TWO BOB', { y: 0.957, size: 0.026, width: 0.0068, gap: 0.24, color: 'white', lift: 0.009, bone: BONE.PELVIS });
+    return { trouser: 'mainLegLo' };
+  },
+
+  // The parka: long, with big pockets and a storm flap.
+  parka(c) {
+    joggers(c);
+    puffyParka(c);
+    hands(c, { skin: 'knit', low: 'knitLo', palm: 'knitHi', palmLo: 'knit' });
+    trainers(c, { upper: 'tan', shine: 'tan', guard: 'leatherHi', flash: 'leather', lace: 'cream' });
+    return { trouser: 'jog' };
+  },
+
+  // Track jacket half open over a tee, gold chain.
+  trim(c) {
+    joggers(c, { cloth: 'jogHi', mid: 'jog' });
+    legStripes(c, 'mainMid', 0.0105, [-0.19, 0.19]);
+    cuffed(c, { cuff: 'down' });
+    twoStripes(c, 'print');
+    hands(c);
+    trainers(c, { upper: 'white', guard: 'shoe', flash: 'white', lace: 'marl' });
+    const { chest: F } = trackTop(c, { rib: 'down', zipTop: 1.24 });
+    tee(c, F, { y0: 1.215, half: 0.082 });
+    openCollar(c, F, { y0: 1.215, color: 'down', to: 'downHi', wide: 0.036 });
+    chain(c, F, { y: 1.338 });
+    // The brand, big, between the shoulders.
+    letters(c, F, 'TWO', { y: 1.355, size: 0.058, width: 0.015, gap: 0.24, color: 'print' });
+    letters(c, F, 'BOB', { y: 1.278, size: 0.058, width: 0.015, gap: 0.24, color: 'print' });
+    c.stroke(F, [[-0.075, 1.232], [0.075, 1.232]], 0.009, 'print', { back: true, bone: BONE.CHEST });
+    c.stroke(F, [[-0.075, 1.214], [0.075, 1.214]], 0.009, 'print', { back: true, bone: BONE.CHEST });
+    return { trouser: 'jog' };
+  },
+
+  // Cropped puffer, black leggings, chunky trainers.
+  hoops(c) {
+    joggers(c, { slim: true, cloth: 'down', mid: 'down', low: 'jogLo', cuff: null });
+    c.both((s) => {
+      const k = s > 0 ? 0 : 2;
+      c.loft([[0.1, 0.0665, 0.071, 0.071], [0.106, 0.073, 0.078, 0.077], [0.142, 0.07, 0.073, 0.074], [0.15, 0.062]], 'white', { x: -0.1, seg: 12, bone: BONE.SHIN + k, ink: 0.009, base: null });
+      side(c, FORMS.thigh, 0.52, 0.86, BONE.THIGH + k, 'main', 0.02);
+      side(c, FORMS.shin, 0.17, 0.49, BONE.SHIN + k, 'main', 0.02);
+    });
+    // A dark top shows under the jacket.
+    c.on(BONE.CHEST, () => c.loft([[1.02, 0.08, 0.066, 0.066, 2.2], [1.045, 0.137, 0.108, 0.108, 2.3], [1.09, 0.155, 0.122, 0.12, 2.4], [1.14, 0.158, 0.128, 0.122, 2.5]], 'knit', { to: 'knitHi', seg: 18, ink: 0.012 }));
+    c.on(BONE.PELVIS, () => c.band(FORMS.seat, 1.0, 1.062, 0.008, 'knitHi', { seg: 18, ink: 0.009 }));
+    const { chest: F } = puffer(c, { cropped: true, zip: 'brass', collarTop: 1.546 });
+    c.band(new Form(BUILD.trim), 1.098, 1.122, 0.018, 'mainLo', { seg: 20, bone: BONE.CHEST, ink: 0.01 });
+    hands(c);
+    trainers(c, { upper: 'white', guard: 'mainMid', flash: 'own' });
+    norf(c, F, 0.1, 1.372, 0.02);
+    norf(c, F, 0, 1.372, 0.03, { back: true });
+    return { trouser: 'down' };
+  },
+
+  // Riding jacket with padded shoulders and elbows, strips that shine, knee pads.
+  helmet(c) {
+    joggers(c, { cloth: 'jog', mid: 'jog', low: 'jogLo', cuff: null, sock: null });
+    c.both((s) => {
+      const k = s > 0 ? 0 : 2;
+      c.on(BONE.SHIN + k, () => {
+        c.sweep([[-0.1, 0.548, 0.052, 0.034, 0.014], [-0.1, 0.51, 0.072, 0.053, 0.022], [-0.1, 0.45, 0.076, 0.052, 0.019], [-0.1, 0.385, 0.068, 0.036, 0.012]], 'knit', { to: 'downHi', seg: 9, face: [0, 0, 1], ink: 0.011 });
+        for (const y of [0.505, 0.462]) c.sweep([[-0.14, y - 0.006, 0.083, 0.005], [-0.1, y + 0.005, 0.0965, 0.007], [-0.06, y - 0.006, 0.083, 0.005]], 'jogLo', { seg: 4, ink: false });
+        c.loft([[0.07, 0.062, 0.064, 0.068], [0.12, 0.071, 0.073, 0.079], [0.19, 0.082, 0.084, 0.094], [0.2, 0.076, 0.078, 0.086]], 'knitLo', { to: 'knit', x: -0.1, seg: 12, top: 'flat' });
+        reflective(c, FORMS.shin, 0.262, BONE.SHIN + k, 12, 0.009, 0.013);
+      });
+    });
+    cuffed(c, { cuff: 'down', pad: 1.06, deep: 0.05 });
+    c.both((s) => {
+      const k = s > 0 ? 0 : 2;
+      // Hard caps on the shoulders and elbows.
+      c.on(BONE.JOINT + 3 + k, () => {
+        c.orb([-0.232, 1.414, 0], [0.081, 0.073, 0.087], 'down', { to: 'downHi', seg: 13, lat: [0.05, 1], ink: 0.013 });
+        c.sweep([[-0.2, 1.488, 0.03, 0.007], [-0.262, 1.476, 0.034, 0.007], [-0.3, 1.436, 0.036, 0.007]], 'jogLo', { seg: 4, ink: false });
+        c.sweep([[-0.2, 1.488, -0.03, 0.007], [-0.262, 1.476, -0.034, 0.007], [-0.3, 1.436, -0.036, 0.007]], 'jogLo', { seg: 4, ink: false });
+      });
+      c.orb([-0.24, 1.142, -0.026], [0.05, 0.058, 0.052], 'down', { to: 'downHi', seg: 9, bone: BONE.JOINT + 4 + k, ink: 0.01 });
+      reflective(c, FORMS.upperArm, 1.256, BONE.ARM + k, 12, 0.006, 0.02);
+      reflective(c, FORMS.foreArm, 1.02, BONE.FORE + k, 12, 0.006, 0.016);
+    });
+    hands(c, { skin: 'knit', low: 'knitLo', palm: 'downHi', palmLo: 'down' });
+    trainers(c, { upper: 'knit', shine: 'knitHi', guard: 'knitLo', flash: 'own', sole: 'marlHi' });
+    const { chest: F, skirt: S } = coat(c, { open: 0, hem: 0.945 });
+    c.on(BONE.PELVIS, () => {
+      c.quilt(S, [0.95, 0.99, 1.03, 1.07], [0.005, 0.013], 'mainMid', { to: 'main', seg: 20, base: null, top: null, ink: 0.012 });
+      c.band(S, 0.938, 0.956, 0.012, 'down', { seg: 20, ink: 0.011 });
+    });
+    collar(c, { y0: 1.44, y1: 1.512, lift: 0.024, gap: 0.4, color: 'down', to: 'downHi', flare: 0.004 });
+    c.on(BONE.CHEST, () => {
+      // A slanting zip and quilted flanks.
+      c.stroke(F, [[-0.012, 1.09], [0.004, 1.25], [0.052, 1.43]], 0.02, 'mainLine', { lift: 0.005 });
+      c.stroke(F, [[-0.012, 1.09], [0.004, 1.25], [0.052, 1.43]], 0.008, 'silver', { lift: 0.007 });
+      c.patch(F, [[-0.15, 1.345, 0.15, 1.345], [-0.17, 1.41, 0.17, 1.41], [-0.13, 1.45, 0.13, 1.45]], 'down', { back: true, lift: 0.006, thick: 0.008, across: 6, ink: 0.006 });
+    });
+    // The strip round the chest makes a V at the back.
+    reflective(c, F, 1.205, BONE.CHEST, 20, 0.009, 0.021);
+    for (const s of [-1, 1]) {
+      c.stroke(F, [[s * 0.15, 1.23], [s * 0.012, 1.315]], 0.034, 'flashEdge', { back: true, lift: 0.006, bone: BONE.CHEST });
+      c.stroke(F, [[s * 0.15, 1.23], [s * 0.012, 1.315]], 0.017, 'flash', { back: true, lift: 0.008, bone: BONE.CHEST, glow: 0.25 });
+    }
+    letters(c, F, 'ORGAN DONER', { y: 1.397, size: 0.03, width: 0.0076, gap: 0.22, color: 'cream', lift: 0.009 });
+    return { trouser: 'jog' };
+  },
+
+  // Tracksuit with a loaf's worth of bread in the pocket.
+  pigeon(c) {
+    joggers(c, { cloth: 'marl', mid: 'marl', low: 'marlLo', cuff: 'marlLo' });
+    legStripes(c, 'mainMid', 0.0105, [-0.19, 0.19]);
+    cuffed(c);
+    twoStripes(c, 'print');
+    hands(c);
+    trainers(c, { upper: 'tan', shine: 'tan', guard: 'slipper', flash: 'own' });
+    const { chest: F, skirt: S } = trackTop(c, { zip: 'white' });
+    collar(c, { y0: 1.44, y1: 1.49, lift: 0.02, gap: 0.3, color: 'mainLo', to: 'mainMid' });
+    letters(c, F, 'COO', { y: 1.27, size: 0.105, width: 0.026, gap: 0.26, color: 'print' });
+    // The bag of bread, hanging out of the right pocket.
+    c.on(BONE.PELVIS, () => {
+      const p = S.point(S.angle(-0.135, 1.0), 1.0, 0.016);
+      c.group(p, [0.12, -0.6, 0.12], () => {
+        c.box(0.082, 0.088, 0.034, 'white', { p: [0, -0.01, 0], ink: 0.01, bevel: 0.01, to: 'cream' });
+        c.box(0.084, 0.026, 0.036, 'own', { p: [0, -0.014, 0], ink: false, bevel: 0.01 });
+        for (const [x, y, t] of [[-0.018, 0.05, 0.2], [0.02, 0.056, -0.25]]) {
+          c.group([x, y, 0], [0, 0, t], () => {
+            c.box(0.052, 0.056, 0.014, 'tan', { ink: 0.009, bevel: 0.006 });
+            c.box(0.042, 0.046, 0.017, 'bread', { ink: false, bevel: 0.004 });
+          });
         }
       });
     });
-    hands(c, { palm: 'boot', palmLo: 'boot' });
-    boots(c, { leather: 'oxblood', shine: 'oxbloodHi', sole: 'soleDark', shaft: 0.225 });
-    c.both((s) => {
-      const k = s > 0 ? 0 : 1;
-      // Yellow stitching round the welt, and laces.
-      c.on(BONE.FOOT + k, () => c.loft([[0.024, 0.0675, 0.0915, 0.0765, 2.7], [0.03, 0.0665, 0.0905, 0.0755, 2.7]], 'brass', { x: -0.1, z: 0.112, seg: 11, base: null, top: null, ink: false }));
-      c.on(BONE.SHIN + k * 2, () => {
-        for (const y of [0.125, 0.16, 0.195]) c.sweep([[-0.128, y - 0.008, 0.066, 0.0055], [-0.1, y + 0.002, 0.083, 0.0055], [-0.072, y - 0.008, 0.066, 0.0055]], 'brass', { seg: 4, ink: false });
-      });
-    });
-    const { chest: F } = coat(c, { skirt: false });
-    const T = FORMS.seat;
-    shirtfront(c, F, { color: 'white', half: 0.074, y0: 1.1, top: 1.46 });
-    for (const y of [1.19, 1.255, 1.32, 1.385]) c.stroke(F, [[-0.045, y], [0.045, y]], 0.02, 'ink', { lift: 0.0075, bone: BONE.CHEST });
-    lapels(c, F, { y0: 1.12, wide: 0.088, depth: 0.066, color: 'mainMid' });
+    return { trouser: 'marl' };
+  },
+
+  // Nan: a NORF coat down to the knees, thick tights, slippers.
+  nan(c) {
+    joggers(c, { cloth: 'tan', mid: 'tanLo', low: 'tan', cuff: null, sock: null, slim: true });
+    const { chest: F } = puffer(c, { build: 'stout', hem: 0.872, zip: 'brass', gap: 0.5, rows: 4 });
+    longTail(c, { hem: 0.66, stout: true, quilted: true, cloth: 'main', low: 'mainSoft', lap: 0.042 });
+    hands(c);
+    slippers(c);
+    norf(c, F, 0.1, 1.372, 0.021);
+    norf(c, F, 0, 1.318, 0.043, { back: true });
+    // Pearls.
     c.on(BONE.CHEST, () => {
+      const B = new Form([[1.47, 0.09, 0.098, 0.098], [1.53, 0.086, 0.094, 0.092]]);
+      for (let i = -3; i <= 3; i++) c.orb(B.point(i * 0.2, 1.487 + Math.abs(i) * 0.004, 0.002), 0.0125, 'pearl', { seg: 7, ink: 0.006 });
+    });
+    return { trouser: 'tanLo' };
+  },
+
+  // The Gaffer: sheepskin with a cream collar, polo neck, gold ring.
+  gaffer(c) {
+    joggers(c, { cloth: 'charcoal', mid: 'charcoal', low: 'knitLo', cuff: null, slim: true, sock: null });
+    cuffed(c, { cuff: null, pad: 1.1 });
+    c.both((s) => fleece(c, FORMS.foreArm, 0.897, 0.955, { lift: 0.01, seg: 12, bone: BONE.FORE + (s > 0 ? 0 : 2) }));
+    hands(c);
+    c.on(BONE.HAND + 1, () => c.orb([0.262, 0.801, 0.0], [0.03, 0.017, 0.05], 'brass', { to: 'brassHi', seg: 8, ink: 0.008 }));
+    trainers(c, { upper: 'leather', shine: 'leatherHi', guard: 'leather', flash: 'leatherHi', sole: 'tan', lace: 'tan' });
+    const { chest: F, skirt: S } = coat(c, { build: 'stout', open: 0.0, hem: 0.89 });
+    longTail(c, { hem: 0.745, stout: true, trim: 'cream', lap: 0.034 });
+    c.on(BONE.CHEST, () => {
+      // Polo neck.
+      c.loft([[1.44, 0.092, 0.09, 0.096], [1.49, 0.078, 0.082, 0.086], [1.52, 0.081, 0.086, 0.09], [1.548, 0.081, 0.086, 0.09], [1.552, 0.07]], 'knit', { to: 'knitHi', seg: 14, base: null, ink: 0.01 });
+      c.patch(F, [[-0.004, 1.2, 0.004, 1.2], [-0.03, 1.29, 0.03, 1.29], [-0.06, 1.39, 0.06, 1.39], [-0.07, 1.462, 0.07, 1.462]], 'knit', { lift: 0.006, across: 4 });
+      // Broad woolly lapels.
       for (const s of [-1, 1]) {
-        c.stroke(F, [[s * 0.012, 1.1], [s * 0.03, 1.22], [s * 0.055, 1.36]], 0.0085, 'silver', { lift: 0.009 });
-        c.button(F, s * 0.108, 1.392, 0.009, 'silver', { lift: 0.014 });
-        c.stroke(F, [[s * 0.09, 1.17], [s * 0.13, 1.215]], 0.0085, 'silver', { lift: 0.006 });
+        const at = (x, y, l, r, t) => [...F.point(F.angle(s * x, y), y, l), r, t];
+        c.sweep([at(0.008, 1.175, 0.006, 0.012, 0.009), at(0.036, 1.24, 0.01, 0.028, 0.014), at(0.066, 1.32, 0.012, 0.043, 0.017), at(0.098, 1.4, 0.014, 0.046, 0.019), at(0.108, 1.45, 0.016, 0.036, 0.018)], 'creamLo', { to: 'cream', seg: 8, steps: 2, face: [0, 0, 1], ink: 0.012 });
       }
-      c.band(F, 1.052, 1.09, 0.012, 'mainLo', { seg: 20, ink: 0.009, arc: [0.12, TAU - 0.12] });
-      letters(c, F, 'OI!', { y: 1.268, size: 0.15, width: 0.032, gap: 0.24, bounce: 0.006, slant: 0.12 });
-      c.stroke(F, [[-0.15, 1.375], [0.15, 1.375]], 0.0075, 'mainLine', { back: true, lift: 0.005 });
+      fleece(c, NECK, 1.43, 1.53, { lift: 0.042, seg: 16, arc: [0.85, TAU - 0.85] });
+      c.stroke(F, [[0.014, 1.1], [0.012, 1.17]], 0.03, 'creamLo', { lift: 0.007 });
+      for (const y of [1.105, 1.165]) c.button(F, -0.012, y, 0.016, 'leatherHi', { lift: 0.011 });
+      for (const s of [-1, 1]) c.stroke(F, [[s * 0.075, 1.13], [s * 0.1, 1.25], [s * 0.13, 1.4]], 0.011, 'creamLo', { back: true, lift: 0.0065 });
+      c.stroke(F, [[-0.19, 1.37], [0, 1.352], [0.19, 1.37]], 0.011, 'creamLo', { back: true, lift: 0.007 });
     });
-    collar(c, { gap: 0.75, color: 'mainMid', flare: 0.006 });
-    belt(c, T, { color: 'boot', y: 1.02, h: 0.046, buckle: 'silver', lift: 0.012 });
     c.on(BONE.PELVIS, () => {
-      for (let i = 1; i < 14; i++) c.stud(T.point((i / 14) * TAU, 1.02, 0.013), T.normal((i / 14) * TAU, 1.02), 0.011, 'silver', { seg: 4, h: 0.01, rim: false });
-      // A chain that hangs from the belt to the back pocket.
-      const drop = [[-0.09, 1.0, 0.128], [-0.155, 0.93, 0.09], [-0.186, 0.895, 0.0], [-0.16, 0.93, -0.1], [-0.095, 0.995, -0.14]];
-      c.sweep(drop.map((p) => [...p, 0.0075]), 'silver', { seg: 5, steps: 3, ink: 0.007 });
-    });
-    return { trouser: 'denim' };
-  },
-
-  // Geezer: donkey jacket with a leather yoke, spotted kerchief, corduroys.
-  flatcap(c) {
-    legs(c, { cloth: 'cocoa', mid: 'cocoaMid', low: 'cocoaLo' });
-    legStripes(c, 'cocoaLo', 0.004, [-1.1, -0.55, 0, 0.55, 1.1]);
-    sleeves(c, { cuff: 'mainLo', shirt: null });
-    c.both((s) => {
-      const k = s > 0 ? 0 : 2;
-      c.on(BONE.JOINT + 3 + k, () => c.orb([-0.223, 1.406, 0], [0.078, 0.069, 0.08], 'yoke', { seg: 12, lat: [0.12, 1], ink: 0.012 }));
-      c.on(BONE.JOINT + 4 + k, () => c.orb([-0.235, 1.14, -0.02], [0.042, 0.048, 0.05], 'yoke', { seg: 8, ink: 0.006 }));
-    });
-    hands(c);
-    boots(c, { leather: 'leather', shine: 'leatherHi', sole: 'tanLo' });
-    const { chest: F, skirt: S } = coat(c, { open: 0.02, hem: 0.86 });
-    c.on(BONE.CHEST, () => {
-      c.band(F, 1.35, 1.478, 0.0075, 'yoke', { seg: 20, mids: 3, ink: 0.008, sink: 0.002 });
-      for (const back of [false, true]) c.stroke(F, [[-0.15, 1.362], [-0.05, 1.362], [0.05, 1.362], [0.15, 1.362]], 0.005, 'yokeHi', { back, lift: 0.0095 });
-      c.stroke(F, [[0.024, 1.12], [0.024, 1.45]], 0.007, 'mainLine', { lift: 0.0095 });
-      buttons(c, F, [-0.012], [1.17, 1.26, 1.35], 0.0165, 'boneLo', { lift: 0.008 });
-      letters(c, F, 'GEEZER', { y: 1.413, size: 0.05, width: 0.0105, color: 'cream', lift: 0.0105 });
-    });
-    collar(c, { gap: 0.6, color: 'mainLo', flare: 0.012, y1: 1.497, lift: 0.024 });
-    kerchief(c, { dots: 'own', y: 1.492, h: 0.042 });
-    c.on(BONE.PELVIS, () => {
-      buttons(c, S, [-0.012], [1.07], 0.0165, 'boneLo', { lift: 0.008 });
-      for (const s of [-1, 1]) c.patch(S, [[s * 0.05, 0.91, s * 0.15, 0.91], [s * 0.05, 1.0, s * 0.15, 1.0], [s * 0.047, 1.025, s * 0.153, 1.025]], 'mainMid', { lift: 0.008, thick: 0.01, across: 3, ink: 0.007 });
-      c.stroke(S, [[0, 1.05], [0, 0.87]], 0.0075, 'mainLine', { back: true, lift: 0.004 });
-    });
-    return { trouser: 'cocoa' };
-  },
-
-  // Consulting detective: a caped overcoat in large checks, cravat, pipe, brogues.
-  deerstalker(c) {
-    legs(c, { cloth: 'tweed', mid: 'tweedMid', low: 'tweedLo' });
-    sleeves(c, { cuff: 'mainLo' });
-    hands(c);
-    boots(c, { leather: 'leatherHi', shine: 'tanLo', sole: 'leather', toe: 'leather' });
-    const { chest: F, skirt: S } = coat(c, { open: 0.05, hem: 0.85 });
-    shirtfront(c, F, { color: 'cream', y0: 1.3, half: 0.05 });
-    lapels(c, F, { y0: 1.29, wide: 0.06, depth: 0.045 });
-    collar(c, { gap: 0.55, y1: 1.52, flare: 0.012, color: 'mainLo' });
-    kerchief(c, { color: 'cream', low: 'creamLo', y: 1.478, h: 0.04 });
-    c.stroke(F, [[0.018, 1.12], [0.01, 1.29]], 0.007, 'mainLine', { lift: 0.004, bone: BONE.CHEST });
-    c.on(BONE.CHEST, () => buttons(c, F, [-0.008], [1.16, 1.225, 1.29], 0.013, 'leatherHi', { lift: 0.007 }));
-    c.on(BONE.PELVIS, () => {
-      buttons(c, S, [-0.008], [1.06, 1.0], 0.013, 'leatherHi', { lift: 0.007 });
-      for (const s of [-1, 1]) flap(c, S, s * 0.125, 1.0, 0.038, 0.03, BONE.PELVIS);
-    });
-    // The cape: a swinging back piece and a short piece over each arm.
-    const K = new Form([[1.1, 0.27, 0.2, 0.236, 2.3], [1.2, 0.262, 0.196, 0.222, 2.3], [1.32, 0.245, 0.182, 0.196, 2.3], [1.42, 0.2, 0.14, 0.15, 2.2], [1.47, 0.12, 0.1, 0.112, 2.1], [1.495, 0.092, 0.09, 0.096, 2]]);
-    cape(c, K, { from: 1.62, y0: 1.11, y1: 1.488, check: 'mainLo' });
-    c.both((s) => c.on(BONE.ARM + (s > 0 ? 0 : 2), () => {
-      const A = new Form([[1.235, 0.094, 0.098, 0.094], [1.32, 0.092, 0.095], [1.4, 0.08, 0.084], [1.445, 0.058, 0.062], [1.462, 0.03]], { x: -0.235 });
-      c.loft([[1.24, 0.074, 0.078], ...A.rings], 'mainMid', { x: 0, to: 'main', seg: 12, base: null, ink: 0.013 });
-      for (const a of [-2.7, -1.57, -0.45]) c.grid([1.24, 1.32, 1.4].map((y) => [...A.point(a - 0.07, y, 0.003), ...A.point(a + 0.07, y, 0.003)]), 'mainLo', { ink: false });
-      c.band(A, 1.29, 1.301, 0.003, 'mainLo', { seg: 12, ink: false, edge: 0.001, sink: 0 });
-    }));
-    tails(c, S, { hem: 0.72, wide: 0.15, narrow: 0.142 });
-    return { trouser: 'tweed' };
-  },
-
-  // The monarch: ermine, gold chain, breeches and stockings, buckled shoes, and a mantle to trip over.
-  crown(c) {
-    legs(c, { cloth: 'cream', mid: 'creamMid', low: 'white', knee: 'creamMid' });
-    c.both((s) => {
-      const k = s > 0 ? 0 : 1;
-      c.on(BONE.SHIN + k * 2, () => c.band(FORMS.shin, 0.412, 0.44, 0.009, 'brass', { seg: 12, ink: 0.007 }));
-      c.on(BONE.FOOT + k, () => c.patch(new Form([[0.02, 0.06, 0.1, 0.06], [0.12, 0.06, 0.1, 0.06]], { x: -0.1 }), [[-0.125, 0.07, -0.075, 0.07], [-0.125, 0.112, -0.075, 0.112]], 'brass', { lift: 0.004, thick: 0.01, ink: 0.006 }));
-    });
-    sleeves(c, { cuff: null, shirt: null });
-    hands(c);
-    boots(c, { sole: 'ruby' });
-    const { chest: F, skirt: S } = coat(c, { build: 'stout', open: 0.13, hem: 0.87 });
-    c.both((s) => c.on(BONE.FORE + (s > 0 ? 0 : 2), () => ermine(c, FORMS.foreArm, 0.895, 0.958, { lift: 0.02, seg: 12, spots: 5 })));
-    shirtfront(c, F, { color: 'cream', y0: 1.12, half: 0.07 });
-    c.on(BONE.CHEST, () => {
-      buttons(c, F, [0], [1.17, 1.23, 1.29], 0.0105, 'brass', { lift: 0.008 });
+      c.stroke(S, [[0.014, 1.09], [0.012, 0.9]], 0.034, 'creamLo', { lift: 0.006 });
+      c.button(S, -0.012, 1.04, 0.016, 'leatherHi', { lift: 0.009 });
       for (const s of [-1, 1]) {
-        c.stroke(F, [[s * 0.018, 1.11], [s * 0.05, 1.24], [s * 0.072, 1.38]], 0.017, 'brass', { lift: 0.009 });
-        for (const y of [1.15, 1.21, 1.27, 1.33]) c.stroke(F, [[s * (0.03 + (y - 1.11) * 0.2), y], [s * (0.09 + (y - 1.11) * 0.16), y + 0.004]], 0.0095, 'brass', { lift: 0.006 });
-      }
-      // Lace at the throat.
-      for (const [y, w, l] of [[1.36, 0.036, 0.024], [1.4, 0.031, 0.021], [1.435, 0.025, 0.018]]) c.patch(F, [[-w, y - 0.03, w, y - 0.03], [-w * 0.6, y + 0.012, w * 0.6, y + 0.012]], 'white', { lift: l, thick: 0.012, across: 4, ink: 0.007 });
-    });
-    c.on(BONE.PELVIS, () => {
-      ermine(c, S, 0.872, 0.918, { lift: 0.014, seg: 20, spots: 11, arc: [0.5, TAU - 0.5] });
-    });
-    // The ermine collar lies over the shoulders; the mantle hangs from it.
-    const K = new Form([[0.62, 0.3, 0.2, 0.33, 2.4], [0.8, 0.275, 0.2, 0.28, 2.4], [1.0, 0.25, 0.2, 0.232, 2.4], [1.2, 0.24, 0.19, 0.206, 2.4], [1.33, 0.235, 0.18, 0.19, 2.3], [1.42, 0.2, 0.145, 0.16, 2.2], [1.47, 0.125, 0.105, 0.12, 2.1], [1.5, 0.1, 0.096, 0.104, 2]]);
-    cape(c, K, { from: 1.98, y0: 0.66, y1: 1.44, trim: 'ermine' });
-    c.on(BONE.CHEST, () => {
-      ermine(c, K, 1.345, 1.492, { lift: 0.012, seg: 18, spots: 13, rows: 2, arc: [0.42, TAU - 0.42] });
-      const link = (x, y, l) => [...K.point(K.angle(x, y), y, l), 0.0095];
-      c.sweep([link(-0.15, 1.4, 0.022), link(-0.1, 1.34, 0.022), link(-0.045, 1.285, 0.0), link(0, 1.265, -0.004), link(0.045, 1.285, 0.0), link(0.1, 1.34, 0.022), link(0.15, 1.4, 0.022)], 'brass', { seg: 5, steps: 2, ink: 0.008 });
-      const p = K.point(0, 1.25, 0.002);
-      c.stud(p, [0, 0, 1], 0.027, 'brass', { seg: 8, h: 0.012, ink: 0.008 });
-      c.stud([p[0], p[1], p[2] + 0.012], [0, 0, 1], 0.012, 'ruby', { seg: 6, h: 0.007, rim: false });
-    });
-    return { trouser: 'creamMid' };
-  },
-
-  // Builder: high-visibility jacket with pale bands, tool belt, knee pads, tan boots.
-  hardhat(c) {
-    legs(c, { cloth: 'navy', mid: 'navyMid', low: 'navyLo' });
-    c.both((s) => {
-      const k = s > 0 ? 0 : 1;
-      c.on(BONE.SHIN + k * 2, () => {
-        c.sweep([[-0.1, 0.52, 0.052, 0.036, 0.016], [-0.1, 0.49, 0.07, 0.05, 0.02], [-0.1, 0.44, 0.075, 0.05, 0.018], [-0.1, 0.395, 0.066, 0.038, 0.012]], 'boot', { to: 'bootHi', seg: 8, face: [0, 0, 1], ink: 0.01 });
-        c.band(FORMS.shin, 0.2, 0.232, 0.006, 'flash', { seg: 12, ink: 0.005 });
-      });
-    });
-    sleeves(c, { cuff: 'mainLo', shirt: null });
-    c.both((s) => {
-      const k = s > 0 ? 0 : 2;
-      reflective(c, FORMS.upperArm, 1.232, BONE.ARM + k, 12);
-      reflective(c, FORMS.foreArm, 1.03, BONE.FORE + k, 12);
-    });
-    hands(c);
-    boots(c, { leather: 'tanLo', shine: 'tan', sole: 'soleDark', toe: 'tan', shaft: 0.17 });
-    const { chest: F, skirt: S } = coat(c, { build: 'stout', open: 0, hem: 0.935 });
-    collar(c, { gap: 0.35, color: 'mainLo', flare: 0.008, y1: 1.508 });
-    c.on(BONE.CHEST, () => {
-      c.stroke(F, [[0, 1.12], [0, 1.45]], 0.011, 'silverLo', { lift: 0.005 });
-      for (const back of [false, true]) for (const s of [-1, 1]) {
-        c.stroke(F, [[s * 0.1, 1.2], [s * 0.105, 1.32], [s * 0.112, 1.44]], 0.043, 'flashEdge', { back, lift: 0.005 });
-        c.stroke(F, [[s * 0.1, 1.2], [s * 0.105, 1.32], [s * 0.112, 1.44]], 0.026, 'flash', { back, lift: 0.007 });
+        c.patch(S, [[s * 0.062, 0.92, s * 0.165, 0.92], [s * 0.062, 1.0, s * 0.165, 1.0]], 'mainMid', { lift: 0.012, thick: 0.014, across: 3, ink: 0.009 });
+        c.patch(S, [[s * 0.058, 0.996, s * 0.168, 0.996], [s * 0.058, 1.018, s * 0.168, 1.018]], 'creamLo', { lift: 0.018, thick: 0.014, across: 3, ink: 0.008 });
       }
     });
-    reflective(c, F, 1.17, BONE.CHEST, 20, 0.0085);
-    c.patch(F, [[-0.074, 1.29, 0.074, 1.29], [-0.074, 1.356, 0.074, 1.356]], 'helmet', { back: true, lift: 0.008, thick: 0.008, across: 4, ink: 0.006, bone: BONE.CHEST });
-    letters(c, F, 'BODGIT', { y: 1.323, size: 0.041, width: 0.009, gap: 0.22, color: 'ink', lift: 0.01 });
-    belt(c, S, { color: 'tanLo', buckle: 'silver', y: 1.03, h: 0.044, lift: 0.014 });
-    c.on(BONE.PELVIS, () => {
-      const pouch = (x, back, w, h, color = 'tan') => {
-        c.patch(S, [[x - w * 0.86, 1.012 - h, x + w * 0.86, 1.012 - h], [x - w, 1.02 - h * 0.6, x + w, 1.02 - h * 0.6], [x - w, 1.02, x + w, 1.02]], color, { back, lift: 0.036, thick: 0.036, across: 2, ink: 0.01 });
-        c.patch(S, [[x - w * 1.05, 0.985, x + w * 1.05, 0.985], [x - w * 1.05, 1.026, x + w * 1.05, 1.026]], 'tanLo', { back, lift: 0.042, thick: 0.01, across: 2, ink: 0.006 });
-      };
-      pouch(-0.12, false, 0.036, 0.085);
-      pouch(0.115, true, 0.042, 0.095);
-      pouch(0.02, true, 0.032, 0.07);
-      // The hammer in its loop.
-      const h = S.point(S.angle(-0.12, 0.97, true), 0.97, 0.03);
-      c.sweep([[h[0], 0.8, h[2] - 0.012, 0.013], [h[0], 1.03, h[2], 0.0115]], 'tan', { seg: 6, ink: 0.009 });
-      c.sweep([[h[0] - 0.05, 1.05, h[2] + 0.012, 0.0165], [h[0] - 0.02, 1.056, h[2] + 0.004, 0.02], [h[0] + 0.03, 1.056, h[2] - 0.008, 0.0145], [h[0] + 0.062, 1.038, h[2] - 0.018, 0.005]], 'silverLo', { to: 'silver', seg: 6, ink: 0.01 });
-    });
-    return { trouser: 'navy' };
-  },
-
-  // The toff: tail coat with satin lapels, white waistcoat and gloves, striped trousers, spats.
-  topper(c) {
-    legs(c, { cloth: 'ash', mid: 'ashMid', low: 'ashLo' });
-    legStripes(c, 'charcoal', 0.007, [-1.4, -0.85, -0.28, 0.28, 0.85, 1.4]);
-    sleeves(c, { cuff: 'mainLo', shirt: 'white' });
-    hands(c, { skin: 'glove', low: 'gloveLo' });
-    boots(c, { spat: 'glove' });
-    c.both((s) => c.on(BONE.FOOT + (s > 0 ? 0 : 1), () => {
-      for (const [y, z] of [[0.066, 0.036], [0.09, 0.026]]) c.stud([-0.156, y, z], [-1, 0, 0.1], 0.0075, 'boot', { rim: false });
-    }));
-    const { chest: F, skirt: S } = coat(c, { skirt: false });
-    c.on(BONE.PELVIS, () => c.band(FORMS.seat, 1.0, 1.09, 0.006, 'glove', { seg: 18, mids: 1, arc: [-1.3, 1.3], ink: 0.009 }));
-    shirtfront(c, F, { color: 'white', y0: 1.09, half: 0.076, top: 1.465 });
-    c.on(BONE.CHEST, () => {
-      c.patch(F, [[-0.05, 1.09, 0.05, 1.09], [-0.056, 1.2, 0.056, 1.2], [-0.066, 1.29, -0.01, 1.235]].map((r, i) => (i === 2 ? [-0.062, 1.27, 0.062, 1.27] : r)), 'gloveLo', { lift: 0.0065, across: 4 });
-      buttons(c, F, [0], [1.13, 1.18, 1.23], 0.009, 'pearl', { lift: 0.009 });
-      buttons(c, F, [0], [1.33, 1.385], 0.0065, 'brass', { lift: 0.006 });
-      c.band(F, 1.052, 1.078, 0.01, 'mainMid', { seg: 20, arc: [0.55, TAU - 0.55], ink: 0.009 });
-    });
-    lapels(c, F, { y0: 1.09, x0: 0.036, wide: 0.07, depth: 0.045, color: 'charcoal', notch: false });
-    shirtCollar(c, 'white');
-    collar(c, { gap: 0.85, color: 'charcoal' });
-    // White bow tie and a flower.
-    c.on(BONE.CHEST, () => {
-      const z = F.point(0, 1.455, 0.02)[2];
-      for (const s of [-1, 1]) c.sweep([[s * 0.004, 1.468, z, 0.009, 0.009], [s * 0.026, 1.47, z + 0.004, 0.019, 0.009], [s * 0.048, 1.47, z - 0.004, 0.024, 0.009]], 'white', { seg: 7, face: [0, 0, 1], ink: 0.008 });
-      c.orb([0, 1.468, z + 0.004], [0.011, 0.013, 0.01], 'white', { seg: 6, ink: 0.007 });
-      const p = F.point(F.angle(0.112, 1.375), 1.375, 0.02);
-      for (let i = 0; i < 5; i++) c.orb([p[0] + Math.sin((i / 5) * TAU) * 0.014, p[1] + Math.cos((i / 5) * TAU) * 0.014, p[2]], [0.0125, 0.0125, 0.008], 'petal', { seg: 5, ink: 0.007 });
-      c.orb([p[0], p[1], p[2] + 0.006], 0.008, 'brass', { seg: 5, ink: false });
-    });
-    backSeams(c, F, { belt: false });
-    c.on(BONE.CHEST, () => {
-      for (const s of [-1, 1]) c.stroke(F, [[s * 0.075, 1.09], [s * 0.1, 1.25], [s * 0.125, 1.4]], 0.0075, 'mainLine', { back: true, lift: 0.004 });
-    });
-    tails(c, S, { hem: 0.55, top: 1.1, wide: 0.15, narrow: 0.07, gap: 0.006, point: 0.03 });
-    c.on(BONE.PELVIS, () => buttons(c, S, [-0.05, 0.05], [1.075], 0.013, 'brass', { back: true, lift: 0.016 }));
-    return { trouser: 'ash' };
-  },
-
-  // The lad: track top with double stripes and a number, hood, track bottoms, white trainers.
-  bucket(c) {
-    legs(c, { cloth: 'navy', mid: 'navyMid', low: 'navyLo' });
-    legStripes(c, 'white', 0.0085, [-0.17, 0.17]);
-    sleeves(c, { cuff: 'mainLo', shirt: null });
-    sleeveStripes(c, 'white', 0.009, [-0.24, 0.24]);
-    c.both((s) => c.on(BONE.JOINT + (s > 0 ? 3 : 5), () => {
-      for (const z of [-0.0165, 0.0165]) c.sweep([[-0.16, 1.455, z, 0.009, 0.004], [-0.21, 1.4685, z, 0.009, 0.004], [-0.262, 1.4555, z, 0.009, 0.004], [-0.2965, 1.412, z, 0.009, 0.004], [-0.3, 1.38, z, 0.009, 0.004]], 'white', { seg: 4, face: [-0.5, 1, 0], ink: false });
-    }));
-    hands(c);
-    boots(c, { leather: 'white', shine: 'white', sole: 'rubber', toe: 'cream' });
-    c.both((s) => c.on(BONE.FOOT + (s > 0 ? 0 : 1), () => {
-      const B = new Form([[0.03, 0.066, 0.1, 0.07, 2.5], [0.1, 0.057, 0.09, 0.065, 2.5]], { x: -0.1, z: 0.05 });
-      for (const y of [0.025, 0.05]) c.patch(B, [[-0.18, 0, -0.18, 0], [-0.18, 0, -0.18, 0]].map((_, i) => [-0.157 - 0, 0.04 + i * 0.045, -0.15, 0.04 + i * 0.045]), 'own', { lift: 0.006 + y * 0 });
-    }));
-    const { chest: F, skirt: S } = coat(c, { build: 'trim', open: 0, hem: 0.94 });
-    c.on(BONE.PELVIS, () => c.band(S, 0.935, 0.985, 0.008, 'mainLo', { seg: 20, ink: 0.009 }));
-    collar(c, { gap: 0.12, color: 'main', y1: 1.52, flare: 0.006 });
-    c.on(BONE.CHEST, () => {
-      c.stroke(F, [[0, 1.12], [0, 1.45]], 0.013, 'silverLo', { lift: 0.005 });
-      c.patch(F, [[-0.008, 1.37, 0.008, 1.37], [-0.006, 1.4, 0.006, 1.4]], 'silver', { lift: 0.014, thick: 0.01, ink: 0.006 });
-      letters(c, F, '10', { y: 1.265, size: 0.17, width: 0.034, gap: 0.24 });
-      // Badge.
-      c.button(F, 0.1, 1.36, 0.022, 'white', { lift: 0.005, seg: 9, h: 0.003 });
-      // The hood, down.
-      c.loft([[1.355, 0.02, 0.01, 0.012, 2.2, -0.15], [1.375, 0.1, 0.03, 0.036, 2.2, -0.15], [1.42, 0.142, 0.055, 0.062, 2.3, -0.138], [1.468, 0.142, 0.07, 0.066, 2.3, -0.105], [1.505, 0.118, 0.07, 0.05, 2.2, -0.08], [1.512, 0.1, 0.055, 0.036, 2.2, -0.08]], 'mainMid', { to: 'main', seg: 14, top: 'flat' });
-    });
-    for (const s of [-1, 1]) c.stroke(S, [[s * 0.085, 1.01], [s * 0.13, 1.07]], 0.009, 'mainLine', { lift: 0.004, bone: BONE.PELVIS });
-    return { trouser: 'navy' };
+    return { trouser: 'charcoal' };
   },
 };
 
-/** A pale reflective band with a yellow edge, as worn on building sites. */
-function reflective(c, F, y, bone, seg, lift = 0.005) {
-  c.band(F, y - 0.027, y + 0.027, lift, 'flashEdge', { seg, bone, ink: 0.005 });
-  c.band(F, y - 0.015, y + 0.015, lift + 0.003, 'flash', { seg, bone, ink: false });
+/** A darker seam down the outside of the joggers. */
+function legStripe(c, color) {
+  legStripes(c, color, 0.006, [0]);
 }
 
-/** White fur with black tails. */
-function ermine(c, F, y0, y1, { lift, seg, spots, rows = 1, arc }) {
-  c.band(F, y0, y1, lift, 'ermine', { to: 'white', seg, arc, mids: rows, flare: (k) => 0.012 * Math.sin(PI * k), ink: 0.011 });
-  const [a0, a1] = arc || [0, TAU];
-  for (let r = 0; r < rows; r++) {
-    for (let i = 0; i < spots; i++) {
-      const a = a0 + ((i + 0.5 + (r % 2) * 0.5) / (spots + (rows > 1 ? 0.5 : 0))) * (a1 - a0);
-      const y = y0 + (y1 - y0) * (rows === 1 ? 0.56 : 0.3 + r * 0.42);
-      const w = 0.006 / F.at(y)[1];
-      const l = lift + 0.0135;
-      c.grid([[...F.point(a - w * 1.3, y - 0.011, l), ...F.point(a + w * 1.3, y - 0.011, l)], [...F.point(a - w * 0.5, y + 0.011, l), ...F.point(a + w * 0.5, y + 0.011, l)]], 'ink', { ink: false });
-    }
-  }
+/** A T-shirt in the opening of a jacket, with a round neck. */
+function tee(c, F, { y0, half, color = 'white', low = 'cream' }) {
+  const at = (t) => y0 + (1.455 - y0) * t;
+  c.patch(F, [[-0.004, y0, 0.004, y0], ...[[0.35, 0.5], [0.7, 0.85], [1, 1]].map(([t, k]) => [-half * k, at(t), half * k, at(t)])], color, { lift: 0.0075, across: 4, bone: BONE.CHEST });
+  c.on(BONE.CHEST, () => c.sweep(Array.from({ length: 9 }, (_, i) => {
+    const u = i / 4 - 1;
+    const x = u * 0.066;
+    const y = 1.412 + 0.05 * Math.abs(u) ** 2.4;
+    return [...F.point(F.angle(x, y), y, 0.0105), 0.0075, 0.005];
+  }), low, { seg: 5, ink: 0.006 }));
+  // The throat above it.
+  c.patch(F, [[-0.03, 1.415, 0.03, 1.415], [-0.05, 1.43, 0.05, 1.43], [-0.062, 1.455, 0.062, 1.455], [-0.064, 1.474, 0.064, 1.474]], 'skinLo', { lift: 0.0095, across: 4, bone: BONE.CHEST });
 }
 
-/** A cape on its own bone: open at the front from angle `from`, dark inside, with a wavy lower edge. */
-function cape(c, K, { from, y0, y1, check = null, trim = null }) {
-  const n = c.sides(14);
-  const ys = [y0, ...K.rings.map((r) => r[0]).filter((y) => y > y0 + 0.03 && y < y1 - 0.02), y1];
-  const at = (i) => from + (i / n) * (TAU - 2 * from);
-  const wave = (a, y) => 0.014 * Math.cos(a * 7) * Math.min(1, (y1 - y) / (y1 - y0));
-  const rows = ys.map((y) => {
-    const row = [];
-    for (let i = 0; i <= n; i++) row.push(...K.point(at(i), y, wave(at(i), y)));
-    for (let i = n; i >= 0; i--) row.push(...K.point(at(i), y, wave(at(i), y) - 0.012));
-    return row;
-  });
-  const bright = [...Array(n + 1).fill(1), ...Array(n + 1).fill(0.42)];
-  c.on(BONE.CAPE, () => {
-    c.grid(rows, 'mainMid', { to: 'main', closed: true, base: 'flat', bright, ink: 0.014 });
-    if (check) {
-      const line = (pts, w) => c.grid([pts.map(([a, y]) => K.point(a - w[0], y - w[1], wave(a, y) + 0.004)).flat(), pts.map(([a, y]) => K.point(a + w[0], y + w[1], wave(a, y) + 0.004)).flat()].map((r) => r), check, { ink: false, up: [0, 0, -1], flip: w[0] > 0 });
-      for (let i = 2; i <= n - 2; i += 2) line(ys.map((y) => [at(i), y]), [0.028, 0]);
-      for (const y of [y0 + 0.055, y0 + 0.15, y0 + 0.245]) line(Array.from({ length: n + 1 }, (_, i) => [at(i), y]), [0, 0.0055]);
+/** The two halves of an open zip and the collar they end in, folded outwards. */
+function openCollar(c, F, { y0, color, to, wide = 0.03 }) {
+  c.on(BONE.CHEST, () => {
+    for (const s of [-1, 1]) {
+      const at = (x, y, l, r, t) => [...F.point(F.angle(s * x, y), y, l), r, t];
+      const k = (1.43 - y0) / 0.215;
+      c.sweep([at(0.004, y0, 0.006, 0.008, 0.006), at(0.034 * k, y0 + 0.09 * k, 0.01, wide * 0.5, 0.009), at(0.062 * k + 0.014, y0 + 0.17 * k, 0.012, wide, 0.011), at(0.1, 1.44, 0.012, wide * 0.95, 0.012)], color, { to, seg: 7, steps: 2, face: [0, 0, 1], ink: 0.009 });
     }
-    if (trim) ermine(c, K, y0 - 0.006, y0 + 0.062, { lift: 0.012, seg: 18, spots: 9, arc: [from - 0.02, TAU - from + 0.02] });
   });
+  collar(c, { y0: 1.442, y1: 1.505, lift: 0.024, gap: 0.8, color, to, flare: 0.012 });
+}
+
+/** A small bag worn across the chest, its strap over the left shoulder. */
+function bag(c, F, S) {
+  c.on(BONE.CHEST, () => {
+    const front = [[-0.118, 1.13], [-0.06, 1.22], [0.012, 1.32], [0.075, 1.41], [0.102, 1.45]].map(([x, y]) => [...F.point(F.angle(x, y), y, 0.017), 0.0125, 0.005]);
+    const back = [[0.102, 1.45], [0.06, 1.38], [-0.02, 1.27], [-0.1, 1.15], [-0.14, 1.12]].map(([x, y]) => [...F.point(F.angle(x, y, true), y, 0.012), 0.0125, 0.005]);
+    c.sweep([...front, [0.112, 1.485, 0, 0.0125, 0.005], ...back], 'ink', { seg: 6, face: [0, 0.4, 0.9], ink: 0.006 });
+    const p = F.point(F.angle(-0.058, 1.19), 1.19, 0.034);
+    c.group(p, [0.02, -0.36, -0.42], () => {
+      c.box(0.15, 0.1, 0.05, 'knit', { to: 'knitHi', bevel: 0.014, ink: 0.013 });
+      c.box(0.11, 0.05, 0.018, 'knitHi', { p: [0, -0.012, 0.028], bevel: 0.006, ink: 0.007 });
+      c.box(0.12, 0.007, 0.006, 'silver', { p: [0, 0.028, 0.026], bevel: 0, ink: false });
+      c.box(0.01, 0.02, 0.008, 'own', { p: [0.054, 0.018, 0.029], bevel: 0, ink: 0.005 });
+    });
+  });
+}
+
+/** The parka from the shoulders to the thighs: smooth, thick cloth with a storm flap and four pockets. */
+function puffyParka(c) {
+  const { chest: F, skirt: S } = coat(c, { hem: 0.885, open: 0, skirt: false, body: false });
+  const wide = wider(F, 0.0);
+  cuffed(c, { cuff: 'down', pad: 1.12, deep: 0.052, tubes: false });
+  c.both((s) => {
+    const k = s > 0 ? 0 : 2;
+    c.loft(new Form([[1.165, 0.062, 0.064], [1.2, 0.073, 0.077], [1.28, 0.079, 0.083], [1.36, 0.08, 0.084], [1.41, 0.066, 0.07]], { x: -0.235 }), 'main', { seg: 13, bone: BONE.ARM + k, wear: [1.43, 0.072] });
+    c.loft(new Form([[0.94, 0.064], [0.965, 0.072], [1.04, 0.077, 0.079], [1.1, 0.076, 0.078], [1.13, 0.066]], { x: -0.235 }), 'mainMid', { to: 'main', seg: 13, base: 'flat', bone: BONE.FORE + k, wear: [1.14, 0.06] });
+  });
+  // Padding makes it barrel-shaped.
+  c.loft(new Form(BUILD.trim.slice(1).map(([y, w, f, b, n], i) => { const d = [0.014, 0.02, 0.022, 0.02, 0.018, 0.016, 0.012, 0.006, 0.002][i]; return [y, w + d, f + d, b + d, n]; })), 'mainMid', { to: 'main', seg: 20, bone: BONE.CHEST, wear: [1.5, 0.17], hush: (x, y) => (y < 1.09 ? 1 : 0) });
+  c.loft(new Form(SKIRT.trim.map(([y, w, f, b, n]) => [y - (y < 0.9 ? 0.01 : 0), w + 0.018, f + 0.018, b + 0.018, n])), 'mainMid', { to: 'main', seg: 20, bone: BONE.PELVIS, base: null, wear: [1.14, 0.17], ink: 0.012, hush: (x, y) => (y < 0.9 || y > 1.08 ? 1 : 0) });
+  longTail(c, { hem: 0.665, wide: 0.018, lap: 0.034 });
+  const O = wider(wide, 0.02);
+  const P = wider(S, 0.018);
+  c.stroke(O, [[0.012, 1.09], [0.012, 1.44]], 0.046, 'mainMid', { lift: 0.008, bone: BONE.CHEST });
+  c.stroke(O, [[0.035, 1.09], [0.035, 1.44]], 0.006, 'mainLine', { lift: 0.0085, bone: BONE.CHEST });
+  c.stroke(P, [[0.012, 0.88], [0.012, 1.1]], 0.046, 'mainMid', { lift: 0.008, bone: BONE.PELVIS });
+  c.stroke(P, [[0.035, 0.88], [0.035, 1.1]], 0.006, 'mainLine', { lift: 0.0085, bone: BONE.PELVIS });
+  c.on(BONE.CHEST, () => {
+    for (const y of [1.15, 1.27, 1.39]) c.button(O, 0.012, y, 0.011, 'silver', { lift: 0.0105 });
+    for (const s of [-1, 1]) c.patch(O, [[s * 0.07, 1.26, s * 0.15, 1.26], [s * 0.07, 1.33, s * 0.15, 1.33]], 'mainMid', { lift: 0.009, thick: 0.012, across: 3, ink: 0.008 });
+    for (const s of [-1, 1]) flap(c, O, s * 0.11, 1.345, 0.043, 0.026, BONE.CHEST, { button: 'silver' });
+    c.stroke(O, [[-0.19, 1.372], [0, 1.35], [0.19, 1.372]], 0.009, 'mainLo', { back: true, lift: 0.004 });
+    c.stroke(O, [[0, 1.08], [0, 1.35]], 0.008, 'mainLo', { back: true, lift: 0.004 });
+  });
+  c.on(BONE.PELVIS, () => {
+    c.button(P, 0.012, 1.03, 0.011, 'silver', { lift: 0.0105 });
+    c.band(P, 1.052, 1.068, 0.005, 'mainLo', { seg: 20, ink: false });
+    for (const s of [-1, 1]) {
+      c.patch(P, [[s * 0.066, 0.905, s * 0.178, 0.905], [s * 0.066, 1.0, s * 0.178, 1.0]], 'mainMid', { lift: 0.016, thick: 0.018, across: 3, ink: 0.01 });
+      c.patch(P, [[s * 0.062, 0.985, s * 0.182, 0.985], [s * 0.062, 1.022, s * 0.182, 1.022]], 'mainLo', { lift: 0.022, thick: 0.014, across: 3, ink: 0.008 });
+    }
+  });
+  norf(c, O, -0.105, 1.415, 0.018, { back: true, lift: 0.006 });
+  // What is left of the hood's edge at the neck.
+  collar(c, { y0: 1.44, y1: 1.492, lift: 0.036, gap: 0.5, color: 'mainMid', to: 'main', flare: 0.006 });
+}
+
+/** Fluffy slippers. */
+function slippers(c) {
+  c.both((side) => c.on(BONE.FOOT + (side > 0 ? 0 : 1), () => {
+    c.loft([[0, 0.063, 0.142, 0.08, 2.6], [0.012, 0.069, 0.148, 0.086, 2.6], [0.028, 0.069, 0.148, 0.086, 2.6]], 'cream', { x: -0.1, z: 0.05, seg: 14, base: 'flat', ink: 0.012 });
+    c.group([-0.1, 0.06, 0.004], [PI / 2, 0, 0], () => c.loft([[-0.08, 0.044, 0.032, 0.02, 2.4], [-0.05, 0.06, 0.036, 0.034, 2.4], [0.03, 0.063, 0.036, 0.046, 2.4], [0.1, 0.068, 0.036, 0.046, 2.4], [0.16, 0.063, 0.034, 0.036, 2.4], [0.194, 0.042, 0.03, 0.02, 2.3]], 'slipper', { to: 'slipperHi', seg: 12, ink: 0.013 }));
+    // A woolly cuff and a pompom.
+    c.sweep(Array.from({ length: 13 }, (_, i) => [-0.1 + Math.sin((i / 12) * TAU) * 0.052, 0.088 + 0.012 * Math.cos((i / 12) * TAU), 0.006 + Math.cos((i / 12) * TAU) * 0.062, i % 2 ? 0.02 : 0.016]), 'cream', { to: 'white', seg: 6, base: null, top: null, ink: 0.01 });
+    c.orb([-0.1, 0.112, 0.122], [0.029, 0.027, 0.029], 'cream', { to: 'white', seg: 8, ink: 0.01 });
+  }));
 }

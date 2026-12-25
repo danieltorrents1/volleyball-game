@@ -1,10 +1,8 @@
 // What a fighter only wears now and then, as one more piece that is drawn when it is needed: a bandage for every
-// region, splints for broken bones, and the moustache and monocle of a stiff upper lip.
-import { BONE, FORMS, bigHead } from './doll.js';
+// region and splints for broken bones.
+import { BONE, FORMS } from './doll.js';
 import { BUILD, SKIRT } from './outfits.js';
 import { Form } from './tailor.js';
-
-const TAU = Math.PI * 2;
 
 /** Strips of lint laid over each other, with a loose end. slant: how far each strip climbs on its way round. */
 function wrap(c, F, y0, y1, { strips = 2, lift = 0.014, slant = 0.014, seg = 12, knot = 0.6 } = {}) {
@@ -49,14 +47,4 @@ export function aid(c, build) {
       for (const y of [0.2, 0.4]) c.band(FORMS.shin, y - 0.02, y + 0.02, 0.029, 'lintLo', { to: 'lint', seg: 10, ink: 0.008 });
     });
   });
-  c.on(BONE.LIP, () => bigHead(c, () => {
-    for (const s of [-1, 1]) {
-      c.sweep([[0, 1.652, 0.182, 0.018], [s * 0.03, 1.648, 0.186, 0.029, 0.023], [s * 0.066, 1.634, 0.176, 0.027, 0.02], [s * 0.104, 1.632, 0.156, 0.018, 0.015], [s * 0.136, 1.658, 0.146, 0.011], [s * 0.146, 1.694, 0.147, 0.0075], [s * 0.128, 1.716, 0.152, 0.006], [s * 0.112, 1.704, 0.155, 0.004]], 'wax', { to: 'waxHi', seg: 8, steps: 2, ink: 0.01, face: [0, 1, 0.1] });
-    }
-    // The monocle, with its cord down to the collar.
-    const [x, y, z, r] = [0.055, 1.728, 0.186, 0.057];
-    c.sweep(Array.from({ length: 15 }, (_, i) => [x + Math.sin((i / 14) * TAU) * r, y + Math.cos((i / 14) * TAU) * r, z - Math.max(0, Math.sin((i / 14) * TAU)) * 0.03, 0.0075]), 'brass', { to: 'brassHi', seg: 6, ink: 0.007, face: [0, 0, 1] });
-    c.sweep([[x + r * 0.9, y - 0.02, z - 0.03, 0.004], [x + r * 1.5, 1.66, 0.13, 0.004], [x + r * 1.5, 1.58, 0.13, 0.004], [x + r, 1.545, 0.14, 0.004]], 'brass', { seg: 4, ink: 0.005 });
-    c.sweep([[x - 0.026, y + 0.012, z + 0.004, 0.0015], [x - 0.01, y + 0.034, z + 0.004, 0.005, 0.002], [x + 0.008, y + 0.042, z + 0.002, 0.0015]], 'white', { seg: 4, ink: false, glow: 0.9, face: [0, 0, 1] });
-  }));
 }

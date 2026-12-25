@@ -99,16 +99,18 @@ export const COLORS = [
 ];
 
 export const HATS = [
-  { key: 'bowler', name: 'Bowler' },
-  { key: 'bearskin', name: 'Bearskin' },
-  { key: 'bobby', name: 'Bobby helmet' },
-  { key: 'mohawk', name: 'Mohawk' },
-  { key: 'flatcap', name: 'Flat cap' },
-  { key: 'deerstalker', name: 'Deerstalker' },
-  { key: 'crown', name: 'Crown' },
-  { key: 'hardhat', name: 'Hard hat' },
-  { key: 'topper', name: 'Top hat' },
-  { key: 'bucket', name: 'Bucket hat' },
+  { key: 'bally', name: 'Puffer and bally' },
+  { key: 'hood', name: 'Tracksuit, hood up' },
+  { key: 'cap', name: 'Track top and cap' },
+  { key: 'beanie', name: 'Gilet and beanie' },
+  { key: 'bucket', name: 'Shell suit and bucket hat' },
+  { key: 'parka', name: 'Fur-hood parka' },
+  { key: 'trim', name: 'Fresh trim and chain' },
+  { key: 'hoops', name: 'Slick bun and hoops' },
+  { key: 'helmet', name: 'Moped helmet' },
+  { key: 'pigeon', name: 'Pigeon mask' },
+  { key: 'nan', name: 'Nan' },
+  { key: 'gaffer', name: 'The Gaffer' },
 ];
 
 export const SKINS = ['#ffd9b8', '#f0bd92', '#d99c6c', '#b57648', '#87532f', '#5b3621'];

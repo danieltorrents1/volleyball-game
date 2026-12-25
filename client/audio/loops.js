@@ -1,4 +1,4 @@
-// Everything that sounds for a while instead of once: engines, whistles, trains, the arena itself.
+// Everything that sounds for a while instead of once: engines, whistles, trains, sirens, the arena itself.
 // Called every frame. Nothing is remembered but a few timers: a loop sounds for as long as it is asked for,
 // so it can never be left running by a missed event.
 //
@@ -14,11 +14,13 @@ const TRAIN_HALF = MAPS.tube.boxes.find((b) => b.tag === 'train').h[0];
 const RUMBLE_FROM = 3.6; // seconds before a train arrives that the rails start to talk
 const LANE = [-3.3, 0, 3.3]; // z of the three buses
 const HANDS = { minute: [8.2, 1], hour: [5.4, 0.8] }; // length and pitch
+const FEDS_FROM = 5; // metres from the cordon at which its sirens begin to swell
 const FAINT = 25; // blood under which you hear your own heart
 
 /** Odd noises off stage, per arena: [sound, shortest and longest gap in seconds, level]. */
 const FAR = {
-  pub: [['far.clink', 1.2, 5, 1], ['far.cheer', 14, 32, 1]],
+  estate: [['far.dog', 11, 30, 1], ['far.moped', 20, 46, 1], ['far.siren', 26, 60, 1], ['far.ball', 9, 24, 1], ['far.shout', 17, 42, 1]],
+  pub: [['far.bell', 8, 22, 1], ['far.knife', 7, 18, 1], ['far.moped', 25, 60, 0.7]],
   bridge: [['far.siren', 18, 40, 1], ['far.gull', 9, 24, 1]],
   tube: [['far.drip', 1.5, 6, 1]],
   ben: [['far.tick', 2, 2, 1]],
@@ -112,10 +114,17 @@ export class Loops {
       this.waits[i] = between(a, b);
       s.flat(key, gain, 1, a === b ? 0 : between(-0.7, 0.7));
     });
-    if (view.t <= view.fogStart) return;
+    if (view.t > view.fogStart) this.#feds(s, view);
+  }
+
+  /** Sirens that come closer as the cordon does. Outside it there is a police car on top of you. */
+  #feds(s, view) {
+    const zone = clearZone(MAPS[view.map], view.t, view.fogStart);
     const me = s.fighter(view, view.me);
-    const depth = me?.alive ? fogDepth(clearZone(MAPS[view.map], view.t, view.fogStart), me.pos[0], me.pos[2]) : 0;
-    s.holdFlat('loop.fog', depth > 0 ? 1.3 : 0.45, depth > 0 ? 1.08 : 1);
+    const depth = me?.alive ? fogDepth(zone, me.pos[0], me.pos[2]) : -FEDS_FROM;
+    const near = clamp(1 + depth / FEDS_FROM, 0, 1);
+    s.holdFlat('loop.feds', 0.5 + 0.7 * near, 1 + 0.03 * near);
+    if (depth > 0) s.holdFlat('loop.nicked', clamp(0.75 + depth * 0.25, 0, 1.1));
   }
 
   #fighter(s, f, view) {

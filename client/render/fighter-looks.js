@@ -29,7 +29,7 @@ function cut(key, stuffed, quality) {
   const s = new Cloth(DETAIL[quality]);
   stumps(s, { stuffed, ...torn });
   let top = 0;
-  for (let i = 0; i < c.bone.length; i++) if (c.bone[i] === BONE.HAT) top = Math.max(top, c.pos[i * 3 + 1]);
+  for (let i = 0; i < c.bone.length; i++) if (c.bone[i] === BONE.HAT || c.bone[i] === BONE.HEAD) top = Math.max(top, c.pos[i * 3 + 1]);
   made = { whole: sew(c, ORIGIN), stumps: sew(s, ORIGIN), top };
   cuts.set(id, made);
   return made;
@@ -77,21 +77,27 @@ export function colored(piece, colors) {
 }
 
 const NEUTRAL = {
-  ink: '#15131d', white: '#fbf7ee', cream: '#f3e8d2', waistcoat: '#4a4560', tie: '#2c3157', lining: '#2a2433',
-  slate: '#5d6182', slateMid: '#50547a', slateLo: '#3c3f60', boot: '#2f2a36', bootHi: '#544f60', sole: '#8a694c', soleDark: '#5b5462', rubber: '#d9cfc0',
-  creamLo: '#c9b795', creamMid: '#dfd0b2', denim: '#3f4a6e', denimMid: '#353f60', denimLo: '#272e4a', tartan: '#c9a63a', tartanLo: '#5a3b2a', oxblood: '#6a2a38', oxbloodHi: '#944354',
-  cocoa: '#7d5c48', cocoaMid: '#6b4d3d', cocoaLo: '#4e372e', yoke: '#3b3340', yokeHi: '#857a86', flash: '#e9f0f0', flashEdge: '#dfe96a',
-  ash: '#8b8795', ashMid: '#787484', ashLo: '#5c586a', charcoal: '#3a3646', petal: '#f7a8bd', leather: '#3a2a28', leatherHi: '#6b4a38', tan: '#c08a50', tanLo: '#8a5c34',
-  brass: '#f2bf3f', brassLo: '#b97e22', brassHi: '#ffe38a', silver: '#e6ebf2', silverLo: '#9aa3b4', pearl: '#fdf8ee', ruby: '#c22a4d',
-  felt: '#2b2836', feltHi: '#4e4a60', fur: '#3a3346', furLo: '#211d2a', furMid: '#2f2938', furHi: '#5d5470', navy: '#414978', navyMid: '#363d68', navyLo: '#262b4c', navyHi: '#545d92',
-  tweed: '#a89175', tweedMid: '#8d7862', tweedLo: '#6f5c4c', tweedLine: '#54443c', check: '#b59a6e', checkLo: '#836a48', checkLine: '#5c4634', ermine: '#d9d2c8',
-  helmet: '#fbf6ea', helmetLo: '#c9c3b8', canvas: '#efe4c4', canvasLo: '#bfb08c', canvasLine: '#8f8262',
-  steel: '#b4c0d0', steelLo: '#76829a', steelHi: '#eef3f9', steelLine: '#4a5268', gash: '#2a2433', mail: '#aeb8c8', mailLo: '#8590a6', kevlar: '#39415f', kevlarLo: '#262c45', kevlarHi: '#5a648a',
-  welly: '#3f7d4c', wellyLo: '#2b5a38', wellyHi: '#69a86f', flagRed: '#cf2b3f', flagBlue: '#2c3f8c', lint: '#f6eedc', lintLo: '#d9cbb0', stick: '#d9a866', stickLo: '#a8743c', wax: '#3a2320', waxHi: '#7a4c38',
-  mouth: '#4a0f1c', tongue: '#f0788a', tooth: '#fffbf0', pupil: '#17141f', lash: '#1b1722', glove: '#f7f2e8', gloveLo: '#c9c0b8',
+  ink: '#15131d', white: '#fbf7ee', cream: '#f3e8d2', lining: '#2a2433',
+  slate: '#5d6182', slateMid: '#50547a', slateLo: '#3c3f60', boot: '#2f2a36', bootHi: '#544f60', sole: '#8a694c', rubber: '#d9cfc0',
+  creamLo: '#c9b795',
+  flash: '#e9f0f0', flashEdge: '#dfe96a',
+  charcoal: '#3a3646', leather: '#3a2a28', leatherHi: '#6b4a38', tan: '#c08a50', tanLo: '#8a5c34',
+  brass: '#f2bf3f', brassHi: '#ffe38a', silver: '#e6ebf2', silverLo: '#9aa3b4', pearl: '#fdf8ee',
+  navy: '#414978', navyMid: '#363d68', navyLo: '#262b4c', navyHi: '#545d92',
+  tweed: '#a89175', tweedLo: '#6f5c4c', tweedLine: '#54443c',
+  helmet: '#fbf6ea', helmetLo: '#c9c3b8', canvas: '#efe4c4',
+  steel: '#b4c0d0', steelLo: '#76829a', steelHi: '#eef3f9', gash: '#2a2433', kevlar: '#39415f', kevlarLo: '#262c45', kevlarHi: '#5a648a',
+  lint: '#f6eedc', lintLo: '#d9cbb0', stick: '#d9a866', stickLo: '#a8743c',
+  knit: '#2b2835', knitHi: '#4f4a5e', knitLo: '#1f1c27', down: '#302d3c', downHi: '#5b566e', jog: '#343244', jogHi: '#4a475c', jogLo: '#242230', marl: '#9b98a5', marlLo: '#716e7d', marlHi: '#bfbcc7',
+  shoe: '#e9e4da', shoeHi: '#fffdf6', shoeLo: '#8f8c9c', bubble: '#fffaf0', bubbleLo: '#d3cbc0', visor: '#46546f', visorHi: '#a9c9e2', pelt: '#8d8592', peltHi: '#ddd3d4', peltLo: '#5a5361',
+  roller: '#ff94bd', rollerLo: '#d0578c', net: '#c9b7c4', slipper: '#e07fa3', slipperHi: '#f9b3c9', bird: '#8d97b0', birdLo: '#636c88', birdHi: '#bcc5d6', gleam: '#4aa389', plum: '#8a5aa4', beak: '#4c4753', beakHi: '#77707f', iris: '#ff9124', bread: '#f3d58a',
+  mouth: '#4a0f1c', tongue: '#f0788a', tooth: '#fffbf0', pupil: '#17141f', lash: '#1b1722',
 };
 const RAW = { flesh: '#c02436', fleshLo: '#7d1424', bone: '#fff3d6', boneLo: '#d3bd92' };
 const STUFFING = { flesh: '#fffaf0', fleshLo: '#d8cdbb', bone: '#ffffff', boneLo: '#cfc4b2' };
+
+/** Whether white would not show on a colour. */
+const light = (hex) => [1, 3, 5].every((i) => parseInt(hex.slice(i, i + 2), 16) > 200);
 
 /** Every colour a costume can ask for, for one player: f = { color, skin, team }. */
 export function palette(f, hatKey, stuffed) {
@@ -103,8 +109,10 @@ export function palette(f, hatKey, stuffed) {
     ...NEUTRAL,
     ...(stuffed ? STUFFING : RAW),
     ...facePalette(hatKey, f.skin % SKINS.length, skin, { shade, blend }),
-    main, mainMid: deep(main, 0.78), mainLo: deep(main, 0.5), mainLine: deep(main, 0.28), mainHi: shade(main, 1.25),
-    own, ownLo: deep(own, 0.5), ownHi: shade(own, 1.25),
+    main, mainSoft: deep(main, 0.9), mainMid: deep(main, 0.78), mainLo: deep(main, 0.5), mainLine: deep(main, 0.28), mainHi: shade(main, 1.25),
+    mainLeg: deep(main, 0.66), mainLegLo: deep(main, 0.5),
+    own, ownMid: deep(own, 0.78), ownLo: deep(own, 0.5), ownHi: shade(own, 1.25),
+    print: light(main) ? '#3d3b56' : '#fbf7ee', // letters and stripes on the player's colour
     shaved: blend(skin, '#3a3340', 0.42),
   };
 }

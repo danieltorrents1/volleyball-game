@@ -2,6 +2,7 @@
 // wishes to the room and the room's picture to the screen.
 import { PHASE } from '../shared/constants.js';
 import { BOTTLE } from '../shared/injury.js';
+import { HOME } from '../shared/maps.js';
 import { Room } from '../shared/room.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { Sound } from './audio.js';
@@ -73,7 +74,7 @@ class Game {
     const kind = await whichDoor();
     this.kind = kind;
     this.#title();
-    this.stage.prepare('pub');
+    this.stage.prepare(HOME);
     this.#draw(performance.now(), 0); // compiles everything while the sign is still up
     this.ui.boot({ kind });
     if (kind === 'static' && location.hash.length > 1) this.ui.openCode(location.hash.slice(1));
@@ -291,7 +292,7 @@ class Game {
   }
 
   #menuCamera() {
-    const { menu } = this.stage.prepare('pub');
+    const { menu } = this.stage.prepare(HOME);
     return this.size.h > this.size.w ? { ...menu, ...menu.portrait } : menu;
   }
 
@@ -318,7 +319,7 @@ class Game {
       else if (session) session.timeline.offset = null;
     }
     if (fighting) this.#fight(now, dt);
-    else this.#pub(now, dt);
+    else this.#idle(now, dt);
     if (this.soon && !stage.has(this.soon) && this.#quiet()) {
       stage.prepare(this.soon);
       this.soon = null;
@@ -334,7 +335,8 @@ class Game {
     return view.phase === PHASE.ROUND_OVER && view.clock > 2.2;
   }
 
-  #pub(now, dt) {
+  /** Before and between matches: people stand about at home behind the menus. */
+  #idle(now, dt) {
     const { camera, parade, size, stage } = this;
     this.controls.active = false;
     const view = (this.shown = parade.frame(now, dt));
@@ -376,6 +378,7 @@ class Game {
     this.#happen(timeline.news, view);
     this.news.frame(view, room, session.id);
     if (view.phase === PHASE.MATCH_OVER && view.clock > RESULTS_AFTER && playing) {
+      ui.rep.add(room, session.id);
       ui.show('results');
       this.#layout();
       this.sound.music('title');

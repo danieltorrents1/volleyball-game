@@ -93,7 +93,7 @@ export class Title {
       el('div.panel', null,
         el('div.body', null,
           nameplate(),
-          el('label.namefield', null, el('span', null, 'Name'), this.name),
+          el('div.namefield', null, el('label', null, el('span', null, 'Name'), this.name), ui.rep.badge),
           ui.fresh && el('div.row.pair', null, this.drill, this.bots),
           el('div.row.pair', null, this.main, this.code),
           !ui.fresh && el('div.row', null, this.bots, this.drill),

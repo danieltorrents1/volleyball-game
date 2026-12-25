@@ -3,7 +3,7 @@
 // There is no randomness in here: the same inputs always give the same fight.
 import { DT, PART, PARTS, PART_COUNT, SUBSTEPS, clamp, wrapAngle } from './constants.js';
 import { WEAPONS, WEAPON_LIST } from './weapons.js';
-import { FOG, Ground, MAPS, PADS, clearZone, fogDepth, hazardVelocity, inHazard, padDelivery } from './maps.js';
+import { FOG, Ground, HOME, MAPS, PADS, clearZone, fogDepth, hazardVelocity, inHazard, padDelivery } from './maps.js';
 import { Body, World, segments } from './physics.js';
 import { BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE } from './fighter.js';
 import { BLEED, BOTTLE, FATAL, FORCE, REGION, REGION_OF, SHOCK, madeOf } from './injury.js';
@@ -24,7 +24,7 @@ const MAX_ITEMS = 16;
 const WIND = 18; // crushing points in chest or belly that knock the wind out of somebody
 
 export class Sim {
-  constructor({ map = 'pub', arms = 'all', fogStart = Infinity, friendly = false } = {}) {
+  constructor({ map = HOME, arms = 'all', fogStart = Infinity, friendly = false } = {}) {
     this.map = MAPS[map];
     this.arms = arms;
     this.fogStart = fogStart;

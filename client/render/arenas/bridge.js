@@ -388,7 +388,7 @@ function paintNotice(c, w, h) {
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.font = `700 ${h * 0.17}px "Archivo Narrow"`;
-  ['NO DIVING', 'NO BOMBING', 'NO BEHEADING', 'WITHOUT A PERMIT'].forEach((s, i) => {
+  ['NO DIVING', 'NO MOPEDS', 'NO BEHEADING', 'WITHOUT A PERMIT'].forEach((s, i) => {
     c.font = `700 ${h * (i === 3 ? 0.12 : 0.18)}px "Archivo Narrow"`;
     c.fillText(s, w / 2, h * (0.2 + 0.205 * i));
   });
@@ -431,23 +431,20 @@ function paintShield(c, w, h) {
   c.lineWidth = w * 0.05;
   c.strokeStyle = INK;
   c.stroke();
-  // Quarterly: a teapot, crossed swords, a pigeon's foot... and the teapot again, because it matters.
-  const pot = (x, y, s) => {
+  // Quarterly: a doner, crossed swords, crossed swords, and the doner again, because it matters.
+  const spit = (x, y, s) => {
     c.fillStyle = '#3c6bb0';
     c.beginPath();
-    c.ellipse(x, y, s, s * 0.78, 0, 0, 7);
+    c.moveTo(x - s * 1.05, y - s * 0.9);
+    c.quadraticCurveTo(x, y - s * 1.3, x + s * 1.05, y - s * 0.9);
+    c.lineTo(x + s * 0.5, y + s);
+    c.lineTo(x - s * 0.5, y + s);
     c.fill();
-    c.fillRect(x - s * 0.25, y - s * 1.1, s * 0.5, s * 0.4);
-    c.lineWidth = s * 0.3;
-    c.strokeStyle = '#3c6bb0';
-    c.beginPath();
-    c.arc(x - s * 1.05, y, s * 0.45, 1.2, 5);
-    c.moveTo(x + s * 0.8, y + s * 0.2);
-    c.lineTo(x + s * 1.5, y - s * 0.6);
-    c.stroke();
+    c.fillRect(x - s * 0.12, y - s * 1.6, s * 0.24, s * 3);
+    c.fillRect(x - s * 0.7, y + s * 1.2, s * 1.4, s * 0.25);
   };
-  pot(w * 0.27, h * 0.22, w * 0.07);
-  pot(w * 0.7, h * 0.62, w * 0.07);
+  spit(w * 0.27, h * 0.22, w * 0.07);
+  spit(w * 0.7, h * 0.62, w * 0.07);
   c.strokeStyle = '#3c6bb0';
   c.lineWidth = w * 0.03;
   for (const [x, y] of [[0.72, 0.21], [0.27, 0.62]]) {

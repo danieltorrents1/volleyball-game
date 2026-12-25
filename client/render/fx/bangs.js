@@ -84,7 +84,7 @@ export function blow(box, e) {
     if (kind === 'train') box.spray(LOOK.dust, 4, p, d, 0.7, 1, 3, 0.9, [WHITE]);
     if (kind === 'kick') boots(box, p, d, k);
   }
-  if (kind === 'blunt' && e.h && WEAPON_LIST[e.w]?.key === 'bat' && dmg >= 30) say(box, box.rnd() < 0.6 ? 'six' : 'howzat', p, 1.1);
+  if (kind === 'blunt' && e.h && WEAPON_LIST[e.w]?.key === 'bat' && dmg >= 30) say(box, box.rnd() < 0.6 ? 'ping' : 'peak', p, 1.1);
   if (kind === 'train') say(box, 'gap', p, 1.3);
   if (kind === 'hand') say(box, 'bong', p, 1);
   if (kind === 'sign') say(box, 'duck', p, 1.1);
@@ -128,6 +128,10 @@ export function block(box, e) {
   D[0] = -d[0] * 0.5;
   D[1] = 0.5;
   D[2] = -d[2] * 0.5;
+  if (WEAPON_LIST[e.w]?.key === 'trimmer') {
+    grind(box, p, D);
+    return;
+  }
   if (!e.s) {
     box.spray(LOOK.dullSpark, 7 * k, p, D, 1, 1.5, 4, k);
     return;
@@ -135,6 +139,16 @@ export function block(box, e) {
   // Guarded on exactly the right side: it costs next to nothing, and it shows.
   box.sprites.add(LOOK.held, p[0], p[1], p[2], 0, 0.3, 0, 0.42 * k);
   box.spray(LOOK.spark, 9 * k, p, D, 1, 2, 5, k, [GOLD, WHITE]);
+}
+
+/** A steel disc on something hard: one long fan of sparks, thrown the way the disc turns. */
+function grind(box, p, d) {
+  box.sprites.add(LOOK.glow, p[0], p[1], p[2], 0, 0, 0, 0.55, GOLD.screen);
+  P[0] = d[0];
+  P[1] = d[1] + 0.35;
+  P[2] = d[2];
+  box.spray(LOOK.spark, 13, p, P, 0.3, 4, 9, 1.15);
+  box.spray(LOOK.spark, 3, p, P, 0.5, 2, 5, 1.4, [WHITE]);
 }
 
 /** The best thing you can do with a sword. */
@@ -161,7 +175,7 @@ export function parry(box, e) {
     rays(box, 12, p, 1, 1.9, GOLD.screen, LOOK.farRay);
     box.spray(LOOK.comet, 6, p, UP, 1.2, 2.5, 5, 0.7, [GOLD, WHITE]);
   }
-  say(box, box.rnd() < 0.55 ? 'clang' : 'nope', p, e.s ? 1.25 : 1);
+  say(box, box.rnd() < 0.55 ? 'clang' : 'nah', p, e.s ? 1.25 : 1);
 }
 
 /** Their blow beaten aside by one of yours. `d` is the way theirs was going: the sparks go back where it came from. */
@@ -287,31 +301,37 @@ const MUZZLE = {
   pistol: [0.24, 'flame', 2, 0.75],
   smg: [0.2, 'flame', 1, 0.55],
   shotgun: [0.52, 'wideFlame', 5, 1.15],
-  musket: [0.36, 'flame', 9, 1.7],
   rocket: [0.42, 'wideFlame', 8, 1.5],
 };
+
+/** A crossbow lets go: the string snaps straight across the stock, a ring of air, and nothing burns. */
+function twang(box, p, d) {
+  const { sprites } = box;
+  const l = Math.hypot(d[0], d[2]) || 1;
+  const x = -d[2] / l;
+  const z = d[0] / l;
+  P[0] = p[0] - d[0] * 0.12;
+  P[1] = p[1] - d[1] * 0.12;
+  P[2] = p[2] - d[2] * 0.12;
+  sprites.add(LOOK.twang, P[0], P[1], P[2], 0, 0, 0, 1).aim(x, 0, z);
+  sprites.add(LOOK.fineRing, p[0], p[1], p[2], 0, 0, 0, 0.5, WHITE.screen);
+  for (let i = 0; i < 3; i++) sprites.add(LOOK.ray, p[0] + d[0] * 0.2, p[1] + d[1] * 0.2 + (i - 1) * 0.06, p[2] + d[2] * 0.2, d[0] * 6, d[1] * 6, d[2] * 6, 0.9, WHITE.screen).aim(d[0], d[1], d[2]);
+}
 
 /** A gun going off at its muzzle p along d. `f` is the fighter who fired it, if we can see them. */
 export function muzzle(box, e, f) {
   const { p, d } = e;
   const w = WEAPON_LIST[e.w] || WEAPON_LIST[8];
+  if (w.key === 'musket') {
+    twang(box, p, d);
+    return;
+  }
   const [size, shape, puffs, thick] = MUZZLE[w.key] || MUZZLE.pistol;
   const reach = size * (shape === 'flame' ? 0.62 : 0.4);
   box.sprites.add(LOOK[shape], p[0] + d[0] * reach, p[1] + d[1] * reach, p[2] + d[2] * reach, 0, 0, 0, size * box.range(0.9, 1.15)).aim(d[0], d[1], d[2]);
   box.sprites.add(LOOK.muzzleStar, p[0], p[1], p[2], 0, 0, 0, size * 0.95);
-  box.spray(LOOK.wisp, puffs, p, flat(d, d[1] + 0.12), 0.16, 1, w.key === 'musket' ? 7 : 4, thick);
-  if (w.key === 'musket' || w.key === 'shotgun') box.spray(LOOK.spark, 7, p, d, 0.2, 5, 11, 0.8);
-  if (w.key === 'musket') {
-    // The flash in the pan, back by the lock.
-    D[0] = p[0] - d[0] * 0.86;
-    D[1] = p[1] - d[1] * 0.86 + 0.05;
-    D[2] = p[2] - d[2] * 0.86;
-    box.sprites.add(LOOK.muzzleStar, D[0], D[1], D[2], 0, 0, 0, 0.2);
-    P[0] = D[0];
-    P[1] = D[1];
-    P[2] = D[2];
-    box.spray(LOOK.wisp, 3, P, UP, 0.3, 0.6, 1.6, 0.7);
-  }
+  box.spray(LOOK.wisp, puffs, p, flat(d, d[1] + 0.12), 0.16, 1, 4, thick);
+  if (w.key === 'shotgun') box.spray(LOOK.spark, 7, p, d, 0.2, 5, 11, 0.8);
   if (w.key === 'smg' || w.key === 'shotgun') eject(box, p, d, f, w);
 }
 
@@ -345,11 +365,13 @@ export function spark(box, e) {
   const hit = box.ground?.ray(P, D, 0.3);
   const [chips, dust] = box.matter(hit?.b);
   box.under(P);
+  const bolt = kind === 'shot' && WEAPON_LIST[e.w]?.key === 'musket';
   const heavy = kind === 'blunt' || kind === 'thrown';
   box.spray(LOOK.dust, heavy ? 4 : 2, p, n, 0.5, 0.8, 2.4, heavy ? 1 : 0.62, [dust]);
   box.scatter(box.chips, CHIP.chip, heavy ? 5 : 3, P, n, 0.6, 1.5, 4, 0.8, [chips]);
-  if (kind !== 'blunt') box.spray(LOOK.spark, kind === 'blade' ? 8 : 4, p, n, 0.7, 1.5, 5, kind === 'blade' ? 1 : 0.75);
-  if (kind === 'shot') box.sprites.add(LOOK.muzzleStar, p[0], p[1], p[2], 0, 0, 0, 0.16);
+  if (kind !== 'blunt' && !bolt) box.spray(LOOK.spark, kind === 'blade' ? 8 : 4, p, n, 0.7, 1.5, 5, kind === 'blade' ? 1 : 0.75);
+  if (bolt) box.sprites.add(LOOK.stuck, p[0] + n[0] * 0.2, p[1] + n[1] * 0.2, p[2] + n[2] * 0.2, 0, 0, 0, 1).aim(-n[0], -n[1], -n[2]);
+  else if (kind === 'shot') box.sprites.add(LOOK.muzzleStar, p[0], p[1], p[2], 0, 0, 0, 0.16);
   if (!hit) return;
   const turn = box.rnd() * 6.28;
   const across = [Math.cos(turn), Math.sin(turn), Math.cos(turn * 2)];

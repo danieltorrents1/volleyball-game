@@ -5,12 +5,13 @@ import { drawing, el, setClass, setText, show } from './ui/dom.js';
 import { handcuffs } from './ui/glyphs.js';
 import { Hud } from './ui/hud.js';
 import { Lobby } from './ui/lobby.js';
+import { Rep, repSheet } from './ui/rep.js';
 import { Results } from './ui/results.js';
 import { codeSheet, frame, helpSheet, leaveSheet, optionsSheet, pauseSheet, practiceSheet } from './ui/sheets.js';
 import { loadLook, loadOptions, loadPractice, save } from './ui/store.js';
 import { Title, Wardrobe } from './ui/title.js';
 
-const SHEETS = { options: optionsSheet, help: helpSheet, practice: practiceSheet, code: codeSheet, pause: pauseSheet, leave: leaveSheet };
+const SHEETS = { options: optionsSheet, help: helpSheet, practice: practiceSheet, code: codeSheet, pause: pauseSheet, leave: leaveSheet, rep: repSheet };
 const TRIM = 14; // the police tape beside a panel, in style.css
 const TOAST_MS = 2600;
 const LOST = {
@@ -40,6 +41,7 @@ export class UI {
     this.root.classList.add('ui');
     setClass(this.root, 'touch', touch);
     this.wardrobe = new Wardrobe(this);
+    this.rep = new Rep(this);
     this.screens = { title: null, lobby: new Lobby(this), game: new Hud(this), results: new Results(this) };
     this.viewBox = el('div.view');
     this.scrim = el('div.scrim', { hidden: true, onclick: (e) => e.target === this.scrim && this.closeSheet() });

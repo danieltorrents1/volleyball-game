@@ -2,7 +2,7 @@
 import { Dial } from './desk.js';
 import { TUNES } from './tunes.js';
 
-// What each track plays, and how loud next to the others. Sudden death is the fight tune with the whips out.
+// What each track plays, and how loud next to the others. Sudden death is the fight tune with the feds on their way.
 export const TRACKS = {
   title: { tune: 'tune.title', level: 1 },
   fight: { tune: 'tune.fight', level: 0.85 },

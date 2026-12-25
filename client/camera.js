@@ -10,6 +10,7 @@ const ENEMY_AT = 0.17; // where the enemy is on the screen: 0 = middle, 1 = righ
 const FOV = 48;
 const TURN = 7; // how eagerly it follows round, per second
 const INTRO = 1.9; // seconds of sweeping in at the start of a round
+const PRIDE = { turn: 1.7, sway: 0.55, slow: 0.45 }; // round to the winner's face, then gently to and fro: radians, per second
 
 const along = (table, x) => {
   let [x0, y0] = table[0];
@@ -34,6 +35,7 @@ export class Camera {
     this.at = null; // the player, smoothed
     this.to = null; // the enemy, smoothed
     this.spin = 0;
+    this.sway = 0;
     this.fresh = true;
     Object.assign(this, { right: [-1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], tan: 0.45, shiftX: 0, shiftY: 0 });
   }
@@ -122,7 +124,7 @@ export class Camera {
     this.#point(Math.atan2(this.to[0] - this.p[0], this.to[2] - this.p[2]), Math.atan2(this.to[1] - this.p[1], Math.max(far, 1)));
   }
 
-  // The winner, from the front, slowly going round.
+  // The winner: round to the front of them, and then to and fro.
   #circle(star, size, dt) {
     const c = hips(star);
     if (!this.to) this.to = c;
@@ -131,8 +133,10 @@ export class Camera {
     if (this.star !== star.id) {
       this.star = star.id;
       this.spin = Math.atan2(this.p[0] - c[0], this.p[2] - c[2]);
+      this.sway = 0;
     }
-    this.spin += dt * 0.35;
+    this.sway += dt * PRIDE.slow;
+    this.spin += clamp(wrapAngle(star.yaw + Math.sin(this.sway) * PRIDE.sway - this.spin), -PRIDE.turn * dt, PRIDE.turn * dt);
     const p = [this.to[0] + Math.sin(this.spin) * 2.7, this.to[1] + 0.35, this.to[2] + Math.cos(this.spin) * 2.7];
     this.p = this.p.map((v, i) => lerp(v, p[i], this.fresh ? 1 : ease(2.5, dt)));
     this.at = null;
