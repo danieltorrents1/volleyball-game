@@ -1,6 +1,7 @@
 # London Simulator
 
-3D ragdoll fighting game on today's London streets. A web page for people on the same Wi-Fi or hotspot; Roblox comes next.
+3D ragdoll fighting game on today's London streets. A web page for people on the same Wi-Fi or hotspot; on Roblox it is to become a
+permadeath MMO.
 Read this file first. It is the only one you always need; the table below says what else to read, and when.
 
 ## What the owner wants
@@ -21,7 +22,11 @@ Check every change against this list. If two points clash, the higher one wins.
 6. **Well put together, never buggy.** Hands really hold the weapon, blows have weight, feet stand still, nothing clips, jitters or pops.
 7. **Choices with a price.** Lose the arm and the weapon falls with it; picking it up means bending down with your back open.
    One Life mode: lose and you lose your things, unless the winner spares you.
-8. **Cheap to pick up again.** Docs are short, true and up to date, so that a new session can go on where the last one stopped.
+8. **A long grind that gives an edge, never the win.** Everybody can train their body, get better with a weapon and look after their gear, for
+   hundreds of hours. Nothing one can earn makes a blow harder, quicker to come or longer: it only changes what fighting costs.
+   Measured: everything maxed out wins about 6 in 10 against an equal newcomer, and loses to somebody one level better. Weapons win 42 to
+   58% against each other. Only what one could really meet on a London street, nothing ridiculous.
+9. **Cheap to pick up again.** Docs are short, true and up to date, so that a new session can go on where the last one stopped.
 
 ## Roblox rules
 
