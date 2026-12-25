@@ -3,10 +3,13 @@
 //
 //   cd tools/roblox && npm install && node check.mjs [--keep folder]
 //
-// Both languages calculate with the same 64-bit numbers, so nothing but exactly the same will do.
+// Both languages calculate with the same 64-bit numbers, so nothing but exactly the same will do. `within` is for what
+// JavaScript keeps in 32 bits after reading it from a packet, and Luau in 64.
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Lua } from '@luau-rs/luau';
 import { MODULES, everything } from './translate.mjs';
 
@@ -26,6 +29,8 @@ export const FIGHTS = [
   { name: 'five in the Underground', map: 'tube', arms: 'all', mode: 'last', level: 2, count: 5, kit: 'light', seconds: 9 },
   { name: 'teams on Tower Bridge', map: 'bridge', arms: 'blades', mode: 'teams', level: 4, count: 4, kit: 'full', seconds: 9 },
   { name: 'rush hour on the bus', map: 'bus', arms: 'guns', mode: 'rush', level: 3, count: 4, kit: 'none', seconds: 9 },
+  { name: 'what travels between server and players', what: 'packets', within: 1e-6, map: 'tube', arms: 'all', level: 3, count: 4, seconds: 9 },
+  { name: 'how people stand', what: 'poses', within: 1e-12, map: 'bridge', arms: 'all', count: 4, seconds: 9 },
   { name: 'a career', what: 'career', matches: 100 },
 ];
 
@@ -64,35 +69,56 @@ export async function inLuau(made, code) {
   return answer;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** Plays number `n` of the list in both languages and says how they compare. */
+async function compare(made, n) {
+  const { name, what = 'fight', within = 0, ...how } = FIGHTS[n];
+  const t0 = performance.now();
+  const here = play[what](how);
+  const t1 = performance.now();
+  const text = await inLuau(made, `
+local told = require("fights").${what}(${table(how)})
+local out = table.create(20000)
+for i = 0, #told do out[i + 1] = string.format("%.17g", told[i]) end
+return table.concat(out, " ")`);
+  const t2 = performance.now();
+  const there = text.split(' ').map(Number);
+  let first = -1;
+  let worst = 0;
+  for (let i = 0; i < Math.max(here.length, there.length); i++) {
+    const d = Math.abs(here[i] - there[i]);
+    if (!(d <= within) && first < 0) first = i;
+    if (d > worst) worst = d;
+  }
+  const same = first < 0;
+  return {
+    same,
+    line: `${same ? 'the same' : 'DIFFERENT'}: ${name}: ${here.length} numbers, ${there.length} in Luau${same ? '' : `, from number ${first} on (${here[first]} and ${there[first]}), at worst ${worst} apart`}; ${Math.round(t1 - t0)} ms and ${Math.round(t2 - t1)} ms`,
+  };
+}
+
+const MINE = fileURLToPath(import.meta.url);
+if (!isMainThread && workerData?.check) {
+  const answer = await compare(workerData.made, workerData.n).catch((e) => ({ same: false, line: `BROKEN: ${FIGHTS[workerData.n].name}: ${e.message}` }));
+  parentPort.postMessage(answer);
+} else if (isMainThread && process.argv[1] === MINE) {
   const made = everything([...MODULES, path.join(HERE, 'fights.js')]);
   const keep = process.argv.indexOf('--keep');
   if (keep > 0) {
     mkdirSync(process.argv[keep + 1], { recursive: true });
     for (const [name, text] of Object.entries(made)) writeFileSync(path.join(process.argv[keep + 1], `${name}.luau`), text);
   }
+  // They have nothing to do with each other, so they run side by side.
   let bad = 0;
-  for (const { name, what = 'fight', ...how } of FIGHTS) {
-    const t0 = performance.now();
-    const here = play[what](how);
-    const t1 = performance.now();
-    const text = await inLuau(made, `
-local told = require("fights").${what}(${table(how)})
-local out = table.create(20000)
-for i = 0, #told do out[i + 1] = string.format("%.17g", told[i]) end
-return table.concat(out, " ")`);
-    const t2 = performance.now();
-    const there = text.split(' ').map(Number);
-    let first = -1;
-    let worst = 0;
-    for (let i = 0; i < Math.max(here.length, there.length); i++) {
-      const d = Math.abs(here[i] - there[i]);
-      if (!(d === 0) && first < 0) first = i;
-      if (d > worst) worst = d;
+  let next = 0;
+  const helper = async () => {
+    while (next < FIGHTS.length) {
+      const { same, line } = await new Promise((resolve, reject) => {
+        new Worker(MINE, { workerData: { check: true, made, n: next++ } }).once('message', resolve).once('error', reject);
+      });
+      if (!same) bad++;
+      console.log(line);
     }
-    const same = first < 0;
-    if (!same) bad++;
-    console.log(`${same ? 'the same' : 'DIFFERENT'}: ${name}: ${here.length} numbers, ${there.length} in Luau${same ? '' : `, from number ${first} on (${here[first]} and ${there[first]}), at worst ${worst} apart`}; ${Math.round(t1 - t0)} ms and ${Math.round(t2 - t1)} ms`);
-  }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(3, availableParallelism() - 1)) }, helper));
   process.exitCode = bad ? 1 : 0;
 }

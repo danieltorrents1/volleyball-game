@@ -358,6 +358,11 @@ function JS.keys(t)
 end
 
 function JS.slice(t, from, to)
+	if type(t) == "buffer" then -- a packet: a copy of all of it is the only thing anybody wants
+		local copy = buffer.create(buffer.len(t))
+		buffer.copy(copy, 0, t)
+		return copy
+	end
 	local n = len(t)
 	from = from or 0
 	to = to or n

@@ -55,12 +55,17 @@ export function readAll(names = MODULES) {
   const given = (to, value) => {
     if (to && isNumber(value)) numeric(to);
   };
+  const method = (n) => {
+    if (n.kind === 'get') known.getters.add(n.key.name);
+    else if (n.key.type !== 'PrivateIdentifier' && !n.static) known.methods.add(n.key.name);
+  };
+  // What is written by hand in Luau is not translated, but its methods have to be called as such.
+  for (const name of BY_HAND) {
+    walk.simple(acorn.parse(readFileSync(path.join(SHARED, `${name}.js`), 'utf8'), { ecmaVersion: 2023, sourceType: 'module' }), { MethodDefinition: method });
+  }
   for (const { ast } of files) {
     walk.full(ast, (n) => {
-      if (n.type === 'MethodDefinition') {
-        if (n.kind === 'get') known.getters.add(n.key.name);
-        else if (n.key.type !== 'PrivateIdentifier' && !n.static) known.methods.add(n.key.name);
-      }
+      if (n.type === 'MethodDefinition') method(n);
       if (n.type === 'Property' && !n.computed) {
         const name = nameOf(n.key);
         known.plain.add(name);
