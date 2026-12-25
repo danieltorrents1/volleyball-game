@@ -2,7 +2,7 @@
 import { BOT_LEVELS, COLORS, MAX_PLAYERS, MODES, TEAMS } from '../../shared/constants.js';
 import { KITS } from '../../shared/gear.js';
 import { due } from '../../shared/life.js';
-import { MAPS } from '../../shared/maps.js';
+import { MAPS, MAP_LIST } from '../../shared/maps.js';
 import { RANKS } from '../../shared/progress.js';
 import { encodeQR } from '../../shared/qr.js';
 import { ARMOURY } from '../../shared/weapons.js';
@@ -181,7 +181,7 @@ class Rules {
     this.blurb = el('p.blurb');
     this.targetBox = el('div');
     this.targetHead = el('h3');
-    this.map = choice({ label: 'Where', choices: [['rotate', 'Tour of London'], ...pairs(MAPS)], onpick: change('map'), cls: 'two' });
+    this.map = choice({ label: 'Where', choices: [['rotate', 'Tour of London'], ...MAP_LIST.map((m) => [m.key, m.name])], onpick: change('map'), cls: 'two' });
     this.armsBox = el('div');
     this.arms = choice({ label: 'Weapons', choices: pairs(ARMOURY), onpick: change('arms'), cls: 'two' });
     this.armsBox.append(el('h3', null, 'Weapons'), this.arms.node);

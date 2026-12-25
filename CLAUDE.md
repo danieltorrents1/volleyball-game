@@ -28,7 +28,11 @@ Check every change against this list. If two points clash, the higher one wins.
    Measured: everything maxed out wins about 6 in 10 against an equal newcomer, and loses to somebody one level better. Every weapon is a
    way of fighting of its own (`style` in `shared/weapons.js`), and none is better: on average each wins 45 to 55% against all others.
    Only what one could really meet on a London street, nothing ridiculous.
-9. **Cheap to pick up again.** Docs are short, true and up to date, so that a new session can go on where the last one stopped.
+9. **An open district, not a menu.** The heart of the game is a rough map like Camden: walk about, talk, join a crew, buy and mend weapons in real
+   shops, earn money in clever ways, do up a bando to keep things in. Plan and contract: `docs/STREETS.md`.
+10. **Status, never explained.** Everybody should want to be the best and to be seen to be: unique things to show off (the fox, the statue, a street
+   name, clean trainers). The town shows it, no number does, and none of it makes anybody stronger.
+11. **Cheap to pick up again.** Docs are short, true and up to date, so that a new session can go on where the last one stopped.
 
 ## Roblox rules
 
@@ -69,7 +73,9 @@ node tools/shot.mjs <page> out.png picture of a page or test bench
 | read this | when |
 |---|---|
 | `docs/STATUS.md` | always, right after this file: what is done, half done and next |
+| `docs/STREETS.md` | before touching the open district: map, shops, jobs, crews, bando, status |
 | `docs/ROBLOX.md` | before touching anything that has to be ported, and for the port itself |
+| `docs/MMO.md` | servers, saving, fairness and safety once strangers play |
 | `README.md` | how people start and join the game |
 
 ## Rules for working here

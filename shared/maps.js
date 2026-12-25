@@ -1,18 +1,11 @@
-// The six arenas: solid boxes, moving parts, timed hazards, spawn points and weapon pads.
+// The six arenas: solid boxes, moving parts, timed hazards, spawn points and weapon pads. (The open district is in town.js.)
 // Everything that moves is a pure function of the round clock `t` (seconds), so every phone can
 // work out where a train is without being told, and every player can learn the timetable.
+import { box } from './box.js';
 import { clamp, smooth } from './constants.js';
 import { ARMOURY } from './weapons.js';
+import { town } from './town.js';
 import { cross, qConj, qLog, qMul, qRot, qRotInv, qY, qZ, set } from './math3.js';
-
-const box = (tag, x0, x1, y0, y1, z0, z1, extra) => ({
-  tag,
-  c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
-  h: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2],
-  q: [0, 0, 0, 1],
-  mover: null,
-  ...extra,
-});
 
 /** The same box turned half a turn about the middle of the arena. */
 const across = (b, tag = b.tag) => ({ ...b, tag, c: [-b.c[0], b.c[1], -b.c[2]] });
@@ -465,7 +458,8 @@ const bus = {
 /** Where people stand about before a match. */
 export const HOME = 'estate';
 
-export const MAPS = { estate, shop, bridge, tube, ben, bus };
+/** Every map there is. The town is not in the rotation: it is the open district of the streets, see docs/STREETS.md. */
+export const MAPS = { estate, shop, bridge, tube, ben, bus, town };
 export const MAP_LIST = [estate, shop, bridge, tube, ben, bus];
 MAP_LIST.forEach((m, i) => {
   m.id = i;

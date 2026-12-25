@@ -462,6 +462,16 @@ function JS.trim(s)
 	return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
 end
 
+--- Between plain signs only, never a pattern.
+function JS.split(s, between)
+	local parts = string.split(s, between)
+	local r = {}
+	for i, part in ipairs(parts) do
+		r[i - 1] = part
+	end
+	return r
+end
+
 -- ---------------------------------------------------------------- objects
 
 function JS.keysOf(o)
