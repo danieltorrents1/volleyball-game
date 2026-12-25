@@ -1,8 +1,9 @@
 // The Flats: two slab blocks called Lockside, with walkways that hang over the yard, front doors in all colours, and what
 // people keep outside them. A block is drawn in the frame of its front: x along it, y up, +z out over the yard.
 import { seeded, shade } from '../kit.js';
+import { both } from './town-homes-far.js';
 import { number } from './town-homes-windows.js';
-import { BRICK, HALF_PI, MADE_OF, TONE, block, dish, facets, footDark, strut, through, wall } from './town-homes-tools.js';
+import { BRICK, HALF_PI, TONE, block, dish, facets, footDark, strut, through, wall } from './town-homes-tools.js';
 
 const GROUND = 3.2;
 const STOREY = 2.9;
@@ -142,30 +143,31 @@ function stairs(f, b, top, town) {
 }
 
 export function buildFlats(town, atlas) {
-  for (const b of BLOCKS) {
-    const f = town.flat(atlas, MADE_OF);
-    f.group(b.origin, [0, b.turn, 0], () => {
-      front(f, b, town);
-      for (const p of tubes(b)) f.box(0.7, 0.07, 0.14, '#ffdca4', { p, glow: 1.5, bevel: 0 });
+  if (town.quality === 'low') both(town, atlas, 'flats', (f, to) => BLOCKS.forEach((b) => flats(f, b, to)), { wall: true });
+  else for (const b of BLOCKS) both(town, atlas, b.key, (f, to) => flats(f, b, to), { wall: true });
+}
+
+function flats(f, b, town) {
+  f.group(b.origin, [0, b.turn, 0], () => {
+    front(f, b, town);
+    for (const p of tubes(b)) f.box(0.7, 0.07, 0.14, '#ffdca4', { p, glow: 1.5, bevel: 0 });
+  });
+  const top = floorAt(b.floors);
+  if (b.key === 'blockA') {
+    // The end that looks over the lock: a heron as high as three floors.
+    f.group([-44, 0, 8], [0, Math.PI, 0], () => {
+      wall(f, 8, top, b.brick);
+      f.decal('heron', { p: [4, 8.5, 0.03], w: 6.5, h: 10.4, nx: 2, ny: 4, glow: 0.12 });
+      f.box(0.12, top, 0.12, TONE.iron, { p: [7.6, top / 2, 0.06], bevel: 0 });
     });
-    const top = floorAt(b.floors);
-    if (b.key === 'blockA') {
-      // The end that looks over the lock: a heron as high as three floors.
-      f.group([-44, 0, 8], [0, Math.PI, 0], () => {
-        wall(f, 8, top, b.brick);
-        f.decal('heron', { p: [4, 8.5, 0.03], w: 6.5, h: 10.4, nx: 2, ny: 4, glow: 0.12 });
-        f.box(0.12, top, 0.12, TONE.iron, { p: [7.6, top / 2, 0.06], bevel: 0 });
-      });
-      block(f, -48.5, -45.5, top + 0.4, top + 2.3, 11, 14, '#7a7772'); // the tank
-      aerials(f, [[-47, top + 0.4, 20], [-46.5, top + 0.4, 34]]);
-      f.decal('no-games', { p: [-43.98, 1.85, 27.1], r: [0, HALF_PI, 0] });
-      footDark(f, -52, -44, 8, 42, 0.5, 0.016, 'ne');
-    } else {
-      for (const [x, turn] of [[-40, -HALF_PI], [-12, HALF_PI]]) f.group([x, 0, turn < 0 ? 35 : 42], [0, turn, 0], () => wall(f, 7, top, shade(b.brick, 0.9)));
-      aerials(f, [[-18, top + 0.4, 37], [-33, top + 0.4, 38]]);
-      footDark(f, -40, -12, 35, 42, 0.5, 0.016, 'nw');
-    }
-    town.piece(f);
+    block(f, -48.5, -45.5, top + 0.4, top + 2.3, 11, 14, '#7a7772'); // the tank
+    aerials(f, [[-47, top + 0.4, 20], [-46.5, top + 0.4, 34]]);
+    f.decal('no-games', { p: [-43.98, 1.85, 27.1], r: [0, HALF_PI, 0] });
+    footDark(f, -52, -44, 8, 42, 0.5, 0.016, 'ne');
+  } else {
+    for (const [x, turn] of [[-40, -HALF_PI], [-12, HALF_PI]]) f.group([x, 0, turn < 0 ? 35 : 42], [0, turn, 0], () => wall(f, 7, top, shade(b.brick, 0.9)));
+    aerials(f, [[-18, top + 0.4, 37], [-33, top + 0.4, 38]]);
+    footDark(f, -40, -12, 35, 42, 0.5, 0.016, 'nw');
   }
 }
 

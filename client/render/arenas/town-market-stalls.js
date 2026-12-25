@@ -50,9 +50,9 @@ export function goods(f, what) {
 const crate = (f, x, z, w, d, h, turn = 0) => f.box(w, h, d, '#9a7a52', { mat: 'wood', p: [x, h / 2, z], r: [0, turn, 0], bevel: 0 });
 
 const SHOE = [['#f4f1e8', '#ff6a2c'], ['#3a6ab0', '#f4f1e8'], ['#e4f222', '#26262c'], ['#26262c', '#e0567a'], ['#f4f1e8', '#3fa08a'], ['#d8322c', '#f4f1e8'], ['#c8a0d8', '#5a3a7a'], ['#e8b02c', '#26262c']];
-/** One trainer: thick sole, tongue, a flash of colour. Toe to +x. */
-function shoe(f, i, p, r = null) {
-  const [a, b] = SHOE[i % SHOE.length];
+/** One trainer: thick sole, tongue, a flash of colour. Toe to +x. i: which of the pairs on the stall, or its own two colours. */
+export function shoe(f, i, p, r = null) {
+  const [a, b] = Array.isArray(i) ? i : SHOE[i % SHOE.length];
   f.group(p, r, () => {
     f.box(0.29, 0.035, 0.1, '#f4f1e8', { p: [0, 0.018, 0], bevel: 0, glow: 0.1 });
     f.box(0.13, 0.1, 0.085, a, { p: [-0.07, 0.085, 0], bevel: 0, glow: 0.1 });
@@ -73,7 +73,7 @@ function top(f, color, p, r, zip) {
 
 const HEAD = '#c9c2b4';
 /** A head of wire with something on it. kind: bally, beanie, cap, bucket. */
-function hatStand(f, kind, color, x, z, y = 0.17) {
+export function hatStand(f, kind, color, x, z, y = 0.17) {
   f.group([x, 0, z], null, () => {
     f.cyl(0.03, 0.07, y, TONE.dark, { p: [0, y / 2, 0], seg: 6 });
     f.group([0, y + 0.1, 0], null, () => {

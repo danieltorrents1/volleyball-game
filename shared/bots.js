@@ -942,7 +942,6 @@ export class Bot {
     }
   }
 
-  // Never at our own feet.
   // ---------------------------------------------------------------- moving about
 
   /** Adds a step towards (1) or away from (-1) the enemy, and sideways. */

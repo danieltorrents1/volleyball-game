@@ -1,0 +1,248 @@
+// The place file for Roblox: is it written properly, and does it really play? What is right in a fight is proved elsewhere
+// (tools/roblox/check.mjs); here the scripts around it run in the real Luau, server and players, on a strict stand-in for Roblox.
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+let stage = null;
+let REFERENCE = null;
+let place = null;
+try {
+  ({ stage, REFERENCE } = await import('../tools/roblox/place/stage.mjs'));
+  place = await import('../tools/roblox/place.mjs');
+} catch (e) {
+  if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; // `npm install` in tools/roblox has not been run: nothing to play it with
+}
+const skip = !place && 'needs npm install in tools/roblox';
+const LIMIT = 200_000; // characters that Roblox takes in one script
+
+const scripts = (roots) => {
+  const all = [];
+  const go = (t, at) => {
+    if (t.props.Source !== undefined) all.push([[...at, t.name].join('/'), t.props.Source]);
+    t.kids.forEach((k) => go(k, [...at, t.name]));
+  };
+  roots.forEach((r) => go(r, []));
+  return all;
+};
+
+/** The place with a line added to the script `name`: the only way for a test to see what that script knows. */
+const probed = (settings, lines) => {
+  const roots = place.tree({ ...place.DEFAULTS, ...settings });
+  const go = (t) => {
+    if (lines[t.name] && t.props.Source !== undefined) t.props.Source = lines[t.name](t.props.Source);
+    t.kids.forEach(go);
+  };
+  roots.forEach(go);
+  return roots;
+};
+const SERVER = (s) => `${s}
+RunService.Heartbeat:Connect(function()
+	if match == nil or match.sim == nil then return end
+	local list = {}
+	for _, f in JS.each(match.sim.fighters) do list[f.id] = { f.parts[2].x, f.parts[2].y, f.parts[2].z, f.parts[0].x, f.parts[0].y, f.parts[0].z } end
+	MOCK.truth = MOCK.truth or {}
+	table.insert(MOCK.truth, { t = match.sim.t, sim = match.sim, list = list })
+	MOCK.match = match
+end)`;
+const CLIENT = (s) => `${s}
+MOCK.clients = MOCK.clients or {}
+MOCK.clients[player.Name] = { timeline = timeline, people = people, hands = hands, screen = screen, room = function() return room end, me = function() return meId end }`;
+
+/** How far (metres) hips and head of everybody are on this player's screen from where the server had them at that very moment. */
+const APART = `
+	local c, worst, n = MOCK.clients[NAME], 0, 0
+	local view = c.timeline.view
+	local a, b
+	for i = #MOCK.truth, 2, -1 do
+		if MOCK.truth[i].sim == MOCK.match.sim and MOCK.truth[i - 1].t <= view.t and MOCK.truth[i].t >= view.t then a, b = MOCK.truth[i - 1], MOCK.truth[i] break end
+	end
+	if a == nil or view.phase ~= 2 then return { worst = 0, people = 0 } end
+	local k = if b.t > a.t then (view.t - a.t) / (b.t - a.t) else 0
+	for i = 0, #view.fighters do
+		local f = view.fighters[i]
+		local p, q = f and a.list[f.id], f and b.list[f.id]
+		if p and q and f.alive then
+			n += 1
+			for j = 0, 5 do
+				local at = f.pos[if j < 3 then 6 + j else j - 3]
+				worst = math.max(worst, math.abs(at - (p[j + 1] + (q[j + 1] - p[j + 1]) * k)))
+			end
+			-- And what is really drawn: the parts of the head are around the head.
+			local x, y, z, m = 0, 0, 0, 0
+			for _, part in c.people[f.id].model:GetChildren() do
+				if part.Name == "Head" then
+					x += part.Position.X; y += part.Position.Y; z += part.Position.Z; m += 1
+				end
+			end
+			if m > 0 then
+				local s = 0.28 / m
+				MOCK.far = math.max(MOCK.far or 0, math.sqrt((x * s - f.pos[0]) ^ 2 + (y * s - f.pos[1]) ^ 2 + (z * s - f.pos[2]) ^ 2))
+			end
+		end
+	end
+	return { worst = worst, people = n }`;
+
+/** Is `got`, read back from a file, the same as what was written? Names of an enumeration are stored as their numbers. */
+const same = (want, got, at = want.name) => {
+  assert.deepEqual([got.class, got.name, got.kids.length, Object.keys(got.props).sort()], [want.class, want.name, want.kids.length, Object.keys(want.props).sort()], at);
+  for (const [k, v] of Object.entries(want.props)) {
+    if (k !== 'Source' && typeof got.props[k] === 'number' && typeof v === 'string') assert.ok(Object.values(REFERENCE.enums).some((e) => e[v] === got.props[k]), `${at}.${k}`);
+    else assert.equal(got.props[k], v, `${at}.${k}`);
+  }
+  want.kids.forEach((kid, i) => same(kid, got.kids[i], `${at}.${kid.name}`));
+};
+const sameFile = (roots) => {
+  const back = place.fromXml(place.toXml(roots));
+  assert.equal(back.length, roots.length);
+  roots.forEach((r, i) => same(r, back[i]));
+};
+
+const sum = (writes, who) => Object.entries(writes).reduce((n, [k, v]) => n + (k.startsWith(who) ? v : 0), 0);
+
+test('the file is written so that it comes back unchanged, and every script fits', { skip }, () => {
+  const roots = place.tree(place.DEFAULTS);
+  const all = scripts(roots);
+  assert.ok(all.length > 45, `${all.length} scripts`);
+  for (const [name, text] of all) assert.ok(text.length > 0 && text.length < LIMIT, `${name}: ${text.length} characters`);
+  sameFile(roots);
+  // The one thing that could end a script too early in such a file.
+  sameFile([{ class: 'Folder', name: 'a & b <c>', props: {}, kids: [{ class: 'Script', name: 'x', props: { Source: 'local a = t[t[1]]>2 --[[ ]]> ]]]>\n\t"é" & <b>' }, kids: [] }] }]);
+});
+
+test('as a folder for Rojo it holds the same, and nothing of anybody else is written over', { skip }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'place-'));
+  try {
+    const roots = place.tree(place.DEFAULTS);
+    const to = path.join(dir, 'game');
+    place.toFolder(roots, to);
+    place.toFolder(roots, to); // once more over itself is fine
+    const texts = new Set(scripts(roots).map(([, text]) => text));
+    const found = readdirSync(to, { recursive: true, withFileTypes: true }).filter((f) => f.name.endsWith('.lua'));
+    assert.equal(found.length, scripts(roots).length);
+    for (const f of found) assert.ok(texts.has(readFileSync(path.join(f.parentPath ?? f.path, f.name), 'utf8')), f.name);
+    const other = path.join(dir, 'other');
+    place.toFolder(roots, other);
+    writeFileSync(path.join(other, 'default.project.json'), '{"name":"somebody else"}');
+    assert.throws(() => place.toFolder(roots, other));
+    assert.ok(existsSync(path.join(other, 'default.project.json')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a wrong order is explained, not guessed', { skip }, () => {
+  assert.equal(place.asked(['London.rbxlx', '--map', 'shop', '--bots=5', '--level', '2']).settings.map, 'shop');
+  for (const wrong of [['--map', 'moon'], ['--bots', '99'], ['--bots', 'some'], ['--level', '77'], ['--fly', '1'], ['a.rbxlx', 'b.rbxlx'], ['--map']]) assert.throws(() => place.asked(wrong), wrong.join(' '));
+});
+
+test('twenty seconds with somebody who walks and strikes', { skip }, async () => {
+  const st = await stage(place.fromXml(place.toXml(probed({ bots: 3, level: 1 }, { Server: SERVER, Client: CLIENT }))), { net: { delay: 0.04, jitter: 0.02, loss: 0.02 }, seed: 5, hiccup: 0.02 });
+  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
+  st.lua.globals.set('NAME', 'Ali');
+  const press = (key, down) => st.run(`MOCK.press(WORLD, "${key}", ${down})`);
+  let worst = 0;
+  let seen = 0;
+  let before = null;
+  for (let i = 0; i < 80; i++) {
+    if (i === 24) before = st.get('return { w = MOCK.writes, f = WORLD.frames or 0 }');
+    // Forward most of the time; a stab, a slash, a block and a dodge in turn.
+    press('W', i % 8 < 5);
+    if (i % 4 === 0) press('MouseButton1', true);
+    if (i % 8 === 4) st.run('MOCK.pass(0.05); MOCK.mouse(WORLD, 70, 8); MOCK.pass(0.05); MOCK.mouse(WORLD, 90, 12)');
+    st.run('MOCK.pass(0.08)');
+    press('MouseButton1', false);
+    if (i % 8 === 4) st.run('MOCK.mouse(WORLD, -160, -20)');
+    if (i % 8 === 6) press('MouseButton2', true);
+    if (i % 16 === 10) press('Space', true);
+    st.run('MOCK.pass(0.16)');
+    press('MouseButton2', false);
+    press('Space', false);
+    const a = st.get(APART);
+    worst = Math.max(worst, a.worst);
+    seen = Math.max(seen, a.people);
+  }
+  assert.deepEqual(st.errors(), []);
+  assert.deepEqual(st.get('return MOCK.warnings'), []);
+  assert.equal(seen, 4);
+  assert.ok(worst < 0.08, `somebody is shown ${worst.toFixed(3)} m from where the server had them`);
+  const far = st.get('return MOCK.far');
+  assert.ok(far < 0.2, `a head is drawn ${far.toFixed(3)} m from where it is`);
+  const after = st.get('return { w = MOCK.writes, f = WORLD.frames or 0, parts = MOCK.parts(WORLD), t = MOCK.traffic, hits = MOCK.hits }');
+  const frames = 56 * 0.24 * 60;
+  const moved = ((after.w['client BulkMoveTo parts'] || 0) - (before.w['client BulkMoveTo parts'] || 0)) / frames;
+  const written = (sum(after.w, 'client ') - sum(before.w, 'client ')) / frames - moved;
+  const people = after.parts.filter((p) => !/\.Fight\.(Drops|estate|shot|pigeon)\b/.test(p.name));
+  console.log(`# worst ${worst.toFixed(3)} m; per frame ${moved.toFixed(0)} parts moved, ${written.toFixed(1)} other writes; ${people.length} parts for four people and their weapons; ${JSON.stringify(after.t)}`);
+  assert.ok(people.length < 250, `${people.length} parts for four people`);
+  assert.ok(written < 60, `${written.toFixed(1)} properties written per frame`);
+  for (const [name, t] of Object.entries(after.t)) assert.ok(t.biggest < 1000, `${name}: a packet of ${t.biggest} bytes`);
+});
+
+/** Lets the time pass until `code` gives something true; false when it never does. */
+const until = (st, code, seconds, step = 0.25) => {
+  for (let t = 0; t < seconds; t += step) {
+    st.run(`MOCK.pass(${step})`);
+    if (st.get(`return (${code}) and true or false`)) return true;
+  }
+  return false;
+};
+
+test('a match ends, "Play again" starts the next one, and somebody with a phone comes and goes', { skip }, async () => {
+  const st = await stage(probed({ bots: 1, level: 4, target: 1 }, { Server: SERVER, Client: CLIENT }), { net: { delay: 0.03, jitter: 0.01, loss: 0.01 }, seed: 9 });
+  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali", size = { 1280, 720 } })');
+  // Whoever stands about is beaten sooner or later.
+  assert.ok(until(st, 'MOCK.clients.Ali and MOCK.clients.Ali.timeline.view.phase == 4', 120, 1), 'the match ends');
+  st.run('MOCK.pass(0.5)');
+  const button = st.get('return MOCK.screens(WORLD)').find((s) => s.text === 'PLAY AGAIN');
+  assert.ok(button, 'there is a button');
+  const look = st.get('return MOCK.look(WORLD)');
+  assert.deepEqual([look.mouse, look.icon], ['Default', true], 'the mouse is free again');
+  const serial = st.get('return MOCK.clients.Ali.room().serial');
+  st.run(`MOCK.mouse(WORLD, ${button.rect[0] + button.rect[2] / 2 + look.notch} - WORLD.pointer[1], ${button.rect[1] + button.rect[3] / 2 + look.inset} - WORLD.pointer[2]); MOCK.press(WORLD, "MouseButton1", true); MOCK.pass(0.05); MOCK.press(WORLD, "MouseButton1", false)`);
+  assert.ok(until(st, `MOCK.clients.Ali.room().serial ~= ${serial} and MOCK.clients.Ali.timeline.view.phase == 1`, 6), 'the next match begins');
+  assert.equal(st.get('return MOCK.screens(WORLD)').some((s) => s.text === 'PLAY AGAIN'), false, 'and the card is gone');
+  assert.deepEqual(((l) => [l.mouse, l.icon])(st.get('return MOCK.look(WORLD)')), ['LockCenter', false], 'the fight has the mouse to itself');
+
+  st.run('PHONE = MOCK.join({ name = "Sam", display = "Sam", size = { 844, 390 }, touch = true, notch = 40 })');
+  const his = 'local c = MOCK.clients.Sam; local v = c.timeline.view; local me; for i = 0, #v.fighters do local f = v.fighters[i]; if f and f.id == v.me then me = f end end';
+  // He takes part from the next round on; when the match is over by then, somebody has to press the button.
+  assert.ok(until(st, `(function() if MOCK.clients.Ali.timeline.view.phase == 4 then MOCK.clients.Ali.screen.again() end ${his} return me and me.alive and v.phase == 2 end)()`, 45, 0.5), 'he gets into the fight');
+  const at = () => st.get(`${his} return { me and me.pos[6] or 0, me and me.pos[8] or 0, c.hands.stick.x, c.hands.stick.y, me ~= nil }`);
+  const [x0, z0, sx, sy] = at();
+  st.run(`MOCK.touch(PHONE, 1, "Begin", ${sx}, ${sy}); MOCK.touch(PHONE, 1, "Change", ${sx + 50}, ${sy - 30}); MOCK.pass(0.4)`);
+  st.run('MOCK.touch(PHONE, 2, "Begin", 560, 150); MOCK.pass(0.05); MOCK.touch(PHONE, 2, "End", 560, 150); MOCK.pass(0.6)');
+  const [x1, z1] = at();
+  assert.ok(Math.hypot(x1 - x0, z1 - z0) > 0.4, `the stick moves him: ${Math.hypot(x1 - x0, z1 - z0).toFixed(2)} m`);
+  assert.equal(st.get('local n = 0; for _ in MOCK.clients.Sam.hands.fingers do n += 1 end; return n'), 1, 'only the thumb on the stick is left');
+  st.run('MOCK.touch(PHONE, 1, "End", 0, 0); MOCK.pass(0.3); MOCK.leave(PHONE); MOCK.pass(1.5)');
+  const names = st.get('local list = {}; local r = MOCK.clients.Ali.room(); for i = 0, #r.players do if r.players[i] then table.insert(list, r.players[i].name) end end; return list');
+  assert.ok(names.includes('Ali') && !names.includes('Sam'), names.join());
+  assert.deepEqual(st.errors(), []);
+});
+
+test('rubbish and floods from one player do no harm to the others', { skip }, async () => {
+  const bad = (s) => `${CLIENT(s)}
+if player.Name == "Bad" then
+	local I, S = Line.Input, Line.Say
+	local nan = 0 / 0
+	local rubbish = { false, "", "x", 5, nan, 1e308, {}, { m = "room" }, { m = nan }, Vector3.new(1e9, 1, 1), buffer.create(0), buffer.create(1), buffer.create(18), buffer.create(400), "hello", "again", workspace }
+	RunService.Heartbeat:Connect(function()
+		for _, x in rubbish do I:FireServer(x); S:FireServer(x); I:FireServer(x, x) end
+		I:FireServer(); S:FireServer()
+		local b = buffer.create(60)
+		for i = 0, 59 do buffer.writeu8(b, i, (i * 37 + 11) % 256) end
+		buffer.writeu8(b, 0, 1)
+		I:FireServer(b)
+	end)
+end`;
+  const st = await stage(probed({ bots: 1, level: 1 }, { Server: SERVER, Client: bad }), { net: { delay: 0.03, jitter: 0.01, loss: 0 }, seed: 2 });
+  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" }); BAD = MOCK.join({ name = "Bad", display = "Bad", fps = 60 })');
+  for (let i = 0; i < 6; i++) st.run('MOCK.pass(1)');
+  assert.deepEqual(st.errors(), []);
+  const v = st.get('local v = MOCK.clients.Ali.timeline.view; return { phase = v.phase, t = v.t }');
+  assert.ok(v.phase === 2 && v.t > 1.5, `the others play on: phase ${v.phase}, ${v.t} s`);
+  assert.ok(st.get(`local ok = true; for _, f in ipairs({ 1 }) do for id, p in MOCK.truth[#MOCK.truth].list do for i = 1, 6 do ok = ok and p[i] == p[i] and math.abs(p[i]) < 100 end end end; return ok`), 'and nobody is flung away');
+});

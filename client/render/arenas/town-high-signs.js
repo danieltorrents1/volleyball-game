@@ -283,7 +283,13 @@ export const PAPERS = {
   problem: [1.5, 0.5, 150, plate('#f0c25a', [['THIS SPACE COULD BE', 0.3, 0.26, INK], ['YOUR PROBLEM', 0.68, 0.34, RED]])],
   works: [1.5, 0.56, 130, plate(RED, [['ROAD CLOSED', 0.36, 0.34, WHITE], ['FOR YOUR INCONVENIENCE', 0.76, 0.17, WHITE]], { edge: WHITE })],
   sorry: [1.1, 0.74, 140, plate('#f2c12e', [['WE ARE SORRY', 0.24, 0.2, INK], ['ABOUT THE HOLE.', 0.5, 0.17, INK], ['WORK ENDS WHEN IT ENDS', 0.78, 0.1, '#5a4410']])],
-  street: [1.2, 0.26, 190, plate('#f4f1e8', [['CAMLOCK HIGH STREET', 0.4, 0.4, INK, 0.76], ['NW12', 0.79, 0.24, RED, 0.2]], { edge: INK, r: 1 })],
+  street: [1.3, 0.27, 190, (c, w, h) => {
+    rect(c, 0, 0, w, h, WHITE);
+    rect(c, 1.2, 1.2, w - 2.4, h - 2.4, null, 1, INK);
+    words(c, 'CAMLOCK HIGH STREET', w * 0.4, h * 0.52, w * 0.7, h * 0.5, INK);
+    words(c, 'NW12', w * 0.875, h * 0.52, w * 0.16, h * 0.42, RED);
+    age(c, w, h, 0.6);
+  }],
   stop: [0.46, 0.62, 190, (c, w, h) => {
     rect(c, 0, 0, w, h, WHITE);
     rect(c, 0, 0, w, h * 0.36, RED);

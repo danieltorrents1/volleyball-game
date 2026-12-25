@@ -58,7 +58,7 @@ function puff(c, w, h) {
   for (let i = 0; i < 16; i++) {
     const [a, r] = [rnd() * TAU, 18 * rnd()];
     const s = 16 + rnd() * 14;
-    disc(c, w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r, s, glowing(c, w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r, s, 'rgba(226,224,220,0.2)', 'rgba(226,224,220,0)'));
+    disc(c, w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r, s, glowing(c, w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r, s, 'rgba(226,224,220,0.085)', 'rgba(226,224,220,0)'));
   }
 }
 

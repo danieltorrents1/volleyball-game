@@ -116,7 +116,7 @@ const GOODS = {
     const fruit = ['#d8332a', '#f0922a', '#8fbf3a', '#f0cf3c', '#7a3f8a'];
     row(w, Math.round(w / 0.5), (x, i) => {
       f.box(0.44, 0.16, 0.36, '#a87a45', { p: [x, 0.1, -0.3], r: [0.2, 0, 0], ...LIT, mat: 'wood' });
-      for (let k = 0; k < 9; k++) bead(f, 0.07, fruit[i % 5], { p: [x - 0.14 + (k % 3) * 0.14, 0.21 - (Math.floor(k / 3) - 1) * 0.024, -0.42 + Math.floor(k / 3) * 0.13], fine: 0, glow: 0.3 });
+      for (let k = 0; k < 9; k += f.least > 0.08 ? 2 : 1) bead(f, f.least > 0.08 ? 0.086 : 0.07, fruit[i % 5], { p: [x - 0.14 + (k % 3) * 0.14, 0.21 - (Math.floor(k / 3) - 1) * 0.024, -0.42 + Math.floor(k / 3) * 0.13], fine: 0, glow: 0.3 });
     });
     note(f, 'open', [w - 0.32, 1.36, -0.03], { glow: 1.1 });
   },

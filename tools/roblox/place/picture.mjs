@@ -1,0 +1,175 @@
+// Pictures of the place without Studio: plays it on the stand-in for Roblox (stage.mjs) and draws what the client has put together,
+// parts and screen, with three.js. Light and materials are only roughly those of Roblox: judge shapes, places, colours and words by it.
+//
+//   node tools/roblox/place/picture.mjs <out.png> [--map estate] [--bots 3] [--level 1] [--at 8] [--size 1280x720] [--gore mild] [--touch]
+//
+// --at: seconds after joining, several with commas (out.png becomes out-8.png, out-12.png ...). Needs Playwright, like tools/shot.mjs.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+const PAGE = `<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#8a7f8e;overflow:hidden}canvas{display:block}#ui{position:absolute;inset:0;overflow:hidden}#ui div{position:absolute;box-sizing:border-box;white-space:pre;display:flex;font-family:"DejaVu Sans",Arial,sans-serif}</style><div id="ui"></div>
+<script type="importmap">{"imports":{"three":"/client/vendor/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const s = await (await fetch('/scene.json')).json();
+const [w, h] = s.look.size;
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setSize(w, h);
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFSoftShadowMap;
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.toneMappingExposure = 1.05;
+document.body.prepend(r.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#8f8798');
+scene.fog = new THREE.Fog('#8f8798', 60, 620);
+const C = (c) => new THREE.Color(c);
+const L = s.look.light;
+scene.add(new THREE.HemisphereLight(C(L.outdoor).multiplyScalar(1.5), C(L.ambient), 2.0));
+const a = ((L.clock - 12) / 12) * Math.PI;
+const sun = new THREE.DirectionalLight('#ffd2a0', 1.1 * L.brightness);
+sun.position.set(-Math.sin(a) * 160, Math.max(0.2, Math.cos(a) * 0.62 + 0.25) * 200, 150);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 600 });
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.05;
+scene.add(sun);
+const wedge = new THREE.BufferGeometry();
+{ // rises towards its back (+z), flat below
+  const p = [[-.5,-.5,-.5],[.5,-.5,-.5],[-.5,-.5,.5],[.5,-.5,.5],[-.5,.5,.5],[.5,.5,.5]];
+  const f = [[0,1,3],[0,3,2],[2,3,5],[2,5,4],[0,4,5],[0,5,1],[0,2,4],[1,5,3]];
+  wedge.setAttribute('position', new THREE.Float32BufferAttribute(f.flatMap((t) => t.flatMap((i) => p[i])), 3));
+  wedge.computeVertexNormals();
+}
+const rod = new THREE.CylinderGeometry(.5, .5, 1, 28).rotateZ(Math.PI / 2);
+const GEO = { Block: new THREE.BoxGeometry(1, 1, 1), Ball: new THREE.SphereGeometry(.5, 28, 18), Cylinder: rod, Sphere: new THREE.SphereGeometry(.5, 28, 18), Wedge: wedge, Brick: new THREE.BoxGeometry(1, 1, 1) };
+const ROUGH = { Metal: [.38, .55], CorrodedMetal: [.9, .2], Glass: [.1, .1], SmoothPlastic: [.62, 0], Neon: [1, 0] };
+for (const p of s.parts) {
+  if (p.transparency >= 1) continue;
+  const [rough, metal] = ROUGH[p.material] || [.95, 0];
+  const mat = p.material === 'Neon' ? new THREE.MeshBasicMaterial({ color: p.color, toneMapped: false }) : new THREE.MeshStandardMaterial({ color: p.color, roughness: rough, metalness: metal, side: p.shape === 'Wedge' ? THREE.DoubleSide : THREE.FrontSide });
+  if (p.transparency > 0) Object.assign(mat, { transparent: true, opacity: 1 - p.transparency, depthWrite: false });
+  if (!GEO[p.shape]) throw new Error('no shape ' + p.shape);
+  const m = new THREE.Mesh(GEO[p.shape], mat);
+  let [sx, sy, sz] = p.size;
+  if (p.shape === 'Ball') sx = sy = sz = Math.min(sx, sy, sz);
+  if (p.shape === 'Cylinder' && !p.mesh) { /* a rod of the engine is round; a flat one comes as a mesh */ }
+  const [x, y, z, a1, b, c, d, e, f, g, i, j] = p.at;
+  m.matrixAutoUpdate = false;
+  m.matrix.set(a1 * sx, b * sy, c * sz, x, d * sx, e * sy, f * sz, y, g * sx, i * sy, j * sz, z, 0, 0, 0, 1);
+  m.castShadow = p.shadow && !p.transparency && p.material !== 'Neon';
+  m.receiveShadow = p.material !== 'Neon';
+  scene.add(m);
+  for (const l of p.lights) { const o = new THREE.PointLight(l.color, l.brightness * 160, l.range, 1.35); o.position.set(x, y - .4, z); scene.add(o); }
+  for (const n of p.signs) {
+    const cv = document.createElement('canvas'); [cv.width, cv.height] = n.size; const g2 = cv.getContext('2d');
+    for (const q of n.screen) {
+      if (q.clear < 1) { g2.fillStyle = q.color; g2.fillRect(...q.rect); }
+      if (q.text) { let px = q.rect[3] * .82; g2.font = '900 ' + px + 'px Arial'; const wide = g2.measureText(q.text).width; if (q.scaled && wide > q.rect[2]) px *= q.rect[2] / wide; g2.font = '900 ' + px + 'px Arial'; g2.fillStyle = q.ink; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(q.text, q.rect[0] + q.rect[2] / 2, q.rect[1] + q.rect[3] / 2); }
+    }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    const back = n.face === 'Back' ? 1 : -1;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, roughness: .8, side: THREE.DoubleSide }));
+    plane.matrixAutoUpdate = false;
+    plane.matrix.copy(m.matrix).multiply(new THREE.Matrix4().makeRotationY(back > 0 ? 0 : Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0, 0, .52));
+    scene.add(plane);
+  }
+}
+const cam = new THREE.PerspectiveCamera(s.look.fov, w / h, .3, 2000);
+{ const [x, y, z, a1, b, c, d, e, f, g, i, j] = s.look.at; cam.matrixAutoUpdate = false; cam.matrix.set(a1, b, c, x, d, e, f, y, g, i, j, z, 0, 0, 0, 1); cam.updateMatrixWorld(true); }
+r.render(scene, cam);
+window.calls = r.info.render;
+const ui = document.getElementById('ui');
+for (const q of s.screens) {
+  const o = document.createElement('div');
+  const [x, y, ww, hh] = q.rect;
+  const rgb = (c, k) => { const v = parseInt(c.slice(1), 16); return 'rgba(' + [v >> 16, (v >> 8) & 255, v & 255, k].join() + ')'; };
+  Object.assign(o.style, { left: x + s.look.notch + 'px', top: y + s.look.inset + 'px', width: ww + 'px', height: hh + 'px', background: rgb(q.color, 1 - q.clear), borderRadius: (q.round || 0) + 'px', transform: q.turn ? 'rotate(' + q.turn + 'deg)' : '' });
+  if (q.stroke && !q.stroke.text) o.style.boxShadow = '0 0 0 ' + q.stroke.width + 'px ' + rgb(q.stroke.color, 1 - q.stroke.clear);
+  if (q.text) {
+    o.textContent = q.text;
+    Object.assign(o.style, { color: rgb(q.ink, 1 - q.faint), fontSize: q.high * .92 + 'px', fontWeight: /Black/.test(q.font) ? 900 : 700, justifyContent: { Left: 'flex-start', Right: 'flex-end', Center: 'center' }[q.across] || 'center', alignItems: { Top: 'flex-start', Bottom: 'flex-end', Center: 'center' }[q.down] || 'center' });
+    if (q.edge) { const k = rgb(q.edge, (1 - q.edgeClear) * (1 - q.faint)); o.style.textShadow = '1px 1px 0 ' + k + ',-1px -1px 0 ' + k + ',1px -1px 0 ' + k + ',-1px 1px 0 ' + k; }
+  }
+  ui.append(o);
+}
+window.ready = true;
+</script>`;
+
+/** What a player sees now, as plain data. world: the name of a global of the stage that holds what MOCK.join gave back. */
+export const sceneOf = (st, world = 'WORLD') => st.get(`return { parts = MOCK.parts(${world}), look = MOCK.look(${world}), screens = MOCK.screens(${world}) }`);
+
+/** Draws scenes one after the other: [{ scene, out }]. */
+export async function draw(list) {
+  const require = createRequire(import.meta.url);
+  let playwright;
+  try {
+    playwright = require('playwright');
+  } catch {
+    playwright = require('/opt/node22/lib/node_modules/playwright');
+  }
+  let scene = null;
+  const server = createServer(async (req, res) => {
+    const { pathname } = new URL(req.url, 'http://x');
+    if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+    if (pathname === '/scene.json') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(scene));
+    try {
+      const body = await readFile(path.join(ROOT, path.normalize(pathname)));
+      res.writeHead(200, { 'content-type': 'text/javascript' }).end(body);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const browser = await playwright.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  try {
+    for (const one of list) {
+      scene = one.scene;
+      const [width, height] = scene.look.size;
+      const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+      page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+      await page.goto(`http://127.0.0.1:${server.address().port}/`);
+      await page.waitForFunction(() => window.ready, null, { timeout: 60000 });
+      await page.screenshot({ path: one.out });
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { stage } = await import('./stage.mjs');
+  const { tree } = await import('../place.mjs');
+  const o = { out: 'place.png', map: 'estate', bots: '3', level: '1', at: '8', size: '1280x720', gore: 'mild', touch: false };
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--touch') o.touch = true;
+    else if (args[i].startsWith('--')) o[args[i].slice(2)] = args[++i];
+    else o.out = args[i];
+  }
+  const st = await stage(tree({ map: o.map, bots: +o.bots, level: +o.level, gore: o.gore }), { net: { delay: 0.03, jitter: 0.01, loss: 0.01 } });
+  const [w, h] = o.size.split('x').map(Number);
+  st.run(`WORLD = MOCK.join({ display = "You", size = { ${w}, ${h} }, touch = ${o.touch} })`);
+  const times = o.at.split(',').map(Number);
+  const list = [];
+  let now = 0;
+  for (const t of times) {
+    while (now < t - 1e-9) {
+      const step = Math.min(1, t - now);
+      st.run(`MOCK.pass(${step})`);
+      now += step;
+    }
+    list.push({ scene: sceneOf(st), out: times.length > 1 ? o.out.replace(/(\.\w+)$/, `-${t}$1`) : o.out });
+  }
+  for (const e of new Set(st.errors().map((x) => x.split('\n')[0]))) console.log('error:', e);
+  await draw(list);
+  console.log(list.map((x) => x.out).join('\n'));
+}

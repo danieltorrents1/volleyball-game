@@ -56,7 +56,7 @@ export function vapour(town, atlas, sources) {
   const list = [];
   for (const s of sources) for (let i = 0; i < s.n; i++) {
     list.push({ ...s, at: i / s.n });
-    f.glass.picture('puff', { w: 1, h: 1, tint: s.tint, glow: 0.42 });
+    f.glass.picture('puff', { w: 1, h: 1, tint: s.tint, glow: 0.1 });
   }
   const mesh = f.glass.mesh(town.kit, { transparent: true, cast: false, receive: false });
   mesh.name = 'vapour';

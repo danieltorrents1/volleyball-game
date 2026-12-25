@@ -30,3 +30,50 @@ export function bead(f, r, color, o = {}) {
 
 /** A flat ring facing +z. */
 export const ring = (f, r0, r1, color, o = {}) => f.add(new THREE.RingGeometry(r0, r1, o.seg || 16), color, o);
+
+/**
+ * A smooth skin over rows of points [x, y, z], every row equally long: bodies of cars, a bus, whatever is round but no ball.
+ * wrap: the last point of a row joins the first. It looks outwards by itself, seen from the middle of all points.
+ */
+export function skin(f, rows, color, { wrap = false, ...o } = {}) {
+  const n = rows[0].length;
+  const idx = [];
+  for (let i = 0; i + 1 < rows.length; i++) {
+    for (let j = 0; j < (wrap ? n : n - 1); j++) {
+      const [a, b, c, d] = [i * n + j, i * n + ((j + 1) % n), (i + 1) * n + ((j + 1) % n), (i + 1) * n + j];
+      idx.push(a, b, c, a, c, d);
+    }
+  }
+  return hull(f, rows.flat(), idx, color, o);
+}
+/** A flat lid over points in a ring. */
+export const lid = (f, ring, color, o = {}) => hull(f, ring, ring.slice(2).flatMap((_, i) => [0, i + 1, i + 2]), color, o);
+
+/** Triangles over points, turned so that they look away from `o.mid` or the middle of all points. */
+function hull(f, points, idx, color, { mid, ...o }) {
+  const m = mid || [0, 1, 2].map((k) => points.reduce((sum, p) => sum + p[k], 0) / points.length);
+  let out = 0;
+  const [A, B, C, D] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(...m)];
+  for (let i = 0; i < idx.length; i += 3) {
+    A.set(...points[idx[i]]);
+    B.set(...points[idx[i + 1]]).sub(A);
+    C.set(...points[idx[i + 2]]).sub(A);
+    out += B.cross(C).dot(A.sub(D));
+  }
+  if (out < 0) for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return f.add(g, color, o);
+}
+
+/** A picture stretched over four points: lower left, lower right, upper right, upper left as one looks at it. */
+export function sheetOf(f, name, [a, b, c, d], o = {}) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...d], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.computeVertexNormals();
+  return f.paint(name, g, o);
+}

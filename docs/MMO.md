@@ -13,8 +13,8 @@ at the end. *Suggested* marks what the owner should decide. `CLAUDE.md` rules ov
 - **Status needs an audience that knows you.** A name among a million strangers is worth nothing, one among three hundred regulars is worth hours.
 
 ## One server is one Camlock
-- **16 people**, strangers from out of town and people who live there (bots) fill it up. Native Luau, one core of our machine: a step costs 0.8 ms with 2
-  fighters, up to 3.4 with 8, 6.2 with 16, 9.7 with 24, and may cost 16. Roblox's own servers are not measured and may well be slower.
+- **16 people**, strangers from out of town and people who live there (bots) fill it up. Native Luau, one core of our machine: a step costs 0.5 ms with 2
+  fighters, 1.7 with 8, 3.6 with 16 (at worst 7), and may cost 16. Roblox's own servers are not measured and may well be slower.
 - **A manor** (*suggested*): everybody belongs to one of many Camlocks with about 300 regulars, and Roblox is told to put them together (F12). Records,
   statue and walls belong to the manor (memory store, a key each), the fox to the server: it is where its person is. Friends can visit each other's.
 - **Doors**: eight bandos are enough for the web. For 16 people add the doors of Lockside to `BANDOS`: the rooms under the street are all alike.

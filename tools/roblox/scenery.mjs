@@ -126,7 +126,10 @@ async function collect(name) {
     let w = list.find((q) => x0 >= q.x && y0 >= q.y && x1 <= q.x + SIDE && y1 <= q.y + SIDE);
     if (!w) {
       const { width, height } = map.image;
-      w = { map, x: Math.max(0, Math.min(Math.floor(x0) - 4, width - SIDE)), y: Math.max(0, Math.min(Math.floor(y0) - 4, height - SIDE)), name: `${windows.size - 1}-${list.length}` };
+      // A big canvas may say that it is put together from sheets (userData.sheet, px): then each of them becomes one picture.
+      const sheet = map.userData.sheet;
+      const from = (at, all) => (sheet ? Math.floor(at / sheet) * sheet : Math.max(0, Math.min(Math.floor(at) - 4, all - SIDE)));
+      w = { map, x: from(x0, width), y: from(y0, height), name: `${windows.size - 1}-${list.length}` };
       list.push(w);
     }
     return w;

@@ -1,0 +1,100 @@
+# Building the whole game on Roblox: decisions and order of work
+
+`docs/ROBLOX.md` says how the code gets there and what to do on the first evening; `docs/MMO.md` servers, saving and safety. This page says how everything one sees and hears gets there, who
+does what, and in which order. Read in the official documentation on 25 December 2026, then checked claim by claim; numbers in brackets are the sources at the end. **Nobody has seen any of it in Studio yet.**
+
+## The most important thing first: on a PC, Claude Code can see and play it in Studio
+Roblox Studio has a door for AI tools built in (an "MCP server", "Quick connect" knows Claude Code) [1]. Through it Claude opens the place file, presses Play, moves, clicks, takes pictures and
+films, reads the errors and runs Luau. So from the first day on the PC on, everything below can be checked and mended by Claude itself:
+1. Install Roblox Studio and log in. 2. Studio: Assistant > ... > Manage MCP Servers > "Enable Studio as MCP server"; Assistant Settings > MCP Servers > Quick connect > Claude Code.
+3. In the project's folder: `claude`, then: "read CLAUDE.md, docs/STATUS.md and docs/ROBLOX-BUILD.md, write the place file, open it in Studio, play it and mend what you see".
+Studio also runs a script without anybody clicking, with the rights of its command bar: `RobloxStudioBeta.exe --task RunScript --localPlaceFile <place> --runScriptFile <script> --outputFile <log> --quitAfterExecution` [2].
+
+## Try first in Studio: no page answers these, and decisions below hang on them
+1. One packed person in Play: do all pieces follow the bones that lie in the body's mesh (`HasSkinnedMesh` is true)? Does anything flicker when a piece is made invisible while the person moves (DF/2474572)?
+2. A weapon tied to the hand bone with a `RigidConstraint` while the body is anchored: in the hand, in the same frame? If not, set its `CFrame` from our own pose.
+3. One mesh with bones published by the script: is its number in the log, and are the bones still in it?
+4. `TintMask` with pictures that were never uploaded: an `EditableImage`, and a packed one (that needs a beta feature of Studio [21]).
+5. Sixteen people walking, each with a sleeping `Humanoid`, then without: `stepHumanoid`, `updateInvalidatedFastClusters` and rays in the MicroProfiler (a fault of 2025 made moved sleepers shoot rays; way round it: DF/3841423).
+6. `Player.Character` as one invisible part without a `Humanoid`: do chat bubbles, voice and streaming work?
+7. A private published place on the weakest phone there is: seconds to join, memory, how many wound pictures fit. Studio has none of these limits and proves nothing here.
+8. The light the written file asks for, and the label the questionnaire gives for lost limbs.
+
+## Decisions
+**One command writes the place, nobody builds anything by hand in Studio.** `node tools/roblox/place.mjs <file.rbxlx>` puts the translated rules, our scripts and the models into one file. What was changed in
+Studio is lost at the next writing: change it here.
+
+**Models take three steps, one after the other.**
+1. *Plain parts*: balls, cylinders, blocks in the right colours. Always works, stays as the fallback and for people far away.
+2. *Packed in the file*: the real models as numbers in scripts (18 people, all levels: 1.5 MB of text, their pictures 7 MB). At the start the **server** makes them into meshes with `EditableMesh` and
+   `CreateDataModelContentAsync` [3][4], once, bones included, and puts finished templates into `ReplicatedStorage`; players only copy them. The numbers lie in `ServerStorage`, or everybody waits for them when joining. There is
+   room for 200 MB [5]: the town's 47 pictures alone are 193, so pack them at half size. In a local file nothing has to be switched on, in a place saved at Roblox it has ("What only the owner can do").
+   Only for trying out in Studio: Roblox does not want models or pictures in published games to come from source code or strings [5].
+3. *Real assets*: a script that Studio runs by command (above; never in Play or in a game) publishes every mesh and every picture with a call of its own to `CreatePlatformContentAsync` [4][6], because a whole model gives back only
+   one number; at most 200 a minute. It notes each number in `tools/roblox/assets.json` at once (a second run makes second assets, every change a new number) and throws the packed data out of the place. It needs the owner's
+   account; the review takes some hours, and nobody sees them in a published game before [17]. A place that has not been through this step must not be published. Publish from Studio: by key, `SurfaceAppearance`s stay old [18].
+
+**Nothing we upload shows blood: no picture, no mesh, no sound.** Uploads are judged by themselves, whatever the label of the game [7]. Cuts and stumps are flat discs and simple parts in plain colours, made in the game like all
+other blood (particles, pictures painted by our code); bones and organs go up clean and in one colour, if at all. The 18+ label ("Restricted") allows violence and heavy blood that look real, but no "extreme violence" and no
+cruelty to animals [19]. Where lost limbs fall is written nowhere: the game must stay good at every gore level.
+
+**People** are one `Model` each: one skeleton of `Bone`s named like ours, lying in the mesh of the body, and one skinned mesh per part of the body and piece of clothing, all with the same picture and the same bone names, each tied
+to the body's mesh with a `WeldConstraint`: then the one skeleton moves them all [20]. A sleeping `Humanoid` sits in the model, because then the engine draws the whole person in one go and does not sort the pieces anew whenever
+they move [8]. Asleep: `EvaluateStateMachine`, `RequiresNeck` and `BreakJointsOnDeath` off (or it dies for want of a neck), `DisplayDistanceType` None, `HealthDisplayType` AlwaysOff. Nothing cheaper found: Roblox's light crowds
+(R/workspace/streaming/slim) take only its own avatars. Adding or removing a skinned mesh builds the whole person anew, so all is there from the start: a lost arm is a mesh made invisible and a cut made visible.
+Weapons are stiff meshes; welds hold on parts only, on the hand bone it is a `RigidConstraint` [22]. The colour of the clothes comes through `SurfaceAppearance.Color` with `AlphaMode = TintMask`: one picture for everybody, its alpha
+says where the colour goes [9]. Scripts may change colour and mode, but putting packed pictures or asset numbers into a `SurfaceAppearance` is still a Studio beta [21]: in the finished game they stand ready in the file and are copied.
+`Player.Character` comes from the server: one invisible anchored part, `HumanoidRootPart`, on which bubbles, voice and streaming hang; each player's machine draws the person round it. `CharacterAutoLoads` is off.
+
+**How they stand** comes from `shared/figure.js` on every player's machine, into `Bone.Transform` on `PreSimulation`. Measured here (one core): 0.25 ms a person in plain Luau, because native code runs on
+servers and Android phones only [10]; writing 49 bones adds about 0.1 ms. So: whoever is near every frame, from 15 m on every second one, from 30 m on every fourth, behind the camera not at all; the sums in Actors if that is not enough.
+
+**The server** runs the rules and draws nothing: no physics of Roblox, no parts but the town, the templates and one a player. One step costs, in native code on one core here: 2 people 0.5 ms, 8 people 1.7 ms, 16 people 3.6 ms
+(at worst 7); 16.6 is all there is. Native code has limits (a million instructions a script): `debug.dumpcodesize()` on the server shows them [10]. A player may send about 500 messages a second [23]; ours sends one a step.
+
+**Wounds** on whoever is near: an `EditableImage` for each person, made on the player's own machine, painted like `client/render/blood/paint.js` does it, a few brush strokes a blow, one picture refreshed per frame [11]. In a
+`SurfaceAppearance` it works in published games since January 2026, for up to 12 times the memory of a normal picture [24]; one developer was refused after five or six of 1,024 px (DF/3490799). So 512 px, the nearest few only.
+If it is refused, or on low quality: small dark meshes on the bone where the blow went in. Decals are laid on from one side and do not follow our picture (DF/4501956).
+
+**The town** is meshes only to look at (`Anchored`, no collisions, `CanQuery` off): walls and floors that stop anybody are the boxes in `shared/town.js`. At most 20,000 triangles a mesh, few pictures of at most 1,024 px, near and far
+versions. It is 370 x 300 studs and lies whole inside the streaming distance [12]. Budget as in `CLAUDE.md`; Roblox's guide figure for weak phones is 500 draw calls and 500,000 triangles altogether [13].
+Streaming is off now and goes on with the town, or everybody waits for all of it when joining. `StreamingEnabled`, `StreamingMinRadius` 64, `StreamingTargetRadius` 1024, `ModelStreamingBehavior` and `StreamOutBehavior` stand in
+the written file: only places made in Studio have them by themselves, and scripts cannot set them [12]. The same goes for `LightingStyle` and `PrioritizeLightingQuality` (DF/3401512); shadows go by themselves on low quality.
+**Joining** waits for all of `ReplicatedFirst` and `ReplicatedStorage`, the first of `Workspace` and what scripts preload [8]: only the own person and the gym. Of the Android players 6 in 10 have 2 to 4 GB of memory [25].
+
+**Screens**: what they say comes from `shared/boards.js` (shops, talk, garage) and `shared/hud.js` (blood, breath, wounds, prompts), as plain data. Roblox draws it with `ScreenGui`s that a client script makes; `StarterGui` is not copied without a normal character.
+**Buttons** through `InputAction`s [14]; mouse locked with `MouseBehavior.LockCenter`, freed by a button with `Modal`. Keys that Roblox keeps for itself: Esc, F9, F11, F12, PrintScreen; "/", Tab, 0 to 9 and Shift only if the part of Roblox that uses them is switched off.
+
+**Talk** is Roblox's own chat with bubbles. What keepers say is our text and shown with `DisplayBubble`. Set phrases for players must go through Roblox's Quick Words by May 2027 [15]: no phrase wheel of our own.
+There is room for 4 groups of 3 to 12 phrases, each under 25 characters, in English, about the game only: no greetings, no taunts.
+**Sounds**: many short ones in a few long files, cut out with `PlaybackRegion` [16], because uploads are counted (in 30 days 100 without an ID, 2,000 with one).
+**Saving, matching, bans, reports**: `docs/MMO.md`.
+
+## Order of work
+Each step ends with something one can see in Studio. "Here" can be done without Studio, against the stand-in in `tools/roblox/place/mock.luau` and the list of real names in `reference.json`.
+
+| step | what | where | done when |
+|---|---|---|---|
+| 1 | place file with the fight in plain parts | here (`port`) | double click, Play: one moves, strikes, blocks, loses an arm, the round goes on |
+| 2 | first evening in Studio: names, camera, buttons, speed of a server step, "Try first" | PC | no red line in the output, F9 shows under 5 ms a step |
+| 3 | real people and weapons, packed; how they stand | here (`models`), then PC | the same pose as in the page, side by side; 60 pictures a second with eight |
+| 4 | the streets on the server: `Streets` for all `Players`, walking, zones; the town in meshes | here (`district`), then PC | walk from the gym to the Cage without a hitch |
+| 5 | screens, prompts, touch, gamepad | here (`screens`), then PC | buy, wear, mend, call somebody out, with mouse and with thumbs |
+| 6 | wounds, blood, X-ray at the three gore levels | here, then PC | the strips of `tools/contact.mjs` beside pictures from Studio |
+| 7 | sounds | here (files), PC (upload) | every blow, step and shop is heard |
+| 8 | saving with a lock per life, shutdown, coming back | here (against the stand-in), then a private place | pull the plug in the middle of a fight, come back, nothing doubled, nothing lost |
+| 9 | real assets instead of packed data | PC, one command | the place file is under 5 MB and has no packed models in it |
+| 10 | private test with friends, label questionnaire, then open | owner | `docs/MMO.md`, "Order of building" |
+
+## What only the owner can do
+Log into Studio; switch on "Allow Mesh / Image APIs" (Experience Settings > Security) once the place is saved at Roblox; say which account or group owns the game (uploads belong to whoever is logged in, unless the script names a
+group); fill in the questionnaire for the age label (lost limbs, bones and organs have to be named); be 18 and age-checked if it is to be Restricted, and so must everybody who tests it; see that name, icon, pictures and films of the
+game suit everybody [19]; decide the questions at the end of `docs/MMO.md`; publish.
+
+## Sources (R/ = https://create.roblox.com/docs/, DF/ = https://devforum.roblox.com/t/)
+1 R/studio/mcp · 2 R/studio/cli · 3 R/reference/engine/classes/EditableMesh · 4 R/reference/engine/classes/AssetService · 5 DF/4541898 · 6 DF/5035325 · 7 R/production/promotion/content-maturity ·
+8 R/performance-optimization/improve and DF/4147160 · 9 R/art/modeling/surface-appearance · 10 R/luau/native-code-gen · 11 R/reference/engine/classes/EditableImage · 12 R/workspace/streaming ·
+13 DF/3127146 (guide written by developers, published by Roblox) · 14 R/input/input-action-system · 15 R/chat/preset-system-guidelines and R/chat/quick-words · 16 R/reference/engine/classes/Sound and R/audio/assets ·
+17 R/projects/assets · 18 R/cloud/guides/usage-place-publishing · 19 en.help.roblox.com, article 15869919570708 · 20 DF/831011 (posts 1, 182), DF/3731147 · 21 DF/4977713, R/updates/pending · 22 R/reference/engine/classes/RigidConstraint,
+DF/1535644; trouble: DF/3162276 · 23 R/reference/engine/classes/UnreliableRemoteEvent · 24 DF/3866947 · 25 R/performance-optimization/test-on-hardware · Bones: DF/2650723, R/updates (week of 28 September 2026) ·
+Place files up to 100 MB: R/projects/place-files · Scripts written by a plugin up to 199,999 characters (DF/2337639); longer ones in a written file: not tried

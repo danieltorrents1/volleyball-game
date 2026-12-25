@@ -12,10 +12,10 @@
 
 /**
  * start: of somebody new; bots: by level, for good. k: how much one fight can move; far: a difference that makes it ten to one. fights: fair ones until
- * beating somebody is worth anything; least: a win that brings less does not count. walks: from here on people walk differently.
+ * beating somebody is worth anything; least: a win that would bring less brings nothing: beginners carry nobody further than the first walk. walks: from here on people walk differently.
  * row: of all that somebody dodges or parries in one fight no more than this counts for a street name.
  */
-export const WORD = { start: 900, floor: 100, top: 3000, bots: [800, 1000, 1200, 1400], k: 32, far: 400, fights: 5, least: 2, walks: [1150, 1300, 1450, 1600], row: 5 };
+export const WORD = { start: 900, floor: 100, top: 3000, bots: [800, 1000, 1200, 1400], k: 32, far: 400, fights: 5, least: 4, walks: [1150, 1300, 1450, 1600], row: 5 };
 
 /** How they carry themselves: 0 like anybody, 4 like nobody else. */
 export const walkOf = (word) => WORD.walks.filter((n) => word >= n).length;
@@ -25,14 +25,15 @@ export const chanceOf = (mine, theirs) => 1 / (1 + 10 ** ((theirs - mine) / WORD
 
 /**
  * What a fair win is worth. mine, theirs: { word, fair: fights so far, bot }. again: share that counts because they keep meeting (see again in grind.js).
- * Returns { up: for the winner, down: for the loser }.
+ * Returns { up: for the winner, down: for the loser }. Too little to be worth talking about is nothing, for both of them.
  */
 export function stakes(mine, theirs, again) {
-  const n = WORD.k * (1 - chanceOf(mine.word, theirs.word)) * again;
+  const n = Math.round(WORD.k * (1 - chanceOf(mine.word, theirs.word)) * again);
+  if (n < WORD.least) return { up: 0, down: 0 };
   return {
-    up: mine.bot || (!theirs.bot && theirs.fair < WORD.fights) ? 0 : Math.round(n),
+    up: mine.bot || (!theirs.bot && theirs.fair < WORD.fights) ? 0 : n,
     // Nobody loses a name they have not made yet.
-    down: theirs.bot || theirs.fair < WORD.fights ? 0 : Math.round(n),
+    down: theirs.bot || theirs.fair < WORD.fights ? 0 : n,
   };
 }
 
@@ -70,8 +71,8 @@ export const NAMES = [
   { key: 'hands', name: 'Hands', first: ['Big Kev', 3] }, // fair wins in one life with bare hands
   { key: 'gent', name: 'the Gent', first: ['Adeer Farah', 4] }, // let go one after the other
   { key: 'lazarus', name: 'Lazarus', first: ['Shaz', 1] }, // fair wins in one life with less than 15 blood
-  { key: 'wheels', name: 'Hot Wheels', first: ['Moped Mike', 560] }, // the fastest doner run: metres of the way in a hundred seconds
-  { key: 'skipper', name: 'the Skipper', first: ['Pigeon Pete', 12] }, // trolleys in one life
+  { key: 'wheels', name: 'Hot Wheels', first: ['Moped Mike', 640] }, // the fastest doner run: metres of the way in a hundred seconds
+  { key: 'skipper', name: 'the Skipper', first: ['Pigeon Pete', 20] }, // trolleys in one life
 ];
 export const MARK = Object.fromEntries(NAMES.map((n, i) => [n.key, i]));
 /** Under so much blood a win is a wonder. */

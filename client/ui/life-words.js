@@ -6,7 +6,7 @@ import { WEAPON_LIST } from '../../shared/weapons.js';
 import { drawing, el } from './dom.js';
 
 const COVERS = ['Head', 'Chest', 'Belly', 'Upper arms', 'Forearms', 'Upper arms', 'Forearms', 'Thighs', 'Shins', 'Thighs', 'Shins', 'Neck'];
-const KIND = { gun: 'Fires', bomb: 'Thrown', saw: 'Saw', blade: 'Blade', blunt: 'Blunt' };
+const KIND = { gun: 'Fires', saw: 'Saw', blade: 'Blade', blunt: 'Blunt' };
 const one = (n) => String(+n.toFixed(1));
 const cent = (n) => `${Math.round(n * 100)}%`;
 
@@ -54,7 +54,7 @@ export function factsOf(what) {
   return [['Reach', `${one(w.reach[1])} m`], ['Swing / stab', `${w.dmg} / ${w.stab}`], ['A blow takes', `${(w.windup + w.strike).toFixed(2)} s`], kilos];
 }
 
-export const blurbOf = (what) => what.upgrade?.text || what.gear?.blurb || '';
+export const blurbOf = (what) => what.upgrade?.text || what.gear?.blurb || what.weapon?.style || '';
 
 export const facts = (what) => el('dl.facts', null, factsOf(what).map(([name, n]) => el('div', null, el('dt', null, name), el('dd', null, n))));
 

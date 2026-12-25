@@ -4,6 +4,7 @@ import { Batch, THREE, shade } from '../kit.js';
 import { lay } from './town-high-ground.js';
 import { recess, sash } from './town-high-house.js';
 import { bead } from './town-high-shapes.js';
+import { hangBack } from './town-high-walls.js';
 
 const HALF_PI = Math.PI / 2;
 const TAU = Math.PI * 2;
@@ -127,6 +128,7 @@ function front(f, detail) {
     f.tiled('stock', W, H + 0.74, { ...brick, holes: [[1, 2, 4.8, 6.3], [4, 5, 4.8, 6.3], [7, 8, 4.8, 6.3]] });
     [['w-lamp', 1.5], ['w-dark', 4.5], ['w-plant', 7.5]].forEach(([n, x]) => sash(f, n, x, 4.8, '#8f8a80'));
     f.picture('door-c', { p: [2.4, 1.05, 0.02], tint: '#3f5a4a' });
+    hangBack(f, 'station', W, H);
   });
   f.card(W, 9, '#3a3a3e', { p: [W / 2, H + 0.3, -4.5], r: [-HALF_PI, 0, 0], mat: 'asphalt', wet: 0.8 });
   // A lantern of glass over the hall.
@@ -223,7 +225,7 @@ function flowers(f, x0, detail) {
         const tone = tones[(i * 3 + row * 5) % 8];
         f.cyl(0.13, 0.1, 0.3, ['#8f969f', '#4a7a8a', '#8f969f', '#c9b48a', '#8f969f'][(i + row) % 5], { p: [x, y + 0.15, z], seg: 7, mat: 'metal', glow: 0.15 });
         bead(f, 0.2, '#4f7a3c', { p: [x, y + 0.36, z], s: [1, 0.8, 0.9], fine: 1, mat: 'foliage', glow: 0.2 });
-        for (let k = 0; k < (detail ? 11 : 6); k++) { const a = k * 2.4 + i; const r = 0.03 + 0.056 * Math.sqrt(k); bead(f, 0.056 + 0.014 * (k % 2), k % 3 ? tone : shade(tone, 1.25), { p: [x + Math.cos(a) * r, y + 0.55 - r * 0.5, z + Math.sin(a) * r * 0.8], glow: 0.44 }); }
+        for (let k = 0; k < (detail ? 11 : 3); k++) { const a = k * 2.4 + i; const r = 0.03 + 0.056 * Math.sqrt(k); bead(f, (detail ? 0.056 : 0.088) + 0.014 * (k % 2), k % 3 ? tone : shade(tone, 1.25), { p: [x + Math.cos(a) * r, y + 0.55 - r * 0.5, z + Math.sin(a) * r * 0.8], glow: 0.44 }); }
       }
     }
   });

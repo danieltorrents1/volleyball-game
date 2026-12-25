@@ -2,9 +2,10 @@
 // Everything exactly as large as its box in shared/town.js.
 import { CAGE } from '../../../shared/town.js';
 import { seeded, shade } from '../kit.js';
+import { both } from './town-homes-far.js';
 import { gnome } from './town-homes-row.js';
-import { BRICK, FLAT_UP, HALF_PI, MADE_OF, TONE, bin, block, bush, footDark, lump, planter, strut, through, wall } from './town-homes-tools.js';
-import { leafMesh, tree } from './trees.js';
+import { BRICK, FLAT_UP, HALF_PI, TONE, bin, block, bush, footDark, lump, planter, strut, through, wall } from './town-homes-tools.js';
+import { tree } from './trees.js';
 
 const COLD = [0.84, 0.93, 1];
 const { x0, x1, z0, z1, high, gap, steps, corners } = CAGE;
@@ -192,34 +193,27 @@ const shrubs = (colors, flowers, seed) => (f, w, d) => {
 };
 
 export function buildYard(town, atlas) {
-  const f = town.flat(atlas, MADE_OF);
-  cage(f, town);
-  town.piece(f);
+  both(town, atlas, 'yard', (f, to, leaves) => {
+    cage(f, to);
+    lockups(f, to);
+    planter(f, -41, -38.4, 26.4, 29, 0.55, BRICK.red, shrubs(['#4a7038', '#3a5a2e', '#5f8a44'], ['blooms-gold', 'blooms-red'], 3));
+    planter(f, -32, -29.4, 29.6, 32.2, 0.55, BRICK.red, shrubs(['#5f8a44', '#3a5a2e'], ['blooms-red'], 7));
+    f.group([-39.7, 0.5, 27.7], null, () => tree(f, leaves, 6.2, 2));
+    f.group([-30.7, 0.5, 30.9], null, () => tree(f, leaves, 5.4, 5));
+    bench(f, -36.6, -34.4, 26.6, 27.1);
+    bench(f, -36.6, -34.4, 31.4, 31.9);
+    binRow(f, -13, -12.1, 26, 30, ['#2f5a44', '#2f5a44', '#2f4f86'], -HALF_PI);
+    binRow(f, -43.8, -43, 14, 17, ['#3f4a52', '#7a4a2c'], HALF_PI);
+    for (const [x0, x1, z0, z1] of [[-41, -38.4, 26.4, 29], [-32, -29.4, 29.6, 32.2]]) footDark(f, x0, x1, z0, z1, 0.35);
+  });
+}
 
-  const g = town.flat(atlas, MADE_OF);
-  const leaves = [];
-  lockups(g, town);
-  planter(g, -41, -38.4, 26.4, 29, 0.55, BRICK.red, shrubs(['#4a7038', '#3a5a2e', '#5f8a44'], ['blooms-gold', 'blooms-red'], 3));
-  planter(g, -32, -29.4, 29.6, 32.2, 0.55, BRICK.red, shrubs(['#5f8a44', '#3a5a2e'], ['blooms-red'], 7));
-  g.group([-39.7, 0.5, 27.7], null, () => tree(g, leaves, 6.2, 2));
-  g.group([-30.7, 0.5, 30.9], null, () => tree(g, leaves, 5.4, 5));
-  bench(g, -36.6, -34.4, 26.6, 27.1);
-  bench(g, -36.6, -34.4, 31.4, 31.9);
-  binRow(g, -13, -12.1, 26, 30, ['#2f5a44', '#2f5a44', '#2f4f86'], -HALF_PI);
-  binRow(g, -43.8, -43, 14, 17, ['#3f4a52', '#7a4a2c'], HALF_PI);
-  for (const [x0, x1, z0, z1] of [[-41, -38.4, 26.4, 29], [-32, -29.4, 29.6, 32.2]]) footDark(g, x0, x1, z0, z1, 0.35);
-  town.piece(g);
-
-  const h = town.flat(atlas, MADE_OF);
-  skip(h);
-  planter(h, 13, 15, 8, 10, 0.55, BRICK.stock, shrubs(['#4a7038', '#5f8a44'], ['blooms-gold'], 11));
-  h.group([14, 0.5, 9], null, () => tree(h, leaves, 5.8, 3));
-  footDark(h, 13, 15, 8, 10, 0.35);
-  binRow(h, 12.2, 13.2, 29.5, 32.5, ['#3f4a52', '#2f5a44'], HALF_PI);
-  h.group([12.5, 0, 28.9], [0, 1.2, 0], () => bin(h, '#7a4a2c'));
-  town.piece(h);
-
-  const crowns = leafMesh(town.kit, leaves, town.lamps.at);
-  crowns.castShadow = false;
-  town.add(crowns);
+/** What stands behind the shops on the way to Boarded Row. */
+export function lane(f, leaves) {
+  skip(f);
+  planter(f, 13, 15, 8, 10, 0.55, BRICK.stock, shrubs(['#4a7038', '#5f8a44'], ['blooms-gold'], 11));
+  f.group([14, 0.5, 9], null, () => tree(f, leaves, 5.8, 3));
+  footDark(f, 13, 15, 8, 10, 0.35);
+  binRow(f, 12.2, 13.2, 29.5, 32.5, ['#3f4a52', '#2f5a44'], HALF_PI);
+  f.group([12.5, 0, 28.9], [0, 1.2, 0], () => bin(f, '#7a4a2c'));
 }

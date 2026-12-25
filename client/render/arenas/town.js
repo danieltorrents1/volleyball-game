@@ -12,6 +12,7 @@ import { LEVEL } from './estate-light.js';
 import { Town } from './town-frame.js';
 import * as ground from './town-ground.js';
 import * as high from './town-high.js';
+import { SHINES, lampState } from './town-high-street.js';
 import * as homes from './town-homes.js';
 import * as market from './town-market.js';
 import * as rail from './town-rail.js';
@@ -26,17 +27,20 @@ const SODIUM = [1, 0.62, 0.24];
 
 export function build(kit, map, { quality = 'high' } = {}) {
   const town = new Town(kit, map, quality);
-  for (const [x, z] of LAMPS) {
-    town.lamps.add({ p: [x, 4.7, z], c: SODIUM, k: 7, reach: 3 });
-    town.halo([x, 4.85, z], 1.5, 'lamp');
-  }
+  LAMPS.forEach(([x, z], i) => {
+    const shines = SHINES[lampState(i)]; // on the safe streets all of them burn, on the road some are tired and some are dead
+    if (!shines) return;
+    town.lamps.add({ p: [x, 4.7, z], c: SODIUM, k: shines.k, reach: 3 });
+    town.halo([x, 4.85, z], shines.halo[1], shines.halo[0]);
+  });
   for (const part of PARTS) for (const lamp of part.lamps()) town.lamps.add(lamp);
   const live = PARTS.map((part) => part.build(town) || {});
   town.rest(map.boxes.filter((b) => !PARTS.some((part) => part.draws(b))));
 
   // Beyond the last houses London goes on, up to the towers in the haze.
   const city = new City(1212);
-  city.ring(82, 34, 4, 9, ['terrace', 'london', 'slabs']).ring(112, 40, 6, 24, ['slabs', 'offices', 'slabs', 'terrace']);
+  const [inner, outer] = quality === 'low' ? [24, 24] : [34, 40]; // fewer blocks are wider ones: no gaps
+  city.ring(82, inner, 4, 9, ['terrace', 'london', 'slabs']).ring(112, outer, 6, 24, ['slabs', 'offices', 'slabs', 'terrace']);
   // The High Street does not stop at the roadworks: more of it on both sides, and something across its end.
   for (const s of [-1, 1]) {
     for (const [x, from, w, floors, kind] of [[-1, 43, 13, 3, 'terrace'], [-1, 56.4, 11, 4, 'london'], [-1, 67.8, 15, 3, 'terrace'], [1, 43, 10, 4, 'london'], [1, 53.4, 16, 3, 'terrace'], [1, 69.8, 13, 4, 'terrace']]) city.block(x * 11, s * (from + w / 2), w, 10, floors, kind, { yaw: (-x * Math.PI) / 2, roof: false });

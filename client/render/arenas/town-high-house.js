@@ -4,6 +4,7 @@
 import { shade } from '../kit.js';
 import { FASCIA } from './town-high-signs.js';
 import { FLANKS, SHOPS } from './town-high-shops.js';
+import { hang, hangBack, hasMural } from './town-high-walls.js';
 
 export const KERB = 0.12;
 const HALF_PI = Math.PI / 2;
@@ -227,20 +228,24 @@ export function pipe(f, x, z, y0, y1, color = '#1f2022') {
   f.box(0.2, 0.2, 0.18, color, { p: [x, y1, z], bevel: 0, mat: 'paint' });
 }
 
-/** The sides nobody was meant to see: plain brick, years of soot, a small window for the bathroom, pipes. */
+/** The sides nobody was meant to see: plain brick, years of soot, a small window for the bathroom, and what town-high-walls.js hangs there. */
 function flanks(f, h, s, W, H, detail) {
   const D = h.x1 - h.x0;
   const [left, right] = FLANKS[h.key];
   const south = h.face > 0 ? left : right; // z1 side
   const north = h.face > 0 ? right : left;
-  const brick = { tint: '#86694a', cell: detail > 1 ? 1.6 : 3 };
-  const wall = (p, yaw, w, y0, holes) => y0 < H && f.group([p[0], y0, p[1]], [0, yaw, 0], () => f.tiled('stock', w, H - y0, { ...brick, holes: y0 || f.least > 0.15 ? [] : holes }));
-  const small = [[D - 2.1, D - 1.2, 4.2, 5.3]];
-  const lit = (p, yaw, y0, name) => !y0 && f.group([p[0], 0, p[1]], [0, yaw, 0], () => sash(f, name, D - 1.65, 4.2, '#8f8a80', { w: 0.9, h: 1.1 }));
-  wall([h.x0, h.z1], 0, D, south, small);
-  lit([h.x0, h.z1], 0, south, 'w-lamp');
-  wall([h.x1, h.z0], Math.PI, D, north, small);
-  lit([h.x1, h.z0], Math.PI, north, 'w-blind');
+  const side = (p, yaw, y0, isSouth, window) => {
+    if (y0 >= H) return;
+    const plain = y0 > 0 || hasMural(h, isSouth); // a window would look out of the painting's eye
+    f.group([p[0], 0, p[1]], [0, yaw, 0], () => {
+      f.group([0, y0, 0], null, () => f.tiled('stock', D, H - y0, { tint: '#86694a', cell: detail > 1 ? 1.4 : 3, holes: plain || f.least > 0.15 ? [] : [[D - 2.1, D - 1.2, 4.2, 5.3]] }));
+      if (y0) return;
+      if (!plain) sash(f, window, D - 1.65, 4.2, '#8f8a80', { w: 0.9, h: 1.1 });
+      hang(f, h, isSouth, H, detail);
+    });
+  };
+  side([h.x0, h.z1], 0, south, true, 'w-lamp');
+  side([h.x1, h.z0], Math.PI, north, false, 'w-blind');
 }
 
 /** The back of a house: whoever lives in the yard behind sees it, and nobody else. */
@@ -257,8 +262,9 @@ export function behind(f, h) {
     holes.forEach((q, i) => sash(f, kinds[(i * 5 + h.key.length) % 6], (q[0] + q[1]) / 2, q[2], '#8f8a80'));
     f.picture('door-c', { p: [W * 0.3, 1.05, 0.02], tint: ['#3f5a4a', '#5a3a3a', '#3a4a6a'][h.key.length % 3] });
     f.box(1.1, 0.08, 0.5, '#6a665e', { p: [W * 0.3, 2.22, 0.22], bevel: 0, mat: 'concrete' });
-    pipe(f, W * 0.62, 0.08, 0, H - 0.5);
-    pipe(f, W * 0.68, 0.08, 0, 5.2, '#6a655c');
+    pipe(f, W * 0.41, 0.04, 0, H - 0.5);
+    pipe(f, W * 0.02 + 0.06, 0.04, 0, 5.2, '#6a655c');
+    hangBack(f, h.key, W, H);
   });
 }
 

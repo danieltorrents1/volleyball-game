@@ -8,12 +8,14 @@ const [FACE, TOP, FROM] = [-36.4, 12.1, 7.3]; // front of the row, height of its
 const TONES = [['stock', '#8f7350'], ['stock', '#c9b89a'], ['red', '#8a4a38'], ['stock', '#7a94a0'], ['stock', '#8f7350'], ['stock', '#c78f86'], ['red', '#7c4234'], ['stock', '#9aa37a']];
 const LIGHTS = ['w-lamp', 'w-dark', 'w-plant', 'w-blind', 'w-dark', 'w-pink', 'w-nan', 'w-dark', 'w-telly', 'w-lamp', 'w-cat'];
 
-/** s: -1 west of the road, 1 east of it. */
-export function north(f, s, detail) {
+/** s: -1 west of the road, 1 east of it; those houses whose middle is between from and to. */
+export function north(f, s, from, to, detail) {
   const n = 7;
   const w = 46 / n;
   const x0 = s < 0 ? -52 : 6;
   for (let i = 0; i < n; i++) {
+    const m = x0 + (i + 0.5) * w;
+    if (m < from || m > to) continue;
     const [stuff, tint] = TONES[(i * 3 + (s > 0 ? 2 : 0)) % TONES.length];
     const high = TOP + [0, 0.5, -0.2, 0.3, 0.1, 0.7, 0][i];
     f.group([x0 + i * w, FROM, FACE], null, () => {
@@ -23,6 +25,7 @@ export function north(f, s, detail) {
       mids.forEach((x, k) => {
         const name = LIGHTS[(i * 5 + k * 3 + (s > 0 ? 4 : 0)) % LIGHTS.length];
         f.picture(name, { p: [x, y + 0.75, -0.1], w: 1.02, h: 1.52, glow: name === 'w-dark' ? 0.3 : 0.62 });
+        if (f.least > 0.15) return void f.card(1.24, 0.2, '#a49c8c', { p: [x, y + 1.6, 0.02], mat: 'plaster' });
         f.box(1.3, 0.12, 0.2, '#a49c8c', { p: [x, y - 0.06, 0.04], bevel: 0, mat: 'plaster' });
         f.box(1.24, 0.2, 0.08, '#a49c8c', { p: [x, y + 1.6, 0.02], bevel: 0, mat: 'plaster' });
       });
@@ -35,7 +38,7 @@ export function north(f, s, detail) {
       f.card(w, 5.4, '#33343a', { p: [w / 2, top - 0.3, -2.8], r: [-HALF_PI, 0, 0], mat: 'asphalt' });
     });
   }
-  end(f, s, detail);
+  if (Math.min(Math.abs(from), Math.abs(to)) < 7) end(f, s, detail);
 }
 
 /** The side at the road: a door, a shutter, three floors of other people's evenings. */

@@ -2,6 +2,7 @@
 // and a train now and then. What is under the arches is in town-rail-arches.js, the train in town-rail-train.js. See town.js.
 import { ARCHES } from '../../../shared/town.js';
 import { THREE, shade } from '../kit.js';
+import { levelOf, sharedPaint, twice } from './town-high-levels.js';
 import { pictures } from './town-high-paint.js';
 import { bead } from './town-high-shapes.js';
 import { interiors, interiorLamps, shutters } from './town-rail-arches.js';
@@ -14,6 +15,7 @@ const BRICK = '#8a4a38';
 const SOOT = '#5a372c';
 const STONE = '#9a958a';
 const IRON = '#2f6653';
+const CUT = 25.75; // a pier
 const END = 62; // where the train comes out of one tunnel, and goes into the other
 const TAGS = new Set(['pier', 'viaduct', 'back', 'shutter', 'bench', 'motor', 'mat', 'weights', 'counter', 'shelf']);
 
@@ -30,16 +32,20 @@ export function lamps() {
 
 export function build(town) {
   const atlas = pictures(town.quality);
-  const detail = { high: 2, medium: 1, low: 0 }[town.quality] ?? 2;
+  const { detail } = levelOf(town);
+  const { paint, done } = sharedPaint(town, atlas);
+  // The viaduct in four pieces, cut in the middle of a pier: the two next to the street, the two beyond them. On `low` in two.
   for (const s of [-1, 1]) {
-    const f = town.flat(atlas);
-    viaduct(f, s, town, detail);
-    north(f, s, detail);
-    town.piece(f, { fill: 0.1, ground: 0 }).name = s < 0 ? 'viaduct west' : 'viaduct east';
+    for (const [name, a, b] of detail ? [['', 6, CUT], [' end', CUT, 52]] : [['', 6, 52]]) {
+      twice(town, atlas, `viaduct ${s < 0 ? 'west' : 'east'}${name}`, (f, d, near, halos) => {
+        const [x0, x1] = s < 0 ? [-b, -a] : [a, b];
+        viaduct(f, s, x0, x1, halos, d);
+        north(f, s, x0, x1, d);
+      }, { paint, fill: 0.1, ground: 0, metres: detail ? 0 : -14 }); // half of it is a ball so large that one is always near: only its middle counts
+    }
   }
-  const f = town.flat(atlas);
-  bridge(f, town, detail);
-  town.piece(f, { fill: 0.1 }).name = 'bridge';
+  twice(town, atlas, 'bridge', (f, d, near, halos) => bridge(f, halos, d), { paint, fill: 0.1 });
+  done();
   interiors(town, atlas, detail);
   const runs = train(town, atlas, END);
   const flies = sparks(town);
@@ -51,11 +57,11 @@ export function build(town) {
   };
 }
 
-/** One half of the viaduct, seen from the south; its north side is hidden behind houses. */
-function viaduct(f, s, town, detail) {
+/** The viaduct from x0 to x1, seen from the south; its north side is hidden behind houses. s: -1 west of the street, 1 east of it. */
+function viaduct(f, s, x0, x1, town, detail) {
   const n = detail > 1 ? 14 : detail ? 10 : 7;
-  const arches = ARCHES.filter((a) => a.x0 * s > 0);
-  const [x0, x1] = s < 0 ? [-52, -6] : [6, 52];
+  const arches = ARCHES.filter((a) => a.x0 >= x0 && a.x1 <= x1);
+  const last = Math.max(-x0, x1) === 52;
   const wall = (a, b, y0, y1, tint = BRICK, cell = 1.75, z = FRONT) => f.group([a, y0, z], null, () => f.tiled('red', b - a, y1 - y0, { tint, cell }));
   // Piers, sooty at their feet.
   const edges = [x0, ...arches.flatMap((a) => [a.x0, a.x1]), x1];
@@ -96,11 +102,12 @@ function viaduct(f, s, town, detail) {
   f.card(x1 - x0, 6.6, '#4a463f', { p: [(x0 + x1) / 2, HIGH + 0.1, -32.4], r: [-HALF_PI, 0, 0], mat: 'asphalt', nx: 4 });
   for (const z of TRACKS) for (const k of [-0.72, 0.72]) f.box(x1 - x0, 0.12, 0.07, '#9aa0a8', { p: [(x0 + x1) / 2, HIGH + 0.2, z + k], bevel: 0, mat: 'metal' });
   f.box(x1 - x0, 0.9, 0.3, SOOT, { p: [(x0 + x1) / 2, HIGH + 0.4, BACK + 0.15], bevel: 0, mat: 'brick' });
-  // The line goes on for a bit, into a goods shed as big as a street. That is where the trains go to think.
-  const e = s * 52;
-  f.box(END - 52 + 0.1, HIGH, 7, BRICK, { p: [e + s * 5, HIGH / 2, -32.5], bevel: 0, mat: 'brick' });
-  f.box(END - 52, 0.7, 0.3, SOOT, { p: [e + s * 5, HIGH + 0.3, FRONT - 0.15], bevel: 0, mat: 'brick' });
-  shed(f, s);
+  if (last) { // The line goes on for a bit, into a goods shed as big as a street. That is where the trains go to think.
+    const e = s * 52;
+    f.box(END - 52 + 0.1, HIGH, 7, BRICK, { p: [e + s * 5, HIGH / 2, -32.5], bevel: 0, mat: 'brick' });
+    f.box(END - 52, 0.7, 0.3, SOOT, { p: [e + s * 5, HIGH + 0.3, FRONT - 0.15], bevel: 0, mat: 'brick' });
+    shed(f, s);
+  }
   shutters(f, arches, town, detail, n);
   // An open arch whose room is too far away to be drawn still is a room with a light on.
   for (const a of arches) if (a.open) f.card(8, LOW, '#7a6248', { p: [(a.x0 + a.x1) / 2, LOW / 2, BACK - 1.1], glow: 0.5 });

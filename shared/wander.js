@@ -19,9 +19,11 @@ export function stickFor(v) {
   }
   return high;
 }
-/** turn: this near to a corner they go on to the next one. there: this near to the end they stand. slow, sure: seconds without getting anywhere
- *  until they try a step aside, and until they look for another way. side: how long such a step lasts. */
-const WALK = { turn: 0.6, there: 0.4, slow: 0.7, sure: 4, side: 0.55 };
+/** turn: this near to a corner they go on to the next one. there: this near to the end they stand, and until they are `off` it, so that nobody dances round a
+ *  spot. brake: metres before it in which they slow down, for whoever runs past a door has to turn round. slow, sure: seconds without getting anywhere
+ *  until they try a step aside, and until they look for another way. side: how long such a step lasts. step: metres up or down that somebody manages on the way, out of the canal on to
+ *  the towpath, but not up to a bridge; wide: half of how much room they need. looks: seconds between two looks whether the way is still free. */
+const WALK = { turn: 0.6, there: 0.4, off: 1, brake: 1.6, slow: 0.7, sure: 4, side: 0.55, step: 1.3, wide: 0.3, looks: 0.5 };
 
 /** Corners of the net by their names, as ROUNDS in town.js and BEATS in jobs.js have them. */
 export const cornersOf = (names) => names.split(' ').map((name) => WAYS.names.indexOf(name));
@@ -63,13 +65,17 @@ function treeTo(goal, thin) {
   return tree;
 }
 
-/** The corner of the net nearest to a point. clear: (x, z) => can one walk straight there? Left out: every one will do. */
+/** Corners on the gates of the lock: nobody starts from there who does not want to go over them. */
+const GATES = WAYS.from.map((list) => list.every((e) => WAYS.edges[e][3]));
+
+/** The corner of the net nearest to a point. clear: (x, z, thin) => can one walk straight there? See canWalk. Left out: every one will do. */
 export function cornerAt(x, z, clear = null) {
   let best = -1;
   let near = Infinity;
   let any = 0;
   let nearest = Infinity;
   WAYS.nodes.forEach(([nx, nz], i) => {
+    if (GATES[i]) return;
     const d = Math.hypot(nx - x, nz - z);
     if (d < nearest) {
       nearest = d;
@@ -81,6 +87,30 @@ export function cornerAt(x, z, clear = null) {
     }
   });
   return best < 0 ? any : best;
+}
+
+/**
+ * For setOff: can somebody walk straight to x, z? p: where their hips are, feet: how high the ground is that they stand on, ground: see physics.js. Nothing in
+ * the way (thin: not for one's nose, whatever the shoulders say), no water in between, and no step that nobody gets up: the footbridge is a storey above whoever stands in the canal beside it.
+ */
+export function canWalk(ground, p, feet, x, z, thin = false) {
+  const d = Math.hypot(x - p.x, z - p.z);
+  if (d < 0.1) return true;
+  const there = ground.floor(x, z, 3.2);
+  if (there !== null && Math.abs(there.y - feet) > WALK.step) return false;
+  // Shoulders need more room than a look does, and the beams of the lock gates are at the height of the hips.
+  const dir = [(x - p.x) / d, 0, (z - p.z) / d];
+  for (const [k, high] of [[-1, 0.5], [1, 0.5], [0, 0.8]]) {
+    const side = thin ? 0 : k * WALK.wide;
+    if (ground.ray([p.x - dir[2] * side, feet + high, p.z + dir[0] * side], dir, d) !== null) return false;
+  }
+  const low = Math.min(feet, there === null ? feet : there.y) - 0.5;
+  const n = Math.ceil(d);
+  for (let i = 1; i < n; i++) {
+    const under = ground.floor(p.x + ((x - p.x) * i) / n, p.z + ((z - p.z) * i) / n, feet + 2);
+    if (under === null || under.y < low) return false;
+  }
+  return true;
 }
 
 /** The corners from one point to another, in order. */
@@ -113,21 +143,32 @@ export function metresBetween(x, z, tx, tz, thin = false) {
  * needed to notice that they are stuck }.
  */
 export function setOff(x, z, goal, clear = null) {
-  const from = cornerAt(x, z, clear);
   const to = cornerAt(goal[0], goal[1]);
+  // Not the nearest corner, but the one from where it is the shortest way in all: nobody walks back first.
+  const { far } = treeTo(to, false);
+  let from = -1;
+  let least = Infinity;
+  WAYS.nodes.forEach(([nx, nz], i) => {
+    const d = Math.hypot(nx - x, nz - z);
+    if (d > 14 || d + far[i] >= least || (clear !== null && !clear(nx, nz))) return;
+    least = d + far[i];
+    from = i;
+  });
+  if (from < 0) from = cornerAt(x, z);
   let corners = wayBetween(from, to);
-  // Straight on if that is nearer than going back to the corner first.
+  // Straight on if that is nearer than going round by the last corner.
   const direct = Math.hypot(goal[0] - x, goal[1] - z);
   const [fx, fz] = WAYS.nodes[from];
   if (corners.length === 1 && direct < Math.hypot(fx - x, fz - z) + Math.hypot(goal[0] - fx, goal[1] - fz)) corners = [];
-  return { goal: [goal[0], goal[1]], corners, i: 0, x, z, still: 0, dodge: 0, turns: 0, side: 1, lost: false };
+  return { goal: [goal[0], goal[1]], corners, i: 0, x, z, still: 0, dodge: 0, turns: 0, side: 1, looked: 0, here: false, lost: false };
 }
 
 /**
- * Which way now? Fills in `out` (a direction no longer than 1) and says whether they are there. others: [[x, z]] of whoever is near,
- * to go round. After a while without getting anywhere `lost` is true: time to set off again from where they are.
+ * Which way now? Fills in `out` (a direction no longer than 1) and says whether they are there. others: [[x, z]] of whoever is near, to go round. clear: as for
+ * setOff. `lost` is true after a while without getting anywhere, or when something has pushed them so far off that the next corner is behind a wall: time to set
+ * off again from where they are.
  */
-export function onward(way, x, z, dt, out, others = []) {
+export function onward(way, x, z, dt, out, others = [], clear = null) {
   let tx = way.goal[0];
   let tz = way.goal[1];
   while (way.i < way.corners.length) {
@@ -144,7 +185,14 @@ export function onward(way, x, z, dt, out, others = []) {
   const d = Math.hypot(dx, dz);
   out[0] = 0;
   out[1] = 0;
-  if (way.i >= way.corners.length && d < WALK.there) return true;
+  const last = way.i >= way.corners.length;
+  way.here = last && d < (way.here ? WALK.off : WALK.there);
+  if (way.here) return true;
+  way.looked += dt;
+  if (clear !== null && !last && way.looked > WALK.looks) {
+    way.looked = 0;
+    if (!clear(tx, tz, true)) way.lost = true;
+  }
   dx /= d;
   dz /= d;
   // Not getting anywhere? One step to the side, then to the other.
@@ -176,7 +224,7 @@ export function onward(way, x, z, dt, out, others = []) {
     out[0] = dx - dz * aside;
     out[1] = dz + dx * aside;
   }
-  const l = Math.hypot(out[0], out[1]);
+  const l = Math.hypot(out[0], out[1]) / (last ? Math.max(0.4, Math.min(1, d / WALK.brake)) : 1);
   out[0] /= l;
   out[1] /= l;
   return false;

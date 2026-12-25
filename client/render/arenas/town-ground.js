@@ -1,40 +1,50 @@
 // Camlock, the ground: road, pavements, yards, towpaths, puddles. Three pieces, the High Street and what lies west and east of
-// it, each with a see-through skin for paint, drains and lamplight. The canal and all below the street is in town-water.js.
+// it, and over all of them one see-through skin with paint, drains and lamplight. The canal and all below the street is in
+// town-water.js.
 import { CANAL, CARS } from '../../../shared/town.js';
 import { KERB, court, footOf, lay, pools, puddles, roadPaint, streetBits, stripe, under, wheels } from './town-high-ground.js';
+import { levelOf, sharedPaint, twice } from './town-high-levels.js';
 import { pictures } from './town-high-paint.js';
-import { car, lamps as posts } from './town-high-street.js';
+import { car } from './town-high-motors.js';
+import { lamps as posts } from './town-high-street.js';
 
 const WET = 0.95;
 const ROAD = 3.5;
 const EDGE = 0.32; // width of a kerbstone
 const FAR = 84; // how far the ground goes on beyond the last houses
 
+const FAR_OFF = 0.15; // a flat that leaves out more than this is the far version: no joints between the stones there
 export const draws = (b) => b.tag === 'floor' || b.tag === 'pavement' || b.tag === 'bridge';
 
 export const lamps = () => [];
 
 export function build(town) {
   const atlas = pictures(town.quality);
-  const fine = { high: 1, medium: 1.3, low: 2 }[town.quality] || 1;
+  const { detail } = levelOf(town);
+  const fine = [2, 1.3, 1][detail];
   const boxes = town.map.boxes.filter((b) => !b.tag.startsWith('wall'));
-  for (const make of [street, west, east]) {
-    const f = town.flat(atlas);
-    make(f, fine, boxes);
-    // The lamps out here share the mesh of the ground they stand on.
-    const detail = { high: 2, medium: 1, low: 0 }[town.quality] ?? 2;
-    const out = (x) => (make === west ? x < -7 : make === east && x > 7);
-    posts(f, out, detail);
-    town.piece(f, { fill: 0.1 }).name = `ground ${make.name}`;
-  }
+  const { paint, done } = sharedPaint(town, atlas);
   const f = town.flat(atlas);
-  CARS.forEach((c, i) => { if (Math.abs(c.x) > 7) car(f, i, { high: 2, medium: 1, low: 0 }[town.quality] ?? 2); });
-  town.piece(f, { fill: 0.12, far: 34 }).name = 'cars';
+  f.glass = paint;
+  street(f, fine, boxes);
+  f.glass = null;
+  town.piece(f, { fill: 0.1 }).name = 'ground street';
+  // The yards on both sides are only seen through gaps from the street: from there a coarse version of them will do.
+  for (const [make, right] of [[west, false], [east, true]]) {
+    twice(town, atlas, `ground ${make.name}`, (g, d, near) => {
+      make(g, near ? fine : 3, boxes);
+      // The lamps and cars out here share the mesh of the ground they stand on.
+      const mine = (x) => (right ? x > 7 : x < -7);
+      posts(g, mine, d);
+      CARS.forEach((c, i) => { if (mine(c.x)) car(g, i, d); });
+    }, { paint, fill: 0.1, east: right, at: right ? 7 : -7, metres: 999 });
+  }
+  done();
 }
 
-/** Kerbstones from a to b along x or z, with the pavement on the side `s`; each stone a shade of its own. */
-function kerb(f, axis, at, a, b, s, y = KERB) {
-  const n = Math.max(1, Math.round((b - a) / 1.15));
+/** Kerbstones, each about `stone` long, from a to b along x or z, with the pavement on the side `s`; each stone a shade of its own. */
+function kerb(f, axis, at, a, b, s, stone, y = KERB) {
+  const n = f.least > FAR_OFF ? 1 : Math.max(1, Math.round((b - a) / stone));
   for (let i = 0; i < n; i++) {
     const [p, q] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n];
     const tone = ['#8f8d88', '#868580', '#989690', '#7f7e7a'][(i * 7 + (i >> 2)) % 4];
@@ -44,6 +54,7 @@ function kerb(f, axis, at, a, b, s, y = KERB) {
       f.card(q - p - 0.012, EDGE, tone, { p: [0, y, -EDGE / 2], r: [-Math.PI / 2, 0, 0], mat: 'concrete', wet: 0.6 });
     });
   }
+  if (n === 1) return;
   // What shows between the stones.
   const [x, z, yaw] = axis === 'z' ? [at, (a + b) / 2, s > 0 ? -Math.PI / 2 : Math.PI / 2] : [(a + b) / 2, at, s > 0 ? Math.PI : 0];
   f.group([x, 0, z], [0, yaw, 0], () => {
@@ -64,8 +75,10 @@ function feet(f, boxes, within, tags, sides) {
 }
 
 function street(f, fine, boxes) {
-  lay(f, 'tarmac', -ROAD, ROAD, -42, 42, 0, { wet: WET, tint: '#54565c', cell: 1.2 * fine });
-  for (const s of [-1, 1]) lay(f, 'tarmac', -ROAD, ROAD, s < 0 ? -FAR : 42, s < 0 ? -42 : FAR, 0, { wet: WET, tint: '#54565c', cell: 7 });
+  // North of the bridge the peace ends, and there everything is a shade darker and colder. The red teeth on the road hide the seam.
+  lay(f, 'tarmac', -ROAD, ROAD, -42, CANAL.z1, 0, { wet: WET, tint: '#43464f', cell: 1.2 * fine });
+  lay(f, 'tarmac', -ROAD, ROAD, CANAL.z1, 42, 0, { wet: WET, tint: '#5e5c5b', cell: 1.2 * fine });
+  for (const s of [-1, 1]) lay(f, 'tarmac', -ROAD, ROAD, s < 0 ? -FAR : 42, s < 0 ? -42 : FAR, 0, { wet: WET, tint: s < 0 ? '#43464f' : '#5e5c5b', cell: 7 });
   // Where it has been dug up and closed again, by people in a hurry.
   for (const [x0, x1, z0, z1, k] of [[-3.1, -1.2, 5.2, 13.6, 0], [0.4, 2.2, -13.4, -8.2, 1], [-0.9, 0.5, 26, 33.5, 1], [1.3, 3, 8.4, 11.4, 1], [-3.2, -2, -34, -23, 0], [-1.6, 0.2, -24, -21.6, 1]]) {
     lay(f, 'tarmac', x0, x1, z0, z1, 0.0025, { wet: 0.7, tint: k ? '#3f4147' : '#676970', cell: 2.4 });
@@ -73,9 +86,10 @@ function street(f, fine, boxes) {
   }
   for (const s of [-1, 1]) {
     const [a, b] = s < 0 ? [-6, -ROAD - EDGE] : [ROAD + EDGE, 6];
-    lay(f, 'slab', a, b, -42, 42, KERB, { wet: 0.5, cell: 0.9 * fine });
-    kerb(f, 'z', s * ROAD, -42, 42, s);
-    for (const t of [-1, 1]) lay(f, 'slab', a, b, t < 0 ? -FAR : 42, t < 0 ? -42 : FAR, KERB, { wet: 0.5, cell: 9, tint: '#b8b8b8' });
+    lay(f, 'slab', a, b, -42, CANAL.z1, KERB, { wet: 0.5, cell: 0.9 * fine, tint: '#a4a5b2' });
+    lay(f, 'slab', a, b, CANAL.z1, 42, KERB, { wet: 0.5, cell: 0.9 * fine });
+    kerb(f, 'z', s * ROAD, -42, 42, s, 1.15 * fine);
+    for (const t of [-1, 1]) lay(f, 'slab', a, b, t < 0 ? -FAR : 42, t < 0 ? -42 : FAR, KERB, { wet: 0.5, cell: 9, tint: t < 0 ? '#8d8e99' : '#b8b8b8' });
     // The step down to the lanes that lead off the street.
     for (const [z0, z1] of s < 0 ? [[-21, -15], [-10, 4], [14, 17]] : [[-17, -14], [-10, 4], [15, 18], [33.5, 41.4]]) f.group([s * 6, 0, (z0 + z1) / 2], [0, (s * Math.PI) / 2, 0], () => f.card(z1 - z0, KERB, '#77756f', { p: [0, KERB / 2, 0], mat: 'concrete' }));
   }
@@ -113,11 +127,12 @@ function street(f, fine, boxes) {
 
 /** Coping stones along the water, light and worn. */
 function edge(f, x0, x1, z0, z1) {
-  const n = Math.round((x1 - x0) / 1.9);
+  const n = f.least > FAR_OFF ? 1 : Math.round((x1 - x0) / 1.9);
   for (let i = 0; i < n; i++) {
     const [a, b] = [x0 + ((x1 - x0) * i) / n, x0 + ((x1 - x0) * (i + 1)) / n];
     lay(f, 'concrete', a + 0.012, b - 0.012, z0, z1, 0.004, { tint: ['#8a877e', '#7d7a72', '#94918a'][(i * 5) % 3], wet: 0.6, cell: 4 });
   }
+  if (n === 1) return;
   lay(f, 'white', x0, x1, z0, z1, -0.002, { tint: '#26251f', cell: 40 });
 }
 
@@ -142,7 +157,8 @@ function west(f, fine, boxes) {
   lay(f, 'concrete', -50.5, -9.5, -36, -29, 0, { wet: 0.25, tint: '#7d7a74', cell: 1.5 * fine });
   towpaths(f, -52, -12, fine);
   // A gutter of flat stones down the middle of the yard, as in every stable.
-  for (let i = 0; i < 24; i++) lay(f, 'concrete', -50 + i * 1.55, -50 + i * 1.55 + 1.5, -18.2, -17.8, 0.004, { tint: i % 3 ? '#7c7a73' : '#6c6a64', wet: 0.8, cell: 4 });
+  if (f.least > FAR_OFF) lay(f, 'concrete', -50, -12.8, -18.2, -17.8, 0.004, { tint: '#777570', wet: 0.8, cell: 9 });
+  else for (let i = 0; i < 24; i++) lay(f, 'concrete', -50 + i * 1.55, -50 + i * 1.55 + 1.5, -18.2, -17.8, 0.004, { tint: i % 3 ? '#7c7a73' : '#6c6a64', wet: 0.8, cell: 4 });
   // The Flats.
   lay(f, 'tarmac', -52, -12, 4, 42, 0, { wet: WET, tint: '#5c5d60', cell: 2 * fine });
   court(f, 0.8);
@@ -179,7 +195,7 @@ function east(f, fine, boxes) {
   lay(f, 'tarmac', 12, 52, 4, 42, 0, { wet: WET, tint: '#57585c', cell: 1.9 * fine });
   for (const [z0, z1, s] of [[17, 19, -1], [25, 27, 1]]) {
     lay(f, 'slab', 18, 48, s < 0 ? z0 : z0 + EDGE, s < 0 ? z1 - EDGE : z1, KERB, { wet: 0.5, cell: 1.1 * fine });
-    kerb(f, 'x', s < 0 ? z1 : z0, 18, 48, s < 0 ? 1 : -1);
+    kerb(f, 'x', s < 0 ? z1 : z0, 18, 48, s < 0 ? 1 : -1, 1.15 * fine);
     for (const x of [18, 48]) f.group([x, 0, (z0 + z1) / 2], [0, x < 20 ? -Math.PI / 2 : Math.PI / 2, 0], () => f.card(2, KERB, '#77756f', { p: [0, KERB / 2, 0], mat: 'concrete' }));
     pools(f, (x, z) => within(x) && z > z0 - 6 && z < z1 + 6, [[[18, 48, z0, z1], KERB]]);
   }

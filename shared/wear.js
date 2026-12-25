@@ -18,7 +18,7 @@ export const RACKS = ['norf', 'vintage', 'bally', 'kicks'];
 /** What cloth comes in. The first is no colour of its own but that of whoever wears it: it is how one tells people apart from afar. */
 export const CLOTH = [
   { key: 'main', name: 'Your colour', hex: '' },
-  { key: 'black', name: 'Black', hex: '#26242f' },
+  { key: 'black', name: 'Black', hex: '#454152' },
   { key: 'white', name: 'White', hex: '#f7f3ea' },
   { key: 'grey', name: 'Grey marl', hex: '#9b98a5' },
   { key: 'navy', name: 'Navy', hex: '#2c3260' },
@@ -522,4 +522,32 @@ export function seen(outfit, kit = NO_KIT) {
     || (['gloves', 'rings', 'bangle'].includes(cut) && hands !== 'none');
   if (hidden) out[EXTRA] = plain(EXTRA);
   return out;
+}
+
+/** What fits closely under a hood and still takes up room there. Whose collar ends low enough for a scarf to fall over it. What is so wide at the ankle that nobody sees the shaft of a boot. */
+const THICK = ['roll', 'beanie', 'cap', 'patka', 'kufi', 'hijab'];
+const LOW = ['hoodie', 'track', 'retro', 'polo', 'gown'];
+const WIDE = ['cargo', 'flare', 'straight', 'shalwar', 'skirt'];
+
+/**
+ * What the pieces of an outfit make of each other: every shape that somebody is drawn with says for which of these words it is there
+ * (tools/people/street/folk.mjs), for example `hood=up` or `face=bare,sides`. outfit: as `seen` gives it.
+ */
+export function company(outfit) {
+  const head = PIECES[outfit[HEAD].id];
+  const top = PIECES[outfit[TOP].id];
+  const legs = PIECES[outfit[LEGS].id];
+  const extra = PIECES[outfit[EXTRA].id];
+  const up = top.hood === 'up';
+  // Whoever zips up to the crown has no face and no hat, and in a hood one sees the front of a face and no more.
+  let face = head.face;
+  if (top.face === 'none') face = 'none';
+  else if (up && ['bare', 'sides', 'face'].includes(face)) face = 'oval';
+  const pressed = ['bally', 'three'].includes(head.cut) || extra.cut === 'snood';
+  return {
+    face, chin: ['eyes', 'none'].includes(face) || extra.cut === 'snood' ? 'hidden' : 'bare',
+    hat: top.face === 'none' ? 'none' : head.cut, hood: up ? 'up' : 'down', room: up && THICK.includes(head.cut) ? 'wide' : 'usual',
+    nose: pressed ? 'pressed' : 'free', collar: LOW.includes(top.cut) ? 'low' : 'high', gown: top.needs === legs.id ? 'whole' : 'half',
+    leg: WIDE.includes(legs.cut) ? 'wide' : 'narrow', hands: extra.cut === 'gloves' ? 'gloved' : 'bare',
+  };
 }

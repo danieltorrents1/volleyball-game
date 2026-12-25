@@ -58,7 +58,7 @@ One must never have to guess: safe streets are bright and warm, with cameras on 
 weapons stay in the coat" in green, "ON ROAD: anybody can start on you" in red), a small sign stays beside one's own health, and the map on the phone has the same colours. Coming out of a bando or the station: 3 s nobody can hurt you, unless you draw.
 
 ## The Cage
-The arena of the town: a football cage with floodlights, steps to watch from, a board with names, and Lollipop Pat, who has stopped traffic for forty years and now stops fights. Rules: `shared/cage.js`.
+The arena of the town: a football cage with floodlights, steps to watch from, a board with names, and Lollipop Pat, who has stopped traffic for forty years and now stops fights. Rules: `shared/cage.js`; every number (`RING`), every sentence (`SAYS`), corners, gates and purse: `shared/ring.js`; the eight regulars: `shared/regulars.js`.
 - **Call somebody out**: anybody, anywhere, bots too: stand near them, Grab, "Call out". They say yes or no within 15 s. Then both have 60 s to walk to the Cage; everybody hears of it and can follow. Who does not turn up, bottled it, and the town hears of that as well.
 - **Step up** at the gate: the next fight against whoever steps up too, or against whoever holds the Cage. One of the regulars always does if nobody else will: eight of them, each with a weapon and a manner of their own; the good ones only fight somebody they have heard of.
 - **Three kinds.** *Hands only*: weapons and armour go into Pat's bucket, boxing. *Straight*: with what one carries, over when one is floored, nobody dies, nothing is lost. *For keeps*: as on the road, the winner lets go or finishes. Both have to agree to the kind.
@@ -66,6 +66,13 @@ The arena of the town: a football cage with floodlights, steps to watch from, a 
 - **The purse** comes from the gate, never from the two: the more people stand and watch and the better known the two are, the more; the loser gets a third of it. The same two again and again: less each time. No bets, no stakes.
 - **Winner stays on.** Wins in a row are counted against people who are not much weaker. Whoever beats the holder or gets a longer row **holds the Cage**: the board says their name, the floodlights take their colour, and the wall on the High Street, which everybody sees who arrives, shows
   their face until somebody beats them. The page never explains it.
+- **First come, first served** at the gate, whatever kind of fight somebody is after; only two who have called each other out go before them, unless somebody has stood there for 120 s. Whoever has stayed on takes the next one who wants the same kind. If nobody does, a regular comes after 6 s (10 s
+  after a win). For keeps no regular does: after 60 s one is off the list.
+- **What is settled**: no, or no answer, twice: that person cannot ask again for five minutes; `alone` stops everybody asking. Nobody down after 120 s, or both at once: nothing for anybody. Giving up or leaving town is being beaten, without a Ps; before the whistle it is bottling it; for keeps there is no giving up. The same two within ten
+  minutes: all of the purse, 60%, then nothing at all. What flies over the fence ends up in Pat's bucket. The Cage always has a holder: their row gets shorter by one with every no to somebody good enough, every draw and every ten minutes without a bout, and at nought Gurpreet has it back.
+- **What a screen gets.** `mine.call`: null or `{ by, name, kind, left }`; `mine.wanted`: null or `{ with, name, kind, left }`; `mine.ring`: `{ up: null or { kind, want, stays, left (-1 = a fight before theirs) }, alone, row, proud: [regulars who do not fight them yet], won, lost, best, ps }`. `town.cage`:
+  `{ on: null or { a: { id, name, color, run }, b, kind, phase: 'count' | 'fight' | 'over', left, won (0 or 1, -1 = nobody yet), crowd, purse, show }, list: [{ a, b (names), kind }], open: [{ id, name, kind, stays }], champ: { id, name, run, look, skin, color }, fence: [numbers of REGULARS, -1 = a gap], shut }`.
+  Besides `call`, `answer`, `step` and `leave` a page may send `alone { yes }`, and `step { kind, who }` with the number of a regular. Event: `{ k: 'cage', p, what: 'called' | 'gates' | 'whistle' | 'over' | 'late' | 'champ', a, b, kind, ps }`.
 
 ## Clothes
 `shared/wear.js`. Three places: **NORF** (coats, tracksuits, tech: what one wears on road today), **2004 Called** (the noughties: checks, velour, white trackies in white socks, gold), **Bally Good** (balaclavas, beanies, caps, bucket hats). Trainers at Kicks and Mortar too.
@@ -88,17 +95,31 @@ The arena of the town: a football cage with floodlights, steps to watch from, a 
 - Wounds stay until bandaged, eaten away (doner) or slept off at home. A lost arm grows back with a doner, as everywhere in this game.
 
 ## Money
-Prices and pay live in `shared/trade.js` in one table each. Work pays 40 to 60 Ps a minute for somebody who knows the town, twice that for the very best.
+Prices live in `shared/trade.js`, pay in `shared/jobs.js`. Measured with bodies that really run and push: hot doners 71 Ps a minute, trolleys 55, a trader who
+reads the timetable 57. No kind of work is more than 1.5 times as good as another for whoever knows the town (`test/streets-economy.test.js`, `TELL=1` prints the sums).
 
 | what | how | pay |
 |---|---|---|
-| **Hot doners** (Organ Doner) | a bag, an address from `DOORS` in order, a clock. The food cools and is shaken by every leap and blow. Floored: the bag lies there and anybody can deliver it | 20 to 55 |
-| **Trolleys** (canal to Basko) | wade in, Grab: push it home (slow, no weapon in hand). They sink again at fixed times | 18 each |
-| **Trainers** (Lace Up and Kicks and Mortar) | both stalls' prices swing on a timetable of their own and move with every pair bought or sold; carry at most 4 pairs | what one makes of it |
-| **Trouble** (the notice board) | somebody from out of town walks a known round with a weapon out and a price on their head, a new one every 3 minutes | 40 to 160 |
-| **Murals** | crews only: 5 s at one of the four walls on the road, both hands busy. Each brings 6 Ps a minute into the crew's tin until somebody paints over it. Most walls: the one in Old Stables as well | |
+| **Hot doners** (Organ Doner) | a bag, an address from `DOORS` in order, a clock. The food cools and is shaken by every leap and blow. Floored: the bag lies there and anybody can deliver it | 14 to 28 half warm, 24 to 48 piping hot |
+| **Trolleys** (canal to Basko) | wade in, Grab: push it home (slow, no weapon in hand). Eight of them; each is thrown back in every 4 minutes, at times of its own | 31 to 46, by the way to the rack |
+| **Trainers** (Lace Up and Kicks and Mortar) | both stalls' prices swing on a timetable of their own and move with every pair bought or sold; carry at most 4 pairs | about 55 a minute for one, two share it, four spoil it for each other |
+| **Trouble** (the notice board) | somebody from out of town walks a known round with a weapon out and a price on their head, a new one every 3 minutes | 35, 60, 95 or 140 |
+| **Murals** | crews only: 5 s at one of the four walls on the road, both hands busy. Each brings 1 Ps every 15 s into the tins of the crew, in turn, until somebody paints over it. Most walls: the one in Old Stables as well. Whoever has not moved for 2 minutes gets nothing | 4 a minute each |
 | **The Cage** | see above | 15 to 120 |
 | **Busking** (by the lock) | later: a game of rhythm on a dhol | |
+
+| how long it takes | a newcomer | knows the town | the very best |
+|---|---|---|---|
+| Ps a minute, always doing what pays best | 40 | 62 | 75 |
+| the first weapon of one's own; one like the bat | 1 min; 2 min | 1 min; 2 min | 1 min; 1 min |
+| a decent coat; the dearest one | 9 min; 1.7 h | 6 min; 64 min | 5 min; 53 min |
+| the first step of everything in the bando; all of it (15,000 Ps) | 18 min; 6.2 h | 12 min; 4.0 h | 10 min; 3.3 h |
+
+These are sums of work and nothing else. Assumed: a newcomer goes a third further than they need to and loses 4 s at every stop, whoever knows the town 5% and 1.2 s. Measured in 96 fights: with a decent weapon and a vest a newcomer
+deals with 13 of 24 strangers who have a price on their heads, whoever knows the town with 16, the very best with 22. Food, repairs, clothes and lost fights cost as well: reckon with about 5 hours for a done-up bando. The one street name that
+is work alone, the Skipper, takes 21 trolleys in one life, a quarter of an hour, the first time and longer every time somebody has beaten it; all others are a matter of skill, not of hours.
+**Nobody gets rich by** standing about (no work moves by itself, walls pay nobody who sleeps), feeding a friend (Ps only change hands, a new life starts with none, `again` makes the same two worth less each time) or one
+trick over and over (every doner goes to another address, every trolley has to sink again, every pair moves the price). `Streets.books` counts every Ps that comes into the world and goes out of it, by what for; the tests add them up.
 
 Loot: whoever finishes somebody takes Ps, weapon and armour; what does not fit on them is flogged on the spot for a third. One carries one piece per slot, one weapon in the hand
 and one in the coat. Quid Pro Quo buys anything for half.
@@ -108,12 +129,12 @@ Eight in Boarded Row (`BANDOS` in `shared/town.js`), one for each person or crew
 
 | what | levels | does |
 |---|---|---|
-| Door | 0 to 3 | boards, wood, steel, steel with a camera: more Ps in the tin (150, 600, 2,500, 10,000) |
-| Shelves | 0 to 4 | places for things: 2, 4, 7, 11, 16. What is there hangs on the wall for all to see |
-| Bed | 0 to 3 | how long it takes to sleep off all wounds: 40, 25, 15, 8 s |
-| Bench | 0 to 3 | repairs at home, up to Sorted, Solid, Mint, a fifth cheaper than at the garage |
-| Weights | 0 to 3 | training at home, 5, 10, 15% less Graft than at the gym |
-| Sofa | 0 to 3 | crew of 2, 3, 4, 5 |
+| Door | 0 to 3 | boards, wood, steel, steel with a camera: more Ps in the tin (150, 600, 2,500, 10,000). 120, 600, 2,000 Ps |
+| Shelves | 0 to 4 | places for things: 2, 4, 7, 11, 16. What is there hangs on the wall for all to see. 80, 320, 900, 2,200 Ps |
+| Bed | 0 to 3 | how long it takes to sleep off all wounds: 40, 25, 15, 8 s. Nobody bleeds to death in their own bed. 100, 500, 1,600 Ps |
+| Bench | 0 to 3 | repairs at home, up to Sorted, Solid, Mint, a fifth cheaper than at the garage. 180, 700, 1,800 Ps |
+| Weights | 0 to 3 | training at home, 5, 10, 15% less Graft than at the gym. 150, 500, 1,350 Ps |
+| Sofa | 0 to 3 | crew of 2, 3, 4, 5. 100, 500, 1,300 Ps |
 
 From outside one sees how far it is: boards, then curtains and light, a painted door, a lamp, plants. Everything together costs about 15,000 Ps.
 
@@ -124,21 +145,22 @@ fronts with giant things on them, brick, iron, water, wires with lamps, rain on 
 
 ## Contract
 ### `shared/streets.js`: `class Streets`
-Hosted by `Room` instead of `Match` when `settings.mode === 'streets'`, with the same outside: `sim, mode, phase (always FIGHT), clock, round, map 'town', next, version, events, birds [], seats, winner,
+Hosted by `Room` instead of `Match` when `settings.mode === 'streets'` (page and tests; `test/street-room.test.js`), with the same outside: `sim, mode, phase (always FIGHT), clock, round, map 'town', next, version, events, birds [], seats, winner,
 awards, news (null), stops []`; `join(seat)`, `leave(id)`, `seat(id)`, `owner(body)`, `step()`. Seats: `{ id, team (number of the crew, or -1), bot, input, body, score, stats, save, face }`. People come and go at any time.
 - `ask(id, msg)`: what somebody wants, see below; answers nothing, but changes the world or puts a reason into the post.
-- `post`: list of `{ to: id or -1 for all, msg }`, emptied and sent by the room after every step.
+- `post`: list of `{ to: id or -1 for all, msg }`, emptied and sent by whoever hosts after every step. `kept` goes up when the town has something new to remember: store `town` then.
+- `goes(id)`: a line is dead. Not in a fight: gone at once. In one: the body stays for 20 s and can still be finished, `seat(id)` is null once they are gone. `comes(id)`: back in time. Numbers from 200 on belong to those who live there.
 
 ### Messages
 On Roblox they go through remote events, in the page straight to the room in the same page. To the rules `{ m: 'do', a, ... }`: `use { place }` (step through a door, sleep, tip the trolley, paint, pick up the bag), `buy { thing }`, `sell { thing }`, `eat { n }`, `mend { thing }`, `train { what }`, `trade { n }` (minus = sell),
 `wear { kit, weapon }`, `dress { outfit }`, `put { thing }`, `take { thing }`, `tin { n }` (minus = out), `up { what }`, `job { key }` (null = drop it), `crew { name: [i, j], color }`, `ask { id }`, `join { id }`, `quit`, `line { i }` (one of the set lines; whoever wants to type uses the chat of Roblox); `call { id, kind }`, `answer { yes }`, `step { kind }`, `leave` (the Cage; kind = 0 hands, 1 straight, 2 for keeps).
-To one player `{ m: 'mine', save, at, job, load, crewAsk, call: null or { by, name, kind, left }, wanted: null or { with, kind, left } }` after every change; `{ m: 'tell', k, ... }` for a short message (`k` = a key of `TELLS` in `client/ui/streets-words.js`).
-To all `{ m: 'town', ... }` when it changes, at most twice a second: `crews, walls, prices, trouble, sunk, bags, fox, statue, names, people: [{ id, crew, clean, walk, part, nick, outfit }], cage: { on: null or { a, b, kind, left }, list: [{ a, b, kind }], champ: null or { id, name, run, look, color }, shut }`; `{ m: 'talk', id, line }`.
+To one player `{ m: 'mine', save, at ('' or 'bando3'), home (number of their bando, 0 = none), job: null or { key, n, heat, secs, pay }, load: what is in their arms, rest: null or { what, secs }, crewAsk, call, wanted, ring }` after every change; `{ m: 'tell', k, ... }` for a short message: every `k` there is stands in `TOLD` (`shared/streets.js`), the sentences belong in `shared/words.js`; `{ m: 'saved', save }` from the room as they go home.
+To all `{ m: 'town', has: [the fields in it], ... }` when it changes, at most twice a second and only what has changed; whoever arrives gets all of it: `crews, walls, prices, van, trouble, sunk, bags, fox, statue, names, houses, people: [{ id, crew, clean, walk, part, home, load, nick, outfit }], cage` (see "The Cage"); `{ m: 'talk', id, line }` over a head. The longest in the wild plays of `test/street-chaos.test.js`: `mine` 1,100 letters, `town` 2,900 (limit 4,000).
 
 ### The save: `newStreet()`, `fitStreet(v)` in `shared/trade.js`
-`{ v: 1, life, cash, tin, stash (bits of THINGS), care of the stash, pairs, shelfPairs, house: [door, shelves, bed, bench, weights, sofa], wardrobe: [pieces], outfit: [ten small numbers], crew: null or { key, name, color, own }, word, run, clean, fox (seconds kept), age (minutes played), stats }`.
+`{ v: 1, life, broken (bits), cash, tin, stash (bits of THINGS), shelf (care of what is there), pairs, shelfPairs, paid, house: [door, shelves, bed, bench, weights, sofa], wardrobe: [pieces], outfit: [ten small numbers], crew: null or { key, name, color, own, with }, word, run, clean, marks, fair, fox (seconds kept), age (minutes in town), out (1 = in a fight, 2 = on the floor: whoever pulls the plug pays, `plugPulled`), stats }`. Anything without `v: 1` is read as a newcomer.
 `life` is a life as in One Life (`shared/life.js`: body, skill, graft, things and their care, kit, weapon), so that `train`, `gain`, `lose`, `wear`, `fitLife` are shared. The web page keeps it on the device, Roblox in a DataStore.
-The town itself remembers `{ v: 1, records, statue, walls }` (`keep: { load, save }`; on Roblox a DataStore).
+The town itself remembers `{ v: 1, records, statue, walls, fox, kept, cage }` (`newTown`, `fitTown` in `shared/word.js`; in the page `new Room({ keep: { load, save } })`, on Roblox a DataStore).
 
 ### Screens: worked out once, drawn twice
 `shared/boards.js` works out what a screen says, as plain data. `client/street/boards.js` draws it with HTML, `tools/roblox/place/boards.luau` with ScreenGuis. The drawers know no words, prices or conditions.

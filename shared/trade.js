@@ -129,7 +129,7 @@ export const shelved = (save) => count(save.stash) + Math.ceil(save.shelfPairs /
 /** A save out of whatever was stored or sent: what makes no sense is left out, and what nobody could carry or keep. Whoever got out of a fight by pulling the plug pays for it here. */
 export function fitStreet(v) {
   const save = newStreet();
-  if (!v || typeof v !== 'object') return save;
+  if (!v || typeof v !== 'object' || v.v !== save.v) return save;
   save.life = fitLife(v.life);
   slim(save.life);
   save.broken = whole(v.broken, EVERY) & save.life.owned;
@@ -150,7 +150,7 @@ export function fitStreet(v) {
   save.shelfPairs = whole(v.shelfPairs, places * STACK);
   save.wardrobe = fitWardrobe(v.wardrobe);
   save.outfit = Array.isArray(v.outfit) && v.outfit.length > 0 ? packOutfit(fitOutfit(v.outfit, save.wardrobe)) : [];
-  save.word = Math.max(100, whole(v.word, 3000));
+  save.word = Math.max(100, whole(v.word, 3000) || save.word);
   save.run = whole(v.run, 9999);
   save.clean = whole(v.clean, 5);
   save.marks = listOf(v.marks, save.marks.length, 9999);

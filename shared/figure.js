@@ -390,6 +390,13 @@ function floorUnder(ground, x, y, z) {
   }
 }
 
+/** Somebody who walks about rolls over the ball of the foot, and the heel comes down first. h: the ankle above the floor. */
+function strolls(h, down) {
+  const ahead = (FOOT[0] - HIP[0]) * FACING[0] + (FOOT[2] - HIP[2]) * FACING[2];
+  if (ahead > 0.06) return down ? 0 : -0.34 * smooth((ahead - 0.06) / 0.16) * smooth((0.26 - h) / 0.1);
+  return clamp(Math.asin(Math.min(1, h / 0.146)) - 0.52, 0, 0.95);
+}
+
 const HIP = [0, 0, 0];
 const KNEE = [0, 0, 0];
 const FOOT = [0, 0, 0];
@@ -419,7 +426,7 @@ function leg(f, out, me, foot, L, dt, ground, fresh) {
       flat = 1 - smooth((h - 0.2) / 0.2);
       set(TOP, FLOOR.n[0], FLOOR.n[1], FLOOR.n[2]);
       // Heel up, toes on the ground; and never through the floor.
-      pitch += (clamp((h - SOLE - 0.012) * 4.6, 0, 0.8) - pitch) * flat;
+      pitch += ((f.away ? strolls(h, foot.down > 0) : clamp((h - SOLE - 0.012) * 4.6, 0, 0.8)) - pitch) * flat;
       if (h < SOLE) FOOT[1] += SOLE - h;
       if (h < SOLE + 0.035 && foot.down === 0 && foot.up < 0.11 && Math.abs(FOOT[0] - foot.at[0]) + Math.abs(FOOT[2] - foot.at[2]) < 0.35) {
         // Back before anybody could see it go: it shuffles to its new place.
@@ -627,7 +634,7 @@ function arm(f, out, me, k, dt) {
   const { feel } = f;
   const sore = feel ? feel.press[k] : 0; // how far it is on its way to a wound
   const hangs = feel && feel.bend[k * 2] + feel.bend[k * 2 + 1] > 0.05; // nobody closes the fist of a broken arm
-  const doing = grip ? HOLD : cut || !awake || hangs ? LIMP : sore > 0.35 || (f.aiding && !main) ? PRESS : f.w === 0 && !f.stun && sore === 0 ? CLENCH : FREE;
+  const doing = grip ? HOLD : cut || !awake || hangs ? LIMP : sore > 0.35 || (f.aiding && !main) ? PRESS : f.w === 0 && !f.stun && !f.away && sore === 0 ? CLENCH : FREE;
 
   if (cut) {
     // What has come off, and what is left of the arm, keeps the shape it had.

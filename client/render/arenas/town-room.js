@@ -1,11 +1,14 @@
 // Camlock, the rooms of the bandos, under the street: see ROOM in shared/town.js and "The bando" in docs/STREETS.md. All eight are
 // alike and nobody ever sees two of them, so there is one, and it goes wherever the camera is. It is bare to begin with;
-// tell({ room: { house, stash } }) fills it with what its owner has bought, and hangs their own things on the wall.
+// tell({ room: { house, stash, wardrobe, color } }) fills it with what its owner has bought, and hangs their own things on the wall and
+// their clothes on the rail (color: which of COLORS is theirs).
+import { COLORS } from '../../../shared/constants.js';
 import { BANDOS, ROOM } from '../../../shared/town.js';
 import { THREE } from '../kit.js';
 import { homesAtlas } from './town-homes-paint.js';
 import { MADE_OF, Slots, withLamps } from './town-homes-tools.js';
 import { rack, shown } from './town-room-rack.js';
+import { rail } from './town-room-rail.js';
 import { bed, bench, bulb, door, odds, shell, sofa, weights } from './town-room-things.js';
 
 export const draws = (b) => b.tag === 'room';
@@ -49,7 +52,7 @@ export function build(town) {
   town.add(place, { below: true });
 
   let now = '';
-  let want = { house: BARE, stash: [] };
+  let want = { house: BARE, stash: [], wardrobe: null, color: 0 };
   const draw = () => {
     const key = JSON.stringify(want);
     if (key === now) return;
@@ -68,6 +71,7 @@ export function build(town) {
     weights(f, iron);
     sofa(f, sit);
     odds(f, comfort, s);
+    if (want.wardrobe && (want.wardrobe.length || comfort > 2)) rail(f, want.wardrobe, COLORS[want.color % COLORS.length].hex);
     const things = rack(f, town.kit, s, want.stash || [], town.quality === 'low' ? 'low' : 'medium');
     slots.solid.length = 0;
     slots.set(0, f, light);
@@ -93,7 +97,7 @@ export function build(town) {
   };
   return {
     tell({ room }) {
-      if (room) want = { house: room.house || want.house, stash: room.stash || want.stash };
+      if (room) want = { house: room.house || want.house, stash: room.stash || want.stash, wardrobe: room.wardrobe || want.wardrobe, color: room.color ?? want.color };
     },
   };
 }

@@ -78,7 +78,7 @@ export class Camera {
       // Nobody to look at: come round slowly to where the player is heading.
       if (Math.hypot(me.vel[0], me.vel[2]) > 1) want = this.round + clamp(wrapAngle(Math.atan2(me.vel[0], me.vel[2]) - this.round), -1.2, 1.2) * 0.35;
     }
-    if (target && target !== this.last && Math.hypot(dist) < 40) this.last = target;
+    if (target && target !== this.last && Math.abs(dist) < 40) this.last = target;
     const turn = wrapAngle(want - this.round) * ease(TURN * clamp(dist / 1.4, 0.25, 1), dt);
     this.round = this.fresh ? want : wrapAngle(this.round + clamp(turn, -5.5 * dt, 5.5 * dt));
 
