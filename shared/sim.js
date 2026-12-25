@@ -7,6 +7,7 @@ import { FEDS, Ground, HOME, MAPS, PADS, clearZone, pastTape, hazardVelocity, in
 import { Body, Joint, World, segments } from './physics.js';
 import { AWAY, BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE, STOOP } from './fighter.js';
 import { insideAt } from './anatomy.js';
+import { crumple } from './fall.js';
 import { BLEED, HYPE, FATAL, FORCE, REGION, REGION_OF, SHOCK, madeOf } from './injury.js';
 import { GEAR, SLOTS, WINDED, coveredBy, letsThrough } from './gear.js';
 import { GRIP } from './grind.js';
@@ -862,14 +863,11 @@ export class Sim {
     return insideAt(bit, region, part, V1[0], V1[1], V1[2]);
   }
 
+  // The dead drop, they do not fly: the blow has pushed the place it hit (jolt), the rest of them gets a little of it. How they sink: fall.js.
   #fling(v, d, knock) {
-    const k = Math.min(4.2, knock * 0.6 + 0.9); // the dead drop, they do not fly
-    for (const b of v.parts) {
-      const lift = b.part < 7 ? 1.25 : 0.5;
-      b.vx += d[0] * k * lift;
-      b.vy += (d[1] * k * 0.4 + 1.2) * lift;
-      b.vz += d[2] * k * lift;
-    }
+    const k = Math.min(1.7, knock * 0.24);
+    v.shunt(d[0] * k, Math.min(0, d[1] * k * 0.4), d[2] * k);
+    if (v.sinking === 0 && v.floor <= 0) crumple(v, d, knock);
   }
 
   sever(v, part, p, d, by, w) {
@@ -877,11 +875,12 @@ export class Sim {
     if (!v.sever(part)) return;
     this.emit({ k: 'sever', p, d, f: v.id, part, by, w });
     const b = v.parts[part];
-    b.vx += d[0] * 3 + v.vel[0] * 0.3;
-    b.vy += 3.2 + d[1];
-    b.vz += d[2] * 3 + v.vel[2] * 0.3;
-    b.wx += d[2] * 9;
-    b.wz -= d[0] * 9;
+    // It drops where it was, and tips over: what cuts pushes little.
+    b.vx += d[0] * 0.7 + v.vel[0] * 0.3;
+    b.vy += 0.25 + d[1] * 0.3;
+    b.vz += d[2] * 0.7 + v.vel[2] * 0.3;
+    b.wx += d[2] * 2.2;
+    b.wz -= d[0] * 2.2;
     if (!v.alive) return;
     v.blood -= part === 0 ? 100 : 6;
     if (v.weapon && v.hand !== had) this.#clutch(v, had > 0 ? PART.FORE_R : PART.FORE_L);
@@ -934,7 +933,7 @@ export class Sim {
       by = c && (how === 'bled' || this.time - c.t < CREDIT) && c.f !== v.id ? c.f : -1;
       if (by >= 0) w = c.w;
     }
-    if (v.weapon) this.#letGo(v, [v.vel[0] * 0.5, 2, v.vel[2] * 0.5], 5);
+    if (v.weapon) this.#letGo(v, [v.vel[0] * -0.5, 0.2, v.vel[2] * -0.5], 1.2); // it falls out of the hand
     if (this.mercy > 0 && !meant && !isAccident(how)) {
       if (!this.#merciful(v, by)) return this.spare(null, v);
       v.yield(by, this.mercy);

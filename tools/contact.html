@@ -1020,6 +1020,8 @@ export async function film(scene, o = {}) {
       await o.frame(m, c);
     }, numbers && !strips.length && !table ? measured : null, 4);
   }
+  // Only the numbers: it still has to happen, though nobody looks.
+  if (measured && !strips.length && !movies.length) await play(tape, new Eye('side', tape, w, h, scale), [], null, measured);
   if (measured && !table) table = measured.table();
   const { told } = tape;
   return {

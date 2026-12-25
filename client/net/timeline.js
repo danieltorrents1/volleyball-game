@@ -3,6 +3,7 @@
 // snapshot has nearly always arrived.
 import { ANKLE, DT, PART, PART_COUNT, PHASE, clamp, wrapAngle } from '../../shared/constants.js';
 import { Ground, HOME, MAPS, PADS, padDelivery, padNext } from '../../shared/maps.js';
+import { contact, newContact } from '../../shared/contact.js';
 import { ALSO, FLAG, assemble } from '../../shared/protocol.js';
 import { turn } from '../../shared/rig.js';
 import { WEAPONS, WEAPON_LIST } from '../../shared/weapons.js';
@@ -27,6 +28,7 @@ export class Timeline {
     this.news = []; // what happens in this frame
     this.actors = new Map();
     this.frames = 0;
+    this.contact = newContact(); // what a blow looks like: how people and weapons are drawn while they touch
     this.loose = new Map();
     this.bullets = new Map();
     this.offset = null; // host time minus our clock, for the packets that travelled fastest
@@ -60,6 +62,7 @@ export class Timeline {
     view.map = room.map;
     view.ground = new Ground(MAPS[room.map]);
     this.actors.clear();
+    this.contact = newContact();
     this.loose.clear();
     this.bullets.clear();
     for (const list of ['fighters', 'items', 'shots', 'birds']) view[list].length = 0;
@@ -158,6 +161,7 @@ export class Timeline {
     }
     if (this.actors.size > view.fighters.length + 4) for (const [id, v] of this.actors) if (v.seen !== this.frames) this.actors.delete(id);
     for (const v of view.fighters) this.#gaze(v);
+    contact(this.contact, view.fighters, this.news, view.dt);
     this.#steps(dt);
 
     const me = view.fighters.find((f) => f.me && f.alive);

@@ -5,6 +5,7 @@ import { figure, newFigure } from '../../shared/figure.js';
 import { SKELETON } from '../../shared/skeleton.js';
 import { Paint } from './blood/paint.js';
 import { THREE } from './kit.js';
+import { HALVES } from './people/halves.js';
 import { LEVELS, cutsAt, lookNow, loadLook } from './people/load.js';
 import { materials } from './people/material.js';
 import { Rig, rigged } from './people/rig.js';
@@ -35,6 +36,7 @@ const FALLS = ['Head', null, null, 'RightUpperArm', 'RightLowerArm', 'LeftUpperA
   if (!name) return null;
   const root = BY_NAME.get(name);
   const bones = SKELETON.map((b, i) => { for (let k = i; k >= 0; k = SKELETON[k].parent) if (k === root) return true; return false; });
+  for (const b of HALVES) bones.push(bones[b]);
   return { name, root, stays: name === 'Head' ? BY_NAME.get('Neck') : /Upper(Arm|Leg)/.test(name) ? (name.includes('Arm') ? SKELETON[root].parent : 0) : SKELETON[root].parent, bones };
 });
 
@@ -58,6 +60,21 @@ const FRAMES = PARTS.map((p, i) => {
 
 const OUT = new Float64Array(N * 12);
 
+/** The matrix that takes the resting body to where a bone is: from[a...] is the bone, INVERSE[c...] its rest pose turned inside out. */
+function move(m, bone, from, a, c) {
+  const o = bone * 16;
+  for (let r = 0; r < 3; r++) {
+    const x = from[a + r * 3];
+    const y = from[a + r * 3 + 1];
+    const z = from[a + r * 3 + 2];
+    m[o + r] = (x * INVERSE[c] + y * INVERSE[c + 3] + z * INVERSE[c + 6]) * REACH;
+    m[o + 4 + r] = (x * INVERSE[c + 1] + y * INVERSE[c + 4] + z * INVERSE[c + 7]) * REACH;
+    m[o + 8 + r] = (x * INVERSE[c + 2] + y * INVERSE[c + 5] + z * INVERSE[c + 8]) * REACH;
+    m[o + 12 + r] = x * INVERSE[c + 9] + y * INVERSE[c + 10] + z * INVERSE[c + 11] + from[a + 9 + r];
+  }
+  m[o + 15] = 1;
+}
+
 export class PersonView {
   constructor(kit, f, { quality = 'medium', gore = 'real' } = {}) {
     this.id = f.id;
@@ -66,7 +83,7 @@ export class PersonView {
     this.wearer = { color: f.color, hat: f.hat, skin: f.skin, team: f.team };
     this.group = new THREE.Group();
     this.sphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
-    this.rig = new Rig(N);
+    this.rig = new Rig(N + HALVES.length);
     this.state = newFigure();
     this.state.blink = 2 + ((f.id * 0.618) % 1) * 2.5; // whoever arrives together does not blink together
     this.far = FAR[quality] || FAR.medium;
@@ -128,17 +145,12 @@ export class PersonView {
     figure(f, OUT, this.state, view.dt, view.ground);
     ease(OUT, f.off);
     const m = this.rig.boneMatrices;
-    for (let b = 0, o = 0, a = 0; b < N; b++, o += 16, a += 12) {
-      for (let r = 0; r < 3; r++) {
-        const x = OUT[a + r * 3];
-        const y = OUT[a + r * 3 + 1];
-        const z = OUT[a + r * 3 + 2];
-        m[o + r] = (x * INVERSE[a] + y * INVERSE[a + 3] + z * INVERSE[a + 6]) * REACH;
-        m[o + 4 + r] = (x * INVERSE[a + 1] + y * INVERSE[a + 4] + z * INVERSE[a + 7]) * REACH;
-        m[o + 8 + r] = (x * INVERSE[a + 2] + y * INVERSE[a + 5] + z * INVERSE[a + 8]) * REACH;
-        m[o + 12 + r] = x * INVERSE[a + 9] + y * INVERSE[a + 10] + z * INVERSE[a + 11] + OUT[a + 9 + r];
-      }
-      m[o + 15] = 1;
+    for (let b = 0; b < N; b++) move(m, b, OUT, b * 12, b * 12);
+    // The lower halves of long bones: on their bone, or bent away from it.
+    const { halves } = this.state;
+    for (let h = 0; h < HALVES.length; h++) {
+      if (f.feel?.bend[h] >= 0.01) move(m, N + h, halves, h * 12, HALVES[h] * 12);
+      else move(m, N + h, OUT, HALVES[h] * 12, HALVES[h] * 12);
     }
     this.rig.boneTexture.needsUpdate = true;
     if (f.protect) this.tied = 0; // back on their feet

@@ -1,6 +1,7 @@
 // What check.mjs plays through in JavaScript and in Luau. Written like everything in shared/, and translated like it.
 import { Reader } from '../../shared/bytes.js';
 import { PART_COUNT } from '../../shared/constants.js';
+import { contact, newContact } from '../../shared/contact.js';
 import { BONES, figure, newFigure } from '../../shared/figure.js';
 import { BODY, STEPS, bestKnown, bodySum, countsFor, craftOf, doesAt, again, knowing, meeting, standing, train, whyNotTrain } from '../../shared/grind.js';
 import { KNIFE, THINGS, choose, due, fitLife, goalsOf, newLife, offerOf, perksOf, polish, settle, streetOf, worthOf } from '../../shared/life.js';
@@ -146,17 +147,18 @@ export function packets({ map, arms, level, count, seconds }) {
   return told;
 }
 
-/** How everybody in a fight stands, down to the fingers: what the page draws, and what Roblox has to. */
+/** How everybody in a fight stands and takes a blow, down to the fingers: what the page draws, and what Roblox has to. */
 export function poses({ map, arms, count, seconds }) {
   const seats = [];
   for (let i = 0; i < count; i++) seats.push({ id: i + 1, team: -1, bot: 3, kit: [1, 1, 1, 1] });
   const match = new Match({ mode: 'last', map, arms, kit: 'none', seats });
   const states = seats.map(() => newFigure());
+  const touch = newContact();
   const out = new Float64Array(BONES * 12);
   const told = [];
   for (let t = 0; t < seconds * 60; t++) {
     match.step();
-    match.sim.fighters.forEach((f, n) => {
+    const all = match.sim.fighters.map((f) => {
       const pos = [];
       const rot = [];
       for (let i = 0; i < PART_COUNT; i++) {
@@ -165,12 +167,17 @@ export function poses({ map, arms, count, seconds }) {
         rot.push(b.qx, b.qy, b.qz, b.qw);
       }
       const phase = f.act ? f.act.phase : '';
-      const seen = {
-        id: f.id, pos, rot, off: f.off, blood: f.blood, stamina: f.stamina, w: f.w.id, wp: f.wp, wq: f.wq, slide: f.slide, hand: f.hand, alive: f.alive, down: f.limp > 0, stun: f.stun > 0,
+      return {
+        id: f.id, pos, rot, off: f.off, blood: f.blood, stamina: f.stamina, w: f.w.id, wp: [f.wp[0], f.wp[1], f.wp[2]], wq: [f.wq[0], f.wq[1], f.wq[2], f.wq[3]], slide: f.slide, hand: f.hand, alive: f.alive, down: f.limp > 0, stun: f.stun > 0,
         guard: f.guard, strike: phase === 'strike', windup: phase === 'windup', butt: false, kick: f.kicking, aiding: f.job !== null, gush: f.inj.gush, look: f.look,
+        duck: f.duck > 0, stoop: false, running: false, yaw: f.yaw, wounds: f.inj.wounds, mended: f.inj.mended, hurt: null, feel: null,
       };
+    });
+    contact(touch, all, match.events, 1 / 60);
+    all.forEach((seen, n) => {
       figure(seen, out, states[n], 1 / 60, match.sim.ground);
-      if (t % 20 !== 0) return;
+      // Whoever has just been hit more often: that is where it can go wrong.
+      if (t % (seen.feel.shut > 0 ? 7 : 20) !== 0) return;
       for (let i = 0; i < BONES * 12; i++) told.push(out[i]);
       for (let i = 0; i < 10; i++) told.push(states[n].face[i]);
     });

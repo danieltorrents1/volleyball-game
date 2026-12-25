@@ -8,7 +8,7 @@
 // Limbs run along their own -y axis, +z is the front (for hands and fingers the side of the thumb): see skeleton.js.
 import { ANKLE, HAND, PART, PARTS, clamp, smooth, wrapAngle } from './constants.js';
 import { EASY, FIST, GRIPS, thumb, wrap } from './grip.js';
-import { add, cross, dot, len, mad, mix, norm, qBasis, qConj, qMix, qMul, qRot, qYZ, set, setQ, sub } from './math3.js';
+import { add, cross, dot, len, mad, mix, norm, qBasis, qConj, qFromTo, qMix, qMul, qRot, qYZ, set, setQ, sub } from './math3.js';
 import { SKELETON } from './skeleton.js';
 import { WEAPON_LIST } from './weapons.js';
 
@@ -154,6 +154,7 @@ const LEGS = [1, -1].map((side) => {
     upper: plan(`${name}UpperLeg`, sub(hip, knee), FRONT),
     lower: plan(`${name}LowerLeg`, sub(knee, ankle), FRONT),
     foot: plan(`${name}Foot`, UP, FRONT),
+    half: side > 0 ? 4 : 6,
     l1: len(sub(knee, hip)),
     l2: len(sub(ankle, knee)),
   };
@@ -198,6 +199,11 @@ export const newFigure = () => ({
   blink: 1.5,
   blood: 0,
   wince: 0,
+  /**
+   * The lower half of every long bone, as twelve numbers each: right arm, left arm, right leg, left leg, of each the upper bone first. They are
+   * the same as those of the bone itself until it is broken: a mesh that hangs everything below the middle of the bone on its half bends there.
+   */
+  halves: new Float64Array(8 * 12),
   /** For the test benches: for each arm the wrist (up and down, sideways), how far it fell short, the turn of the forearm; then how askew the weapon sits in each hand. */
   told: new Float64Array(10),
 });
@@ -312,7 +318,7 @@ export function figure(f, out, s = null, dt = 0, ground = null) {
   partQ(f, PART.PELVIS, QP0);
   partQ(f, PART.CHEST, QC);
   trunk(f, out);
-  for (let k = 0; k < 2; k++) leg(f, out, me.feet[k], LEGS[k], dt, ground, me.fresh);
+  for (let k = 0; k < 2; k++) leg(f, out, me, me.feet[k], LEGS[k], dt, ground, me.fresh);
   for (let k = 0; k < 2; k++) arm(f, out, me, k, dt);
   face(f, me, dt);
   for (const r of RIDERS) ride(out, r, me.face);
@@ -394,7 +400,7 @@ const QS = [0, 0, 0, 1];
 const PLAY = 0.02; // metres and radians that a planted foot stays where it is although the leg above it sways
 const SWAY = 0.16;
 
-function leg(f, out, foot, L, dt, ground, fresh) {
+function leg(f, out, me, foot, L, dt, ground, fresh) {
   const { thigh, shin } = L;
   partQ(f, thigh, QT);
   partQ(f, shin, QS);
@@ -435,10 +441,14 @@ function leg(f, out, foot, L, dt, ground, fresh) {
     swing(foot.knee, V, dt, fresh);
     reach(HIP, FOOT, L.l1, L.l2, V, KNEE);
     sub(HIP, KNEE, V);
-    put(out, L.upper, axes(V, cross(V, HINGE, FRONTS), Q), HIP);
+    cross(V, HINGE, FRONTS);
+    if (!broken(f, out, me, L.half, L.upper, HIP, KNEE, L.l1, FRONTS)) put(out, L.upper, axes(V, FRONTS, Q), HIP);
     sub(KNEE, FOOT, V);
-    put(out, L.lower, axes(V, cross(V, HINGE, FRONTS), Q), KNEE);
+    cross(V, HINGE, FRONTS);
+    if (!broken(f, out, me, L.half + 1, L.lower, KNEE, FOOT, L.l2, FRONTS)) put(out, L.lower, axes(V, FRONTS, Q), KNEE);
   }
+  whole(f, out, me, L.half, L.upper);
+  whole(f, out, me, L.half + 1, L.lower);
   // Up: the floor's normal or the shin. Forward: the way the shin faces.
   qRot(QS, UP, V);
   mix(V, TOP, flat, TOP);
@@ -454,6 +464,42 @@ function leg(f, out, foot, L, dt, ground, fresh) {
   put(out, L.foot, qMul(QS, turnTo(foot.q, QT, fresh ? 9 : 20 * dt), Q), FOOT);
 }
 const FRONTS = [0, 0, 0];
+
+// ---------------------------------------------------------------- broken bones
+
+const M = [0, 0, 0];
+const Y1 = [0, 0, 0];
+const Y2 = [0, 0, 0];
+const TOP2 = [0, 0, 0];
+/**
+ * Draws bone b, from joint a to joint c, bent in its middle if it is broken, and says whether it is. How far and to which side is told by
+ * shared/contact.js (f.feel). z: where the front of the limb looks. Afterwards Y2 runs from the lower joint up its half.
+ */
+function broken(f, out, me, half, b, a, c, l, z) {
+  const bend = f.feel ? f.feel.bend[half] : 0;
+  if (bend < 0.01) return false;
+  const { side } = f.feel;
+  sub(a, c, Y1);
+  norm(Y1, Y1, UP);
+  set(M, side[half * 3], side[half * 3 + 1], side[half * 3 + 2]);
+  mad(M, Y1, -dot(M, Y1), M);
+  norm(M, M, FRONT);
+  const co = Math.cos(bend / 2);
+  const si = Math.sin(bend / 2);
+  set(Y2, Y1[0] * co + M[0] * si, Y1[1] * co + M[1] * si, Y1[2] * co + M[2] * si);
+  set(Y1, Y1[0] * co - M[0] * si, Y1[1] * co - M[1] * si, Y1[2] * co - M[2] * si);
+  put(out, b, axes(Y1, z, QB), a);
+  mad(c, Y2, l, TOP2);
+  qMul(axes(Y2, z, QB), FIX[b], QB);
+  write(me.halves, half, QB, TOP2);
+  return true;
+}
+const QB = [0, 0, 0, 1];
+/** A bone in one piece: its lower half is where it is. */
+function whole(f, out, me, half, b) {
+  if (f.feel && f.feel.bend[half] >= 0.01) return;
+  for (let i = 0; i < 12; i++) me.halves[half * 12 + i] = out[b * 12 + i];
+}
 
 /** Keeps in `knee` which way a knee points, and lets it go round the leg to where it should be, never through it. */
 function swing(knee, pole, dt, fresh) {
@@ -565,7 +611,7 @@ function arm(f, out, me, k, dt) {
   let grip = f.w > 0 && !cut ? GRIPS[w.key][main ? 0 : 1] : null;
   if (grip && !main) {
     // Only if the arm really is there: with some play, so that it does not let go and grab again all the time.
-    if (f.hand === 0 || !f.alive) grip = null;
+    if (f.hand === 0 || !f.alive || (f.feel && f.feel.press[k] > 0.12)) grip = null; // a hand on its way to a wound has let go
     else {
       qRot(f.wq, FRONT, V);
       let z = w.grip2 ?? 0;
@@ -578,12 +624,19 @@ function arm(f, out, me, k, dt) {
   }
   h.both = grip && !main ? 1 : 0;
   const awake = f.alive && !f.down;
-  const doing = grip ? HOLD : cut || !awake ? LIMP : f.aiding && !main ? PRESS : f.w === 0 && !f.stun ? CLENCH : FREE;
+  const { feel } = f;
+  const sore = feel ? feel.press[k] : 0; // how far it is on its way to a wound
+  const hangs = feel && feel.bend[k * 2] + feel.bend[k * 2 + 1] > 0.05; // nobody closes the fist of a broken arm
+  const doing = grip ? HOLD : cut || !awake || hangs ? LIMP : sore > 0.35 || (f.aiding && !main) ? PRESS : f.w === 0 && !f.stun && sore === 0 ? CLENCH : FREE;
 
   if (cut) {
     // What has come off, and what is left of the arm, keeps the shape it had.
     put(out, A.upper, QU, onPart(f, A.arm, QU, PARTS[A.arm].toJoint, S));
     put(out, A.lower, qMul(QF, twist(h.q, A, 0.5), QW), onPart(f, A.fore, QF, PARTS[A.fore].toJoint, E));
+    for (let i = 0; i < 12; i++) {
+      me.halves[k * 24 + i] = out[A.upper * 12 + i];
+      me.halves[k * 24 + 12 + i] = out[A.lower * 12 + i];
+    }
     qMul(QF, h.q, QHAND);
     onPart(f, A.fore, QF, h.p, G);
     set(V, (A.kp + PALM) * side, A.ky + 0.02, A.kz);
@@ -660,7 +713,9 @@ function arm(f, out, me, k, dt) {
 
   // The arm itself: the elbow is a hinge, the forearm turns half way with the hand.
   sub(S, E, V);
-  put(out, A.upper, axes(V, cross(HINGE, V, FRONTS), QW), S);
+  cross(HINGE, V, FRONTS);
+  if (!broken(f, out, me, k * 2, A.upper, S, E, A.l1, FRONTS)) put(out, A.upper, axes(V, FRONTS, QW), S);
+  whole(f, out, me, k * 2, A.upper);
   cross(HINGE, EL, FRONTS);
   // Beyond what a forearm can do it gives way again, so that it never jumps from one side to the other.
   const much = Math.abs(h.roll);
@@ -668,7 +723,11 @@ function arm(f, out, me, k, dt) {
   cross(EL, FRONTS, RX);
   set(V, FRONTS[0] * Math.cos(half) + RX[0] * Math.sin(half), FRONTS[1] * Math.cos(half) + RX[1] * Math.sin(half), FRONTS[2] * Math.cos(half) + RX[2] * Math.sin(half));
   mad(W, EL, A.l2, E);
-  put(out, A.lower, axes(EL, V, QW), E);
+  if (broken(f, out, me, k * 2 + 1, A.lower, E, W, A.l2, V)) {
+    // A hand that holds nothing hangs from the break.
+    if (!grip) qMul(qFromTo(EL, Y2, QW), QHAND, QHAND);
+  } else put(out, A.lower, axes(EL, V, QW), E);
+  whole(f, out, me, k * 2 + 1, A.lower);
 
   shape(f, A, h, grip, doing, dt, me.fresh);
   fingers(out, A, h, W, QHAND);
@@ -766,7 +825,7 @@ function collar(f, out, A, off, me) {
   // The upper arm's direction in the chest's space.
   qRot(QU, DOWN, V);
   qRot(qConj(QC, QL), V, V);
-  const lift = off ? -0.05 : clamp((V[1] + 0.55) * 0.24, 0, 0.3) + (f.alive ? 0.012 * Math.sin(me.time * (f.stamina < 25 ? 6.5 : 2.4)) : -0.04);
+  const lift = off ? -0.05 : clamp((V[1] + 0.55) * 0.24, 0, 0.3) + (f.feel ? f.feel.shrug * 0.13 : 0) + (f.alive ? 0.012 * Math.sin(me.time * (f.stamina < 25 ? 6.5 : 2.4)) : -0.04);
   const push = off ? 0 : clamp(V[2] * 0.2 - 0.04, -0.12, 0.17);
   // Push turns about the vertical, lift about the axis that runs to the front.
   const a = push * A.side * 0.5;
@@ -868,7 +927,9 @@ function loose(f, A, doing, me) {
   if (doing === PRESS) {
     // Flat on the wound: the palm looks at the body.
     const i = G[1] > f.pos[PART.PELVIS * 3 + 1] - 0.1 ? (G[1] > f.pos[PART.HEAD * 3 + 1] - 0.22 ? PART.HEAD : PART.CHEST) : PART.THIGH_R;
-    set(V, f.pos[i * 3] - G[0], (f.pos[i * 3 + 1] - G[1]) * 0.3, f.pos[i * 3 + 2] - G[2]);
+    const hand = side > 0 ? 0 : 1;
+    if (f.feel && f.feel.press[hand] > 0) set(V, f.feel.palm[hand][0], f.feel.palm[hand][1], f.feel.palm[hand][2]);
+    else set(V, f.pos[i * 3] - G[0], (f.pos[i * 3 + 1] - G[1]) * 0.3, f.pos[i * 3 + 2] - G[2]);
     // z = palm x wrist, for the right hand
     cross(V, EL, P);
     if (len(P) > 0.02) set(Z, P[0] * side, P[1] * side, P[2] * side);
@@ -944,7 +1005,8 @@ function shape(f, A, h, grip, doing, dt, fresh) {
   // Quickly, but no joint faster than a hand can.
   const e = fresh ? 1 : 1 - Math.exp(-quick * dt);
   const most = fresh ? 9 : 18 * dt;
-  for (let i = 0; i < 12; i++) h.bend[i] += clamp((BEND[i] - h.bend[i]) * e, -most, most);
+  // A hand that loses its strength lets go one finger after the other, the little one first.
+  for (let i = 0; i < 12; i++) h.bend[i] += clamp((BEND[i] - h.bend[i]) * (doing === LIMP && !fresh ? 1 - Math.exp(-(4 + 4 * Math.floor(i / 3)) * dt) : e), -most, most);
   set(SIDE, THUMB[9], THUMB[10], THUMB[11]);
   for (let i = 0; i < 3; i++) {
     const o = i * 3;
@@ -1038,7 +1100,8 @@ function face(f, me, dt) {
   me.blood = f.blood;
   me.wince = Math.max(0, me.wince - dt);
   const effort = f.strike || f.butt ? 1 : f.windup ? 0.55 : f.guard ? 0.35 : 0;
-  const pain = me.wince > 0 ? 1 : f.gush ? 0.55 : f.blood < 35 ? 0.35 : 0;
+  // What hurts stays in the face for as long as it hurts: shared/contact.js adds it up.
+  const pain = Math.max(me.wince > 0 ? 1 : 0, f.feel ? f.feel.pain : f.gush ? 0.55 : f.blood < 35 ? 0.35 : 0);
   const tired = f.stamina < 25 ? 1 - f.stamina / 25 : 0;
   LOOKS[5] = Math.max(effort * 0.9, awake ? 0.25 : 0) * (1 - pain * 0.5);
   LOOKS[6] = awake ? pain : 0;
@@ -1061,10 +1124,21 @@ function face(f, me, dt) {
     LOOKS[8] = 0.4;
     shut = Math.max(shut, 0.3);
   }
+  let dazed = 0;
+  if (f.feel && awake) {
+    shut = Math.max(shut, f.feel.shut);
+    // Hit on the head they look past everything for a while.
+    dazed = f.feel.dazed;
+    LOOKS[0] += (0.42 * Math.sin(me.time * 4.1 + f.id) - LOOKS[0]) * dazed;
+    LOOKS[1] += (0.22 - LOOKS[1]) * dazed;
+    LOOKS[8] = Math.max(LOOKS[8], 0.55 * dazed);
+    shut = Math.max(shut, 0.36 * dazed);
+  }
   LOOKS[2] = shut;
   LOOKS[3] = shut;
   const e = me.fresh ? 1 : 1 - Math.exp(-20 * dt);
-  for (let i = 0; i < 10; i++) now[i] += (LOOKS[i] - now[i]) * e;
+  const eyes = me.fresh ? 1 : 1 - Math.exp(-(20 - 14 * dazed) * dt);
+  for (let i = 0; i < 10; i++) now[i] += (LOOKS[i] - now[i]) * (i < 2 ? eyes : e);
   // Blinking: at its own pace, faster in a fight. The gaps follow from the time, so that everybody sees the same.
   me.blink -= dt;
   if (me.blink < 0) me.blink = 2.2 + 1.7 * Math.sin(me.time * 7.3 + f.id * 2.1);

@@ -3,6 +3,7 @@
 import { HATS } from '../../../shared/constants.js';
 import { SKELETON } from '../../../shared/skeleton.js';
 import { THREE } from '../kit.js';
+import { halve } from './halves.js';
 
 const KIND = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5126: Float32Array };
 const WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
@@ -96,6 +97,7 @@ async function read(key, buffer, small) {
   const { POSITION, NORMAL, TEXCOORD_0, JOINTS_0, WEIGHTS_0 } = meshes[0].attributes;
   const attribute = (id, wide, normalized) => new THREE.BufferAttribute(raw(id), wide, normalized);
   const attributes = { position: attribute(POSITION, 4, true), normal: attribute(NORMAL, 4, true), uv: attribute(TEXCOORD_0, 2, true), skinIndex: attribute(JOINTS_0, 4, false), skinWeight: attribute(WEIGHTS_0, 4, true) };
+  halve(attributes.position.array, 2 / 32767, attributes.skinIndex.array, attributes.skinWeight.array);
 
   const sizes = meshes.slice(0, LEVELS).map((p) => raw(p.indices));
   const index = new Uint16Array(sizes.reduce((s, l) => s + l.length, 0));

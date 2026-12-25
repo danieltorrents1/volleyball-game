@@ -5,7 +5,8 @@
 // Who hits whom is decided in sim.js, what that does to a body in injury.js; the shapes of the moves come from pose.js.
 import { BTN, GRAVITY, HAND, PART, PARTS, PART_COUNT, TARGETS, clamp, lerp, smooth, wrapAngle } from './constants.js';
 import { PUNCHES, WEAPONS, blowOf, lever } from './weapons.js';
-import { AID, HYPE, Injuries, REGION_OF, condition } from './injury.js';
+import { AID, HYPE, Injuries, REGION_OF, WOUND, condition } from './injury.js';
+import { brace, crumple, sink } from './fall.js';
 import { CARE, craftOf, noPerks } from './grind.js';
 import { GAIT, armOf, besideOf, carriage, dutyOf, frontOf, gazeAt, heelOf, newArm, newCarriage, paceOf, poise, runs, strideOf, swingOf, weightAt } from './gait.js';
 import { meant, newIntent } from './intent.js';
@@ -189,6 +190,8 @@ export class Fighter {
 
     this.alive = true;
     this.dead = 0; // seconds since death
+    this.sinking = 9; // seconds since strength began to leave them, and where they fall: see fall.js
+    this.falls = [0, 1];
     this.blood = 100;
     this.stamina = STAMINA.max;
     this.staminaWait = 0;
@@ -743,7 +746,17 @@ export class Fighter {
 
   /** Beaten, but not dead: on the floor for `t` seconds at most, until fighter `by` has made up their mind. */
   yield(by, t) {
+    const up = this.limp <= 0;
     this.knockDown(t);
+    if (up) {
+      // Away from whoever has beaten them, onto their back.
+      const v = this.sim.fighters.find((o) => o.id === by);
+      const x = v ? this.parts[PART.PELVIS].x - v.parts[PART.PELVIS].x : 0;
+      const z = v ? this.parts[PART.PELVIS].z - v.parts[PART.PELVIS].z : 0;
+      const l = Math.hypot(x, z);
+      if (l > 0.01) crumple(this, [x / l, 0, z / l], 5);
+      else crumple(this, STILL, 0);
+    }
     this.floor = t;
     this.mercy = by;
     this.blood = 1;
@@ -804,6 +817,7 @@ export class Fighter {
   }
 
   die() {
+    const up = this.limp <= 0;
     this.alive = false;
     this.blood = 0;
     this.act = null;
@@ -814,6 +828,7 @@ export class Fighter {
     this.hyped = 0;
     this.#stand();
     this.#goLimp();
+    if (up) crumple(this, STILL, 0);
     for (const b of this.parts) b.ghost = true;
   }
 
@@ -849,6 +864,7 @@ export class Fighter {
     if (this.sim.open) this.#soak(dt);
     if (!this.alive) {
       this.dead += dt;
+      sink(this, dt);
       this.last = this.input.buttons;
       return;
     }
@@ -962,6 +978,7 @@ export class Fighter {
 
   #floored(dt) {
     const b = this.pelvis;
+    if (!sink(this, dt)) brace(this, dt);
     const slow = Math.hypot(b.vx - this.ground.vx, b.vy - this.ground.vy, b.vz - this.ground.vz) < 2.2;
     if (this.limp > dt) this.limp -= dt;
     else if ((slow && this.grounded) || this.limp < -2) {
@@ -3074,7 +3091,10 @@ export class Fighter {
         const sore = this.parts[SORE[Math.max(this.job.region, 0)]];
         set(V8, sore.x + fr.f[0] * 0.15 - S2[0], sore.y + (this.job.region <= 0 ? 0.12 : 0) - S2[1], sore.z + fr.f[2] * 0.15 - S2[2]);
       } else if (dangling >= 1) {
-        set(V8, fr.r[0] * other * 0.06, -0.5, fr.r[2] * other * 0.06);
+        // A broken arm is pressed to the side. One without its tendons hangs.
+        const bone = this.inj.wounds & ~this.inj.mended & (other > 0 ? WOUND.BONE_ARM_R : WOUND.BONE_ARM_L);
+        if (bone) set(V8, fr.f[0] * 0.2 - fr.r[0] * other * 0.02, -0.41, fr.f[2] * 0.2 - fr.r[2] * other * 0.02);
+        else set(V8, fr.r[0] * other * 0.05, -0.57, fr.r[2] * other * 0.05);
       } else {
         freeHand(w, fr, other, fling, V8);
         if (w.kind === 'fists' && side && this.stun <= 0 && (!act || act.punch || act.kind === 'cock')) set(V8, ...readyHold(w, fr, aim, other, HOLD_A).h);
@@ -3274,6 +3294,7 @@ const Q4 = [0, 0, 0, 1];
 const Q5 = [0, 0, 0, 1];
 const QA = [0, 0, 0, 1];
 const QB = [0, 0, 0, 1];
+const STILL = [0, 0, 0]; // no blow from anywhere
 const V1 = [0, 0, 0];
 const V2 = [0, 0, 0];
 const V3 = [0, 0, 0];
