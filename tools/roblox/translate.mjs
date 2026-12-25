@@ -458,6 +458,9 @@ class Writer {
     if (update.type === 'UpdateExpression' && update.argument.name === name) step = update.operator === '++' ? 1 : -1;
     if (update.type === 'AssignmentExpression' && update.left.name === name && /^[-+]=$/.test(update.operator) && update.right.type === 'Literal') step = update.operator === '+=' ? update.right.value : -update.right.value;
     if (step === null || step > 0 !== (test.operator[0] === '<')) return false;
+    // Below, `<` becomes `<=` one less. That only holds in whole numbers; anything else stays the loop it is.
+    const half = (m) => (m.type === 'Literal' ? !Number.isInteger(m.value) : m.type === 'BinaryExpression' && (m.operator === '/' || half(m.left) || half(m.right)));
+    if (!Number.isInteger(step) || half(d.init) || half(test.right)) return false;
     if (/length|\(/.test(this.text.slice(test.right.start, test.right.end)) && !this.steady(test.right, body)) return false;
     let calm = true;
     const limits = new Set();

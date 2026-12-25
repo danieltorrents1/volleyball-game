@@ -38,7 +38,6 @@ After that: `play` (somebody plays all of it hard and mends it).
   `offerOf(life, 1)` can repeat something that is on offer now; somebody who joined by code and reloads has to type the code again.
 - A new picture quality needs a restart of the page (button "Use it now"). Some help pages scroll at 1366 x 768. The wardrobe scrolls on small phones.
 - `VALUE` in `shared/bots.js` still ranks axe and sword highest, though all weapons are level. Bots choose their armour in `Bot.kitFor` without much thought.
-- `tools/roblox/translate.mjs` does not refuse a loop whose step is no whole number (Luau counts those differently).
 - Never tried: changing the enemy with wheel and Q/Tab against a person, the prompt for first aid, a real gamepad.
 
 ## Onto your own PC
