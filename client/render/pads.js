@@ -1,7 +1,7 @@
-// Weapon pads, tea, and the mark on whatever Grab would take.
+// Weapon pads, doners, and the mark on whatever Grab would take.
 //
 // However many pads an arena has, three things draw all of it:
-//   solids   plinths, waiting weapons, cups of tea, the arrow: one skinned mesh and its outline. Every object hangs on
+//   solids   plinths, waiting weapons, doners, the arrow: one skinned mesh and its outline. Every object hangs on
 //            a bone of its own, and the buffers are refilled only when something is delivered or taken
 //   ghosts   what comes next, as a small line drawing in light. The same trick, drawn three times: depth, fill, lines
 //   lights   rings, beams, steam and marks: flat panels in one small mesh, with the drawing done in the shader
@@ -14,7 +14,7 @@ import { WEAPON_LIST } from '../../shared/weapons.js';
 const REACH = 1.35; // how far Grab reaches: the same rule as reachable() in shared/sim.js
 
 /**
- * The three kinds of pad.
+ * The three kinds of pad. `tea` is the old name of the doner: the view and the maps still call it that.
  *   r       radius of the plinth        ring    [half size of the countdown's panel, its height above the floor]
  *   hover   height of what is on offer  show    how large a weapon is shown, in metres from its middle to its end
  *   beam    [half width, height] of the light that says something is waiting
@@ -34,88 +34,145 @@ const COMING = { size: 0.19, high: 0.27, aside: [0.2, 1.5], solid: [0.5, 0.45], 
 /** With somebody standing on the pad the weapon ducks to their knees, or it would seem to be in their hands. */
 const DUCK = { near: 0.3, hover: 0.34, size: 0.62, glow: 0.45 }; // near: metres beyond the edge of the plinth
 const LENS = [0.8, 1.7]; // metres from the camera: nearer than the first nothing hangs in the way, beyond the second all of it
-const CUP = 0.2; // half the width of a cup of tea
+const CUP = 0.2; // half the height of a doner
 const GOLD = new THREE.Color('#ffd23c');
 const WHITE = new THREE.Color('#ffffff');
 
 // ------------------------------------------------------------------------------------------------
 // Shapes. Fronts face +z.
 
-const BRASS = '#d9a03a';
-const BRASS_HI = '#ffdf86';
-const IRON = '#454b60';
+const ZINC = '#7f8aa0';
+const ZINC_HI = '#dfe6f0';
+const IRON = '#3f4559';
+const INK = '#15131d';
+const SIGN = '#f4f1e8';
+const RED = '#d8232a';
 const HEART = [[0, -0.5], [0.34, -0.14], [0.5, 0.1], [0.47, 0.32], [0.3, 0.44], [0.12, 0.4], [0, 0.24], [-0.12, 0.4], [-0.3, 0.44], [-0.47, 0.32], [-0.5, 0.1], [-0.34, -0.14]];
 const FLAT = [-Math.PI / 2, 0, 0]; // lays a slab on its back
 
-/** A coal-hole cover, as set in every old London pavement, with a brass rim and a groove for the countdown. */
-function sidePlinth(b) {
-  b.lathe([[0.36, 0], [0.363, 0.012], [0.348, 0.031], [0.326, 0.036], [0.314, 0.022]], BRASS, { seg: 28, to: BRASS_HI });
-  b.disc(0.32, '#1d1a26', { p: [0, 0.022, 0], seg: 28 });
-  b.lathe([[0.236, 0.02], [0.236, 0.032], [0.226, 0.038], [0, 0.038]], IRON, { seg: 28, to: '#68708a', ink: false });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU;
-    b.box(0.03, 0.006, 0.105, '#8b94ab', { p: [Math.sin(a) * 0.125, 0.0395, Math.cos(a) * 0.125], r: [0, a, 0], bevel: 0.0025, ink: false });
-    b.cyl(0.012, 0.015, 0.006, BRASS_HI, { p: [Math.sin(a + 0.39) * 0.195, 0.041, Math.cos(a + 0.39) * 0.195], seg: 6, ink: false });
-  }
-  b.cyl(0.046, 0.054, 0.007, BRASS_HI, { p: [0, 0.0415, 0], seg: 12, ink: false });
+/** Flat shape lying at height y, given as [x, z] seen from above, turned by `a` round the middle. */
+function chalk(b, points, y, color, a = 0, glow = 0) {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const at = ([x, z]) => [x * c + z * s, y, z * c - x * s];
+  let area = 0;
+  points.forEach(([x, z], i) => {
+    const [u, v] = points[(i + 1) % points.length];
+    area += x * v - u * z;
+  });
+  const list = (area > 0 ? [...points].reverse() : points).map(at);
+  fan(b, [0, 1, 2].map((k) => list.reduce((sum, p) => sum + p[k], 0) / list.length), list, color, glow);
 }
 
-/** Red enamel on a gilt octagon, with a crown. Only what is worth fighting for arrives here. */
+/** A drain cover: cast iron with a chequered tread, a groove for the countdown, and arrows somebody has sprayed on it. */
+function sidePlinth(b) {
+  b.lathe([[0.36, 0], [0.363, 0.012], [0.348, 0.031], [0.326, 0.036], [0.314, 0.022]], ZINC, { seg: 28, to: ZINC_HI });
+  b.disc(0.32, '#1d1a26', { p: [0, 0.022, 0], seg: 28 });
+  b.lathe([[0.236, 0.02], [0.236, 0.032], [0.226, 0.038], [0, 0.038]], IRON, { seg: 28, to: '#5b6479', ink: false });
+  // The tread: short bars, every other one the other way.
+  for (let i = -3; i <= 3; i++) {
+    for (let j = -3; j <= 3; j++) {
+      const [x, z] = [i * 0.058, j * 0.058];
+      if (Math.hypot(x, z) > 0.2) continue;
+      b.box(0.044, 0.006, 0.014, '#8b94ab', { p: [x, 0.0395, z], r: [0, (i + j) % 2 ? 0.785 : -0.785, 0], bevel: 0.0025, ink: false });
+    }
+  }
+  for (const s of [1, -1]) b.box(0.03, 0.003, 0.05, INK, { p: [s * 0.195, 0.0395, 0], bevel: 0, ink: false }); // where the lifting key goes
+  for (let i = 0; i < 3; i++) {
+    const wobble = [0.004, -0.006, 0.003][i];
+    chalk(b, [[0, -0.05], [0.058 + wobble, -0.118], [0.022, -0.112], [0.02 + wobble, -0.205], [-0.02, -0.2 + wobble], [-0.022, -0.112], [-0.058, -0.114 + wobble]], 0.0445, i ? '#ff4f9a' : '#38e0b0', (i / 3) * TAU + 0.12, 0.25);
+  }
+}
+
+/** The lid of a knife bin, such as the council puts up: a red octagon, two crossed blades, a rim nobody can miss. */
 function powerPlinth(b) {
   const eight = { seg: 8, flat: true, r: [0, Math.PI / 8, 0] };
-  b.lathe([[0.458, 0], [0.462, 0.012], [0.446, 0.024], [0.43, 0.024]], BRASS, { ...eight, to: BRASS_HI });
-  b.cyl(0.432, 0.432, 0.01, '#b01d28', { ...eight, p: [0, 0.023, 0], ink: false });
-  b.lathe([[0.415, 0.026], [0.413, 0.038], [0.406, 0.043], [0.399, 0.036], [0.399, 0.03]], BRASS_HI, { seg: 28, ink: false });
+  b.lathe([[0.458, 0], [0.462, 0.012], [0.446, 0.026], [0.4, 0.026]], INK, { ...eight, to: '#3a374a' });
+  // Hazard stripes round the outside.
+  for (let i = 0; i < 24; i++) {
+    const on = (a, r) => {
+      const side = ((a + TAU / 16) % (TAU / 8)) - TAU / 16;
+      const l = (r * Math.cos(Math.PI / 8)) / Math.cos(side); // follows the eight straight sides
+      return [Math.sin(a) * l, Math.cos(a) * l];
+    };
+    const a = (i / 24) * TAU;
+    chalk(b, [on(a, 0.45), on(a + TAU / 48, 0.45), on(a + TAU / 48 + 0.05, 0.405), on(a + 0.05, 0.405)], 0.0285, '#ffcf2e', 0, 0.15);
+  }
+  b.lathe([[0.415, 0.026], [0.413, 0.038], [0.406, 0.043], [0.399, 0.036], [0.399, 0.03]], ZINC_HI, { seg: 28, ink: false });
   b.disc(0.402, '#241019', { p: [0, 0.0305, 0], seg: 28 });
-  b.lathe([[0.302, 0.03], [0.3, 0.04], [0.29, 0.045], [0.276, 0.041]], BRASS_HI, { seg: 28, ink: false });
-  b.disc(0.28, '#cf2530', { p: [0, 0.0405, 0], seg: 28 });
-  const crown = [[-0.5, -0.4], [0.5, -0.4], [0.62, 0.36], [0.27, 0.02], [0, 0.55], [-0.27, 0.02], [-0.62, 0.36]].map(([x, y]) => [x * 0.27, y * 0.27]);
-  b.slab(crown, 0.007, '#ffc93a', { p: [0, 0.044, 0], r: FLAT, ink: false });
-  for (const [x, y] of [crown[2], crown[4], crown[6]]) b.cyl(0.02, 0.022, 0.008, '#fff3cf', { p: [x, 0.0445, -y], seg: 8, ink: false });
+  b.lathe([[0.302, 0.03], [0.3, 0.04], [0.29, 0.045], [0.276, 0.041]], SIGN, { seg: 28, ink: false });
+  b.disc(0.28, RED, { p: [0, 0.0405, 0], seg: 28 });
+  for (const s of [1, -1]) {
+    const y = s > 0 ? 0.0425 : 0.047;
+    const flip = (list) => list.map(([x, z]) => [x * s, z]);
+    chalk(b, flip([[-0.034, 0.075], [0.044, 0.075], [0.044, -0.13], [0.022, -0.19], [-0.02, -0.232], [-0.034, -0.12]]), y - 0.0008, '#8e141b', s * 0.72);
+    chalk(b, flip([[-0.026, 0.07], [0.036, 0.07], [0.036, -0.126], [0.017, -0.18], [-0.018, -0.214], [-0.026, -0.12]]), y, SIGN, s * 0.72);
+    chalk(b, flip([[-0.022, 0.082], [0.032, 0.082], [0.036, 0.13], [0.03, 0.212], [-0.02, 0.212], [-0.026, 0.13]]), y, INK, s * 0.72);
+  }
   for (let i = 0; i < 8; i++) {
     const a = ((i + 0.5) / 8) * TAU;
-    b.dome(0.017, BRASS_HI, { p: [Math.sin(a) * 0.433, 0.027, Math.cos(a) * 0.433], seg: 7, ink: false });
+    b.dome(0.016, ZINC_HI, { p: [Math.sin(a) * 0.438, 0.026, Math.cos(a) * 0.438], seg: 7, ink: false });
   }
 }
 
-/** A cake stand with a paper doily. */
-function teaStand(b) {
-  b.lathe([[0.3, 0], [0.303, 0.01], [0.29, 0.026], [0.272, 0.03], [0.268, 0.018]], BRASS, { seg: 24, to: BRASS_HI });
+/** A foil tray from the kebab shop, on greaseproof paper. */
+function dinnerStand(b) {
+  b.lathe([[0.3, 0], [0.303, 0.01], [0.29, 0.026], [0.272, 0.03], [0.268, 0.018]], ZINC, { seg: 24, to: ZINC_HI });
   b.disc(0.272, '#14241c', { p: [0, 0.018, 0], seg: 24 });
-  b.lathe([[0.202, 0.016], [0.198, 0.034], [0.12, 0.05], [0.055, 0.075], [0.05, 0.105], [0.19, 0.118], [0.212, 0.13], [0.2, 0.137], [0, 0.137]], '#2d7a4f', { seg: 20, to: '#6fc48b' });
-  const lace = Array.from({ length: 36 }, (_, i) => [Math.cos((i / 36) * TAU) * (i % 2 ? 0.176 : 0.192), Math.sin((i / 36) * TAU) * (i % 2 ? 0.176 : 0.192)]);
-  b.slab(lace, 0.004, '#fbf7ec', { p: [0, 0.139, 0], r: FLAT, ink: false });
+  // Red and white squares, cut round.
+  const N = 6;
+  const S = 0.063;
+  const paper = Array.from({ length: 16 }, (_, i) => [Math.cos((i / 16) * TAU) * (i % 2 ? 0.205 : 0.218), Math.sin((i / 16) * TAU) * (i % 2 ? 0.205 : 0.218)]);
+  b.slab(paper, 0.006, SIGN, { p: [0, 0.026, 0], r: FLAT, ink: false });
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const [x, z] = [(i - 2.5) * S, (j - 2.5) * S];
+    if ((i + j) % 2 === 0 && Math.hypot(x, z) < 0.175) chalk(b, [[x - S / 2, z - S / 2], [x + S / 2, z - S / 2], [x + S / 2, z + S / 2], [x - S / 2, z + S / 2]], 0.0305, RED);
+  }
+  b.lathe([[0.1, 0.03], [0.118, 0.04], [0.16, 0.108], [0.19, 0.114], [0.192, 0.124], [0.156, 0.122], [0.116, 0.058], [0, 0.056]], '#97a2b6', { seg: 18, flat: true, to: '#f1f5fb' });
+  // A few chips, going cold.
+  for (const [x, z, turn, up] of [[0.1, 0.05, 0.4, 0.5], [0.075, 0.09, 1.2, 0.35], [-0.1, 0.06, -0.5, 0.45], [-0.085, -0.07, 2.2, 0.4], [0.06, -0.1, 2.7, 0.5]]) b.box(0.024, 0.024, 0.11, '#e8b13c', { p: [x, 0.092, z], r: [up, turn, 0], bevel: 0.004, to: '#ffdf7e' });
 }
 
-/** A proper mug of tea on a saucer, the bag still in, and a jam biscuit. */
-function cupOfTea(b) {
-  b.lathe([[0, 0], [0.08, 0], [0.158, 0.022], [0.163, 0.03], [0.09, 0.016], [0, 0.016]], '#dfe6f2', { seg: 20, to: '#ffffff' });
-  b.torus(0.158, 0.0045, '#3f63d6', { p: [0, 0.027, 0], r: [Math.PI / 2, 0, 0], seg: 20, tseg: 4, ink: false });
-  const R = 0.113;
-  b.lathe([[0, 0.018], [0.09, 0.018], [0.108, 0.036], [R, 0.08], [R, 0.225], [0.119, 0.234], [0.112, 0.24], [0.102, 0.232], [0.101, 0.205]], '#e4e9f3', { seg: 20, to: '#ffffff' });
-  b.disc(0.103, '#8f4c20', { p: [0, 0.214, 0], seg: 16 });
-  b.torus(0.07, 0.004, '#c98146', { p: [0, 0.2155, 0], r: [Math.PI / 2, 0, 0], arc: 2.2, seg: 8, tseg: 3, ink: false });
-  b.pipe([[0.1, 0.195, 0], [0.155, 0.2, 0], [0.184, 0.155, 0], [0.165, 0.095, 0], [0.1, 0.08, 0]], 0.0165, '#eef2f9', { seg: 12, sides: 7 });
-  // The heart follows the curve of the mug, front and back.
-  for (const turn of [0, Math.PI]) {
-    const on = (x, y) => [Math.sin(x / R + turn) * (R + 0.005), y, Math.cos(x / R + turn) * (R + 0.005)];
-    fan(b, on(0, 0.12), HEART.map(([x, y]) => on(x * 0.118, 0.126 + y * 0.118)), '#e2262e');
-  }
-  b.pipe([[-0.06, 0.215, 0.078], [-0.074, 0.244, 0.096], [-0.08, 0.2, 0.103], [-0.082, 0.165, 0.1]], 0.0028, '#fbf7ec', { seg: 6, sides: 4, ink: false });
-  b.box(0.036, 0.042, 0.007, '#ffd23c', { p: [-0.084, 0.145, 0.098], r: [0, -0.7, 0], bevel: 0 });
-  b.group([0.075, 0.062, 0.135], [-0.45, 0.3, 0], () => {
-    b.cyl(0.05, 0.05, 0.013, '#e9b765', { p: [0, 0, 0.009], r: [Math.PI / 2, 0, 0], seg: 12, to: '#f5d292' });
-    b.cyl(0.05, 0.05, 0.013, '#d79f4c', { p: [0, 0, -0.008], r: [Math.PI / 2, 0, 0], seg: 12 });
-    b.slab(HEART.map(([x, y]) => [x * 0.05, y * 0.05]), 0.006, '#d3202c', { p: [0, 0, 0.0165], ink: false });
+/** A doner, wrapped, with one good bite gone. */
+function doner(b) {
+  b.group([0, -0.035, 0], [0.1, 0, -0.16], () => {
+    /** Turned on a lathe, but with a bite taken out of the rim, as deep as `deep` and with the marks of the teeth. */
+    const bitten = (rows, color, o) => {
+      const g = new THREE.LatheGeometry(rows.map(([r, y]) => new THREE.Vector2(r, y)), 26);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i);
+        const off = Math.abs(Math.atan2(p.getX(i), p.getZ(i)) - 0.55);
+        const gone = off < 0.95 ? 0.075 * Math.min(1, (0.95 - off) * 3.2) + 0.012 * Math.abs(Math.sin(off * 7)) : 0;
+        p.setY(i, y - gone * clamp((y - 0.26) / 0.09, 0, 1));
+      }
+      g.computeVertexNormals();
+      b.add(g, color, o);
+    };
+    // Flatbread, a filling that has had enough of being wrapped, foil below and the shop's paper round it.
+    bitten([[0.1, 0.18], [0.113, 0.25], [0.116, 0.31], [0.112, 0.36], [0.1, 0.368], [0.09, 0.35]], '#c98a42', { to: '#f6cd86' });
+    bitten([[0.098, 0.3], [0.092, 0.345], [0.06, 0.356], [0, 0.36]], '#6d3418', { to: '#9a5226', ink: false });
+    for (const [x, y, z, turn, tilt, c] of [[-0.05, 0.375, 0.02, 0.4, 0.3, '#8f4a22'], [0.0, 0.378, -0.05, 1.5, -0.2, '#b0642f'], [-0.03, 0.385, -0.03, 2.4, 0.2, '#8f4a22'], [0.04, 0.37, -0.045, 0.9, 0.35, '#b0642f'], [0.03, 0.318, 0.045, 0.3, 0.2, '#8f4a22'], [0.055, 0.312, 0.02, 1.8, -0.2, '#b0642f']]) {
+      b.box(0.075, 0.018, 0.036, c, { p: [x, y, z], r: [tilt, turn, tilt], bevel: 0.006 });
+    }
+    for (const [x, y, z, turn] of [[-0.082, 0.372, 0.035, 0], [-0.075, 0.376, -0.05, 1.4], [0.02, 0.378, -0.088, 2.6], [0.09, 0.352, -0.035, 4]]) {
+      b.slab([[-0.04, -0.02], [-0.01, -0.032], [0.034, -0.02], [0.044, 0.012], [0.015, 0.03], [-0.012, 0.022], [-0.036, 0.03]], 0.009, '#58b83e', { p: [x, y, z], r: [-0.7, turn, 0.3] });
+    }
+    for (const [x, y, z] of [[-0.02, 0.392, 0.035], [0.05, 0.384, -0.075], [0.075, 0.314, 0.055]]) b.cyl(0.026, 0.026, 0.012, '#e2352c', { p: [x, y, z], r: [0.5, 0, 0.35], seg: 9, to: '#ff6a52' });
+    b.pipe([[-0.07, 0.398, 0.01], [-0.04, 0.408, -0.02], [-0.01, 0.4, 0.012], [0.02, 0.402, -0.03], [0.04, 0.392, -0.05]], 0.009, '#fff8ea', { seg: 10, sides: 5 });
+    b.lathe([[0, 0], [0.05, 0.002], [0.072, 0.04], [0.09, 0.105], [0.1, 0.165]], '#97a2b6', { seg: 11, flat: true, to: '#f4f8fd' });
+    b.lathe([[0.096, 0.125], [0.111, 0.165], [0.121, 0.235], [0.123, 0.262], [0.117, 0.266], [0.112, 0.24]], SIGN, { seg: 20 });
+    b.lathe([[0.1175, 0.208], [0.1215, 0.23], [0.1205, 0.232]], RED, { seg: 20, ink: false });
+    b.lathe([[0.1045, 0.142], [0.1125, 0.163], [0.111, 0.166]], RED, { seg: 20, ink: false });
+    b.slab([[-0.05, -0.02], [0, -0.034], [0.05, -0.02], [0.03, 0.014], [0, 0.022], [-0.03, 0.014]], 0.006, SIGN, { p: [-0.066, 0.262, 0.094], r: [-0.55, -0.6, 0.15] }); // a corner of the paper folded down
   });
 }
 
 /** Flat patch of triangles from a middle point to an outline that runs anticlockwise. */
-function fan(b, middle, outline, color) {
+function fan(b, middle, outline, color, glow = 0) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(outline.flatMap((p, i) => [...middle, ...p, ...outline[(i + 1) % outline.length]]), 3));
   g.computeVertexNormals();
-  b.add(g, color, { ink: false });
+  b.add(g, color, { ink: false, glow });
 }
 
 function heart(b) {
@@ -134,7 +191,7 @@ const shapes = new Map();
 function shape(kit, name) {
   let s = shapes.get(name);
   if (!s) {
-    const draw = { side: sidePlinth, power: powerPlinth, tea: teaStand, cup: cupOfTea, heart, arrow }[name];
+    const draw = { side: sidePlinth, power: powerPlinth, tea: dinnerStand, cup: doner, heart, arrow }[name];
     if (draw) {
       const b = new Batch();
       draw(b);
@@ -463,7 +520,7 @@ export class Pads {
     this.lights.flush();
   }
 
-  /** One slot for each pad and each tea, made afresh for every arena. */
+  /** One slot for each pad and each doner, made afresh for every arena. */
   #settle(view) {
     const { pads, tea } = view;
     let same = this.ground === view.ground && this.slots.length === pads.length + tea.length;
@@ -496,7 +553,7 @@ export class Pads {
     ]);
   }
 
-  /** Notices deliveries and thefts. `now` and `next` are weapon numbers, -1 for nothing; for tea, 1 for a cup. */
+  /** Notices deliveries and thefts. `now` and `next` are weapon numbers, -1 for nothing; for food, 1 for a doner. */
   #news(s, view) {
     const src = s.tea < 0 ? view.pads[s.i] : view.tea[s.tea];
     s.src = src;
@@ -600,11 +657,11 @@ export class Pads {
     const t = view.time + i * 1.7;
     if (s.now > 0) {
       const size = 1.15 * pop(s.since / 0.4) * s.clear;
-      // The heart on the mug stays in sight, with the handle to the right.
+      // It sways, but the bite stays in sight.
       this.#hang(this.solids, i * 3 + 1, kind.hover, s.yaw + Math.sin(t * 0.9) * 0.3, size);
-      this.#hang(this.solids, i * 3 + 2, 0.98 + Math.sin(t * 2.4) * 0.04, s.yaw + Math.sin(t * 1.3) * 0.55, size * (1 + 0.09 * Math.max(0, Math.sin(t * 5)) ** 3));
+      this.#hang(this.solids, i * 3 + 2, 1.06 + Math.sin(t * 2.4) * 0.04, s.yaw + Math.sin(t * 1.3) * 0.55, size * (1 + 0.09 * Math.max(0, Math.sin(t * 5)) ** 3));
       this.#shine(s, view.time);
-      at.copy(base).addScaledVector(normal, 0.63);
+      at.copy(base).addScaledVector(normal, 0.76);
       this.lights.add(FIGURE.steam, t * 3.2, WHITE, 0.92 * s.clear, at, X.copy(right).multiplyScalar(0.14), Y.copy(normal).multiplyScalar(0.21));
     } else this.#coming(s, i * 3 + 1, CUP);
     this.#countdown(s);

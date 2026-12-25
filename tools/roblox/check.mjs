@@ -1,4 +1,5 @@
 // Fights the same fights in JavaScript and in Luau (the real thing, as WebAssembly) and compares every bone.
+// Then a career of a hundred matches: Rep, titles and tasks.
 //
 //   cd tools/roblox && npm install && node check.mjs [--keep folder]
 //
@@ -17,7 +18,7 @@ for (const name of ['sin', 'cos', 'tan', 'atan2', 'acos', 'exp']) {
   Math[name] = (...x) => f.call(...x)[0];
 }
 Math.hypot = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z);
-const { fight } = await import('./fights.js');
+const play = await import('./fights.js');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FIGHTS = [
@@ -25,6 +26,7 @@ export const FIGHTS = [
   { name: 'five in the Underground', map: 'tube', arms: 'all', mode: 'last', level: 2, count: 5, kit: 'light', seconds: 9 },
   { name: 'teams on Tower Bridge', map: 'bridge', arms: 'blades', mode: 'teams', level: 4, count: 4, kit: 'full', seconds: 9 },
   { name: 'rush hour on the bus', map: 'bus', arms: 'guns', mode: 'rush', level: 3, count: 4, kit: 'none', seconds: 9 },
+  { name: 'a career', what: 'career', matches: 100 },
 ];
 
 /** One piece of Luau that holds all modules, as Roblox would hold them in one folder. */
@@ -70,12 +72,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const [name, text] of Object.entries(made)) writeFileSync(path.join(process.argv[keep + 1], `${name}.luau`), text);
   }
   let bad = 0;
-  for (const { name, ...how } of FIGHTS) {
+  for (const { name, what = 'fight', ...how } of FIGHTS) {
     const t0 = performance.now();
-    const here = fight(how);
+    const here = play[what](how);
     const t1 = performance.now();
     const text = await inLuau(made, `
-local told = require("fights").fight(${table(how)})
+local told = require("fights").${what}(${table(how)})
 local out = table.create(20000)
 for i = 0, #told do out[i + 1] = string.format("%.17g", told[i]) end
 return table.concat(out, " ")`);

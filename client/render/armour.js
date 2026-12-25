@@ -5,7 +5,7 @@ import { GEAR, SLOTS } from '../../shared/gear.js';
 import { HATS } from '../../shared/constants.js';
 import { THREE } from './kit.js';
 import { BONE, BONES, FORMS, ORIGIN, bigHead } from './doll.js';
-import { BUILD, NECK, SKIRT, STOUT, letters } from './outfits.js';
+import { BUILD, SKIRT, STOUT } from './outfits.js';
 import { DETAIL, palette, sew } from './fighter-looks.js';
 import { Rig, hide, rigged } from './fighter-rig.js';
 import { Cloth, Form, dye } from './tailor.js';
@@ -15,6 +15,15 @@ const TAU = PI * 2;
 /** Armour is never bandaged or cut open by the paint: this `wear` says so. From MAIL on it is painted as rings. */
 export const HARD = 20;
 export const MAIL = 40;
+
+/** Colours of the kit itself; everything else comes from the palette of the wearer. */
+const KIT = {
+  riot: '#3b4058', riotLo: '#262a3d', riotHi: '#6b7494', shell: '#f4f1e8', shellLo: '#c4c0b6', knit: '#59617d', knitLo: '#3f465e', thread: '#dfe6c4',
+  signRed: '#d8232a', police: '#1f4fa3', hivis: '#e4f222', strap: '#4a4f66', strapLo: '#2f3347', latex: '#fbf7ee', latexLo: '#cfc8ba',
+};
+/** The thickest coat stands this far off the forms that the clothes are cut on: body, arms. */
+const COAT = 0.035;
+const SLEEVE = 0.02;
 
 const FRONT = (a) => Math.max(0, Math.cos(a));
 const SIDE = (a) => Math.sin(a) ** 2;
@@ -39,6 +48,25 @@ function tear(c, F, x, y, size, { lift, back = false, slant = 0.5 }) {
   }
 }
 
+const ABC = {
+  P: [0.6, [[0, 0], [0, 1], [0.45, 1], [0.6, 0.85], [0.6, 0.62], [0.45, 0.46], [0, 0.46]]],
+  O: [0.66, [[0.33, 0], [0.08, 0.14], [0, 0.5], [0.08, 0.86], [0.33, 1], [0.58, 0.86], [0.66, 0.5], [0.58, 0.14], [0.33, 0]]],
+  L: [0.5, [[0, 1], [0, 0], [0.5, 0]]],
+  I: [0.02, [[0.01, 0], [0.01, 1]]],
+  T: [0.62, [[0, 1], [0.62, 1]], [[0.31, 1], [0.31, 0]]],
+  E: [0.5, [[0.5, 1], [0, 1], [0, 0], [0.5, 0]], [[0, 0.5], [0.42, 0.5]]],
+};
+
+/** A word across the back, `y` its middle. */
+function word(c, F, text, { y, size, width, color, lift }) {
+  const list = [...text].map((ch) => ABC[ch]);
+  let left = -list.reduce((sum, [w]) => sum + w + 0.24, -0.24) / 2;
+  for (const [w, ...lines] of list) {
+    for (const l of lines) c.stroke(F, l.map(([u, v]) => [-(left + u) * size, y + (v - 0.5) * size]), width, color, { back: true, lift });
+    left += w + 0.24;
+  }
+}
+
 /** Hammers hollows into everything cut so far: [x, y, z, radius, depth], pushed in along the surface. */
 function dent(c, hollows) {
   const press = (pos, nor, shade) => {
@@ -58,97 +86,114 @@ function dent(c, hollows) {
 
 const MAKE = {
   collar(c, { worn }) {
-    // A gentleman's collar that got out of hand: it stands up to the ears, with two folded points in front.
-    c.on(BONE.COLLAR, () => c.group([0, 1.5, 0], worn ? [0.05, 0, 0.16] : null, () => c.group([0, -1.5, 0], null, () => {
-      const F = new Form([[1.45, 0.103, 0.112, 0.112], [1.5, 0.12, 0.132, 0.13], [1.56, 0.148, 0.158, 0.158], [1.63, 0.176, 0.186, 0.19]]);
-      const wave = worn ? (a) => 0.014 * Math.sin(a * 5) : () => 0;
-      c.band(F, 1.452, 1.602, 0.006, 'creamMid', { to: 'white', arc: [0.2, TAU - 0.2], seg: 20, mids: 2, sink: 0.004, ink: 0.014, dip: (a, k) => k * (wave(a) - 0.052 * FRONT(a) ** 2) });
-      c.band(F, 1.456, 1.478, 0.012, 'main', { arc: [0.12, TAU - 0.12], seg: 18, ink: 0.006 });
-      for (const s of [-1, 1]) {
-        if (worn && s > 0) c.sweep([[0.03, 1.535, 0.14, 0.03, 0.007], [0.052, 1.49, 0.168, 0.034, 0.007], [0.06, 1.44, 0.165, 0.004, 0.004]], 'creamLo', { to: 'cream', seg: 7, face: [0, 0, 1], ink: 0.01 });
-        else c.sweep([[s * 0.028, 1.55, 0.146, 0.03, 0.007], [s * 0.06, 1.532, 0.178, 0.036, 0.007], [s * 0.1, 1.5, 0.192, 0.004, 0.004]], 'cream', { to: 'white', seg: 7, face: [0, 0, 1], ink: 0.01 });
+    // A snood of cut-proof knit, pulled up over the chin and slumped into folds.
+    c.on(BONE.COLLAR, () => c.group([0, 1.5, 0], worn ? [0.05, 0, 0.12] : null, () => c.group([0, -1.5, 0], null, () => {
+      const F = new Form([[1.42, 0.142, 0.142, 0.142], [1.45, 0.152, 0.156, 0.15], [1.478, 0.138, 0.144, 0.138], [1.505, 0.152, 0.162, 0.155], [1.532, 0.144, 0.158, 0.15], [1.565, 0.16, 0.182, 0.17], [1.6, 0.166, 0.194, 0.178], [1.615, 0.158, 0.186, 0.17]]);
+      const sag = (a, y) => (y - 1.42) * (0.16 * Math.sin(a + 0.6) - 0.28 * FRONT(a) ** 3 * (y > 1.55 ? 1 : 0));
+      c.loft(F, 'knitLo', { to: 'knit', seg: 20, base: null, top: null, dip: sag, wear: [MAIL + 1.6, 0.16], ink: 0.014 });
+      const line = (y, w, color, lift) => c.band(F, y - w, y + w, lift, color, { seg: 20, dip: (a) => sag(a, y), ink: false, edge: 0.002 });
+      line(1.566, 0.012, 'main', 0.006);
+      for (const y of [1.45, 1.505]) line(y, 0.0035, 'thread', 0.004);
+      // The label: it has been tested, honest.
+      c.stroke(F, [[0.05, 1.47], [0.05, 1.505]], 0.034, 'shell', { lift: 0.01 });
+      c.stroke(F, [[0.05, 1.48], [0.05, 1.496]], 0.018, 'signRed', { lift: 0.012 });
+      if (worn) for (const [x, y, back] of [[-0.075, 1.53, false], [0.05, 1.52, true], [-0.06, 1.47, true]]) {
+        c.stroke(F, [[x - 0.045, y - 0.022, 0.2], [x, y, 1], [x + 0.045, y + 0.024, 0.2]], 0.026, 'gash', { lift: 0.009, back });
+        for (const t of [-0.018, 0.004, 0.022]) c.stroke(F, [[x + t, y - 0.014 + t * 0.5], [x + t + 0.004, y + 0.015 + t * 0.5]], 0.0045, 'thread', { lift: 0.011, back });
       }
-      c.stud([0, 1.468, 0.13], [0, 0, 1], 0.016, 'brass', { seg: 8 });
-      if (worn) for (const [a, y] of [[2.4, 1.55], [-1.7, 1.53], [1.2, 1.51]]) c.grid([[...F.point(a - 0.1, y - 0.03, 0.0085), ...F.point(a - 0.06, y - 0.035, 0.0085)], [...F.point(a + 0.06, y + 0.035, 0.0085), ...F.point(a + 0.12, y + 0.028, 0.0085)]], 'gash', { ink: false });
     })));
   },
 
   grille(c, { worn }) {
-    c.on(BONE.HEAD, () => bigHead(c, () => c.group([0, 1.7, 0], worn ? [0.08, 0, -0.2] : null, () => c.group([0, -1.7, 0], null, () => {
-      const bar = (y, z, droop, r = 0.0085) => {
-        const bent = worn && y === 1.655;
-        c.sweep([[-0.176, y + droop, 0.03, r], [-0.168, y + droop * 0.5, 0.13, r], [-0.1, y - (bent ? 0.05 : 0), z - 0.022, r], [0, y - (bent ? 0.02 : 0), z - (bent ? 0.012 : 0), r], [0.1, y, z - 0.022, r], [0.168, y + droop * 0.5, 0.13, r], [0.176, y + droop, 0.03, r]], 'steelLo', { to: 'steelHi', seg: 6, ink: 0.0085 });
-      };
-      bar(1.69, 0.245, 0.02, 0.0105);
-      bar(1.655, 0.248, 0.01);
-      bar(1.62, 0.244, 0);
-      bar(1.583, 0.226, -0.004, 0.0105);
-      for (const x of [-0.055, 0.055]) c.sweep([[x, 1.692, 0.239, 0.0085], [x, 1.64, 0.244, 0.0085], [x * 0.9, 1.582, 0.221, 0.0085]], 'steelLo', { to: 'steelHi', seg: 5, ink: 0.008 });
-      // Ear plates in the wearer's colour, a strap round the back and a chin cup.
-      const F = new Form([[1.56, 0.15, 0.13, 0.13, 2.2, 0.01], [1.63, 0.166, 0.158, 0.16, 2.2, 0.01], [1.7, 0.178, 0.17, 0.178, 2.2, 0.01], [1.8, 0.178, 0.17, 0.182, 2.2, 0.01]]);
-      for (const s of [-1, 1]) c.sweep([[s * 0.168, 1.78, 0.03, 0.03, 0.012], [s * 0.178, 1.72, 0.025, 0.046, 0.016], [s * 0.176, 1.64, 0.03, 0.044, 0.016], [s * 0.158, 1.575, 0.05, 0.022, 0.012]], 'mainMid', { to: 'main', seg: 9, face: [s, 0, 0], ink: 0.012 });
-      if (!worn) c.band(F, 1.675, 1.715, 0.012, 'leather', { arc: [1.7, TAU - 1.7], seg: 12, ink: 0.008 });
-      else c.sweep([[-0.17, 1.7, -0.02, 0.018, 0.006], [-0.19, 1.62, -0.09, 0.018, 0.006], [-0.17, 1.53, -0.12, 0.016, 0.006]], 'leather', { seg: 6, face: [1, 0, 0], ink: 0.008 });
-      for (const s of [-1, 1]) c.stud([s * 0.196, 1.69, 0.028], [s, 0, 0], 0.014, 'brass', { seg: 7 });
+    // An old goalkeeper's mask, on over whatever else is on the head.
+    c.on(BONE.HEAD, () => bigHead(c, () => c.group([0, 1.7, 0], worn ? [0.05, 0, -0.17] : null, () => c.group([0, -1.7, 0], null, () => {
+      const F = new Form([[1.53, 0.1, 0.196, 0.1, 2.2], [1.56, 0.142, 0.222, 0.12, 2.3], [1.62, 0.182, 0.243, 0.14, 2.4], [1.7, 0.196, 0.248, 0.16, 2.4], [1.78, 0.196, 0.24, 0.16, 2.3], [1.845, 0.18, 0.212, 0.15, 2.2], [1.885, 0.15, 0.176, 0.13, 2.1]]);
+      const wide = 1.32;
+      c.band(F, 1.532, 1.88, 0.006, 'shellLo', { to: 'shell', arc: [-wide, wide], seg: 16, mids: 6, sink: 0.014, edge: 0.01, ink: 0.014, dip: (a, k) => 0.05 * (1 - k) * (1 - FRONT(a)) - 0.03 * k * (1 - FRONT(a)) });
+      const flat = (list, color, lift) => c.patch(F, list, color, { lift, across: 3 });
+      // Eye holes that slope into a frown, and somebody looking out of them.
+      for (const s of [-1, 1]) {
+        flat([[s * 0.032, 1.668, s * 0.092, 1.684], [s * 0.024, 1.69, s * 0.112, 1.716], [s * 0.027, 1.71, s * 0.104, 1.746]], 'ink', 0.009);
+        c.stud(F.point(F.angle(s * 0.062, 1.695), 1.695, 0.0095), F.normal(F.angle(s * 0.062, 1.695), 1.695), 0.0115, 'latex', { seg: 7, h: 0.001, rim: false });
+        // Stripes in the wearer's colour, from the brow over each cheek.
+        flat([[s * 0.1, 1.6, s * 0.128, 1.614], [s * 0.112, 1.655, s * 0.146, 1.66]], 'main', 0.009);
+        flat([[s * 0.09, 1.772, s * 0.142, 1.768], [s * 0.07, 1.84, s * 0.11, 1.832]], 'main', 0.009);
+        for (const [x, y] of [[0.03, 1.606], [0.062, 1.62], [0.04, 1.575]]) c.stud(F.point(F.angle(s * x, y), y, 0.0075), F.normal(F.angle(s * x, y), y), 0.0085, 'ink', { seg: 6, h: 0.001, rim: false });
+      }
+      flat([[-0.024, 1.765, 0.024, 1.765], [-0.03, 1.868, 0.03, 1.868]], 'main', 0.009);
+      for (const y of [1.55, 1.578, 1.606, 1.632]) c.stud(F.point(0, y, 0.0075), F.normal(0, y), 0.0085, 'ink', { seg: 6, h: 0.001, rim: false });
+      // Straps round the back; one of them does not last.
+      const H = new Form([[1.56, 0.165, 0.15, 0.15, 2.2], [1.63, 0.182, 0.17, 0.178, 2.2], [1.7, 0.192, 0.18, 0.194, 2.2], [1.8, 0.192, 0.18, 0.196, 2.2], [1.86, 0.176, 0.17, 0.182, 2.2]]);
+      for (const y of worn ? [1.79] : [1.64, 1.79]) c.band(H, y - 0.016, y + 0.016, 0.012, 'strap', { arc: [1.2, TAU - 1.2], seg: 12, ink: 0.008 });
+      for (const s of [-1, 1]) c.stud([s * 0.198, 1.79, 0.052], [s, 0, 0.3], 0.013, 'silver', { seg: 6 });
+      if (worn) {
+        c.sweep([[-0.19, 1.64, 0.02, 0.016, 0.006], [-0.215, 1.57, -0.04, 0.016, 0.006], [-0.19, 1.5, -0.05, 0.014, 0.006]], 'strap', { seg: 6, face: [1, 0, 0], ink: 0.008 });
+        // Cracked from the brow to the cheek, and mended once already.
+        const crack = [[0.115, 1.85, 0.4], [0.075, 1.8], [0.098, 1.765], [0.058, 1.742, 0.8]];
+        c.stroke(F, crack, 0.014, 'ink', { lift: 0.0115 });
+        c.stroke(F, [[-0.128, 1.655, 0.3], [-0.085, 1.632], [-0.098, 1.6], [-0.055, 1.56, 0.3]], 0.013, 'ink', { lift: 0.0115 });
+        c.stroke(F, [[0.05, 1.795], [0.13, 1.812]], 0.026, 'silver', { lift: 0.0135 });
+      }
     }))));
   },
 
   tray(c, { build, worn }) {
     const chest = new Form(BUILD[build]);
     c.on(BONE.CHEST, () => {
-      const z = build === 'stout' ? 0.232 : 0.206;
-      c.group([0, 1.275, z], worn ? [-0.06, 0, 0.32] : [-0.03, 0, 0], () => {
-        // An oblong with round corners, bowed a little round the chest: at(u, v) with u, v from -1 to 1.
-        const W = 0.178;
-        const H = 0.142;
+      const z = build === 'stout' ? 0.248 : 0.222;
+      c.group([0, 1.262, z], worn ? [-0.05, 0, 0.24] : [-0.02, 0, 0], () => {
+        // A round sign, bowed a little round the chest.
+        const R = 0.17;
         const bow = (x) => -1.1 * x * x;
         const n = c.sides(28);
-        const ring = (k, lift) => Array.from({ length: n }, (_, i) => {
+        const ring = (r, lift) => Array.from({ length: n }, (_, i) => {
           const a = (i / n) * TAU;
-          const p = (v) => Math.sign(v) * Math.abs(v) ** 0.52;
-          const x = p(Math.cos(a)) * (W - k);
-          const y = p(Math.sin(a)) * (H - k);
-          return [x, y, bow(x) + lift];
+          return [Math.cos(a) * r, Math.sin(a) * r, bow(Math.cos(a) * r) + lift];
         }).flat();
-        c.grid([ring(0.03, -0.012), ring(0, 0.006), ring(0.003, 0.018), ring(0.013, 0.018), ring(0.028, 0.002)], 'brassLo', { to: 'brass', closed: true, base: 'flat', ink: 0.013 });
-        // The flag, as on every tray in every gift shop.
-        const X = W - 0.022;
-        const Y = H - 0.022;
+        c.grid([ring(R - 0.03, -0.012), ring(R, -0.004), ring(R + 0.002, 0.004), ring(R - 0.008, 0.008), ring(R - 0.02, 0.002)], 'steelLo', { to: 'steelHi', closed: true, base: 'flat', ink: 0.014 });
         const flat = (rows, color, lift, across = 6) => c.grid(rows.map(([x0, y0, x1, y1]) => Array.from({ length: across + 1 }, (_, i) => {
           const x = x0 + ((x1 - x0) * i) / across;
           return [x, y0 + ((y1 - y0) * i) / across, bow(x) + lift];
         }).flat()), color, { ink: false, up: [0, 0, 1] });
-        flat([[-X, -Y, X, -Y], [-X, Y, X, Y]], 'flagBlue', 0.004);
-        for (const s of [-1, 1]) {
-          const slope = (w, color, lift) => flat([[-X, s * -Y - w, X, s * Y - w], [-X, s * -Y + w, X, s * Y + w]].map(([a, b, d, e]) => [a, Math.max(-Y, Math.min(Y, b)), d, Math.max(-Y, Math.min(Y, e))]), color, lift);
-          slope(0.021, 'white', 0.006);
-          slope(0.008, 'flagRed', 0.0075);
-        }
-        flat([[-X, -0.031, X, -0.031], [-X, 0.031, X, 0.031]], 'white', 0.009);
-        flat([[-0.031, -Y, 0.031, -Y], [-0.031, Y, 0.031, Y]], 'white', 0.009, 1);
-        flat([[-X, -0.018, X, -0.018], [-X, 0.018, X, 0.018]], 'flagRed', 0.0105);
-        flat([[-0.018, -Y, 0.018, -Y], [-0.018, Y, 0.018, Y]], 'flagRed', 0.0105, 1);
+        const disc = (r, color, lift) => flat(Array.from({ length: 13 }, (_, i) => {
+          const a = -PI / 2 + ((i + 0.02) / 12.04) * PI;
+          return [-Math.cos(a) * r, Math.sin(a) * r, Math.cos(a) * r, Math.sin(a) * r];
+        }), color, lift);
+        disc(R - 0.006, 'signRed', 0.01);
+        disc(R - 0.046, 'shell', 0.012);
+        const line = (points, w, color, lift) => flat(points.map(([x, y, k = 1], i) => {
+          const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const [dx, dy] = [(-(b[1] - a[1]) / l) * w * k, ((b[0] - a[0]) / l) * w * k];
+          return [x + dx, y + dy, x - dx, y - dy];
+        }), color, lift, 1);
+        // Twenty.
+        line([[-0.09, 0.03], [-0.082, 0.052], [-0.058, 0.063], [-0.034, 0.054], [-0.026, 0.032], [-0.034, 0.008], [-0.06, -0.022], [-0.086, -0.052]], 0.0125, 'ink', 0.015);
+        line([[-0.098, -0.056], [-0.014, -0.056]], 0.0125, 'ink', 0.015);
+        line(Array.from({ length: 13 }, (_, i) => [0.05 + 0.03 * Math.sin((i / 12) * TAU), 0.0 + 0.053 * Math.cos((i / 12) * TAU)]), 0.0125, 'ink', 0.015);
         if (worn) {
-          flat([[-0.115, -0.07, -0.105, -0.075], [0.03, 0.05, 0.05, 0.035], [0.105, 0.1, 0.11, 0.095]], 'gash', 0.013, 1);
-          flat([[-0.1, 0.075, -0.095, 0.085], [-0.045, 0.02, -0.03, 0.035], [-0.02, -0.03, -0.017, -0.026]], 'steelHi', 0.013, 1);
+          line([[-0.11, -0.1, 0.1], [-0.03, -0.02], [0.03, 0.03], [0.1, 0.11, 0.1]], 0.008, 'gash', 0.018);
+          line([[-0.05, 0.12, 0.1], [0.02, 0.05], [0.12, -0.03, 0.1]], 0.007, 'gash', 0.018);
+          line([[-0.1, -0.105, 0.1], [-0.02, -0.028], [0.04, 0.022], [0.108, 0.1, 0.1]], 0.004, 'steelHi', 0.0195);
         }
+        for (const x of [-0.115, 0.115]) c.stud([x, 0.085, bow(x) + 0.012], [x * 2, 0, 1], 0.01, 'silver', { seg: 6 });
       });
-      // String round the neck and the back.
-      const rope = (points) => c.sweep(points, 'tanLo', { to: 'tan', seg: 5, ink: 0.008 });
+      // Luggage straps round the neck and the back.
+      const strap = (points) => c.sweep(points, 'strapLo', { to: 'strap', seg: 5, ink: 0.008 });
       for (const s of [-1, 1]) {
-        if (!worn || s < 0) rope([[s * 0.12, 1.4, z - 0.02, 0.009], [s * 0.115, 1.455, 0.1, 0.009], [s * 0.1, 1.5, 0.0, 0.009], [s * 0.05, 1.487, -0.108, 0.009], [0, 1.478, -0.118, 0.009]]);
-        const on = (a, y) => [...chest.point(a, y, 0.014), 0.009];
-        rope([[s * 0.165, 1.24, z - 0.05, 0.009], on(s * 1.3, 1.24), on(s * 1.9, 1.24), on(s * 2.5, 1.25), on(s * 3.1, 1.25)]);
+        if (!worn || s < 0) strap([[s * 0.125, 1.36, z - 0.03, 0.012], [s * 0.128, 1.46, 0.13, 0.012], [s * 0.125, 1.512, 0.0, 0.012], [s * 0.09, 1.48, -0.13, 0.012], [s * 0.03, 1.38, -0.196, 0.012], [0, 1.26, -0.19, 0.012]]);
+        const on = (a, y) => [...chest.point(a, y, COAT + 0.006), 0.012];
+        strap([[s * 0.15, 1.23, z - 0.05, 0.012], on(s * 1.1, 1.235), on(s * 1.6, 1.24), on(s * 2.1, 1.25), on(s * 2.6, 1.25), on(s * 3.1, 1.25)]);
       }
-      for (const s of [-1, 1]) c.orb([s * 0.012, 1.25, -0.172], [0.016, 0.012, 0.012], 'tan', { seg: 6, ink: 0.007 });
+      c.orb([0, 1.25, -0.196], [0.03, 0.022, 0.014], 'hivis', { seg: 6, ink: 0.009 });
     });
-    if (worn) dent(c, [[0.09, 1.21, 0.2, 0.09, 0.022], [-0.1, 1.33, 0.2, 0.08, 0.018]]);
+    if (worn) dent(c, [[0.1, 1.18, 0.21, 0.09, 0.024], [-0.11, 1.33, 0.21, 0.08, 0.02]]);
   },
 
   vest(c, { build, worn }) {
     const chest = new Form(BUILD[build]);
     const skirt = new Form(SKIRT[build]);
-    const thick = 0.027;
+    const thick = COAT + 0.012;
     c.on(BONE.CHEST, () => c.group([0, 1.25, 0], worn ? [0, 0, 0.09] : null, () => c.group([0, -1.25, 0], null, () => {
       // Open below the arms, where the coat shows.
       for (const back of [0, PI]) {
@@ -156,9 +201,9 @@ const MAKE = {
         c.band(chest, 1.085, 1.425, thick, 'kevlarLo', { to: 'kevlar', arc: [back - 1.18, back + 1.18], seg: 14, mids: 5, ink: 0.014, edge: 0.012, dip: top });
       }
       for (const s of [-1, 1]) {
-        for (const y of [1.15, 1.23]) c.band(chest, y - 0.017, y + 0.017, 0.016, 'mainLo', { arc: [s * PI / 2 - 0.5, s * PI / 2 + 0.5], seg: 5, ink: 0.007 });
+        for (const y of [1.15, 1.23]) c.band(chest, y - 0.017, y + 0.017, COAT + 0.003, 'strap', { arc: [s * PI / 2 - 0.5, s * PI / 2 + 0.5], seg: 5, ink: 0.007 });
         // Shoulder straps.
-        if (!worn || s > 0) c.sweep([[s * 0.115, 1.385, chest.point(0.5, 1.385, 0.02)[2], 0.036, 0.013], [s * 0.118, 1.46, 0.09, 0.036, 0.013], [s * 0.12, 1.49, 0, 0.036, 0.013], [s * 0.118, 1.462, -0.1, 0.036, 0.013], [s * 0.115, 1.385, -chest.point(0.5, 1.385, 0.02)[2], 0.036, 0.013]], 'kevlar', { to: 'kevlarHi', seg: 8, face: [0, 0.8, 0.6], ink: 0.01 });
+        if (!worn || s > 0) c.sweep([[s * 0.115, 1.385, chest.point(0.5, 1.385, COAT)[2], 0.036, 0.013], [s * 0.118, 1.478, 0.105, 0.036, 0.013], [s * 0.12, 1.514, 0, 0.036, 0.013], [s * 0.118, 1.48, -0.115, 0.036, 0.013], [s * 0.115, 1.385, -chest.point(0.5, 1.385, COAT)[2], 0.036, 0.013]], 'kevlar', { to: 'kevlarHi', seg: 8, face: [0, 0.8, 0.6], ink: 0.01 });
         // Pouches, and a radio on the wearer's left.
         c.patch(chest, [[s * 0.085 - 0.045, 1.115, s * 0.085 + 0.045, 1.115], [s * 0.085 - 0.045, 1.205, s * 0.085 + 0.045, 1.205]], 'kevlar', { lift: thick + 0.022, thick: 0.024, across: 3, ink: 0.01 });
         c.patch(chest, [[s * 0.085 - 0.048, 1.18, s * 0.085 + 0.048, 1.18], [s * 0.085 - 0.048, 1.212, s * 0.085 + 0.048, 1.212]], 'kevlarHi', { lift: thick + 0.028, thick: 0.012, across: 3, ink: 0.007 });
@@ -167,10 +212,10 @@ const MAKE = {
       c.patch(chest, [[0.05, 1.29, 0.105, 1.29], [0.05, 1.385, 0.105, 1.385]], 'ink', { lift: thick + 0.026, thick: 0.028, across: 2, ink: 0.008 });
       const aerial = chest.point(chest.angle(0.092, 1.385), 1.385, thick + 0.01);
       c.sweep([[...aerial, 0.007], [aerial[0], 1.455, aerial[2], 0.005]], 'ink', { seg: 5, ink: 0.006 });
-      c.patch(chest, [[-0.14, 1.305, -0.035, 1.305], [-0.14, 1.36, -0.035, 1.36]], 'flash', { lift: thick + 0.006, thick: 0.008, across: 3 });
+      c.patch(chest, [[-0.14, 1.305, -0.035, 1.305], [-0.14, 1.36, -0.035, 1.36]], 'shell', { lift: thick + 0.006, thick: 0.008, across: 3 });
       c.patch(chest, [[-0.13, 1.32, -0.045, 1.32], [-0.13, 1.345, -0.045, 1.345]], 'main', { lift: thick + 0.008, across: 3 });
-      c.patch(chest, [[-0.145, 1.29, 0.145, 1.29], [-0.145, 1.375, 0.145, 1.375]], 'flash', { back: true, lift: thick + 0.006, thick: 0.008, across: 6 });
-      letters(c, chest, 'POLITE', { y: 1.333, size: 0.058, width: 0.013, color: 'flagBlue', lift: thick + 0.009 });
+      c.patch(chest, [[-0.145, 1.29, 0.145, 1.29], [-0.145, 1.375, 0.145, 1.375]], 'shell', { back: true, lift: thick + 0.006, thick: 0.008, across: 6 });
+      word(c, chest, 'POLITE', { y: 1.333, size: 0.056, width: 0.013, color: 'police', lift: thick + 0.009 });
       for (const y of [1.15, 1.215]) c.stroke(chest, [[-0.14, y], [-0.07, y], [0, y], [0.07, y], [0.14, y]], 0.009, 'kevlarHi', { back: true, lift: thick + 0.004 });
       if (worn) {
         tear(c, chest, -0.075, 1.255, 0.085, { lift: thick + 0.004 });
@@ -179,217 +224,231 @@ const MAKE = {
       }
     })));
     c.on(BONE.PELVIS, () => {
-      for (const back of [0, PI]) c.band(skirt, back ? 0.965 : 0.935, 1.09, 0.021, 'kevlarLo', { to: 'kevlar', arc: [back - 0.95, back + 0.95], seg: 10, mids: 2, ink: 0.012, edge: 0.01 });
-      c.stroke(skirt, [[-0.1, 1.0], [0, 0.995], [0.1, 1.0]], 0.009, 'kevlarHi', { lift: 0.0245 });
-      if (worn) tear(c, skirt, 0.07, 1.0, 0.05, { lift: 0.0235 });
+      for (const back of [0, PI]) c.band(skirt, back ? 0.965 : 0.935, 1.09, COAT + 0.006, 'kevlarLo', { to: 'kevlar', arc: [back - 0.95, back + 0.95], seg: 10, mids: 2, ink: 0.012, edge: 0.01 });
+      c.stroke(skirt, [[-0.1, 1.0], [0, 0.995], [0.1, 1.0]], 0.009, 'kevlarHi', { lift: COAT + 0.0095 });
+      if (worn) tear(c, skirt, 0.07, 1.0, 0.05, { lift: COAT + 0.0085 });
     });
   },
 
   cuirass(c, { build, worn }) {
     const chest = new Form(BUILD[build]);
     const skirt = new Form(SKIRT[build]);
-    const lift = 0.024;
-    const cut = (a, k) => (k > 0.4 ? ((k - 0.4) / 0.6) * (-0.03 * SIDE(a) ** 3 - 0.035 * FRONT(a) ** 6) : 0);
-    const swell = (k, a) => 0.02 * Math.sin(PI * Math.min(1, k * 1.1)) * FRONT(a);
+    const lift = COAT + 0.011;
+    const cut = (a, k) => (k > 0.4 ? ((k - 0.4) / 0.6) * (-0.045 * SIDE(a) ** 3 - 0.04 * FRONT(a) ** 6) : 0);
     c.on(BONE.CHEST, () => {
-      // Red lining at the neck and arms, as the Life Guards have it; here it is the wearer's own colour.
-      c.band(chest, 1.095, 1.452, 0.014, 'main', { seg: 22, mids: 2, dip: cut, ink: 0.008 });
-      c.band(chest, 1.08, 1.43, lift, 'steelLo', { to: 'steel', seg: 24, mids: 6, dip: cut, flare: swell, ink: 0.015, edge: 0.01, tint: (x, y, z) => (z > 0 && Math.abs(x) < 0.03 ? 1.16 : 1) });
-      const plate = wider(chest, lift, lift + 0.017, lift);
-      c.stroke(plate, [[0, 1.12, 0.6], [0, 1.25], [0, 1.37, 0.5]], 0.014, 'steelHi', { lift: 0.004 });
+      // Black plastic over the wearer's own colour, which shows at the neck, the arms and the waist.
+      c.band(chest, 1.1, 1.462, COAT + 0.003, 'mainMid', { to: 'main', seg: 22, mids: 2, dip: cut, ink: 0.009 });
+      c.band(chest, 1.085, 1.435, lift, 'riotLo', { to: 'riot', seg: 24, mids: 5, dip: cut, ink: 0.015, edge: 0.012 });
+      const plate = wider(chest, lift);
+      // Two hard plates on the chest, three ribs over the belly, one long shield for the spine.
       for (const s of [-1, 1]) {
-        c.stroke(plate, [[s * 0.075, 1.16], [s * 0.1, 1.27], [s * 0.085, 1.36]], 0.017, 'steelHi', { lift: 0.003 });
-        c.stroke(plate, [[s * 0.09, 1.13], [s * 0.115, 1.25], [s * 0.09, 1.37]], 0.012, 'steelHi', { lift: 0.003, back: true });
-        // Shoulder straps of brass scales.
-        const strap = [[0.128, 1.375, 0.178], [0.132, 1.45, 0.112], [0.134, 1.49, 0], [0.13, 1.455, -0.118], [0.122, 1.375, -0.178]];
-        c.sweep(strap.map(([x, y, z]) => [s * x, y, z, 0.03, 0.012]), 'brassLo', { seg: 8, face: [0, 0.8, 0.6], ink: 0.011 });
-        for (let i = 0; i < strap.length - 1; i++) {
-          for (const t of [0.25, 0.75]) {
-            const p = strap[i].map((v, j) => v + (strap[i + 1][j] - v) * t);
-            const n = [0, Math.max(0.15, 1 - Math.abs(p[2]) * 5), p[2] * 6];
-            const l = Math.hypot(...n);
-            c.orb([s * p[0], p[1] + (n[1] / l) * 0.012, p[2] + (n[2] / l) * 0.012], [0.026, 0.013, 0.019], 'brass', { to: 'brassHi', seg: 6, ink: 0.005 });
-          }
-        }
+        c.patch(plate, [[s * 0.012, 1.262, s * 0.115, 1.268], [s * 0.012, 1.3, s * 0.142, 1.305], [s * 0.014, 1.365, s * 0.138, 1.372], [s * 0.03, 1.388, s * 0.118, 1.396]], 'riotLo', { to: 'riotHi', lift: 0.017, thick: 0.02, across: 4, ink: 0.011 });
+        c.stroke(plate, [[s * 0.05, 1.368], [s * 0.115, 1.374]], 0.009, 'shell', { lift: 0.0195 });
       }
-      const rivets = c.detail < 0.8 ? 8 : 14;
-      for (let i = 0; i < rivets; i++) {
-        const a = ((i + 0.5) / rivets) * TAU;
-        c.stud(chest.point(a, 1.105, lift + 0.003), chest.normal(a, 1.105), 0.0085, 'brass', { seg: 5, rim: false });
+      for (const [y, w] of [[1.235, 0.118], [1.19, 0.11], [1.145, 0.1]]) c.patch(plate, [[-w, y - 0.02, w, y - 0.02], [-w - 0.004, y, w + 0.004, y], [-w, y + 0.018, w, y + 0.018]], 'riotLo', { to: 'riotHi', lift: 0.013, thick: 0.016, across: 6, ink: 0.009 });
+      for (const y of [1.13, 1.185, 1.24]) c.patch(plate, [[-0.05, y - 0.024, 0.05, y - 0.024], [-0.062, y, 0.062, y], [-0.05, y + 0.024, 0.05, y + 0.024]], 'riotLo', { to: 'riotHi', back: true, lift: 0.014, thick: 0.016, across: 4, ink: 0.009 });
+      // Property of somebody else. They have had a go at the label.
+      c.patch(plate, [[-0.13, 1.295, 0.13, 1.295], [-0.13, 1.372, 0.13, 1.372]], 'police', { back: true, lift: 0.008, thick: 0.01, across: 6, ink: 0.007 });
+      word(c, plate, 'POLITE', { y: 1.333, size: 0.048, width: 0.0115, color: 'latex', lift: 0.011 });
+      if (!worn) c.stroke(plate, [[0.06, 1.352], [0.012, 1.32], [0.052, 1.313], [0.01, 1.336]], 0.007, 'signRed', { back: true, lift: 0.013 });
+      for (const s of [-1, 1]) {
+        c.sweep([[s * 0.118, 1.395, chest.point(0.5, 1.395, COAT)[2], 0.034, 0.013], [s * 0.122, 1.482, 0.105, 0.036, 0.013], [s * 0.124, 1.518, 0, 0.036, 0.013], [s * 0.122, 1.484, -0.115, 0.036, 0.013], [s * 0.118, 1.39, -chest.point(0.5, 1.39, COAT)[2], 0.034, 0.013]], 'riot', { to: 'riotHi', seg: 8, face: [0, 0.8, 0.6], ink: 0.011 });
+        for (const y of [1.17, 1.25]) c.band(chest, y - 0.016, y + 0.016, lift + 0.007, 'strap', { arc: [s * PI / 2 - 0.42, s * PI / 2 + 0.42], seg: 5, ink: 0.007 });
       }
       if (worn) {
-        scratch(c, plate, [[-0.14, 1.36], [-0.05, 1.28], [0.03, 1.16]], { lift: 0.005, width: 0.026 });
-        scratch(c, plate, [[0.05, 1.35], [0.12, 1.28]], { lift: 0.005, width: 0.022 });
-        scratch(c, plate, [[-0.13, 1.18], [0.0, 1.27], [0.1, 1.38]], { lift: 0.005, width: 0.026, back: true });
+        scratch(c, plate, [[-0.14, 1.375], [-0.05, 1.29], [0.03, 1.17]], { lift: 0.0215, width: 0.026, edge: 'shell' });
+        scratch(c, plate, [[0.05, 1.36], [0.12, 1.28]], { lift: 0.0215, width: 0.022, edge: 'shell' });
+        scratch(c, plate, [[-0.13, 1.18], [0.0, 1.27], [0.1, 1.39]], { lift: 0.018, width: 0.026, back: true, edge: 'shell' });
       }
     });
-    c.on(BONE.PELVIS, () => {
-      // A sash and two rows of tassets.
-      c.band(skirt, 0.93, 1.0, 0.018, 'steelLo', { to: 'steel', seg: 22, ink: 0.012, dip: (a) => 0.012 * Math.cos(a * 6) });
-      c.band(skirt, 0.985, 1.055, 0.026, 'steelLo', { to: 'steel', seg: 22, ink: 0.012, dip: (a) => 0.012 * Math.cos(a * 6) });
-      c.band(skirt, 1.045, 1.1, 0.036, 'mainMid', { to: 'main', seg: 20, mids: 1, ink: 0.011 });
-      const p = skirt.point(1.1, 1.06, 0.05);
-      c.orb(p, [0.024, 0.024, 0.02], 'main', { seg: 7, ink: 0.009 });
-      for (const [dx, dz] of [[0.004, 0.022], [0.03, -0.004]]) c.sweep([[p[0], p[1] - 0.01, p[2], 0.012, 0.009], [p[0] + dx + 0.008, p[1] - 0.09, p[2] + dz * 0.6, 0.022, 0.009], [p[0] + dx + 0.01, p[1] - 0.15, p[2] + dz * 0.6, 0.025, 0.01]], 'mainMid', { to: 'main', seg: 6, face: [0.7, 0, 0.7], ink: 0.009 });
+    // Shoulder caps, two scales each, with a stripe in the wearer's colour.
+    for (const s of [-1, 1]) c.on(BONE.JOINT + (s < 0 ? 3 : 5), () => {
+      if (worn && s > 0) return;
+      c.orb([s * 0.236, 1.418, 0], [0.112, 0.092, 0.114], 'riotLo', { to: 'riot', seg: 12, lat: [-0.15, 1], ink: 0.013 });
+      c.orb([s * 0.232, 1.442, 0], [0.1, 0.08, 0.1], 'riot', { to: 'riotHi', seg: 12, lat: [0, 1], ink: 0.011 });
     });
-    if (worn) dent(c, [[0.1, 1.2, 0.2, 0.085, 0.026], [-0.09, 1.34, 0.19, 0.07, 0.02], [0.08, 1.3, -0.17, 0.09, 0.022], [-0.11, 0.98, 0.14, 0.07, 0.014]]);
+    c.on(BONE.PELVIS, () => {
+      c.band(skirt, 1.035, 1.1, COAT + 0.012, 'mainMid', { to: 'main', seg: 20, mids: 1, ink: 0.011 });
+      const belt = wider(skirt, COAT + 0.012);
+      c.patch(belt, [[-0.035, 1.042, 0.035, 1.042], [-0.035, 1.092, 0.035, 1.092]], 'ink', { lift: 0.012, thick: 0.014, across: 2, ink: 0.008 });
+      for (const [a, w] of [[0, 0.5], [1.25, 0.42], [-1.25, 0.42], [PI, 0.62]]) {
+        c.band(skirt, 0.925, 1.045, COAT + 0.012, 'riotLo', { to: 'riot', arc: [a - w, a + w], seg: 6, mids: 1, ink: 0.012, edge: 0.01 });
+        c.band(wider(skirt, COAT + 0.012), 0.975, 0.99, 0.006, 'riotHi', { arc: [a - w * 0.8, a + w * 0.8], seg: 5, ink: false });
+      }
+    });
+    if (worn) dent(c, [[0.1, 1.2, 0.22, 0.085, 0.026], [-0.09, 1.34, 0.22, 0.07, 0.022], [0.08, 1.3, -0.2, 0.09, 0.022], [-0.11, 0.98, 0.18, 0.07, 0.016]]);
   },
 
   mitts(c, { worn }) {
+    // Goalkeeper's gloves: fat latex fingers, a wide strap, and room for a second pair of hands.
     c.both((side) => {
       const k = side > 0 ? 0 : 1;
       c.on(BONE.FORE + k * 2, () => {
-        const F = wider(FORMS.foreArm, 0.008);
-        c.band(F, 0.862, 0.985, 0.014, 'mainMid', { to: 'main', seg: 12, mids: 2, ink: 0.013, flare: (t) => 0.014 * t });
-        c.band(F, 0.972, 1.0, 0.032, 'white', { seg: 12, ink: 0.008 });
-        c.sweep([[-0.235, 0.985, -0.092, 0.006], [-0.235, 1.03, -0.112, 0.006], [-0.235, 1.03, -0.085, 0.006], [-0.235, 0.985, -0.084, 0.006]], 'white', { seg: 5, ink: 0.006 });
-      });
-      const dots = (F, bone, list) => c.on(bone, () => {
-        for (const [a, y] of list) c.stud(F.point(a, y, 0.001), F.normal(a, y), 0.0135, 'white', { seg: 6, h: 0.002, rim: false });
+        const F = wider(FORMS.foreArm, 0.012);
+        c.band(F, 0.862, 1.0, 0.016, 'latexLo', { to: 'latex', seg: 12, mids: 2, ink: 0.013, flare: (t) => 0.012 * t });
+        c.band(F, 0.905, 0.95, 0.028, 'mainMid', { to: 'main', seg: 12, ink: 0.009 });
+        c.stroke(wider(F, 0.03), [[-0.262, 0.928], [-0.208, 0.928]], 0.026, 'ink', { lift: 0.004 });
+        for (const x of [-0.248, -0.222]) c.stroke(wider(F, 0.03), [[x - 0.004, 0.918], [x + 0.004, 0.938]], 0.008, 'latex', { lift: 0.006 }); // two stripes
       });
       c.group([-0.235, 0.835, 0], null, () => {
-        const shut = new Form([[-0.1, 0.034, 0.046, 0.044, 2.4], [-0.082, 0.062, 0.078, 0.072, 2.5], [-0.03, 0.071, 0.087, 0.08, 2.5], [0.03, 0.066, 0.076, 0.072, 2.4], [0.07, 0.058, 0.064, 0.062, 2.3]]);
+        const roll = [[0.05, 0.0225], [0.0175, 0.0245], [-0.0175, 0.0245], [-0.05, 0.0225]];
+        // Closed: the backs of four fingers wrapped round whatever is being held.
+        const shut = new Form([[-0.092, 0.034, 0.056, 0.054, 2.6], [-0.074, 0.056, 0.076, 0.072, 2.7], [-0.03, 0.062, 0.082, 0.078, 2.6], [0.03, 0.06, 0.074, 0.07, 2.4], [0.07, 0.058, 0.064, 0.062, 2.3]]);
         c.loft(shut, 'mainMid', { to: 'main', seg: 12, bone: BONE.FIST + k });
-        c.sweep([[0.02, 0.03, 0.05, 0.026], [0.052, 0.0, 0.078, 0.031], [0.058, -0.05, 0.062, 0.022]], 'main', { seg: 7, bone: BONE.FIST + k, ink: 0.012 });
-        const list = [[-1.6, 0.03], [-1.9, -0.03], [-1.2, -0.03], [-2.7, 0.0], [-0.5, 0.0], [2.8, -0.05], [-1.55, -0.075]];
-        dots(shut, BONE.FIST + k, list);
-        const open = new Form([[-0.175, 0.024, 0.04, 0.034, 2.4], [-0.15, 0.036, 0.074, 0.066, 2.4], [-0.08, 0.043, 0.09, 0.08, 2.5], [-0.01, 0.05, 0.078, 0.074, 2.5], [0.03, 0.053, 0.066, 0.064, 2.4], [0.07, 0.056, 0.062, 0.062, 2.3]]);
+        for (const [z, r] of roll) c.sweep([[-0.06, 0.012, z, r * 0.7], [-0.066, -0.035, z, r], [-0.036, -0.084, z, r], [0.024, -0.09, z, r], [0.058, -0.04, z, r * 0.9]], 'latexLo', { to: 'latex', seg: 6, bone: BONE.FIST + k, ink: 0.01 });
+        c.sweep([[0.02, 0.03, 0.056, 0.026], [0.054, 0.0, 0.086, 0.031], [0.058, -0.05, 0.072, 0.024]], 'latex', { seg: 7, bone: BONE.FIST + k, ink: 0.012 });
+        // Open: a paddle.
+        const open = new Form([[-0.092, 0.034, 0.078, 0.074, 2.8], [-0.07, 0.04, 0.084, 0.08, 2.7], [-0.01, 0.048, 0.078, 0.074, 2.5], [0.03, 0.053, 0.066, 0.064, 2.4], [0.07, 0.056, 0.062, 0.062, 2.3]]);
         c.loft(open, 'mainMid', { to: 'main', seg: 12, bone: BONE.OPEN + k });
-        c.sweep([[0.01, 0.03, 0.044, 0.026], [0.024, 0.0, 0.1, 0.03], [0.028, -0.05, 0.13, 0.02]], 'main', { seg: 7, bone: BONE.OPEN + k, ink: 0.012 });
-        dots(open, BONE.OPEN + k, [[-1.6, 0.02], [-1.9, -0.05], [-1.2, -0.05], [-1.55, -0.12], [2.2, -0.03], [1.0, -0.09]]);
-        if (worn) for (const [F, bone] of [[shut, BONE.FIST + k], [open, BONE.OPEN + k]]) {
-          c.on(bone, () => {
-            for (const [a, y, r] of [[-1.35, 0.0, 0.036], [2.5, -0.05, 0.034], [0.3, 0.02, 0.03]]) {
-              c.stud(F.point(a, y, 0.002), F.normal(a, y), r, 'gash', { seg: 7, h: 0.003, rim: false });
-              const p = F.point(a, y - 0.004, 0.006);
-              c.orb(p, r * 0.6, 'lint', { seg: 6, ink: 0.006 });
-              c.orb([p[0], p[1] + r * 0.7, p[2] + r * 0.3], r * 0.38, 'lintLo', { seg: 5, ink: 0.005 });
-            }
-          });
-        }
+        roll.forEach(([z, r], i) => c.sweep([[-0.012, -0.05, z, r], [-0.004, -0.13, z * 1.2, r * 1.08], [0.004, -0.19 + (i % 3 ? 0 : 0.018), z * 1.35, r]], 'latexLo', { to: 'latex', seg: 6, bone: BONE.OPEN + k, ink: 0.01 }));
+        c.sweep([[0.01, 0.03, 0.044, 0.026], [0.024, 0.0, 0.106, 0.031], [0.028, -0.055, 0.142, 0.024]], 'latex', { seg: 7, bone: BONE.OPEN + k, ink: 0.012 });
+        for (const [F, bone, w] of [[shut, BONE.FIST + k, 0.0], [open, BONE.OPEN + k, 0.0]]) c.on(bone, () => {
+          // A patch of the logo colour on the back of the hand.
+          c.stud(F.point(-PI / 2, 0.02 + w, 0.002), F.normal(-PI / 2, 0.02), 0.026, 'hivis', { seg: 8, h: 0.004, rim: false });
+          if (worn) for (const [a, y, r] of [[-1.15, 0.03, 0.026], [2.5, 0.0, 0.03], [0.3, 0.02, 0.028]]) {
+            c.stud(F.point(a, y, 0.003), F.normal(a, y), r, 'gash', { seg: 7, h: 0.003, rim: false });
+            c.orb(F.point(a, y - 0.004, 0.006), r * 0.62, 'lint', { seg: 6, ink: 0.006 });
+          }
+        });
       }, 1.12);
     });
   },
 
   sleeves(c, { worn }) {
+    // Knitted from something that blades hate: dark, with a pale thread running round it.
     c.both((side) => {
       const k = side > 0 ? 0 : 2;
-      const upper = wider(FORMS.upperArm, 0.014);
-      const fore = wider(FORMS.foreArm, 0.017);
-      const rings = (y) => [MAIL + y, 0.075];
+      const upper = wider(FORMS.upperArm, SLEEVE + 0.006);
+      const fore = wider(FORMS.foreArm, SLEEVE + 0.008);
+      const rings = (y) => [MAIL + y, 0.085];
       const from = worn && side > 0 ? 1.25 : 1.13;
+      const ruck = (i) => (a) => 0.007 * Math.sin(a * 2 + i * 1.7);
+      const threads = (F, ys) => ys.forEach((y, i) => c.band(F, y - 0.004, y + 0.004, 0.0045, 'thread', { seg: 12, ink: false, edge: 0.0015, dip: ruck(i) }));
       c.on(BONE.ARM + k, () => {
-        c.loft({ rings: upper.rings.filter((r) => r[0] > from) }, 'mailLo', { to: 'mail', seg: 12, wear: rings(1.45) });
-        c.band(upper, 1.25, 1.3, 0.008, 'mainMid', { to: 'main', seg: 12, ink: 0.008 });
-        c.stud([-0.235, 1.28, 0.094], [0, 0, 1], 0.014, 'brass', { seg: 6 });
-        if (worn && side > 0) for (const [a, y] of [[-2.4, 1.2], [-1.2, 1.215], [0.4, 1.19], [1.7, 1.21]]) c.sweep([[...upper.point(a, 1.262, 0), 0.02, 0.008], [...upper.point(a + 0.2, y, 0.014), 0.003, 0.003]], 'mailLo', { seg: 5, ink: 0.007 });
+        c.loft({ rings: upper.rings.filter((r) => r[0] > from) }, 'knitLo', { to: 'knit', seg: 12, wear: rings(1.45) });
+        c.band(upper, 1.335, 1.372, 0.007, 'mainMid', { to: 'main', seg: 12, ink: 0.008 });
+        threads(upper, worn && side > 0 ? [1.29] : [1.17, 1.21, 1.25, 1.29]);
+        if (worn && side > 0) for (const [a, y] of [[-2.4, 1.2], [-1.2, 1.215], [0.4, 1.19], [1.7, 1.21]]) c.sweep([[...upper.point(a, 1.262, 0), 0.02, 0.008], [...upper.point(a + 0.2, y, 0.014), 0.003, 0.003]], 'thread', { seg: 5, ink: 0.007 });
       });
-      // A cap of cloth on the shoulder, so that everybody can still see whose arm it is.
-      c.orb([-0.226, 1.41, 0], [0.093, 0.082, 0.094], 'mainMid', { to: 'main', seg: 12, bone: BONE.JOINT + 3 + k });
-      if (!worn || side < 0) c.orb([-0.235, 1.14, -0.002], [0.076, 0.072, 0.08], 'mail', { seg: 10, bone: BONE.JOINT + 4 + k, wear: rings(1.22), ink: 0.01 });
+      // The garment's own colour stays on the shoulder.
+      if (!worn || side < 0) c.orb([-0.235, 1.14, -0.002], [0.083, 0.078, 0.087], 'knit', { seg: 10, bone: BONE.JOINT + 4 + k, wear: rings(1.22), ink: 0.01 });
       c.on(BONE.FORE + k, () => {
-        c.loft({ rings: fore.rings.filter((r) => r[0] < 1.15) }, 'mailLo', { to: 'mail', seg: 12, base: 'flat', wear: rings(1.16) });
-        c.band(fore, 0.888, 0.93, 0.008, 'leather', { seg: 12, ink: 0.009 });
-        c.stud([-0.312, 0.91, 0], [-1, 0, 0], 0.012, 'brass', { seg: 6 });
+        c.loft({ rings: fore.rings.filter((r) => r[0] < 1.15) }, 'knitLo', { to: 'knit', seg: 12, base: 'flat', wear: rings(1.16) });
+        threads(fore, [0.95, 0.99, 1.03, 1.07]);
+        c.band(fore, 0.882, 0.918, 0.008, 'hivis', { seg: 12, ink: 0.009 });
+        if (worn) for (const [a, y] of [[0.2, 1.0], [2.6, 1.04], [-1.6, 0.98]]) {
+          const p = [fore.point(a, y - 0.03, 0.008), fore.point(a + 0.3, y, 0.009), fore.point(a + 0.5, y + 0.03, 0.008)];
+          c.sweep(p.map((q, i) => [...q, i === 1 ? 0.013 : 0.003, 0.003]), 'gash', { seg: 5, ink: false });
+          c.sweep([[...fore.point(a + 0.3, y, 0.01), 0.004], [...fore.point(a + 0.45, y - 0.03, 0.03), 0.003]], 'thread', { seg: 4, ink: 0.005 });
+        }
       });
     });
   },
 
   wellies(c, { worn }) {
+    // Football socks pulled up over the trousers, with a shin pad under each.
     c.both((side) => {
       const k = side > 0 ? 0 : 1;
       c.on(BONE.SHIN + k * 2, () => {
         const flop = worn && side > 0;
-        const top = flop ? 0.4 : 0.452;
-        const F = new Form([[0.07, 0.068, 0.074, 0.076], [0.12, 0.08, 0.084, 0.086], [0.2, 0.084, 0.085, 0.094], [0.32, 0.092, 0.092, 0.106], [0.4, 0.097, 0.099, 0.112], [0.47, 0.104, 0.106, 0.114]], { x: -0.1 });
-        c.loft({ rings: [...F.rings.filter((r) => r[0] < top), F.at(top)] }, 'wellyLo', { to: 'welly', seg: 14, base: 'round', top: 'flat', ink: 0.015 });
-        c.band(F, top - 0.03, top + 0.004, 0.008, flop ? 'wellyLo' : 'wellyHi', { seg: 14, ink: 0.01, dip: flop ? (a) => 0.03 * Math.sin(a * 2) - 0.012 : undefined });
-        c.stroke(F, [[-0.128, 0.36], [-0.1, 0.36], [-0.072, 0.36]], 0.034, 'white', { lift: 0.004 });
-        c.stroke(F, [[-0.12, 0.36], [-0.1, 0.36], [-0.08, 0.36]], 0.016, 'flagRed', { lift: 0.006 });
-        // Shine down the outside, and a strap with a buckle.
-        c.stroke(F, [[-0.168, 0.17, 0.4], [-0.176, 0.25], [-0.182, 0.33, 0.4]], 0.013, 'wellyHi', { lift: 0.003 });
-        c.sweep([[-0.198, 0.4, -0.02, 0.014, 0.007], [-0.206, 0.35, -0.022, 0.014, 0.007], [-0.2, 0.31, -0.024, 0.012, 0.006]], 'leather', { seg: 6, face: [1, 0, 0], ink: 0.008 });
+        const top = flop ? 0.3 : 0.462;
+        const F = new Form([[0.085, 0.084, 0.092, 0.086], [0.14, 0.08, 0.086, 0.084], [0.22, 0.085, 0.092, 0.095], [0.32, 0.092, 0.1, 0.106], [0.4, 0.097, 0.103, 0.111], [0.48, 0.1, 0.105, 0.11]], { x: -0.1 });
+        // The pad itself: a hard shell that shows above the sock.
+        c.band(F, 0.17, flop ? 0.452 : 0.49, 0.013, 'shellLo', { to: 'shell', arc: [-0.92, 0.92], seg: 8, mids: 3, ink: 0.013, edge: 0.01, dip: (a, t) => -0.035 * t * (1 - Math.cos(a)) });
+        for (const x of [-0.128, -0.1, -0.072]) c.stroke(F, [[x, flop ? 0.32 : 0.462], [x, flop ? 0.425 : 0.48]], 0.007, 'steelLo', { lift: 0.0165 });
+        c.loft({ rings: [...F.rings.filter((r) => r[0] < top), F.at(top)].map((r) => [r[0], r[1] + 0.004, r[2] + 0.018, r[3] + 0.004, r[4], r[5], r[6]]) }, 'mainMid', { to: 'main', seg: 14, base: 'flat', top: 'flat', ink: 0.015 });
+        const S = new Form(F.rings.map((r) => [r[0], r[1] + 0.004, r[2] + 0.018, r[3] + 0.004, r[4], r[5], r[6]]));
+        // Turned over at the top, two hoops below it, and tape round the ankle.
+        c.band(S, top - 0.045, top + 0.004, 0.011, flop ? 'mainMid' : 'main', { seg: 14, ink: 0.011, dip: flop ? (a) => 0.02 * Math.sin(a * 2 + 1) : undefined });
+        for (const y of flop ? [0.262, 0.226] : [0.39, 0.352]) c.band(S, y - 0.0095, y + 0.0095, 0.0045, 'latex', { seg: 14, ink: false, dip: flop ? (a) => 0.018 * Math.sin(a * 2 + 1) : undefined });
+        c.band(S, 0.112, 0.142, 0.006, 'latexLo', { to: 'latex', seg: 14, ink: 0.008 });
+        if (flop) c.band(S, 0.165, 0.195, 0.012, 'mainMid', { seg: 14, ink: 0.01, dip: (a) => 0.012 * Math.sin(a * 2) });
         if (worn) {
-          tear(c, F, -0.085, 0.26, 0.062, { lift: 0.002, slant: -0.5 });
-          for (const s of [1, -1]) c.stroke(F, [[-0.1 - 0.024, 0.15 - s * 0.018], [-0.1 + 0.024, 0.15 + s * 0.018]], 0.017, 'tan', { lift: 0.004 + s * 0.001 });
+          if (side > 0) c.stroke(F, [[-0.14, 0.43, 0.4], [-0.1, 0.4], [-0.112, 0.37], [-0.07, 0.33, 0.4]], 0.011, 'gash', { lift: 0.018 });
+          else {
+            c.patch(S, [[-0.125, 0.2, -0.12, 0.2], [-0.136, 0.235, -0.09, 0.225], [-0.13, 0.28, -0.078, 0.27], [-0.1, 0.31, -0.092, 0.31]], 'gash', { lift: 0.004 });
+            c.patch(S, [[-0.12, 0.215, -0.108, 0.212], [-0.126, 0.24, -0.098, 0.236], [-0.12, 0.27, -0.09, 0.265]], 'shell', { lift: 0.007 });
+          }
         }
-      });
-      c.on(BONE.FOOT + k, () => {
-        c.group([-0.1, 0.05, 0], [PI / 2, 0, 0], () => c.loft([
-          [-0.098, 0.044, 0.03, 0.05, 2.5], [-0.08, 0.063, 0.036, 0.086, 2.6], [-0.015, 0.068, 0.036, 0.098, 2.5], [0.045, 0.067, 0.036, 0.077, 2.4],
-          [0.1, 0.076, 0.036, 0.062, 2.5], [0.165, 0.075, 0.035, 0.056, 2.5], [0.206, 0.05, 0.03, 0.034, 2.3],
-        ], 'wellyLo', { to: 'welly', seg: 12 }));
-        c.loft([[-0.004, 0.077, 0.108, 0.106, 2.7], [0.03, 0.081, 0.112, 0.11, 2.7]], 'creamLo', { to: 'rubber', x: -0.1, z: 0.09, seg: 13, base: 'flat', top: 'flat', ink: 0.013 });
       });
     });
   },
 
   pads(c, { worn }) {
+    // Motocross: hard cups over the knee and shin, held on with straps. Nothing at all behind.
     c.both((side) => {
       const k = side > 0 ? 0 : 2;
       const loose = worn && side > 0;
-      const white = loose ? 'creamLo' : 'creamMid';
-      c.on(BONE.SHIN + k, () => c.group([-0.1, 0.3, 0], loose ? [0.06, 0, 0.17] : null, () => c.group([0.1, -0.3, 0], null, () => {
-        const F = wider(FORMS.shin, 0.012);
-        c.band(F, 0.1, 0.485, 0.02, white, { to: 'white', arc: [-1.5, 1.5], seg: 10, mids: 3, ink: 0.014, edge: 0.012 });
-        // Bolsters from the instep to the knee.
-        for (const a of [-1.12, -0.56, 0, 0.56, 1.12]) c.sweep([0.112, 0.2, 0.3, 0.4, 0.472].map((y, i) => [...F.point(a, y, 0.02), i % 4 ? 0.022 : 0.015, 0.018]), 'creamMid', { to: 'white', seg: 6, ink: 0.0085 });
-        for (const y of [0.18, 0.4]) c.band(F, y - 0.014, y + 0.014, 0.006, 'mainMid', { arc: [1.4, TAU - 1.4], seg: 8, ink: 0.007 });
-        c.stud([-0.196, 0.4, -0.012], [-1, 0, 0], 0.015, 'silver', { seg: 6 });
-        // The flap over the boot.
-        c.band(new Form([[0.05, 0.088, 0.115, 0.08], [0.13, 0.082, 0.086, 0.08]], { x: -0.1 }), 0.06, 0.12, 0.014, 'creamMid', { to: 'cream', arc: [-1.1, 1.1], seg: 7, ink: 0.01 });
-        if (worn) {
-          tear(c, wider(F, 0.03), -0.1 + side * 0.02, side > 0 ? 0.33 : 0.24, 0.085, { lift: 0.006 });
-          scratch(c, wider(F, 0.03), [[-0.14, 0.2], [-0.09, 0.15], [-0.06, 0.14]], { lift: 0.008, edge: 'white', color: 'creamLo' });
-        }
+      c.on(BONE.SHIN + k, () => c.group([-0.1, 0.3, 0], loose ? [0.06, 0, 0.15] : null, () => c.group([0.1, -0.3, 0], null, () => {
+        const F = wider(FORMS.shin, 0.016);
+        const point = (a, t) => -0.04 * (1 - t) * (1 - Math.cos(a)) * -1 - 0.03 * t * (1 - Math.cos(a));
+        c.band(F, 0.11, 0.47, 0.014, 'strapLo', { to: 'strap', arc: [-1.45, 1.45], seg: 10, mids: 3, ink: 0.013, edge: 0.012, dip: point });
+        // Three plates that overlap like tiles.
+        for (const [y0, y1, w, low, high] of [[0.13, 0.27, 0.86, 'shellLo', 'shell'], [0.23, 0.37, 1.02, 'mainMid', 'main'], [0.33, 0.462, 1.14, 'shellLo', 'shell']]) c.band(F, y0, y1, 0.028 + (y0 - 0.13) * 0.03, low, { to: high, arc: [-w, w], seg: 8, mids: 1, ink: 0.012, edge: 0.012, dip: (a) => 0.045 * (1 - Math.cos(a)), flare: (t, a) => 0.012 * FRONT(a) ** 4 });
+        const P = wider(F, 0.03, 0.05);
+        for (const x of [-0.116, -0.084]) c.stroke(P, [[x, 0.39], [x, 0.43]], 0.011, 'ink', { lift: 0.0 });
+        for (const y of [0.18, 0.4]) c.band(F, y - 0.014, y + 0.014, 0.008, 'strap', { arc: [1.35, TAU - 1.35], seg: 8, ink: 0.008 });
+        for (const y of [0.18, 0.4]) c.stud([-0.2, y, -0.0], [-1, 0, 0], 0.014, 'hivis', { seg: 6 });
+        if (worn) scratch(c, P, [[-0.15, 0.36], [-0.1, 0.27], [-0.06, 0.17]], { lift: 0.006, width: 0.024, edge: 'latex' });
       })));
-      // Three rolls across the knee, on the joint so that they stay in front when it bends.
-      c.on(BONE.JOINT + 8 + k, () => {
-        for (const [y, r] of [[0.468, 0.02], [0.505, 0.025], [0.543, 0.021]]) c.sweep([-1.25, -0.62, 0, 0.62, 1.25].map((a) => [-0.1 + Math.sin(a) * 0.092, y, 0.004 + Math.cos(a) * 0.102, Math.abs(a) > 1 ? r * 0.7 : r]), white, { to: 'white', seg: 6, ink: 0.0085 });
-      });
+      // The knee cup, on the joint so that it stays in front when it bends.
+      c.on(BONE.JOINT + 8 + k, () => c.group([-0.1, 0.5, 0], loose ? [0, 0, 0.3] : null, () => {
+        c.orb([0, 0.004, 0.034], [0.096, 0.08, 0.094], 'mainMid', { to: 'main', seg: 12, ink: 0.013 });
+        c.orb([0, 0.004, 0.066], [0.066, 0.056, 0.078], 'shellLo', { to: 'shell', seg: 11, ink: 0.01 });
+        for (const x of [-0.022, 0.022]) c.sweep([[x, -0.026, 0.134, 0.0065], [x, 0.004, 0.142, 0.0065], [x, 0.034, 0.134, 0.0065]], 'ink', { seg: 4, ink: false });
+        c.sweep([-1.9, -2.5, PI, 2.5, 1.9].map((a) => [Math.sin(a) * 0.09, 0.0, Math.cos(a) * 0.084, 0.016, 0.006]), 'strap', { seg: 6, face: [0, 0, -1], ink: 0.008 });
+      }));
       c.on(BONE.THIGH + k, () => {
-        const F = wider(FORMS.thigh, 0.012);
-        if (!loose) c.band(F, 0.565, 0.74, 0.018, 'creamMid', { to: 'white', arc: [-1.25, 1.25], seg: 9, mids: 2, ink: 0.013, edge: 0.012, dip: (a, t) => -0.045 * t * (1 - Math.cos(a)) });
-        else c.band(F, 0.555, 0.675, 0.03, 'creamLo', { to: 'cream', arc: [-0.6, 1.4], seg: 8, mids: 1, ink: 0.013, edge: 0.012, dip: (a, t) => 0.05 * t * a });
-        c.band(F, 0.595, 0.622, 0.005, 'mainMid', { arc: [1.2, TAU - 1.2], seg: 8, ink: 0.007 });
-        if (!loose) c.band(F, 0.672, 0.692, 0.023, 'main', { arc: [-0.98, 0.98], seg: 7, ink: 0.005, sink: -0.016 });
+        const F = wider(FORMS.thigh, 0.016);
+        const tip = (a, t) => -0.05 * t * (1 - Math.cos(a));
+        if (!loose) {
+          c.band(F, 0.565, 0.74, 0.014, 'strapLo', { to: 'strap', arc: [-1.2, 1.2], seg: 9, mids: 2, ink: 0.013, edge: 0.012, dip: tip });
+          c.band(F, 0.585, 0.72, 0.028, 'shellLo', { to: 'shell', arc: [-0.82, 0.82], seg: 7, mids: 1, ink: 0.011, edge: 0.012, dip: tip });
+          c.band(F, 0.628, 0.66, 0.034, 'main', { arc: [-0.74, 0.74], seg: 6, ink: 0.007, sink: -0.02, dip: tip });
+        } else c.band(F, 0.555, 0.68, 0.026, 'shellLo', { to: 'shell', arc: [-0.6, 1.3], seg: 8, mids: 1, ink: 0.013, edge: 0.012, dip: (a, t) => 0.05 * t * a });
+        c.band(F, 0.635, 0.665, 0.007, 'strap', { arc: [1.1, TAU - 1.1], seg: 8, ink: 0.008 });
       });
     });
   },
 
   greaves(c, { worn }) {
+    // Off the back of a riot van: black shells all the way round, from the hip to the toes.
     c.both((side) => {
       const k = side > 0 ? 0 : 2;
       const crooked = worn && side < 0;
       c.on(BONE.SHIN + k, () => {
-        const F = new Form([[0.085, 0.082, 0.09, 0.084], [0.16, 0.078, 0.084, 0.082], [0.28, 0.086, 0.09, 0.098], [0.37, 0.09, 0.094, 0.102], [0.445, 0.088, 0.096, 0.094]], { x: -0.1 });
-        c.loft(F, 'steelLo', { to: 'steel', seg: 14, base: 'flat', top: 'flat', ink: 0.015 });
-        c.stroke(F, [[-0.1, 0.12, 0.6], [-0.1, 0.27], [-0.1, 0.42, 0.6]], 0.016, 'steelHi', { lift: 0.007 });
-        c.band(F, 0.082, 0.108, 0.009, 'brass', { seg: 14, ink: 0.007 });
-        c.band(F, 0.42, 0.446, 0.009, 'brass', { seg: 14, ink: 0.007 });
-        for (const y of [0.18, 0.33]) c.stud([-0.196, y, -0.006], [-1, 0, 0], 0.011, 'brass', { seg: 5 });
-        if (worn) scratch(c, F, [[-0.15, 0.36], [-0.1, 0.28], [-0.06, 0.18]], { lift: 0.008 });
+        const F = new Form([[0.085, 0.09, 0.098, 0.09], [0.16, 0.086, 0.092, 0.09], [0.28, 0.094, 0.098, 0.106], [0.37, 0.098, 0.102, 0.11], [0.445, 0.096, 0.104, 0.104]], { x: -0.1 });
+        c.loft(F, 'riotLo', { to: 'riot', seg: 14, base: 'flat', top: 'flat', ink: 0.015 });
+        // A raised shield down the front with a ridge on either side.
+        c.patch(F, [[-0.14, 0.115, -0.06, 0.115], [-0.152, 0.2, -0.048, 0.2], [-0.156, 0.35, -0.044, 0.35], [-0.145, 0.418, -0.055, 0.418]], 'riotLo', { to: 'riotHi', lift: 0.016, thick: 0.018, across: 4, ink: 0.01 });
+        for (const x of [-0.118, -0.082]) c.stroke(F, [[x, 0.15, 0.6], [x, 0.27], [x, 0.385, 0.6]], 0.01, 'riotHi', { lift: 0.02 });
+        for (const y of [0.17, 0.35]) {
+          c.band(F, y - 0.013, y + 0.013, 0.006, 'strap', { arc: [1.0, TAU - 1.0], seg: 10, ink: 0.007 });
+          c.stud([-0.204, y, 0], [-1, 0, 0], 0.012, 'silver', { seg: 5 });
+        }
+        c.band(F, 0.42, 0.45, 0.008, 'mainMid', { to: 'main', seg: 14, ink: 0.008 });
+        if (worn) scratch(c, F, [[-0.15, 0.38], [-0.1, 0.28], [-0.06, 0.17]], { lift: 0.021, width: 0.026, edge: 'shell' });
       });
       c.on(BONE.JOINT + 8 + k, () => c.group([-0.1, 0.5, 0], crooked ? [0, 0, 0.4] : null, () => {
-        // Knee cop with a fan on the outside.
-        c.orb([0, 0.002, 0.016], [0.092, 0.075, 0.1], 'steel', { to: 'steelHi', seg: 12, ink: 0.013 });
-        c.sweep([[-0.07, -0.03, 0.02, 0.03, 0.01], [-0.098, 0, 0.0, 0.052, 0.01], [-0.088, 0.035, -0.02, 0.022, 0.008]], 'steelLo', { to: 'steel', seg: 8, face: [1, 0, 0], ink: 0.011 });
-        c.stud([0, 0.002, 0.114], [0, 0, 1], 0.017, 'brass', { seg: 7 });
+        // Knee: a dome with ribs, as if a turtle had been arrested.
+        c.orb([0, 0.002, 0.018], [0.1, 0.083, 0.108], 'riot', { to: 'riotHi', seg: 12, ink: 0.013 });
+        for (const [y, w, z] of [[0.034, 0.05, 0.116], [0.002, 0.06, 0.13], [-0.03, 0.05, 0.119]]) c.sweep([[-w, y, z - 0.035, 0.009], [0, y, z, 0.011], [w, y, z - 0.035, 0.009]], 'riotLo', { seg: 5, ink: 0.006 });
       }));
       c.on(BONE.THIGH + k, () => {
-        const F = wider(FORMS.thigh, 0.018);
-        c.band(F, 0.54, 0.79, 0.006, 'steelLo', { to: 'steel', seg: 14, mids: 3, ink: 0.014, dip: (a, t) => -0.03 * t * (1 - Math.cos(a)) * 0.5 });
-        c.band(F, 0.54, 0.565, 0.013, 'brass', { seg: 14, ink: 0.007 });
-        c.band(F, 0.655, 0.692, 0.011, 'mainMid', { to: 'main', seg: 14, ink: 0.007 });
-        if (worn) scratch(c, F, [[-0.16, 0.74], [-0.1, 0.7], [-0.05, 0.61]], { lift: 0.013 });
+        const F = wider(FORMS.thigh, 0.024);
+        c.band(F, 0.54, 0.8, 0.006, 'riotLo', { to: 'riot', seg: 14, mids: 3, ink: 0.014, dip: (a, t) => -0.03 * t * (1 - Math.cos(a)) * 0.5 });
+        c.patch(F, [[-0.155, 0.575, -0.045, 0.575], [-0.17, 0.65, -0.035, 0.65], [-0.165, 0.745, -0.045, 0.745]], 'riotLo', { to: 'riotHi', lift: 0.021, thick: 0.018, across: 4, ink: 0.01 });
+        c.band(F, 0.545, 0.568, 0.013, 'strap', { seg: 14, ink: 0.007 });
+        c.band(F, 0.748, 0.778, 0.0125, 'mainMid', { to: 'main', seg: 14, ink: 0.007 });
+        if (worn) scratch(c, F, [[-0.16, 0.73], [-0.1, 0.69], [-0.05, 0.6]], { lift: 0.025, edge: 'shell' });
       });
       c.on(BONE.FOOT + (k >> 1), () => {
-        for (const [z, y, w, h] of [[0.17, 0.062, 0.07, 0.034], [0.125, 0.074, 0.074, 0.04], [0.075, 0.09, 0.072, 0.044]]) {
-          c.orb([-0.1, y - 0.022, z], [w, h, 0.05], 'steelLo', { to: 'steel', seg: 11, lat: [-0.1, 1], ink: 0.011 });
+        for (const [z, y, w, h] of [[0.17, 0.066, 0.076, 0.038], [0.12, 0.08, 0.079, 0.044], [0.07, 0.096, 0.077, 0.048]]) {
+          c.orb([-0.1, y - 0.022, z], [w, h, 0.05], 'riotLo', { to: 'riot', seg: 11, lat: [-0.1, 1], ink: 0.011 });
         }
       });
     });
-    if (worn) dent(c, [[-0.12, 0.25, 0.09, 0.07, 0.022], [0.09, 0.34, 0.09, 0.07, 0.022], [0.12, 0.7, 0.11, 0.07, 0.018], [-0.08, 0.66, 0.11, 0.06, 0.016]]);
+    if (worn) dent(c, [[-0.12, 0.25, 0.1, 0.07, 0.022], [0.09, 0.34, 0.1, 0.07, 0.022], [0.12, 0.7, 0.12, 0.07, 0.018], [-0.08, 0.66, 0.12, 0.06, 0.016]]);
   },
 };
 
@@ -451,7 +510,7 @@ export function suit(f, kit, worn, quality) {
       list.push(piece(i, kit[i], !!worn[i], build, detail));
     }
     if (!list.length) return null;
-    const colors = palette(f, HATS[f.hat % HATS.length].key, false);
+    const colors = { ...palette(f, HATS[f.hat % HATS.length].key, false), ...KIT };
     const body = join(list.map(({ attributes, index, dyes, col }) => ({ attributes: { ...attributes, color: new THREE.BufferAttribute(dye({ dyes, col }, colors), 3) }, index: index.array })));
     const line = join(list.map((p) => ({ attributes: p.line.attributes, index: p.line.index.array })));
     made = { body, line, users: 0, bones: [...new Set(list.flatMap((p) => p.bones))], size: [body.index.count / 3, line.index.count / 3] };

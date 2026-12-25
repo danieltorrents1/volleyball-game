@@ -1,7 +1,7 @@
 // A whole match: rounds, scores, respawns, the weapon ladder, pigeons and prizes. It knows nothing about networks,
 // screens or what time it is: whoever runs it fills in everybody's inputs and calls step() 60 times a second.
 import { BTN, DT, MODES, PHASE, clamp, wrapAngle } from './constants.js';
-import { ARMOURY, LADDER } from './weapons.js';
+import { ARMOURY, LADDER, WEAPON_LIST } from './weapons.js';
 import { FOG, MAPS, MAP_LIST } from './maps.js';
 import { Sim } from './sim.js';
 import { noInput } from './fighter.js';
@@ -22,7 +22,11 @@ const MAX_BODIES = 4;
 const SLOW = { rate: 0.3, last: 0.75, head: 0.4 };
 const BIRD = { fly: 6, walk: 1.3, climb: 5, fall: 7, roof: 5, every: 0.7 };
 
-const newStats = () => ({ kills: 0, deaths: 0, limbs: 0, lost: 0, heads: 0, parries: 0, damage: 0, kicks: 0, falls: 0, teas: 0, shots: 0, throws: 0, streak: 0, spots: 0, counters: 0, shaves: 0, butts: 0, aids: 0, injuries: 0 });
+/** What is counted for everybody. arms: kills by the key of the weapon. */
+const newStats = () => ({
+  kills: 0, deaths: 0, limbs: 0, lost: 0, heads: 0, parries: 0, damage: 0, kicks: 0, falls: 0, teas: 0, shots: 0, throws: 0,
+  streak: 0, spots: 0, counters: 0, shaves: 0, butts: 0, aids: 0, injuries: 0, arms: {},
+});
 
 /** Which stops a match of `n` stops calls at: evenly spread along the line, the last one always included. */
 export const stopsOf = (n) => Array.from({ length: n }, (_, i) => LADDER[Math.round((i * (LADDER.length - 1)) / Math.max(1, n - 1))]);
@@ -240,6 +244,8 @@ export class Match {
     }
     if (by) {
       by.stats.kills++;
+      const { key } = WEAPON_LIST[e.w] || WEAPON_LIST[0];
+      by.stats.arms[key] = (by.stats.arms[key] || 0) + 1;
       by.run++;
       by.stats.streak = Math.max(by.stats.streak, by.run);
       if (this.respawns) by.score++;

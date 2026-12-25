@@ -17,10 +17,13 @@
 //                       +z to the tip, colours on the vertices, one node for each moving part, hung at its pivot
 import { Stage } from '../client/render/stage.js';
 import { THREE } from '../client/render/kit.js';
-import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
+import { WEAPONS as REAL, WEAPON_LIST } from '../shared/weapons.js';
 import { animateWeapon, weaponIcons, weaponMesh } from '../client/render/weapons.js';
 import { mockView } from './mock.js';
 
+// A model may be here before its numbers are.
+const WEAPONS = { machete: { key: 'machete', butt: -0.14, tip: 0.56, edge: [0.06, 0.56] }, ...REAL };
+const RACK = ['machete', ...WEAPON_LIST.slice(1).map((w) => w.key).filter((k) => k !== 'machete')].map((k) => WEAPONS[k]);
 const q = new URLSearchParams(location.search);
 await Promise.all(['700 20px Cabin', '700 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
 const canvas = document.getElementById('c');
@@ -50,7 +53,7 @@ const looks = []; // [x, y, w, h (fractions of the window), eye, look, field of 
 if (key === 'all') {
   let y = 0;
   let x = 0;
-  for (const w of WEAPON_LIST.slice(1)) {
+  for (const w of RACK) {
     const l = w.tip - w.butt;
     if (x + l > 2.9) {
       x = 0;
@@ -61,7 +64,7 @@ if (key === 'all') {
     o.position.z = x - w.butt;
     x += l + 0.18;
   }
-  looks.push([0, 0, 1, 1, [-9, y / 2 + 0.35, 1.45], [0, y / 2 + 0.02, 1.45], 18 / zoom]);
+  looks.push([0, 0, 1, 1, [-9, y / 2 + 0.35, 1.45], [0, y / 2 + 0.02, 1.45], Math.max(18, (0.6 - y) * 6.6) / zoom]);
 } else {
   const w = WEAPONS[key];
   place(key, 0, 0);
@@ -148,7 +151,7 @@ function glb(keys) {
 
 if (q.get('export')) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(glb(key === 'all' ? WEAPON_LIST.slice(1).map((w) => w.key) : [key]));
+  a.href = URL.createObjectURL(glb(key === 'all' ? RACK.map((w) => w.key) : [key]));
   a.download = `${key === 'all' ? 'weapons' : key}.glb`;
   a.click();
 }

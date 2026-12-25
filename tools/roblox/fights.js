@@ -1,6 +1,7 @@
-// The fights that check.mjs fights in JavaScript and in Luau. Written like everything in shared/, and translated like it.
+// What check.mjs plays through in JavaScript and in Luau. Written like everything in shared/, and translated like it.
 import { PART_COUNT } from '../../shared/constants.js';
 import { Match } from '../../shared/match.js';
+import { DEEDS, earn, fitProfile, newProfile, RANKS, stepOf } from '../../shared/progress.js';
 
 /** Bots against bots. Returns what happened as one long list of numbers, so that both sides can be compared. */
 export function fight({ map, arms, mode, level, count, kit, seconds }) {
@@ -20,6 +21,26 @@ export function fight({ map, arms, mode, level, count, kit, seconds }) {
         told.push(b.x, b.y, b.z, b.qx, b.qy, b.qz, b.qw);
       }
     }
+  }
+  return told;
+}
+
+/** Many made-up matches over many days, and what a player earns with them. */
+export function career({ matches }) {
+  const told = [];
+  let profile = newProfile();
+  let n = 7;
+  const next = (below) => {
+    n = (n * 131 + 17) % 1009;
+    return n % below;
+  };
+  for (let i = 0; i < matches; i++) {
+    const stats = { limbs: next(5), kicks: next(3), aids: next(4), arms: { sword: next(3), bat: next(2), knife: next(2) } };
+    for (const d of DEEDS) stats[d.by] = next(9);
+    const got = earn(profile, { stats, won: next(3) === 0, day: 20000 + Math.floor(i / 4), against: next(5) - 1 });
+    told.push(got.rep, got.deeds.length, profile.rep, profile.wins, stepOf(RANKS, profile.rep).index);
+    for (const t of got.tasks) told.push(t.n, t.need, t.done ? 1 : 0, t.fresh ? 1 : 0, t.text.length);
+    if (i % 7 === 6) profile = fitProfile(profile);
   }
   return told;
 }

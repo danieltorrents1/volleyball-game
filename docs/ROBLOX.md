@@ -70,22 +70,38 @@ realistic blood is at least "Moderate", heavy realistic blood is "Restricted" (1
 The web game already has three settings: `red`, `confetti` and `off`. The rules are the same in all of them. Start on Roblox with
 `confetti` as the only choice: limbs pop off like those of a shop window dummy, with a clean stump and coloured paper.
 
+## Tracksuits, knives and the rules of Roblox
+
+The theme is today's street London, and Roblox reads such a theme strictly. The game was built so that it can stay inside
+the rules, but only if these things stay as they are:
+
+- **Nothing real.** No real gangs, crews, crimes, victims or musicians, and no real postcodes: E21, N23, SE29, W15, NW12 and SW21
+  do not exist. The community standards forbid content about "sensational crimes", and players may not present themselves
+  as members of a criminal organisation. That invented gangs are fine is not written anywhere: the game has sides ("Norf Side",
+  "Sarf Side"), not gangs.
+- **No brand logos.** NORF, TWO BOB and BUBBLES are invented. A real label or something that looks like it can be taken down by
+  its owner, together with the game. If a brand wants to be in it, that takes a licence.
+- **No alcohol, tobacco or drugs**, not even as decoration. There are none in the game.
+- **Modern firearms** may only look real as items inside a game, and never in advertising pictures. The ones here are toys from a
+  comic: keep the outlines and the thick shapes.
+- **Clothes never go with a skin colour.** Every look can be worn with every skin, and bots draw both at random.
+
 ## Upgrades: things to earn, without selling strength
 
 What makes this game good is that the better player wins. An upgrade that adds damage or health would break that, so:
 
 **Armour is a choice, not a present.** It exists already (`shared/gear.js`): ten pieces for head, body, arms and legs, from the
-starched collar to the Horse Guard's cuirass. Each covers some places, is good against one kind of force and poor against
+cut-proof snood to nicked riot gear. Each covers some places, is good against one kind of force and poor against
 another, weighs something (slower steps, slower breath) and falls off when it has taken enough. There is no chance involved.
 Everybody has the same weight to spend, however much they own: 0, 4 or 10 points, set per match.
 
 **Three lanes of progress**
 
 1. *Mastery.* Every weapon has levels that are earned by using it. They give looks only: engravings, titles, victory poses.
-2. *Unlocks.* A good starting set is free: fists, knife, sword, bat, collar, tea tray, wellies. The rest is bought with coins that
+2. *Unlocks.* A good starting set is free: fists, knife, sword, bat, snood, speed sign, shin pads. The rest is bought with coins that
    only playing earns, about one thing an hour. Everything can be tried for free in the training yard. New things are different, never
    better.
-3. *Looks.* Hats, coats, weapon skins, blood styles, announcer voices. This is the only lane that may cost Robux.
+3. *Looks.* Puffers, tracksuits, masks, trainers, weapon skins, blood styles, spray tags. This is the only lane that may cost Robux.
 
 **Daily tasks that teach**, three a day, ten minutes together, also against bots: "land 5 counter-cuts", "get 3 parries spot
 on", "win a round after losing an arm", "tie off an artery". The game already counts all of these (`newStats` in `shared/match.js`).
@@ -104,6 +120,8 @@ Read in December 2026. Look them up again when you start, because these pages ch
 
 - Age labels: <https://create.roblox.com/docs/production/promotion/content-maturity>
 - Community standards: <https://about.roblox.com/community-standards>
+- Brands and other people's ideas: <https://create.roblox.com/docs/art/marketplace/intellectual-property> and
+  <https://create.roblox.com/docs/production/publishing/ip-guidelines>
 - Random items: <https://create.roblox.com/docs/production/monetization/randomized-virtual-items-policy>
 - Remote events: <https://create.roblox.com/docs/scripting/events/remote.md>
 - Buffers: <https://create.roblox.com/docs/reference/engine/libraries/buffer.md>
