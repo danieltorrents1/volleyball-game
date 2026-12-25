@@ -28,24 +28,30 @@ export const strideOf = (v) => 0.496216 + 0.574775 * v;
 const stands = (v) => Math.min(0.64 * strideOf(v), lerp(0.84, 0.78, runs(v)));
 export const dutyOf = (v) => stands(v) / strideOf(v);
 /** How far in front of the hips a foot comes down, and how far from the middle. */
-export const frontOf = (v) => stands(v) * lerp(0.435, 0.333, runs(v));
+export const frontOf = (v) => stands(v) * lerp(0.426, 0.34, runs(v));
 export const besideOf = (v) => lerp(0.075, 0.045, runs(v));
 
 /** How far up the heel is while the foot still stands on its ball, in radians: it leaves the ground first. */
 export function heelOf(phase, v) {
   const d = dutyOf(v);
   const r = runs(v);
-  const from = d * lerp(0.52, 0.45, r);
+  const from = d * lerp(0.73, 0.455, r);
   const u = clamp((phase - from) / (d - from), 0, 1);
-  return lerp(0.85 * Math.min(1, v / 1.3), 0.95, r) * u * u;
+  return lerp(Math.min(1, v / 1.5), 0.6, r) * u * u;
 }
 
-/** A foot in the air: fills in [share of the way, metres above it, metres to the outside]. s: 0 when it left the ground, 1 when it comes down. */
-export function swingOf(s, v, out) {
+/**
+ * A foot in the air: fills in [share of the way, metres above it, metres to the outside]. s: 0 when it left the ground, 1 when it comes down.
+ * It leaves in a hurry, or the hips would run away from it, and is still on its way when it comes down: with these numbers the knee
+ * bends and straightens as real ones do, and never comes to a stop against its own end. time: the share of the usual time it has, for a foot
+ * that starts late does not come down any faster for it.
+ */
+export function swingOf(s, v, out, time = 1) {
   const r = runs(v);
-  const top = lerp(0.02 + 0.03 * v, 0.34, r);
-  const at = lerp(0.3, 0.42, r);
-  out[0] = lerp(smooth(s), s, 0.15);
+  const top = lerp(0.018 + 0.03 * v, 0.3, r);
+  const at = lerp(0.358, 0.43, r);
+  const t = 1 - s;
+  out[0] = s * t * t * time * lerp(0.88, 0.55, r) + s * s * (3 - 2 * s) - s * s * t * time * lerp(0.34, 0.37, r);
   out[1] = top * (s < at ? Math.sin((s / at) * Math.PI * 0.5) : 1 - smooth((s - at) / (1 - at)));
   out[2] = lerp(0.022, 0.012, r) * Math.sin(s * Math.PI);
   return out;
@@ -68,7 +74,7 @@ export function carriage(out, phase, v, go, style) {
   const twice = (lag) => Math.cos(2 * (a - lag * TAU));
   const w = Math.min(1, v / GAIT.stroll);
   // Walking one goes over the leg that stands as over a stilt; running one sinks into it and flies out of it.
-  out.high = lerp(0.98 - 0.016 * v, 0.948, r) + lerp(0.026 * w * w * twice(0.3), -0.036 * twice(0.113), r);
+  out.high = lerp(0.988 - 0.0165 * v, 0.95, r) + lerp(0.0195 * w * w * twice(0.255), -0.021 * twice(0.107), r);
   out.side = lerp(0.021, 0.006, r) * go * wave(0.3);
   out.hips = lerp(0.085 * w, 0.12, r) * go * wave(0);
   out.list = lerp(0.055 * w, 0.05, r) * go * wave(0.2);
@@ -156,7 +162,10 @@ export function poise(b, weight, still, time, style) {
 const SHIFT = 8.5; // seconds until the weight goes to the other leg
 const LOOK = 3.1; // and until they look somewhere else
 /** A number from 0 to below n that looks like chance and is none: it follows from who somebody is and how late it is. */
-const pick = (a, b, n) => ((((a * 7919 + (b + 1000) * 104729) % 9973) * 31 + a * 17 + b * 5 + 5000) % 1009) % n;
+const pick = (a, b, n) => {
+  const x = (a * 7919 + (b + 1000) * 104729) % 9973;
+  return ((x * x + a * 373 + b * 5 + 5000) % 9967) % n; // squared, or neighbours would do the same one after the other
+};
 
 /** On which leg somebody stands: 1 = the right, -1 = the left, less = nearly on both. */
 export function weightAt(id, time) {
