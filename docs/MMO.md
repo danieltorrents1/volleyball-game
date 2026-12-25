@@ -1,122 +1,94 @@
-# One Life becomes a permadeath MMO on Roblox
-Research and plan, 25 December 2026. (F7) is source 7 at the end. *Suggested* marks what the owner should decide. `CLAUDE.md` rules over this file.
-The port: `docs/ROBLOX.md`. What the code calls a night (`shared/life.js`, `shared/grind.js`) is one fight; an evening here has about three.
+# The streets on Roblox: servers, saving, fairness, safety
+Research and plan, 25 December 2026. What the town is and how it plays: `docs/STREETS.md`. How the code gets there: `docs/ROBLOX.md`. (F7) is source 7
+at the end. *Suggested* marks what the owner should decide. `CLAUDE.md` rules over this file.
 
-## The idea in five lines
-1. An estate and its streets in a London full of real people. You leave your door with one life and whatever you dare to carry.
-2. A fight is exactly the fight we have: real time, same blows, no luck. The beaten one lies there for 6 seconds; the winner finishes or spares.
-3. What you carry can be taken off you. What you have learned mostly stays. Who you were is never forgotten.
-4. Hundreds of hours of training, gear and names to make, and at the very top an edge of 6 in 10, never a win for free.
-5. A home to hang about in with friends when nobody feels like fighting. Nothing on sale that helps anybody win.
-
-## What the research changed
+## What the research says
 - **One strict life and a long grind do not fit together.** If every fight can end a life, an average player (wins half, is finished in half of the
   rest) lives 4 fights, a very good one (wins 8 of 10) lives 10. All 40 body steps take about 185 good fights of 50 Graft, half their effect about 65.
-  So: three scars instead of one death, streets without death, and (*suggested*) steps at a quarter of today's price: half the effect after 17.
+  So a finished life costs the body and what one carried; house, stash, crew, name and half of the skill with weapons stay, jobs and gym go on
+  without risk, and letting somebody go has to pay. If lives still turn out too short: three scars instead of one death (*suggested*, as in F3 and F4).
 - **Danger draws people in, unfairness drives them away**: gear lost to a stutter (F2), no goals (F8), crowds (F7), and above all "super veterans that
   so vastly outskill you, that you have no time to learn" (F5). Who meets whom matters more than any number in the grind.
-- **One street is one simulation of 16 people.** Native Luau, one core of our machine: a step costs 0.8 ms with 2 fighters, up to 3.4 with 8, 6.2 with
-  16, 9.7 with 24, and may cost 16. Roblox's own servers are not measured and may well be slower; 16 people leave room for that.
-- **Ragdoll fights are wanted on Roblox right now** (F1). We found none with lives, things to lose and a home. So: small and early, then grow.
+- **Ragdoll fights and street games are wanted on Roblox right now** (F1). We found none in which skill decides and the town remembers. So: small and early.
+- **Status needs an audience that knows you.** A name among a million strangers is worth nothing, one among three hundred regulars is worth hours.
 
-## The world
-| place | people | what holds there |
-|---|---|---|
-| **The Ends**: home | 30 | Safe. Blows count only in the ring and the cage, if both want it, and cost nothing |
-| **Day streets** | 16 | Real fights, no death: beaten means a black eye and home. Newcomers start here. A third of the Graft |
-| **Night streets** | 16 | A scar and everything you carry at stake. Full Graft, and here names are made |
-| **The meet** | 2 to 8 | A server of its own for an agreed fight: rematch, crew against crew, friends. As by day, or as by night if all agree |
-
-Day and night (without and with loss, as in F7) are the same three streets in two lights, which halves the building: estate and kebab shop, station
-and bus, bridge and Ben. Our six arenas become their corners. At each end is a bus stop: nobody can be hit in its light, and after 5 s without a blow
-the bus takes you home with all you have. Bots fill a street up to eight, so it is never empty. At home, a few minutes each, never a duty:
-- **Gym**: pads, bag, rope: short exercises that teach parrying; Graft becomes body steps. **Garage**: sharpen, tape, mend: gear gets better.
-- **Market**: one free thing of three for every evening you came home from, and swaps. **Barber**: hair, beards, clothes, and the news of the street.
-- **Chicken shop**: a meal heals quicker, crews sit together, photos of past lives. **Football cage**: four a side with our ragdolls (F1).
-- **Nowhere**: crime jobs, robbing shops or passers-by, drugs, bets. Faith clothes are free for everybody, never on sale, never at stake.
-
-## An evening and a week
-- **An evening, 20 minutes.** Two minutes on the pads, a step for the legs, tape the bat. What do I dare to take? One walks past with open hands; one
-  squares up, I win and spare him; three look like trouble: run, bus, home. Graft, gear and names only count at home. One more fight, or the bus?
-- **A week.** A few evenings, a meet against another crew, football, a swap, a photo if a life ended. The three tasks of `progress.js` wait until they
-  are done (today they are gone at midnight). Nothing happens only once: stay away for a month and everything is as you left it.
-
-## Death and names
-- **Spare**: you take the one best thing they carry. **Finish**: all they carry. New: what stays at home is safe for as long as the life lasts.
-- **Three scars** (*suggested*, much like F3 and F4): finished means hospital and a scar all can see. The third ends the life; ten night fights
-  without a new one heal one. So an average player lives 12 night fights and a very good one 44, or 24 and 112 if only 3 of 10 beaten are finished.
-- **After a life**: body, things and unspent Graft are gone. Kept for ever: Rep and title, looks, crew, the photo (F6). The hands remember
-  (*suggested*) three quarters, not half: with lives of 12 fights, half never gets anybody beyond step 5 of 10, three quarters to step 6 or 7.
-- **Names**: all can see fights lived through, fair wins, people spared. Sparing counts three times as much as finishing, beating the weak nothing.
-- **Revenge is a letter, not a hunt**: whoever was finished may ask for one rematch within a week. The other may say no. Nobody is ever tracked.
-
-## Fair streets
-- **Newcomers** have ten fights on day streets with other new faces and bots. **Coaches**: an old hand who spars with one until the parries come earns
-  Graft and a name for it. 7 of the 10 top complaints about Mordhau are that beginners have no chance and no time to learn (F5).
-- **Only one against one can take a life** (*suggested*): hurt by two or more in the last 30 s, you lose one thing and get no scar. Blows from your
-  own crew and friends do not count for that. The Graft for one beaten person is shared by all who hit them. Others weaken crowds too (F3, F7).
-- **No stab in the back**: the first blow at somebody who is not fighting can wound, never beat. **Square up**: two raise their hands and fight alone.
-- **Worth**: matched by skill and body (F12); the weak, or the same face again, bring next to nothing. Crews of four at most, and none owns a street.
-- **Pulled plug**: the server cannot tell it from a bad line (F17), so one rule for both. Your body stays for 20 s, as today; come back and go on.
-  Otherwise it counts as walking out: the best thing, or a scar if you were on the floor. If our server falls, nobody loses anything (F9).
-- **Cheats**: the client sends buttons and aim, never positions, hits or things. What is left are programs that parry by themselves: count parries
-  quicker than people are, look at the worst by hand, ban together with their other accounts (F18).
-
-## The grind, never earned, never sold
-- Body: 7 things with 10 steps, 40 of 70 at most. Hands: 10 steps per weapon by using it, 66 good fights for one, 860 for all 13. Gear: Sorted, Solid,
-  Mint. One currency, Graft, and only fighting brings it. The next step is always in sight (`goalsOf`).
-- What keeps people without tricks: getting better, choosing their own way, belonging (F23). So: a body for one life, hands and crews for years.
-- The first three fights of a day bring double instead of daily rewards (F24); then the game says: good place to stop (F25).
-- **Never earned**: harder, quicker or longer blows, or less warning for the other one. Everything maxed out may win 57 to 64% against an equal
-  newcomer and must lose to somebody one level better: `tools/tourney.mjs` has to prove it after every change.
-- **Never sold**: Graft, things, a quicker way up, a way back from death, a healed scar, safe pockets. Others do sell those (F3, F8, F10).
-- **Never at all**: boxes with a surprise, bets, streaks that break, offers that run out, adverts. Three quarters of the players are under 18 (F19).
-- **May be sold later**: looks that hide neither outline nor weapon, haircuts, moves for a win, crew colours, own servers without stakes. What is paid
-  for can never be lost, and what can be lost is never for sale (F16).
-
-## Economy without inflation
-Nobody can own a thing twice (21 things) and Graft cannot be given away: nothing to hoard, no prices, nothing for gold sellers. One thing an evening
-comes in from the stall. Things go out with accidents (as today), with lives that end, and when the winner has them already. New: gear wears back a
-step every ten fights, so Graft always has a use. Swaps: one for one, at the market, both confirm twice, three a day, verified accounts only (F18).
+## One server is one Camlock
+- **16 people**, strangers from out of town and people who live there (bots) fill it up. Native Luau, one core of our machine: a step costs 0.8 ms with 2
+  fighters, up to 3.4 with 8, 6.2 with 16, 9.7 with 24, and may cost 16. Roblox's own servers are not measured and may well be slower.
+- **A manor** (*suggested*): everybody belongs to one of many Camlocks with about 300 regulars, and Roblox is told to put them together (F12). Records,
+  statue and walls belong to the manor (memory store, a key each), the fox to the server: it is where its person is. Friends can visit each other's.
+- **Doors**: eight bandos are enough for the web. For 16 people add the doors of Lockside to `BANDOS`: the rooms under the street are all alike.
+- Passers-by, trolleys, prices and strangers with a price on their head follow from the clock: no traffic, and everybody sees the same.
+- Later: a second district as a place of its own behind the station's gates; agreed fights and football on private servers.
 
 ## Saving
-- One key per player, `User_<id>`, under 4 kB: life, book, profile, looks. `UpdateAsync` with a session lock, or things get doubled (F14).
-- When: going out, hitting the floor, a fight settled, coming home, every 3 minutes, leaving, server closing (30 s for it, F17).
+- One key per player, `User_<id>`, under 4 kB: the save of `docs/STREETS.md`. `UpdateAsync` with a session lock, or things get doubled (F14).
+- When: hitting the floor, a fight settled, buying, coming home, every 3 minutes, leaving, server closing (30 s for it, F17).
 - First the loser, then the winner, both with the number of the fight: in a crash a thing may get lost, never doubled, nothing is booked twice.
-- A key that cannot be read: no play for stakes. The last five fights stay in it, for Roblox's own copies are one per hour (F15). Letters lie apart in
-  a memory store, because the other one's key may be locked.
+- A key that cannot be read: one may walk about, but not carry or lose anything. The last five fights stay in it, for Roblox's copies are one per hour (F15).
+- Delete everything about somebody when asked to (F15). What people type is never stored.
+
+## Fair streets
+- **Newcomers** cannot be hurt for three minutes and as long as they carry next to nothing; whoever attacks somebody without a name gets nothing for it.
+  Their first servers have other new faces and bots in them. 7 of the 10 top complaints about Mordhau are that beginners have no chance (F5).
+- **No stab in the back**: the first blow at somebody whose weapon is put away can scratch, never beat, and brings the attacker no name.
+- **Crowds**: beaten by several, one can only be let go. Crews of five at most, and none owns more than a wall. Others weaken crowds too (F3, F7).
+- **The same two again and again** bring each other next to nothing (`again` in `shared/grind.js`), and so do people far apart in skill.
+- **Pulled plug**: the server cannot tell it from a bad line (F17), so one rule for both. The body stays for 20 s; come back and go on, or be treated like
+  somebody who was beaten and let go. If our server falls, nobody loses anything (F9).
+- **Revenge is a letter, not a hunt** (later): whoever was finished may ask for one rematch within a week. The other may say no. Nobody is ever tracked.
+- **Cheats**: the client sends buttons, aim and wishes, never positions, hits, prices or things. What is left are programs that parry by themselves: count
+  parries quicker than people are, look at the worst by hand, ban together with their other accounts (F18).
+
+## Money and things
+- Ps come only from work and from people beaten; they go into food, repairs, things, the house. `shared/trade.js` is the one table for all of it, and the bots'
+  evenings in the tests say what a working hour brings. Watch on Roblox: how many Ps are made and used per hour and head; if more are made, the house grows.
+- **No handing over of Ps or things** at first: that is what sellers and second accounts live on. A weapon on the ground goes back to its owner after 45 s,
+  and only somebody of the same crew or the winner can pick it up before.
+- **Never earned**: harder, quicker or longer blows, or less warning for the other one. Everything maxed out may win 57 to 64% against an equal newcomer and
+  must lose to somebody one level better: `node tools/tourney.mjs --suite grind` has to prove it after every change.
+- **Never sold**: Ps, Graft, things, a quicker way up, a way back from death, anything of the signs of status. Others do sell those (F3, F8, F10).
+- **Never at all**: boxes with a surprise, bets, streaks that break, offers that run out, adverts. Three quarters of the players are under 18 (F19).
+- **May be sold later**: looks that hide neither outline nor weapon, haircuts, colours for a front door, own servers without stakes. What is paid for can
+  never be lost, and what can be lost is never for sale (F16).
+- What keeps people without tricks: getting better, choosing their own way, belonging (F23). The first three jobs of a day bring double instead of daily
+  rewards (F24); then the game says: good place to stop (F25). Faith clothes are free for everybody, never on sale, never at stake.
+
+## Safety
+- **Talk** only through `TextChatService`: it filters, takes an age check, and only similar ages may talk (F22). So everything one needs is there as set lines
+  and gestures too. Names of crews are put together from two lists, murals are painted by the game: nothing free to write on a wall.
+- **Crews, not gangs**: belonging to or praising real criminal organisations is forbidden (F27). We found no rule that names invented ones, and other games
+  have them; what is forbidden or refused in the end is decided by Roblox. So: colours and funny names, no signs, no drugs, no guns waved about, no crime
+  as a job, no copying of real cases, and the help numbers for young people in the game's menu.
+- **The label** (F21): heavy realistic blood is for adults with ID, and pictures of wounds can be refused whatever the label. A game about London knife fights can
+  count as a sensitive issue: 16+, and hardly recommended. The game must be good without blood.
 
 ## What runs where, what we have, what is missing
-- **Server**: fight, bots, life, grind, swaps, saving, who meets whom. One Roblox place per row of the table; only the server sends people on (F13).
-  At home only the ring and the cage run the full fight; the others just walk.
-- **Client**: buttons, aim, drawing, sound, camera, screens, own body a little ahead. A fighter is 93 bytes a packet: whoever you fight comes 30 to 60
-  times a second, all others 10 times: 19 to 25 kB a second. Cut limbs are ready meshes. Roblox's physics and server authority are not used (F20).
-- **Runs in Luau already**, checked bit by bit: the fight, 13 weapons, armour, injuries, bots, six arenas, lives, book, Rep, tasks, packets.
-- **Missing**: Roblox Studio (never run there), drawing, sound, saving, places, 16 people instead of 8, scars, crews, swaps, home, football, bans.
+- **Server**: fight, bots, town, saves, who meets whom. **Client**: buttons, aim, camera, drawing, sound, screens, own body a little ahead. A fighter is 93 bytes
+  a packet, and only those within 45 m are in it: whoever you fight comes 30 to 60 times a second, all others 10 times: under 25 kB a second. Cut limbs are
+  ready meshes. Roblox's physics and server authority are not used (F20).
+- **Runs in Luau already**, checked bit by bit: fight, 13 weapons, armour, injuries, bots, arenas, lives, grind, packets, the map of the town.
+- **Missing**: Roblox Studio (never run there), drawing, sound, saving, 16 people instead of 8, manors, bans.
 
 ## Order of building
 Strangers play every step before the next one starts: 300 fights between people show a win share to within 6%, 1,000 to within 3%. In brackets: new
-lines of code, guessed from the files that do the same today. Writing them is the smaller half; looking, measuring and changing is the bigger one.
+lines of code, guessed. Writing them is the smaller half; looking, measuring and changing is the bigger one.
 1. **A duel** (2,500): two people, one arena, light blood. Is it the same fight (F2)? Do eight stay under 5 ms on a real server? If not, think again.
-2. **One Life for eight** (2,000): bots, saving, scars, book. Open to everybody over 16. How many spare? How long do lives last?
-3. **The Ends** (2,500): door, stall, gym, garage, chicken shop, barber, meets with friends.
-4. **Day street** (1,500, and a street to build): 16 people, bus stops, newcomers, matching. 5. **Night street** (800): fair streets, letters.
-6. **Market and crews** (1,200). 7. **Football** (900). 8. Under 16, if wanted.
-Watch from step 2 on: how many of the beaten are finished (over half: sparing has to bring more), fights per life, maxed out against newcomers.
+2. **Camlock for eight** (3,000): walking, shops, jobs, bando, saving, bots. Open to everybody over 16. How many let go? How long do lives last?
+3. **Crews, walls, names, the fox, the statue** (1,500), 16 people. 4. **Manors**, matching, letters (1,000). 5. The ring, football, busking. 6. A second district.
+Watch from step 2 on: how many of the beaten are finished (over half: letting go has to bring more), fights per life, maxed out against newcomers.
 Only a person can open Studio and look, prove an age, publish, try it on a phone, and answer reports every day once strangers play. Who will?
 
 ## Risks and questions for the owner
-- **Roblox may be too slow**: its servers (then 8 instead of 16 people a street, or rented power, F11) or the line: a parry is open for 0.2 s, a knife
-  lands after 0.35, and a line eats 0.05 to 0.15 of that. Step 1 measures both; matching can prefer near servers (F12).
-- **Roblox decides the label** (F21): heavy realistic blood is for adults with ID, and pictures of wounds can be refused whatever the label. A game
-  about London knife fights can count as a sensitive issue: 16+, and hardly recommended. So: the winner's pick, never robbery.
+- **Roblox may be too slow**: its servers (then 8 instead of 16 people, or rented power, F11) or the line: a parry is open for 0.2 s, a knife lands after
+  0.35, and a line eats 0.05 to 0.15 of that. Step 1 measures both; matching can prefer near servers (F12).
 - **People find tricks that bots do not**: blows hidden in odd movements drove a former top player out of Mordhau (F5). Close such things at once.
-1. **Everything marked *suggested***, first of all: three scars, or is the first death the end, as in One Life now?
+1. **Finished**: is the first death the end of a life, as now, or the third (three scars)?
 2. **Who may play?** Suggested: 16+ with light blood first. From 9 later, if wanted: ID or face check, two-step login, a fee or subscription, 100
    plays by keen players over 16 (F21). All the blood only as a second game for 18+, because one label holds for a whole game.
 3. **Zombie Knife and Samurai Sword** are both on Britain's list of banned weapons (F26). Keep them, or a garden machete and something shorter?
 4. **Free** (suggested), or 200 Robux to get in, like Deepwoken (F10)? That keeps throwaway accounts out, but other people too.
-5. **Talking** takes an age check, and only similar ages may talk (F22). So begging, squaring up and crew calls are gestures and voices. All right?
+5. **Manors** of 300 regulars, or everybody with everybody?
 
 ## Sources, read on 25 December 2026. R/ = https://create.roblox.com/docs/, DF/ = https://devforum.roblox.com/t/, DS/ = R/cloud-services/data-stores/
 - F1 Playing at 11:00 UTC on a holiday: Ragdoll Soccer 22,000, Half Punch 17,500 ("inspired by Half Sword"), BlockSpin 11,700 (street, you drop what
@@ -147,4 +119,5 @@ Only a person can open Studio and look, prove an age, publish, try it on a phone
 - F23 "competence, autonomy, and relatedness": https://repository.essex.ac.uk/7228/; F26 https://www.gov.uk/buying-carrying-knives
 - F24 One rule, hated as a penalty, loved as a bonus: https://www.psychologyofgames.com/2010/03/framing-and-world-of-warcrafts-rest-system/
 - F25 Natural breaks for children: https://www.mishcon.com/news/ico-publishes-new-top-tips-for-games-designers
+- F27 https://en.help.roblox.com/hc/en-us/articles/203313410-Roblox-Rules-of-Conduct; opinions, not rules: DF/are-gang-related-aspects-allowed-in-games/394215
 - **Not verified**: how fast Roblox's servers and lines are, which label we get, how lost limbs without blood are rated, whether people stay.

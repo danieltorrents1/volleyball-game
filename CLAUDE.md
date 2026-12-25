@@ -76,6 +76,7 @@ node tools/shot.mjs <page> out.png picture of a page or test bench
 | `docs/STREETS.md` | before touching the open district: map, shops, jobs, crews, bando, status |
 | `docs/ROBLOX.md` | before touching anything that has to be ported, and for the port itself |
 | `docs/MMO.md` | servers, saving, fairness and safety once strangers play |
+| `docs/BALANCE.md` | before changing any number of a weapon, armour, stamina or the grind |
 | `README.md` | how people start and join the game |
 
 ## Rules for working here

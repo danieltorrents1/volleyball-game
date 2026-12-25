@@ -3,15 +3,16 @@
 The user's words: "you got the meaning London Simulator wrong. It was supposed to be because London has a lot of knife crime
 amongst gang members they should have like tracksuits and north face apparel on".
 
-**Newest word of the owner on the look: realistic, not cartoon** ("It shouldn't look animated"). What is said below about ink, comic look and gore is
-out of date; the world, the names and the red lines hold.
+**Newest word of the owner on the look:** the simple characters of the first version with real movement, clean cuts and real anatomy (`CLAUDE.md`, point 5).
+What is said below about ink, comic look and gore is out of date; the world, the names and the red lines hold.
 
 So: **today's street London.** Roadmen in puffer jackets and tracksuits settle on an estate who
 runs the ends. Not postcard London: no guardsmen, bowler hats, crowns, knights, Beefeaters, redcoats, pubs, pints, gin, tea,
 "stiff upper lip". The same chunky comic look with ink outlines as before (it is good), only the world changes.
 
 ## Red lines (the game is public, will go to Roblox, and friends of all sorts play it)
-- **Nothing real from crime:** no real gangs, crews, victims, cases or drill artists. Postcodes are ones that do not exist:
+- **Nothing real from crime:** no real gangs, crews, victims, cases or drill artists. The owner wants people to join gangs: they are our own **crews**, with
+  names out of two lists, a colour and a mural, never signs, never modelled on real ones (see `docs/STREETS.md`). Postcodes are ones that do not exist:
   **E21** (home), N23, SE29, W15, NW12, SW21.
 - **No real brands and no lookalike logos.** Invented ones: **NORF** (puffers, gilets, parkas; its patch is the word NORF beside three
   bars of rising height, like tower blocks), **TWO BOB** (tracksuits: two stripes, never three), **BUBBLES** (chunky trainers).
