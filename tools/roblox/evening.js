@@ -6,13 +6,13 @@ import { found, takeIn, walkOut, whyNotAsk } from '../../shared/crews.js';
 import { HAULS, WALL, cool, isSunk, newBag, newTrolley, newWalls, paint, payFor, shake, strangerAt, wallsOf } from '../../shared/jobs.js';
 import { THINGS, gain, owns } from '../../shared/life.js';
 import { Streets } from '../../shared/streets.js';
-import { BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, SUNK } from '../../shared/town.js';
+import { BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, SUNK, houseOf } from '../../shared/town.js';
 import {
   HOUSE, PAIR, asks, buy, bury, doUp, empty, fitStreet, forget, gives, goodsAt, kitOf, mend, newMarket, newStreet, plugPulled, put, sell, shelved, stageOf, strip, take, tin, trade, workOut,
 } from '../../shared/trade.js';
 import { canWalk, metresBetween, onward, setOff } from '../../shared/wander.js';
 import { PIECES, buyWear, sellWear } from '../../shared/wear.js';
-import { claim, dirtied, fitTown, foxGoesTo, hear, keeps, newTown, stakes, won } from '../../shared/word.js';
+import { catchUp, claim, dirtied, fitTown, foxGoesTo, hear, keeps, newTalk, newTown, stakes, won } from '../../shared/word.js';
 
 const idOf = (key) => THINGS.find((t) => t.key === key).id;
 
@@ -214,11 +214,76 @@ function does(town, o, all, step) {
   return false;
 }
 
-/** The town from a given second of its evening on, with everybody in it. */
+// Whatever a program that is not ours could put into a message. A row of ifs, because a list with nothing in some of its places is none in Luau.
+const RUBBISH = 17;
+function rubbish(n) {
+  if (n === 0) return null;
+  if (n === 1) return NaN;
+  if (n === 2) return -1;
+  if (n === 3) return 0.5;
+  if (n === 4) return 1e99;
+  if (n === 5) return 2 ** 53;
+  if (n === 6) return '3';
+  if (n === 7) return 'bat';
+  if (n === 8) return '__proto__';
+  if (n === 9) return 'constructor';
+  if (n === 10) return [];
+  if (n === 11) return [NaN, 3];
+  if (n === 12) return ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+  if (n === 13) return {};
+  if (n === 14) return true;
+  if (n === 15) return 0;
+  return 3;
+}
+// The last one opens doors, and whoever is at home is out of it then.
+const WISHES = 'buy sell eat mend train trade wear dress put take tin up job crew ask join line call answer step alone leave quit xyz use'.split(' ');
+
+/** Somebody sends rubbish at every counter and at home. In Luau a comparison of a number with a word is the end of the program, and it must never come to that. */
+function nonsense(town, told) {
+  const seat = town.join({ id: 50, save: newStreet(), face: 950, who: { name: 'Nobody', color: 1, hat: 1, skin: 1 }, at: [0, 0.14, 20] });
+  for (const n of [1, 5, 12]) gain(seat.save.life, n);
+  const say = (msg) => {
+    seat.told = ''; // the same answer twice is an answer
+    seat.heard = [];
+    town.ask(seat.id, msg);
+    for (const { to, msg: { m, k } } of town.post) told.push(to, m.length, m === 'tell' ? k.length : -1);
+    town.post.length = 0;
+  };
+  const places = PLACES.filter((p) => p.kind !== 'bando');
+  for (let i = -1; i <= places.length; i++) {
+    const { save, body } = seat;
+    Object.assign(save, { cash: 900, tin: 90, out: 0 });
+    seat.struck = -99;
+    seat.job = null;
+    body.away = true;
+    if (i === places.length) {
+      const { door, n } = BANDOS[houseOf(seat.home)];
+      body.place([door[0], door[1], door[2]], 0);
+      say({ a: 'use', place: `bando${n}` });
+      told.push(seat.room);
+    } else if (i >= 0) body.place([places[i].p[0], places[i].p[1] + 0.14, places[i].p[2]], 0);
+    for (const a of WISHES) {
+      for (let n = 0; n < RUBBISH; n++) {
+        const v = rubbish(n);
+        say({ a, thing: v, n: v, wear: a === 'buy' && n % 2 === 0 ? null : v, color: v, on: v, what: v, kit: v, weapon: v, outfit: v, place: v, key: v, name: v, id: v, i: v, kind: v, yes: v, who: v });
+      }
+    }
+    told.push(save.cash, save.tin, save.stash, save.pairs, save.life.owned, save.life.weapon, save.wardrobe.length, seat.team, town.sim.fighters.length);
+  }
+  for (let n = 0; n < RUBBISH; n++) {
+    const v = rubbish(n);
+    town.ask(seat.id, v);
+    town.ask(v, { a: 'buy', thing: 1 });
+    say({ a: v });
+  }
+}
+
+/** The town from a given second of its evening on, with everybody in it, and in the end somebody who only wants to break it. */
 export function evening({ from, seconds }) {
   const told = [];
   const town = new Streets({ crowd: 6 });
   town.clock = from;
+  const talk = newTalk(); // what the first of them knows of the town
   const all = plans().map((plan, i) => {
     const seat = town.join({ id: i + 1, save: plan.save, face: 100 + i, who: { name: `P${i}`, color: i, hat: i, skin: 1 }, at: [plan.at[0], 0.14, plan.at[1]] });
     return { seat, plan, at: 0, t: 0, way: null, n: 0 };
@@ -240,7 +305,10 @@ export function evening({ from, seconds }) {
       if (msg.m === 'tell') told.push(msg.k.length, msg.ps ?? 0);
       else if (msg.m === 'talk') told.push(msg.id, msg.line);
       else if (msg.m === 'mine') told.push(msg.save.cash, msg.at.length, msg.load.length, msg.job === null ? -1 : msg.job.heat);
-      else told.push(msg.has.length);
+      else {
+        told.push(msg.has.length, msg.has.includes('people') ? msg.people.length : -1);
+        if (to === town.seats[0].id) catchUp(talk, msg);
+      }
     }
     town.post.length = 0;
     for (const e of town.events) told.push(e.k.length, e.f ?? -1, e.w ?? -1);
@@ -257,7 +325,9 @@ export function evening({ from, seconds }) {
     told.push(o.at);
   }
   for (const w of town.town.walls) told.push(w.by === null ? -1 : w.by.key);
+  for (const p of talk.people) told.push(p.id, p.crew, p.part.length, p.load.length, p.nick);
   const { room } = BANDOS[0];
   told.push(metresBetween(room[0], room[2] + ROOM.bed[2], 0, 0));
+  nonsense(town, told);
   return told;
 }

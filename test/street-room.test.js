@@ -8,6 +8,7 @@ import { Room } from '../shared/room.js';
 import { TOWN } from '../shared/streets.js';
 import { PARTS_OF_TOWN, PLACES } from '../shared/town.js';
 import { fitStreet } from '../shared/trade.js';
+import { catchUp, newTalk } from '../shared/word.js';
 import { known } from './evening.js';
 
 const STEP = 1000 / 60;
@@ -25,12 +26,13 @@ function setup(keep = null) {
     }
   };
   const join = (name, more = {}) => {
-    const me = { heard: [], shots: [], longest: 0 };
+    const me = { heard: [], shots: [], longest: 0, town: newTalk() };
     me.link = {
       send(data) {
         if (typeof data !== 'string') return me.shots.push(readSnapshot(data));
         const msg = JSON.parse(data);
         if (msg.m === 'mine' || msg.m === 'town') me.longest = Math.max(me.longest, data.length);
+        if (msg.m === 'town') catchUp(me.town, msg);
         me.heard.push(msg);
       },
       buffered: () => 0, rtt: () => 9, close: (code, why) => (me.closed = why),
@@ -65,7 +67,7 @@ test('the streets open: somebody arrives, sees who is near, walks, shops, and is
   assert.equal(me.last('room').phase, PHASE.FIGHT);
   assert.equal(me.last('room').map, 'town');
   assert.equal(me.last('mine').save.cash, 500);
-  assert.ok(me.last('town').has.includes('prices'));
+  assert.ok(me.town.prices.length > 0 && me.town.people.some((p) => p.id === me.id));
   const mine = me.shots.at(-1).fighters.find((f) => f.pid === me.id);
   assert.ok(mine && (mine.also & ALSO.AWAY) !== 0, 'whoever arrives has empty hands');
   const { x } = room.match.seat(me.id).body.pelvis;
@@ -109,7 +111,8 @@ test('the town fills up by itself, everybody has a name on the board, and nobody
   const two = join('Cem');
   run(1);
   assert.equal(room.match.seats.filter((s) => s.bot === null).length, 2);
-  assert.ok(two.last('town').has.includes('people') && two.last('mine').save.v === 1);
+  assert.deepEqual(two.town.people.map((p) => p.id).sort(), room.match.seats.map((s) => s.id).sort());
+  assert.equal(two.last('mine').save.v, 1);
   two.say('bye');
   run(0.2);
   assert.equal(two.last('saved').save.word, 900);
@@ -148,11 +151,15 @@ test('whoever drops out in the middle of a fight can still be finished for a whi
   run(0.2);
   assert.equal(seat(b).body, body);
   assert.equal(third.last('mine').save.cash, 200);
+  run(0.6);
+  const knows = (p) => ({ ...p.town, people: [...p.town.people].sort((x, y) => x.id - y.id) });
+  assert.deepEqual(knows(third), knows(a), 'whoever is back is told everything afresh');
   // Out for too long: nobody is there any more, nothing breaks, and the place in the room goes as well.
   fight();
   room.disconnect(third.client);
   run(TOWN.fight + 3);
   assert.equal(seat(b), null);
+  assert.ok(a.town.people.length === room.match.seats.length && !a.town.people.some((p) => p.id === b.id), 'and everybody else has heard that they have gone');
   assert.deepEqual(room.players.map((p) => p.name), ['Dev']);
 });
 

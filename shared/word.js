@@ -136,6 +136,23 @@ export function keeps(town, face, secs) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// What somebody has heard of the town so far
+
+/** Before the first word: the fields are those of a `town` message, see `#about` in streets.js. */
+export const newTalk = () => ({
+  crews: [], walls: {}, prices: [], van: [], trouble: null, sunk: [], bags: [], fox: -1, statue: null, names: [], houses: [], people: [], cage: null,
+});
+
+/** One more `town` message goes into what they know: it only says what has changed, and of people only who has. For the page and for Roblox. */
+export function catchUp(talk, msg) {
+  for (const k of msg.has) {
+    if (k !== 'people') talk[k] = msg[k];
+    else if (msg.gone === null) talk.people = msg.people;
+    else talk.people = [...talk.people.filter((p) => !msg.gone.includes(p.id) && !msg.people.some((o) => o.id === p.id)), ...msg.people];
+  }
+}
+
+// ------------------------------------------------------------------------------------------------
 // What the town remembers when everybody has gone home
 
 const whole = (n, most) => (typeof n === 'number' && n > 0 && n <= 2 ** 53 ? Math.min(Math.floor(n), most) : 0);

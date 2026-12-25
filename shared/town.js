@@ -145,17 +145,25 @@ export const ROOM = {
   half: [3.4, 2.7], high: 2.7, y: -14,
   door: [0, 0, -2.2], tin: [2.7, 0, -1.9], shelf: [-2.7, 0, 0.2], bench: [-1.3, 0, 2.1], bed: [2.4, 0, 1.7], weights: [0.9, 0, 2.1], sofa: [2.6, 0, -0.4],
 };
-BANDOS.forEach((b, i) => {
+/**
+ * Every house has been cut into two flats, as everywhere in London: enough for sixteen people. The middle of each floor, the first eight in the order of
+ * BANDOS, then the same doors once more. That second row lies outside the district, where nobody above has to look through its walls.
+ */
+export const ROOMS = [0, 55].flatMap((z) => BANDOS.map((_, i) => [-42 + i * 12, ROOM.y, z]));
+/** The house a flat is in. */
+export const houseOf = (room) => room % BANDOS.length;
+const dig = ([x, y, z]) => {
   const [hx, hz] = ROOM.half;
-  const x = -42 + i * 12;
-  const z = 0;
-  const { y, high } = ROOM;
-  b.room = [x, y, z];
+  const { high } = ROOM;
   add(
     box('room', x - hx - 0.3, x + hx + 0.3, y - 0.3, y, z - hz - 0.3, z + hz + 0.3), box('room', x - hx - 0.3, x + hx + 0.3, y + high, y + high + 0.3, z - hz - 0.3, z + hz + 0.3),
     box('room', x - hx - 0.3, x - hx, y, y + high, z - hz, z + hz), box('room', x + hx, x + hx + 0.3, y, y + high, z - hz, z + hz),
     box('room', x - hx - 0.3, x + hx + 0.3, y, y + high, z - hz - 0.3, z - hz), box('room', x - hx - 0.3, x + hx + 0.3, y, y + high, z + hz, z + hz + 0.3),
   );
+};
+BANDOS.forEach((b, i) => {
+  b.room = ROOMS[i];
+  dig(ROOMS[i]);
 });
 
 // ------------------------------------------------------------------------------------------------
@@ -352,6 +360,8 @@ export const ROUNDS = [
   'w5 a1 a2 a3 a4 a5 a6 a7 a14 a13 a11 a12 a9 a2 a1',
   'e10 h1 h2 h5 h6 t6 t5 e9',
 ];
+
+for (const room of ROOMS.slice(BANDOS.length)) dig(room); // last of all, so that every other box keeps its number
 
 /** The same shape as any other map, so that simulation, bench and drawing need to know nothing new; what is more is under its own names. */
 export const town = {

@@ -23,7 +23,7 @@ import { FIRST, LIFE, THINGS, isAccident, letsGo, owns, perksOf, wear } from './
 import { REGULARS, mannerOf } from './regulars.js';
 import { HANDS } from './ring.js';
 import { Sim } from './sim.js';
-import { BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, SUNK, WAYS, partAt, zoneAt } from './town.js';
+import { BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, ROOMS, SUNK, WAYS, houseOf, partAt, zoneAt } from './town.js';
 import {
   CARRY, FOOD, PAIR, STALLS, asks, buy, bury, doUp, empty, forget, gives, goodsAt, homeOf, kitOf, mend, newMarket, newStreet, put, sell, spareOf, stageOf, strip,
   take, tin, trade, weaponId, whyNotBuy, whyNotMend, whyNotPut, whyNotSell, whyNotTake, whyNotTrade, whyNotUp, workOut,
@@ -87,6 +87,7 @@ const MIRRORS = PLACES.filter((p) => rackOf(p.key).length > 0);
 const PUSH = stickFor(JOG * TROLLEY.pace);
 /** The fields of a `town` message. */
 const BOARD = ['crews', 'walls', 'prices', 'van', 'trouble', 'sunk', 'bags', 'fox', 'statue', 'names', 'houses', 'people', 'cage'];
+const PLACE = BOARD.filter((k) => k !== 'people');
 
 /** What is counted for everybody, by the names that Match uses. */
 const newStats = () => ({
@@ -103,6 +104,9 @@ function alike(a, b) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => alike(a[k], b[k]));
 }
+
+/** What stands on the door of a flat. 0 = there is none. */
+const numberOf = (home) => (home < 0 ? 0 : BANDOS[houseOf(home)].n);
 
 /** The ten numbers of an outfit, with one piece more on. */
 function wearing(outfit, { id, color }) {
@@ -176,7 +180,7 @@ export class Streets {
       id, team: -1, bot: null, level: bot ?? -1, kind, body: null, score: 0, stats: newStats(), save: save || newStreet(), face: bot === null ? face : 0,
       input: noInput(), hands: noInput(), // what they press, and what of it the streets let through: see #may
       who: who || { name: 'Londoner', color: 0, hat: 0, skin: 0 }, gear, looks: [], // looks: what their body has on; that of a dead one stays as it was
-      home: bot === null ? this.#freeHome() : -1, // number of their bando in BANDOS
+      home: bot === null ? this.#freeHome() : -1, // their flat, a number of ROOMS: see houseOf
       room: -1, // and of the one they are in
       zone: 'safe', safe: true, // what counts where they stand
       wait: -1, // seconds until they are back
@@ -235,6 +239,12 @@ export class Streets {
     if (this.stranger.id === id) this.stranger.id = -1;
     if (seat.kind === 'nan') this.nanIn = this.clock + NAP;
     if (seat.home >= 0) for (const o of this.seats) if (o.room === seat.home) this.#through(o, -1); // visitors see themselves out
+    // Whoever has had to do without gets it.
+    for (const o of this.seats) {
+      if (o.bot !== null || o.home >= 0) continue;
+      o.home = this.#freeHome();
+      o.dirty = true;
+    }
     this.#crewed();
     this.version++;
   }
@@ -269,7 +279,7 @@ export class Streets {
   }
 
   #freeHome() {
-    return BANDOS.findIndex((_, i) => !this.seats.some((s) => s.home === i));
+    return ROOMS.findIndex((_, i) => !this.seats.some((s) => s.home === i));
   }
 
   /** The place in the station with the most room round it. */
@@ -313,13 +323,13 @@ export class Streets {
   // Into a room, or out of it (-1): they stand there from one moment to the next.
   #through(seat, room) {
     const f = seat.body;
-    const b = BANDOS[room >= 0 ? room : seat.room];
+    const b = BANDOS[houseOf(room >= 0 ? room : seat.room)];
     seat.room = room;
     seat.rest = null;
     seat.dirty = true;
     this.version++;
     if (f === null || !f.alive) return;
-    if (room >= 0) f.place([b.room[0], b.room[1], b.room[2] - 1.5], 0);
+    if (room >= 0) f.place([ROOMS[room][0], ROOMS[room][1], ROOMS[room][2] - 1.5], 0);
     else {
       f.place([b.door[0] + Math.sin(b.yaw) * 0.5, b.door[1], b.door[2] + Math.cos(b.yaw) * 0.5], b.yaw);
       f.protect = Math.max(f.protect, TOWN.shield);
@@ -1402,6 +1412,7 @@ export class Streets {
     if (seat.way === null || seat.way.lost) {
       seat.lost = seat.way === null ? 0 : seat.lost + 1;
       seat.way = setOff(x, z, goal, clear);
+      seat.way.keep = 0.15 + ((seat.id * 7) % 10) * 0.05;
       // Nobody knows how they got there. If nobody looks, they are somewhere else.
       if (seat.lost > 9 && !this.seats.some((o) => o.bot === null && o.body !== null && far(o.body, x, z) < 25)) seat.done = true;
     }
@@ -1836,8 +1847,8 @@ export class Streets {
 
   /** Metres to something in the room they are in. spot: from the middle of it, see ROOM. */
   #inRoom(seat, spot) {
-    const { room } = BANDOS[seat.room];
-    return far(seat.body, room[0] + spot[0], room[2] + spot[2]);
+    const [x, , z] = ROOMS[seat.room];
+    return far(seat.body, x + spot[0], z + spot[2]);
   }
 
   /** What Grab means where they stand. */
@@ -1852,12 +1863,14 @@ export class Streets {
     return PARTS_OF_TOWN.some((a) => a.wall.by === 'paint' && far(f, a.wall.stand[0], a.wall.stand[2]) < WALL.near) ? 'wall' : '';
   }
 
-  #enters(seat, i) {
-    const host = this.seats.find((s) => s.home === i);
-    if (!host || (host !== seat && (seat.team < 0 || host.team !== seat.team))) this.#tell(seat, 'locked');
+  /** Through the door of a house: to their own flat if it is in there, or to that of a mate. */
+  #enters(seat, house) {
+    const there = this.seats.filter((s) => s.home >= 0 && houseOf(s.home) === house);
+    const host = there.find((s) => s === seat) || there.find((s) => seat.team >= 0 && s.team === seat.team);
+    if (!host) this.#tell(seat, 'locked');
     else if (seat.job !== null) this.#tell(seat, 'busy');
     else if (!seat.body.away) this.#tell(seat, 'armed');
-    else this.#through(seat, i);
+    else this.#through(seat, host.home);
   }
 
   #lies(seat) {
@@ -2159,7 +2172,7 @@ export class Streets {
     this.post.push({
       to: seat.id,
       msg: {
-        m: 'mine', save, at: seat.room >= 0 ? `bando${BANDOS[seat.room].n}` : '', home: seat.home >= 0 ? BANDOS[seat.home].n : 0,
+        m: 'mine', save, at: seat.room >= 0 ? `bando${numberOf(seat.room)}` : '', home: numberOf(seat.home),
         job: job === null ? null : { key: job.key, n: job.n, heat: job.heat, secs: job.secs, pay: payFor(job) }, load: this.#loadOf(seat),
         rest: rest === null ? null : { what: rest.what, secs: rest.secs - rest.t },
         crewAsk: by === null || by.save.crew === null ? null : { id: by.id, who: by.who.name, name: by.save.crew.name, color: by.save.crew.color, left: asked.left },
@@ -2173,21 +2186,31 @@ export class Streets {
   }
 
   /**
-   * What everybody can see or read on the notice board, as far as it has changed: `has` names what is in the message. Whoever is new gets all of it. Nobody
-   * gets to know what is in somebody else's pockets.
+   * What everybody can see or read on the notice board, as far as it has changed: `has` names what is in the message, and of `people` only those are in it of
+   * whom there is something new (`gone`: the numbers of those who have left). Whoever is new gets all of it, in two parts (`gone` is null then). catchUp in
+   * word.js puts it together again. Nobody gets to know what is in somebody else's pockets.
    */
   #say() {
     const news = this.#about();
     const { said } = this;
+    const about = (has) => {
+      const msg = { m: 'town', has };
+      for (const k of has) msg[k] = news[k];
+      return msg;
+    };
     const has = said === null ? BOARD : BOARD.filter((k) => !alike(news[k], said[k]));
     this.said = news;
     if (has.length > 0) {
-      const msg = { m: 'town', has };
-      for (const k of has) msg[k] = news[k];
+      const msg = about(has);
+      if (has.includes('people')) {
+        const before = said === null ? [] : said.people;
+        msg.people = news.people.filter((p) => !before.some((o) => o.id === p.id && alike(o, p)));
+        msg.gone = before.filter((o) => !news.people.some((p) => p.id === o.id)).map((o) => o.id);
+      }
       for (const seat of this.seats) if (seat.bot === null && !seat.fresh) this.post.push({ to: seat.id, msg });
     }
     for (const seat of this.seats) {
-      if (seat.fresh && seat.bot === null) this.post.push({ to: seat.id, msg: { m: 'town', has: BOARD, ...news } });
+      if (seat.fresh && seat.bot === null) this.post.push({ to: seat.id, msg: about(PLACE) }, { to: seat.id, msg: { m: 'town', has: ['people'], people: news.people, gone: null } });
       seat.fresh = false;
     }
   }
@@ -2210,10 +2233,8 @@ export class Streets {
       fox: this.fox.id,
       statue: s === null ? null : { name: s.who, color: s.color, hat: s.hat, skin: s.skin, w: s.w, kit: s.kit, outfit: s.outfit },
       names: town.records.map((r) => r.who),
-      houses: BANDOS.map((_, i) => {
-        const owner = this.seats.find((o) => o.home === i);
-        return owner ? stageOf(owner.save.house) : 0;
-      }),
+      // One of the two who live there has made something of it.
+      houses: BANDOS.map((_, i) => this.seats.reduce((most, o) => (o.home >= 0 && houseOf(o.home) === i ? Math.max(most, stageOf(o.save.house)) : most), 0)),
       people: this.seats.map((o) => this.#seen(o)),
       cage: this.cage.shows(),
     };
@@ -2224,7 +2245,7 @@ export class Streets {
     const f = seat.body;
     return {
       id: seat.id, crew: seat.team, clean: seat.save.clean, walk: this.#walkOf(seat), nick: nameOf(this.town.records, seat.who.name, seat.face),
-      part: f === null || seat.room >= 0 ? '' : partAt(f.pelvis.x, f.pelvis.z).key, home: seat.home >= 0 ? BANDOS[seat.home].n : 0, load: this.#loadOf(seat), outfit: seat.looks,
+      part: f === null || seat.room >= 0 ? '' : partAt(f.pelvis.x, f.pelvis.z).key, home: numberOf(seat.home), load: this.#loadOf(seat), outfit: seat.looks,
     };
   }
 }

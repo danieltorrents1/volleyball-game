@@ -190,18 +190,21 @@ test('clothes: bought where they hang, worn at once or hung up at home, sold onl
 });
 
 test('a step with sixteen people takes less than a millisecond', () => {
-  const town = new Evening({ crowd: 12, trouble: true });
-  for (let id = 1; id <= 4; id++) town.join(id, { save: known(50, 'bat') });
-  town.pass(3);
-  assert.ok(town.streets.seats.length >= 12);
-  const times = [];
-  for (let i = 0; i < 900; i++) {
-    const t = performance.now();
-    town.streets.step();
-    times.push(performance.now() - t);
-    town.streets.post.length = 0;
+  // The same evening three times over, and of each step only the quickest: whatever else this machine is doing slows down one of them, hardly ever all three.
+  const times = new Array(300).fill(1e9);
+  for (let play = 0; play < 3; play++) {
+    const town = new Evening({ crowd: 16, trouble: true });
+    for (let id = 1; id <= 4; id++) town.join(id, { save: known(50, 'bat') });
+    town.pass(3);
+    assert.ok(town.streets.seats.length >= 16);
+    for (let i = 0; i < times.length; i++) {
+      const t = performance.now();
+      town.streets.step();
+      times[i] = Math.min(times[i], performance.now() - t);
+      town.streets.post.length = 0;
+    }
   }
-  times.sort((a, b) => a - b);
-  // The middle one: another helper of the same machine may be busy at the moment.
-  assert.ok(times[450] < 1, `${times[450].toFixed(2)} ms`);
+  const mean = times.reduce((a, b) => a + b, 0) / times.length;
+  if (process.env.TELL) console.log(`${mean.toFixed(2)} ms a step`);
+  assert.ok(mean < 1, `${mean.toFixed(2)} ms`);
 });
