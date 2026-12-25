@@ -487,7 +487,7 @@ export class Pads {
     for (const it of view.items) {
       if (!it.near) continue;
       const w = WEAPON_LIST[it.w];
-      at.set(0, 0, w.key === 'kettle' ? 0 : (w.tip + w.butt) / 2).applyQuaternion(spin.set(it.q[0], it.q[1], it.q[2], it.q[3]));
+      at.set(0, 0, (w.tip + w.butt) / 2).applyQuaternion(spin.set(it.q[0], it.q[1], it.q[2], it.q[3]));
       at.x += it.p[0];
       at.y += it.p[1];
       at.z += it.p[2];

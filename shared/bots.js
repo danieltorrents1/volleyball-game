@@ -88,10 +88,11 @@ const PUNCHING = [
 const ROOM = 1.7;
 
 /** How long before a blow lands each way out of it has to begin, at the latest and at best. */
+const DODGE_SHOT = 0.17; // and out of the way of a shot
 const WAY = { back: [0.12, 0.17], into: [0.17, 0.22], across: [0.24, 0.29], duck: [0.12, 0.2], hop: [0.27, 0.32] };
 
 /** How much they want each weapon. */
-const VALUE = { fists: 0, knife: 4, kettle: 4.5, umbrella: 5, bat: 5.5, pistol: 5.5, smg: 6, trimmer: 6, musket: 6.5, shotgun: 7, pike: 7, rocket: 7, sword: 7.2, axe: 8 };
+const VALUE = { fists: 0, knife: 4, umbrella: 5, bat: 5.5, pistol: 5.5, smg: 6, trimmer: 6, musket: 6.5, shotgun: 7, pike: 7, sword: 7.2, axe: 8 };
 
 /** Numbers that look random but always come in the same order. */
 class Dice {
@@ -334,7 +335,7 @@ export class Bot {
   #watch(f, foe) {
     const { react } = this.level;
     const { act } = foe;
-    const mine = act && ((act.phase !== 'recover' && ['slash', 'stab', 'boot', 'throw', 'butt'].includes(act.kind)) || act.kind === 'crouch') && (act.aimedAt === undefined || act.aimedAt === f.id || act.aimedAt < 0);
+    const mine = act && ((act.phase !== 'recover' && ['slash', 'stab', 'boot', 'throw', 'butt', 'gun'].includes(act.kind) && act.phase !== 'aim') || act.kind === 'crouch') && (act.aimedAt === undefined || act.aimedAt === f.id || act.aimedAt < 0);
     this.heat *= 1 - DT / 2.5;
     this.heads *= 1 - DT / 6;
     if (mine && act !== this.seen) {
@@ -461,19 +462,17 @@ export class Bot {
       return r < 0;
     };
     const free = (!f.act || f.act.kind === 'cock') && f.flinch <= 0;
-    if (blow && free && f.unarmed && f.puff > 12 && left > 0.1 && take(L.weave)) {
+    if (of.kind === 'gun') {
+      // Nothing stops a bullet. Too soon, and the gun comes along; once it has clicked, a step aside gets out of its way.
+      const s = this.circle * (this.#footing(this.dir[1] * this.circle, -this.dir[0] * this.circle) ? 1 : -1);
+      if (f.puff > 8 && take(L.parry + L.dodge * 1.2)) Object.assign(plan, { kind: 'step', x: this.dir[1] * s, z: -this.dir[0] * s, at: land - DODGE_SHOT + slip });
+    } else if (blow && free && f.unarmed && f.puff > 12 && left > 0.1 && take(L.weave)) {
       plan.angle = this.#lean(f, of);
       plan.kind = plan.angle === null ? 'block' : 'weave';
       plan.at = land - 0.18 + slip;
     } else if (blow && melee && free && f.puff > 20 && (f.weapon || !foe.weapon) && left > 0.06 && take(L.counter)) {
       plan.kind = 'counter';
       plan.at = land - this.dice.from(0.06, 0.12) + slip;
-    } else if (flying && of.w.blast) {
-      // A guard is no use against something that goes off: send it back, or be somewhere else.
-      plan.kind = take(L.parry * 1.3) ? 'parry' : take(L.dodge * 2 + 0.1) ? 'leap' : 'none';
-      plan.at = plan.kind === 'parry' ? land - 0.09 + slip : this.now;
-      plan.x = this.dir[1] * this.circle;
-      plan.z = -this.dir[0] * this.circle;
     } else if (of.kind !== 'butt' && !flying && take(L.parry) && left > 0.03) {
       plan.kind = 'parry';
       plan.at = land - 0.09 + slip;
@@ -580,6 +579,7 @@ export class Bot {
     if (foe.kicking) return Math.max(0.05, (this.dist - 0.8) / 6.6);
     if (act.kind === 'crouch') return act.T.windup - act.t + Math.max(0.12, (this.dist - 0.8) / 6.6);
     const at = act.T.strike * (act.kind === 'stab' ? 0.4 : 0.55); // when it touches: a point gets there sooner than an edge
+    if (act.kind === 'gun') return act.phase === 'windup' ? Math.max(act.T.windup - act.t, foe.shotCool) + this.dist / foe.w.speed : -1;
     if (act.phase === 'windup') return act.T.windup - act.t + at;
     if (act.phase === 'strike') return at - act.t;
     return -1;
@@ -588,6 +588,7 @@ export class Bot {
   #threat(foe, act) {
     if (act.kind === 'crouch' || foe.kicking) return 4;
     if (act.kind === 'throw') return 12;
+    if (act.kind === 'gun') return foe.w.key === 'shotgun' ? 6 : 16;
     if (act.kind === 'boot') return 1.4;
     if (act.kind === 'butt') return BUTT.range + 0.3;
     return foe.w.reach[1] + (act.heavy ? 0.7 : 0.4);
@@ -616,7 +617,7 @@ export class Bot {
     return like(a, b) ? a : like(a, c) ? b : null;
   }
 
-  // The first bullet or flying weapon that is going to reach us, once we have had time to see it.
+  // The first flying weapon that is going to reach us, once we have had time to see it.
   #incoming(f) {
     const { sim, level } = this;
     const { x, y, z } = f.pelvis;
@@ -630,7 +631,6 @@ export class Bot {
       const miss = Math.sqrt(Math.max(0, to[0] ** 2 + to[1] ** 2 + to[2] ** 2 - along * along));
       if (miss < 0.8 && along / speed < 0.6 && (!best || along / speed < best.in)) best = { of, in: along / speed };
     };
-    for (const s of sim.shots) if (s.owner !== f.id && (s.team < 0 || s.team !== f.team)) look(s, s.p, [s.d[0] * s.v, s.d[1] * s.v, s.d[2] * s.v], s.age);
     for (const it of sim.items) if (it.flying && it.owner !== f.id) look(it, [it.body.x, it.body.y, it.body.z], [it.body.vx, it.body.vy, it.body.vz], sim.time - it.born + 0.17);
     return best;
   }
@@ -670,7 +670,6 @@ export class Bot {
     if (this.errand && this.dist > 2.6) return;
     if (this.now < this.blockUntil) return;
     if (w.kind === 'gun' && (!f.weapon || f.weapon.ammo > 0)) return this.#shoot(f, foe, input, want);
-    if (w.kind === 'bomb') return this.#lob(f, foe, input, want);
     if (w.kind === 'saw') {
       if (f.weapon.fuel > 0) {
         if (this.dist < 1.9) this.press |= BTN.HOLD;
@@ -867,7 +866,7 @@ export class Bot {
   #shoot(f, foe, input, want) {
     const { w } = f;
     const { wobble, pause } = this.level;
-    const best = w.key === 'shotgun' ? 2 : w.key === 'rocket' ? 5 : 4;
+    const best = w.key === 'shotgun' ? 2 : 4;
     this.#sway(want, this.dist > best + 1 ? 0.8 : this.dist < best - 1 ? -0.8 : 0, 0.7);
     if (this.dist < 1.2 && this.now > this.ready) return this.#strike(BY_KEY.chestR, input);
     const from = [f.chest.x, f.chest.y, f.chest.z];
@@ -890,13 +889,6 @@ export class Bot {
   }
 
   // Never at our own feet.
-  #lob(f, foe, input, want) {
-    if (this.dist < 3) this.#sway(want, -1, 0.3);
-    if (this.now < this.ready || this.dist < 2.2 || this.dist > 7) return;
-    input.gestures.push({ kind: 'tap', ax: 0, ay: -0.4, bx: 0, by: 0, yaw: input.yaw });
-    this.ready = this.now + 1.6;
-  }
-
   // ---------------------------------------------------------------- moving about
 
   /** Adds a step towards (1) or away from (-1) the enemy, and sideways. */
@@ -1052,7 +1044,7 @@ export class Bot {
       if (sim.pads[i].w >= 0) consider(sim.ground.place(spot), VALUE[WEAPON_LIST[sim.pads[i].w].key] - have + 1, true, !f.weapon);
     });
     for (const it of sim.items) {
-      if (it.flying || it.fuse || it.host?.f || (it.w.kind === 'gun' && it.ammo <= 0) || it.body.y < -0.6) continue;
+      if (it.flying || it.host?.f || (it.w.kind === 'gun' && it.ammo <= 0) || it.body.y < -0.6) continue;
       consider([it.body.x, it.body.y, it.body.z], VALUE[it.w.key] - have + 1, true, !f.weapon);
     }
     if (f.blood < 60 || f.lost.length) {
@@ -1154,7 +1146,6 @@ export class Bot {
         want[1] = pz;
       }
     }
-    if (best < 3 && f.w.glide) this.press |= BTN.LEAP;
   }
 
   // Looks where it is going: never over an edge, and leaps a gap when there is something on the other side.

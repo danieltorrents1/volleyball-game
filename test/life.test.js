@@ -250,7 +250,6 @@ test('whatever the winner holds, a blow at somebody on the floor reaches them: t
   const cut = { kind: 'slash', ax: 0.45, ay: 0.3, bx: -0.45, by: 0.1 };
   const down = { kind: 'slash', ax: 0, ay: 0.95, bx: 0, by: 0 };
   for (const [key, w] of Object.entries(WEAPONS)) {
-    if (w.kind === 'bomb') continue; // it goes off a second later, wherever it has rolled to
     for (const d of [0.9, 1.3]) for (const blow of [stab, cut, down]) {
       const n = blowsToFinish(key, blow, d);
       assert.ok(n <= (key === 'fists' ? 2 : 1), `${key}, ${blow.kind} from ${d} m: ${n} blows`);

@@ -373,7 +373,7 @@ export class Match {
   // On the ladder everybody holds the weapon of their stop, and only that.
   #ladderWeapons() {
     const { sim } = this;
-    for (const it of [...sim.items]) if (!it.flying && !it.fuse && sim.time - it.born > 1.2) sim.discard(it);
+    for (const it of [...sim.items]) if (!it.flying && sim.time - it.born > 1.2) sim.discard(it);
     for (const seat of this.seats) {
       const f = seat.body;
       if (!f?.controlled || f.weapon || f.act) continue;

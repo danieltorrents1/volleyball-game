@@ -1,5 +1,5 @@
 // Hands: chunky, five fingers with three joints each, built round the finger bones of the skeleton, so that every fist and
-// every grip of shared/figure.js fits. The thickness of the fingers is the one figure.js reckons with, a little more.
+// every grip of shared/figure.js fits.
 import { SKELETON } from '../../../shared/skeleton.js';
 import { HANG } from './shape.mjs';
 
@@ -9,55 +9,66 @@ const turn = (q, v) => {
   const t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])];
   return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2], v[2] + w * t[2] + x * t[1] - y * t[0]];
 };
-/** Half the thickness at knuckle, middle joint, last joint and tip. */
-const THICK = { Index: [0.0128, 0.0118, 0.0108, 0.0092], Middle: [0.0132, 0.012, 0.0108, 0.0092], Ring: [0.0126, 0.0114, 0.0102, 0.0088], Pinky: [0.0114, 0.0102, 0.0092, 0.008], Thumb: [0.0165, 0.0148, 0.0132, 0.0108] };
+/**
+ * Half the thickness at knuckle, middle joint, last joint and tip. `grip` is the side that lies on the handle: what shared/figure.js
+ * reckons with, so that a finger touches and does not sink in. `back` is the other side, where a chunky hand has all its chunk.
+ */
+const THICK = {
+  Index: { grip: [0.0104, 0.0098, 0.0084, 0.0074], back: [0.0186, 0.0168, 0.0148, 0.011], wide: [0.0148, 0.0142, 0.0132, 0.0112] },
+  Middle: { grip: [0.0108, 0.0098, 0.0084, 0.0074], back: [0.0194, 0.0172, 0.015, 0.011], wide: [0.0142, 0.0138, 0.013, 0.011] },
+  Ring: { grip: [0.01, 0.009, 0.0078, 0.007], back: [0.0186, 0.0164, 0.0144, 0.0106], wide: [0.013, 0.0128, 0.0122, 0.0104] },
+  Pinky: { grip: [0.0088, 0.0078, 0.0068, 0.0062], back: [0.0172, 0.0148, 0.013, 0.0098], wide: [0.0122, 0.0118, 0.011, 0.0094] },
+  Thumb: { grip: [0.0135, 0.0112, 0.0098, 0.0088], back: [0.019, 0.0182, 0.0164, 0.0122], wide: [0.0185, 0.0168, 0.0156, 0.0126] },
+};
 
-/** Rings of a finger round its bones: [bone, share of the bone's length, thickness, weight of the joint before]. */
+/** Rings of a finger round its bones: [bone, share of the bone's length, how far on the way through THICK, size, share of the bone before]. */
 function finger(c, name) {
-  const side = 'Right';
   const T = THICK[name];
-  const bones = [1, 2, 3].map((k) => { const i = AT.get(`${side}${name}${k}`); return { i, name: `${side}${name}${k}`, p: HANG[i].p, q: HANG[i].q, long: SKELETON[i].long }; });
+  const bones = [1, 2, 3].map((k) => { const i = AT.get(`Right${name}${k}`); return { name: `Right${name}${k}`, p: HANG[i].p, q: HANG[i].q, long: SKELETON[i].long }; });
   const thumb = name === 'Thumb';
+  // The root stays with the hand and the knuckle goes halfway: a fist gets round knuckles and nothing pokes out of its back.
   const rings = [
-    [0, thumb ? -0.25 : -0.55, T[0] * 0.96, 0], [0, 0.12, T[0], 0],
-    [0, 0.86, (T[0] + T[1]) / 2, 0], [1, 0.12, T[1], 0],
-    [1, 0.88, (T[1] + T[2]) / 2, 0], [2, 0.12, T[2], 0],
-    [2, 0.72, (T[2] + T[3]) / 2, 0], [2, 1.0, T[3] * 0.78, 0],
+    [0, thumb ? -0.3 : -0.5, 0, 0.9, 1], [0, 0, 0, 1.04, 0.5], [0, 0.42, 0.4, 1, 0],
+    [0, 0.86, 0.85, 1, 0], [1, 0.12, 1.1, 1, 0],
+    [1, 0.88, 1.85, 1, 0], [2, 0.12, 2.1, 1, 0],
+    [2, 0.7, 2.6, 1, 0], [2, 1.0, 3, 0.74, 0],
   ];
+  const at = (list, t) => { const i = Math.min(2, Math.floor(t)); return list[i] + (list[i + 1] - list[i]) * (t - i); };
   const n = Math.max(5, c.sides(6));
-  const rows = [];
-  const owners = [];
-  for (const [k, t, r] of rings) {
+  const rows = rings.map(([k, t, along, size]) => {
     const b = bones[k];
-    const row = [];
-    for (let i = 0; i < n; i++) {
-      const a = ((i + 0.5) / n) * Math.PI * 2;
-      // Rather square: fingers of a carved figure.
-      const s = Math.sin(a);
-      const q = Math.cos(a);
-      const m = (Math.abs(s) ** 2.8 + Math.abs(q) ** 2.8) ** (-1 / 2.8) * r;
-      const d = turn(b.q, [s * m, -b.long * t, q * m]);
-      row.push(b.p[0] + d[0], b.p[1] + d[1], b.p[2] + d[2]);
-    }
-    rows.push(row);
-    owners.push(k);
-  }
+    return Array.from({ length: n }, (_, i) => {
+      // Rather square, flat on the back and on the grip: fingers of a carved figure.
+      const a = (i / n) * Math.PI * 2;
+      const [s, q] = [Math.sin(a), Math.cos(a)];
+      const m = (Math.abs(s) ** 2.8 + Math.abs(q) ** 2.8) ** (-1 / 2.8) * size;
+      const d = turn(b.q, [s * m * at(s > 0 ? T.grip : T.back, along), -b.long * t, q * m * at(T.wide, along)]);
+      return b.p.map((v, j) => v + d[j]);
+    }).flat();
+  });
   // Which bone a point belongs to: the ring it was made for. Rings stand close on both sides of a joint, so a bent finger keeps its corners.
+  const key = (p) => p.map((v) => Math.round(v * 1e5)).join();
   const place = new Map();
-  rows.forEach((row, r) => { for (let i = 0; i < n; i++) place.set(row.slice(i * 3, i * 3 + 3).map((v) => Math.round(v * 1e5)).join(), owners[r]); });
-  const last = bones[2].name;
-  const follow = (left) => (x, y, z) => {
-    const k = place.get([left ? -x : x, y, z].map((v) => Math.round(v * 1e5)).join());
-    const bone = k === undefined ? last : bones[k].name;
-    return [[left ? bone.replace('Right', 'Left') : bone, 1]];
+  rows.forEach((row, r) => { for (let i = 0; i < n; i++) place.set(key(row.slice(i * 3, i * 3 + 3)), r); });
+  const follow = (left) => {
+    const own = (bone) => (left ? bone.replace('Right', 'Left') : bone);
+    return (x, y, z) => {
+      const [k, , , , before] = rings[place.get(key([left ? -x : x, y, z])) ?? rings.length - 1];
+      return before ? [[own('RightHand'), before], [own(bones[0].name), 1 - before]].filter((w) => w[1]) : [[own(bones[k].name), 1]];
+    };
   };
-  // The nail lies on the back of the last joint: the bone's -x looks away from the palm, -y to the tip.
-  const { p, q: [x, y, z, w], long } = bones[2];
-  const back = (px, py, pz) => {
-    const [a, b, d] = turn([-x, -y, -z, w], [-Math.abs(px) - p[0], py - p[1], pz - p[2]]);
-    return b < -0.45 * long && b > -0.98 * long && a < -T[3] * 0.45 && Math.abs(d) < T[3] * 0.8;
+  // A place on the finger: which joint, how far along it, and how far to its back (the bone's -x) and its side.
+  const where = (px, py, pz) => {
+    let best = null;
+    bones.forEach((b, k) => {
+      const [x, y, z, w] = b.q;
+      const [a, l, d] = turn([-x, -y, -z, w], [-Math.abs(px) - b.p[0], py - b.p[1], pz - b.p[2]]);
+      if (!best || -l > -0.02 * b.long) best = { k, t: -l / b.long, back: -a, side: Math.abs(d) };
+    });
+    return best;
   };
-  return { rows, follow, back };
+  const nail = ({ x, y, z }) => { const w = where(x, y, z); return w.k === 2 && w.t > 0.45 && w.t < 0.97 && w.back > T.back[3] * 0.4 && w.side < T.wide[3] * 0.78; };
+  return { rows, follow, nail };
 }
 
 const clear = (v) => Math.max(0, Math.min(1, v));
@@ -67,7 +78,7 @@ export function hands(c, { skin = 'skin', palm = 'palm', nails = 'nail', ...o } 
   c.both((side) => {
     c.on(`hand${side > 0 ? 'R' : 'L'}`, () => {
       // From the wrist to the knuckles. The palm looks to the body (+x on the right), the back is rounder than the inside.
-      const keys = [[0.945, 0.03, 0.036, 0], [0.905, 0.029, 0.036, 0], [0.88, 0.031, 0.044, 0.001], [0.85, 0.032, 0.052, 0], [0.815, 0.031, 0.054, -0.004], [0.79, 0.026, 0.051, -0.006], [0.778, 0.017, 0.045, -0.006]];
+      const keys = [[0.945, 0.03, 0.036, 0], [0.905, 0.029, 0.037, 0], [0.88, 0.031, 0.045, 0.001], [0.85, 0.032, 0.053, 0], [0.818, 0.029, 0.056, -0.004], [0.796, 0.022, 0.053, -0.006], [0.785, 0.013, 0.046, -0.006]];
       const n = c.sides(10);
       const rows = keys.map(([y, t, w, z], r) => Array.from({ length: n }, (_, i) => {
         const a = (i / n) * Math.PI * 2;
@@ -81,8 +92,8 @@ export function hands(c, { skin = 'skin', palm = 'palm', nails = 'nail', ...o } 
       c.grid([...rows].reverse(), skin, { closed: true, base: 'round', top: null, care: 12, name: 'hand', paint: palm ? ({ x }) => { const k = clear((0.236 - Math.abs(x)) / 0.012); return k > 0 ? [palm, k] : null; } : undefined, ...o });
     });
     for (const name of Object.keys(THICK)) {
-      const { rows, follow, back } = finger(c, name);
-      c.on(follow(side < 0), () => c.grid(rows, skin, { closed: true, base: null, top: 'round', flip: true, name: 'finger', care: 26, paint: nails ? ({ x, y, z }) => (back(x, y, z) ? nails : null) : undefined, ...o }));
+      const { rows, follow, nail } = finger(c, name);
+      c.on(follow(side < 0), () => c.grid(rows, skin, { closed: true, base: null, top: 'round', flip: true, name: 'finger', care: 26, paint: nails ? (p) => (nail(p) ? nails : null) : undefined, ...o }));
     }
   });
 }

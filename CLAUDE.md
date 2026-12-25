@@ -60,6 +60,7 @@ node tools/shot.mjs <page> out.png picture of a page or test bench
 
 | read this | when |
 |---|---|
+| `docs/STATUS.md` | always, right after this file: what is done, half done and next |
 | `docs/ROBLOX.md` | before touching anything that has to be ported, and for the port itself |
 | `README.md` | how people start and join the game |
 

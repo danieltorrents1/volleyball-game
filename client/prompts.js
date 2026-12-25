@@ -28,7 +28,7 @@ export function grabDoes(me, view) {
     const [x, y, z] = [me.pos[6], me.pos[7], me.pos[8]];
     for (const i of view.items) {
       const d = Math.hypot(i.p[0] - x, i.p[2] - z);
-      if (i.flying || i.fuse || d >= near || Math.abs(i.p[1] + 0.6 - y) >= 1.3) continue;
+      if (i.flying || d >= near || Math.abs(i.p[1] + 0.6 - y) >= 1.3) continue;
       near = d;
       [w, p] = [i.w, i.p];
       act = clamp((y - 0.12 - i.p[1]) / 0.7, 0, 1) < LOW ? 'take' : 'stoop';

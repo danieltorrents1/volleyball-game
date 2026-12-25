@@ -208,9 +208,7 @@ function along(table, x, column = 1) {
 
 // ------------------------------------------------------------------------------------------------
 // The models. `joints` are the pivots of the moving parts: bone 0 is always the weapon itself.
-// `spare` lists the bones whose parts are out of sight at rest (the open canopy, the glow of a lit kettle).
-
-const WHISTLE = [0, -0.092, 0.143];
+// `spare` lists the bones whose parts are out of sight at rest (the open canopy).
 
 // The crossbow's string: where it is tied to the limbs, and the nut that holds it when drawn.
 const NOCK = { x: 0.262, y: 0.034, z: 0.5, nut: 0.15 };
@@ -707,98 +705,6 @@ const MODELS = {
       for (const [z, tilt] of [[0.7, 0.1], [0.745, -0.12]]) b.box(0.046, 0.054, 0.028, '#bcbfc4', { p: [0, -0.006, z], r: [tilt, 0, 0], bevel: 0.008, to: '#eef1f6' });
     },
   },
-
-  rocket: {
-    joints: [[0, 0, 0], [0, 0.05, 0.5], [0.004, 0.062, -0.41]], // the firework, the spark
-    draw(b) {
-      const PIPE = '#8a93a6';
-      const R = 0.068;
-      // A length of drainpipe with its socket, still wearing the brackets that held it to the wall.
-      const Y = 0.05;
-      const tube = [[-0.33, 0.052], [-0.33, 0.066], [-0.322, 0.07], [-0.265, 0.07], [-0.262, R], [0.47, R], [0.473, 0.071], [0.532, 0.071], [0.54, 0.067], [0.538, 0.056], [0.4, 0.054]];
-      loft(b, tube.map(([z, r]) => Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * r, Y + Math.sin((i / 14) * TAU) * r, z])), PIPE, {
-        crease: 0.55,
-        tone: (i, j) => {
-          if (i >= 8 || i === -2) return i === 8 ? '#5d6579' : '#1f1f21';
-          if (i <= 2 || (i >= 5 && i <= 7)) return j < 7 ? '#c3c6ca' : '#9aa3b6';
-          return i === -1 ? '#1f1f21' : j > 1 && j < 5 ? '#c3c6ca' : j > 8 && j < 12 ? '#6b7489' : null;
-        },
-      });
-      for (const z of [-0.18, 0.36]) {
-        b.cyl(0.0765, 0.0765, 0.03, IRON, { p: [0, Y, z], r: ALONG, seg: 14, to: DULL });
-        b.box(0.03, 0.026, 0.028, IRON, { p: [0.082, Y, z], bevel: 0.005 });
-        b.cyl(0.009, 0.009, 0.036, BRASS_HI, { p: [0.088, Y, z], r: ACROSS, seg: 6 });
-      }
-      // The label off the box: a big star on yellow, both sides, a bit crooked.
-      const on = (turn, z, lift) => ([u, v]) => [Math.cos(turn + v / R) * (R + lift), Y + Math.sin(turn + v / R) * (R + lift), z + u];
-      for (const [turn, tilt] of [[Math.PI, 0.09], [0, -0.07]]) {
-        for (let i = 0; i < 4; i++) {
-          const [v0, v1] = [-0.05 + i * 0.025, -0.025 + i * 0.025];
-          patch(b, [[-0.075 + v0 * tilt * 4, v0], [0.075 + v0 * tilt * 4, v0], [0.075 + v1 * tilt * 4, v1], [-0.075 + v1 * tilt * 4, v1]].map(on(turn, 0.1, 0.003)).reverse(), '#ffd83d');
-        }
-        patch(b, star(7, 0.047, 0.5, 0.2).map(on(turn, 0.1, 0.007)).reverse(), RED, { mid: on(turn, 0.1, 0.008)([0, 0]) });
-        patch(b, star(7, 0.02, 0.5, 0.2).map(on(turn, 0.1, 0.01)).reverse(), '#fff3dc', { mid: on(turn, 0.1, 0.011)([0, 0]) });
-      }
-      // Blue touch paper, twisted to a wick. Light it and retire immediately.
-      turned(b, [[-0.41, 0.006], [-0.395, 0.012], [-0.362, 0.018], [-0.33, 0.05]], '#5db7f2', { p: [0, Y, 0], seg: 9, flat: true, to: '#8fd4ff' });
-      b.ball(0.0135, '#ffb52e', { p: [0.002, 0.052, -0.4065], seg: 6, glow: 1.6, bone: 2 });
-      // Two blocks of broom handle and a roll of silver tape.
-      grip(b, [[0.0, 0.03, -0.03, 0.036], [-0.05, 0.022, -0.034, 0.038], [-0.1, 0.014, -0.046, 0.04], [-0.112, 0.006, -0.04, 0.03]], '#8a4820', { to: '#d68a4a' });
-      grip(b, [[0.0, 0.244, 0.196, 0.036], [-0.09, 0.246, 0.194, 0.038], [-0.1, 0.24, 0.2, 0.03]], '#8a4820', { to: '#d68a4a' });
-      for (const [z0, z1, tilt] of [[-0.035, 0.03, 0.12], [0.19, 0.25, -0.1]]) {
-        loft(b, [z0, z1].map((z) => Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * 0.0745, Y + Math.sin((i / 14) * TAU) * 0.0745, z + Math.sin((i / 14) * TAU) * 0.07 * tilt])), '#8f9ab0', { caps: false, crease: 0.6, tone: (i, j) => (j % 5 === 1 ? '#dfe5ee' : null) });
-      }
-      // A cheap pink lighter for a trigger.
-      b.box(0.018, 0.045, 0.026, '#ff5fa8', { p: [-0.0, -0.028, 0.05], bevel: 0.006, to: '#ff9ccb' });
-      // The firework itself, in its best stripes.
-      const nose = [[0.42, 0.048], [0.555, 0.048], [0.558, 0.058], [0.575, 0.055], [0.6, 0.044], [0.632, 0.026], [0.66, 0.001]];
-      loft(b, nose.map(([z, r]) => Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * TAU + z * 9) * r, Y + Math.sin((i / 12) * TAU + z * 9) * r, z])), '#a9262c', { crease: 0.5, bone: 1, tone: (i, j) => (i < 2 ? '#ffd83d' : j % 4 < 2 ? '#fff3dc' : null) });
-    },
-  },
-
-  kettle: {
-    joints: [[0, 0, 0], [0, -0.1, 0], [0, -0.225, 0], WHISTLE, WHISTLE, WHISTLE], // lid, heat, three puffs of steam
-    spare: [2, 3, 4, 5],
-    draw(b) {
-      // Everything hangs from the handle: the hand is at the origin.
-      const dents = [[-0.115, -0.17, 0.045, 0.05, 0.018], [0.1, -0.19, -0.06, 0.045, 0.014], [-0.07, -0.21, -0.09, 0.04, 0.012]];
-      const dent = ([x, y, z]) => {
-        for (const [dx, dy, dz, r, deep] of dents) {
-          const k = 1 - Math.hypot(x - dx, y - dy, z - dz) / r;
-          if (k > 0) {
-            const l = Math.hypot(x, z) || 1;
-            x -= (x / l) * deep * k;
-            z -= (z / l) * deep * k;
-          }
-        }
-        return [x, y, z];
-      };
-      const spin = (rows, n, k = 1) => rows.map(([y, r]) => Array.from({ length: n }, (_, i) => dent([Math.cos((i / n) * TAU) * r * k, y, Math.sin((i / n) * TAU) * r * k])));
-      const pot = [[-0.252, 0.104], [-0.244, 0.117], [-0.228, 0.121], [-0.2, 0.119], [-0.168, 0.111], [-0.138, 0.094], [-0.116, 0.07], [-0.108, 0.06]];
-      loft(b, spin(pot, 16), '#a5a9af', {
-        crease: 0.6,
-        tone: (i, j) => (i === 0 ? '#6d5a4c' : i === 1 ? '#8a94a8' : i === -1 ? '#4d4a55' : i >= 5 ? BRIGHT : j === 9 || j === 11 ? BRIGHT : null),
-      });
-      // Lid with a red knob.
-      loft(b, spin([[-0.112, 0.064], [-0.104, 0.066], [-0.093, 0.05], [-0.085, 0.02]], 12), STEEL, { crease: 0.5, bone: 1, tone: (i) => (i === 1 ? BRIGHT : null) });
-      b.ball(0.0185, RED, { p: [0, -0.071, 0], seg: 8, bone: 1, to: '#b03a3c' });
-      // Spout with a red whistle, and a hoop handle with a black grip.
-      const spout = [[0.085, -0.205, 0.036], [0.115, -0.178, 0.03], [0.133, -0.138, 0.022], [0.141, -0.105, 0.0185]];
-      loft(b, spout.map(([z, y, r]) => loop(r * 2, r * 2, 8, 1).map(([px, pz]) => [px, y - pz * 0.45, z + pz * 0.9])), '#a5a9af', { crease: 0.7, tone: (i, j) => (j === 1 || j === 2 ? BRIGHT : null) });
-      loft(b, [[0.139, -0.108, 0.0225], [0.143, -0.088, 0.0235], [0.146, -0.079, 0.014]].map(([z, y, r]) => loop(r * 2, r * 1.6, 8, 1).map(([px, pz]) => [px, y - pz * 0.35, z + pz * 0.75])), RED, { crease: 0.5 });
-      b.pipe([[0, -0.115, -0.078], [0, -0.06, -0.106], [0, -0.012, -0.076], [0, 0.002, -0.03], [0, 0.002, 0.03], [0, -0.012, 0.076], [0, -0.06, 0.1], [0, -0.115, 0.074]], 0.0085, DULL, { seg: 16, sides: 5 });
-      turned(b, [[-0.066, 0.012], [-0.058, 0.019], [-0.03, 0.021], [0.03, 0.021], [0.058, 0.019], [0.066, 0.012]], '#1f1f21', { seg: 8, to: '#323235' });
-      // Heat: a glowing copy of the pot, just inside the steel. Swelling it lets the glow climb out from the base up.
-      const hot = pot.slice(0, 6).map(([y, r]) => [y, r + (y + 0.13) * -0.075]);
-      loft(b, spin(hot, 16), '#ff3b14', { caps: true, crease: 0.6, bone: 2, tone: (i) => [['#ffe27a', '#ffe27a', '#ffb638', '#ff8a26', '#ff5a1c'][i] || '#fff0b0', 1.1] });
-      const [, wy, wz] = WHISTLE;
-      for (const bone of [3, 4, 5]) {
-        for (const [x, y, z, r] of [[0, 0, 0, 0.026], [0.02, 0.01, -0.012, 0.019], [-0.017, 0.013, 0.014, 0.021]]) {
-          b.ball(r, '#eef2f8', { p: [x, wy + y, wz + z], seg: 7, bone, glow: 0.35, to: '#ffffff' });
-        }
-      }
-    },
-  },
 };
 
 // The umbrella put up: a shallow dome of eight panels facing +z. [z, radius] down a rib.
@@ -922,16 +828,14 @@ export function weaponMesh(kit, key) {
   const material = kit.surface({ mat: 'plastic', use: m.joints ? 'bones' : '' });
   const { body, bones } = m.joints ? jointed(m, material) : { body: new THREE.Mesh(m.body, material), bones: [] };
   body.castShadow = body.receiveShadow = true;
-  const glint = new THREE.Mesh(glintShape(), glintInk(kit));
-  glint.visible = false;
-  root.add(body, glint);
+  root.add(body);
   const veil = key === 'umbrella' ? sheerCloth(kit) : null;
   if (veil) root.add(veil);
   // The bones' matrices live in a small texture. It goes when the weapon leaves the scene and is remade if it returns.
   if (m.joints) root.addEventListener('removed', () => body.skeleton.dispose());
   root.userData.rig = {
-    key, body, bones, glint, veil, half: m.half, flat: m.flat, joints: m.joints,
-    ammo: -1, since: 9, full: false, shine: 9, roll: 0, loose: 0, turn: 0, rev: 0, phase: 0, open: 0,
+    key, body, bones, veil, half: m.half, flat: m.flat, joints: m.joints,
+    ammo: -1, since: 9, roll: 0, turn: 0, rev: 0, phase: 0, open: 0,
   };
   return root;
 }
@@ -957,48 +861,6 @@ function sheerCloth(kit) {
   return veil;
 }
 
-let sparkle = null;
-
-/** The gleam that runs along a blade when the arm is fully drawn back: a thin cross of light, one metre from tip to middle. */
-function glintShape() {
-  if (sparkle) return sparkle;
-  const b = new Batch();
-  for (const [r, inner, color, z] of [[1, 0.07, '#ffe9bd', 0], [0.45, 0.12, '#ffffff', 0.02]]) {
-    patch(b, star(4, r, inner, Math.PI / 2).map(([x, y]) => [x * 0.72, y, z]), color, { mid: [0, 0, z] });
-  }
-  sparkle = new THREE.BufferGeometry();
-  sparkle.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-  sparkle.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-  sparkle.setIndex(b.idx);
-  return sparkle;
-}
-
-/** Unlit, always turned to the camera, and drawn a little nearer so that the blade does not cut it in half. */
-function glintInk(kit) {
-  let m = kit.mats.get('glint');
-  if (m) return m;
-  m = new THREE.ShaderMaterial({
-    vertexColors: true,
-    vertexShader: `
-      varying vec3 tint;
-      void main() {
-        tint = color;
-        vec4 at = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        at.xyz += position * length(modelMatrix[0].xyz);
-        at.z += 0.1;
-        gl_Position = projectionMatrix * at;
-      }`,
-    fragmentShader: `
-      varying vec3 tint;
-      void main() {
-        gl_FragColor = vec4(tint, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-  kit.mats.set('glint', m);
-  return m;
-}
-
 // ------------------------------------------------------------------------------------------------
 // Moving parts
 
@@ -1007,7 +869,7 @@ const UP = new THREE.Vector3();
 const Q = new THREE.Quaternion();
 
 /** How a shot shoves the gun back into the hand: metres back, radians up, seconds to recover. */
-const RECOIL = { pistol: [0.03, 0.2, 0.22], shotgun: [0.07, 0.16, 0.34], smg: [0.018, 0.02, 0.09], musket: [0.03, 0.035, 0.22], rocket: [0.05, 0.07, 0.36] };
+const RECOIL = { pistol: [0.03, 0.2, 0.22], shotgun: [0.07, 0.16, 0.34], smg: [0.018, 0.02, 0.09], musket: [0.03, 0.035, 0.22] };
 
 const ease = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : 1 - (1 - k) ** 3);
 const show = (bone, yes) => bone.scale.setScalar(yes ? 1 : GONE);
@@ -1017,7 +879,7 @@ const smoothstep = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 const MOVES = {
   /** Up in a tenth of a second with a snap, because the parry window is no longer than that. */
   umbrella(r, view, f) {
-    r.open = clamp(r.open + (f && (f.guard > 0 || f.gliding) ? view.dt / 0.11 : -view.dt / 0.16), 0, 1);
+    r.open = clamp(r.open + (f && f.guard > 0 ? view.dt / 0.11 : -view.dt / 0.16), 0, 1);
     const k = r.open;
     const [, furled, sheet, ribs] = r.bones;
     const up = k >= 0.22;
@@ -1080,57 +942,7 @@ const MOVES = {
     show(r.bones[3], on);
     r.bones[3].position.y = y + 0.004 + (on ? 0.06 * Math.max(0, 1 - (r.since - 1.12) / 0.12) : 0);
   },
-
-  /** An empty launcher is just a tube. After a shot the next firework is pushed up from inside. */
-  rocket(r, view) {
-    const [, nose, spark] = r.bones;
-    const k = clamp((r.since - 0.5) / 0.3, 0, 1);
-    const loaded = r.ammo !== 0 && k > 0;
-    show(nose, loaded);
-    nose.position.z = r.joints[1][2] - 0.18 * (1 - ease(k));
-    show(spark, loaded);
-    if (loaded) spark.scale.multiplyScalar(0.8 + 0.35 * Math.sin(view.time * 31) * Math.sin(view.time * 17));
-  },
-
-  kettle(r, view, f, item) {
-    const [, lid, heat, ...steam] = r.bones;
-    const lit = item && item.fuse > 0;
-    const hot = lit ? clamp(1 - item.fuse / WEAPONS.kettle.fuse, 0, 1) : 0;
-    const fuss = lit ? 0.35 + 0.65 * hot : f ? 0.08 + 0.4 * f.charge : 0;
-    const t = view.time;
-    lid.position.y = r.joints[1][1] + Math.abs(Math.sin(t * 34)) * 0.022 * fuss;
-    lid.rotation.x = Math.sin(t * 41) * 0.22 * fuss;
-    show(heat, lit);
-    if (lit) heat.scale.set(0.915 + 0.09 * hot, 1, 0.915 + 0.09 * hot);
-    // Steam goes up whichever way the kettle is rolling.
-    steam.forEach((puff, i) => {
-      const u = wrap(t * (lit ? 3.2 : 0.9) + i / 3);
-      const size = (lit ? 1.5 + hot : f ? 0.75 + f.charge : 0) * Math.sin(Math.PI * Math.min(1, u * 1.1 + 0.05));
-      puff.scale.setScalar(Math.max(GONE, size));
-      puff.position.set(0, WHISTLE[1], WHISTLE[2]).addScaledVector(UP, 0.015 + u * (lit ? 0.32 : 0.16));
-      puff.position.y += 0.02 * u;
-      puff.position.z += 0.05 * u;
-    });
-    const throb = 1 + 0.09 * hot * Math.sin(t * (18 + 26 * hot));
-    r.body.scale.setScalar(throb);
-  },
 };
-
-/** Star that runs up the weapon when a blow is fully wound up, and flares at the point. */
-function shine(r, view, f) {
-  const full = f.charge >= 0.99;
-  if (full && !r.full) r.shine = 0;
-  r.full = full;
-  r.shine += view.dt;
-  const k = r.shine / 0.42;
-  r.glint.visible = k < 1;
-  if (k >= 1) return;
-  const { edge, tip, key } = WEAPONS[r.key] || { edge: [0.06, 0.56], tip: 0.56, key: r.key }; // a model may be here before its numbers
-  const [from, to] = edge || [0, tip];
-  const run = ease(k / 0.62);
-  r.glint.position.set(0, key === 'kettle' ? -0.13 : 0, from + (to - from) * run);
-  r.glint.scale.setScalar(k < 0.62 ? 0.05 + 0.06 * run : 0.11 + 0.13 * Math.sin(((k - 0.62) / 0.38) * Math.PI));
-}
 
 /** Things on the floor lie on their side instead of standing on a blade or a trigger. */
 function lie(r, view, item) {
@@ -1161,14 +973,7 @@ export function animateWeapon(obj, { held, f = null, item = null, view }) {
     const k = kick ? Math.max(0, 1 - r.since / kick[2]) ** 2 : 0;
     if (kick) body.position.z = -kick[0] * k;
     body.rotation.set(kick ? -kick[1] * k : 0, 0, 0);
-    shine(r, view, f);
-  } else {
-    if (key === 'kettle') {
-      // It rolls about like a ball round the middle of the pot, not round the handle.
-      r.loose = Math.min(1, r.loose + view.dt / 0.15);
-      body.position.y = 0.15 * r.loose;
-    } else lie(r, view, item);
-  }
+  } else lie(r, view, item);
   const move = MOVES[key];
   if (!move) return;
   move(r, view, f, item);
@@ -1197,8 +1002,6 @@ const SITTING = {
   shotgun: { turn: 0.5, fat: 1.2 },
   smg: { turn: 0.4, fat: 1.1 },
   musket: { turn: 0.785, fat: 1.2, roll: 1.25, short: 0.45, neck: 0.3 },
-  rocket: { turn: 0.6, fat: 1.2 },
-  kettle: { turn: 0.12, fat: 1, skip: [2, 3, 4, 5] },
 };
 
 /**

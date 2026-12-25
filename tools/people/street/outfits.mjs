@@ -18,7 +18,7 @@ const GLOVES = { skin: 'knit', palm: 'knitHi', nails: null, to: 'knitHi' };
 /** Trousers of any cut. cuff: ribbed ends of joggers, sock: colour of the socks. */
 function legs(c, color = 'jog', { low = color, leg = JOGGERS, cuff = null, sock = null, ...o } = {}) {
   c.both((s) => c.on(side(s, 'leg'), () => {
-    trousers(c, low, { to: color, leg, fold: KNEE, name: 'trousers', fine: 0.85, ...o });
+    trousers(c, low, { to: color, leg, fold: KNEE, name: 'trousers', fine: 0.85, care: 1.5, ...o });
     if (cuff) legBand(c, 0.186, 0.24, 0.003, cuff, { leg: CUFF, seg: 11, name: 'cuff', fold: ribs, fine: 0.7 });
   }));
   if (sock) socks(c, sock);
@@ -114,7 +114,7 @@ export const OUTFITS = {
   parka(c) {
     joggers(c);
     const P = new Form([[0.6, 0.226, 0.182, 0.19, 2.6], [0.72, 0.222, 0.177, 0.186, 2.6], [0.84, 0.214, 0.17, 0.18, 2.6], ...TOP.rings.slice(1).map(([y, w, f, b, n]) => { const d = y < 1.4 ? 0.017 : y < 1.47 ? 0.01 : 0.003; return [y, w + d, f + d, b + d, n]; })]);
-    gown(c, 'main', { form: P, hem: 0.665, low: 'mainMid', waves: 0.003, fold: folds([1.02, 0.004, 1.0, 0.4, 0.05], [0.75, 0.003, 0.7, 0.9, 0.09]), name: 'coat' });
+    gown(c, 'main', { form: P, hem: 0.665, low: 'mainMid', waves: 0.003, lining: 'lining', fold: folds([1.02, 0.004, 1.0, 0.4, 0.05], [0.75, 0.003, 0.7, 0.9, 0.09]), name: 'coat' });
     c.on('skirt', () => {
       c.band(P, 0.66, 0.684, 0.005, 'mainLo', { seg: 20, name: 'hem', fine: 0.5 });
       // The storm flap over the zip, a drawstring in the waist.
@@ -215,7 +215,7 @@ export const OUTFITS = {
 
   // Nan: a NORF coat down to the knees, thick tights, slippers, pearls.
   nan(c) {
-    legs(c, 'tan', { low: 'tanLo', leg: LEGGINGS });
+    legs(c, 'tan', { low: 'tanLo', leg: LEGGINGS, care: 5 });
     const N = new Form([[0.56, 0.222, 0.188, 0.192, 2.5], [0.72, 0.214, 0.178, 0.184, 2.5], ...STOUT.rings]);
     const F = puffer(c, { form: N, hem: 0.595, rows: 7, zipper: 'brass' });
     norf(c, F, 0.1, 1.376, 0.021);
@@ -247,7 +247,7 @@ export const OUTFITS = {
     sleeves(c, 'main', { cuff: null, form: wider(SLEEVE, 0.008) });
     c.both((s) => c.on(side(s, 'arm'), () => armBand(c, 0.893, 0.952, 0.016, 'creamLo', { to: 'cream', name: 'fleece', fold: wool, sink: 0.012, edge: 0.012, gloss: 0 })));
     hands(c);
-    c.on('LeftMiddle1', () => c.orb([0.2345, 0.764, 0.007], [0.0158, 0.0062, 0.0158], 'brass', { to: 'brassHi', seg: 7, gloss: 0.95, name: 'ring', until: 0 }));
+    c.on('LeftMiddle1', () => c.orb([0.2305, 0.765, -0.003], [0.0172, 0.0068, 0.0166], 'brass', { to: 'brassHi', seg: 7, gloss: 0.95, name: 'ring', until: 0 }));
     trainers(c, { upper: 'leather', shine: 'leatherHi', guard: 'leather', flash: 'leatherHi', sole: 'tan', lace: 'tan' });
   },
 
@@ -266,14 +266,14 @@ export const OUTFITS = {
   kurta(c) {
     const gold = '#e3bd66';
     legs(c, 'cream', { low: 'creamLo', leg: LEGGINGS });
-    const band = ({ x, z, y }) => { const a = Math.atan2(x, z); return border(gold, a * 0.2, (y - 0.485) / 0.042); };
+    const band = ({ x, z, y }) => { const a = Math.atan2(x, z); return border(gold, a * 0.2, (y - 0.485) / 0.046, 0.042); };
     gown(c, 'main', { form: KURTA, hem: 0.47, low: 'mainMid', waves: 0.005, paint: band });
     slits(c, 0.47, 0.8, 'mainLo', { form: KURTA });
     const F = puffer(c, { arms: false, cloth: 'downHi', low: 'down', hem: 0.94, rib: 'jogLo', open: (y) => 0.3 + 0.12 * Math.max(0, y - 1.1), zipper: 'silver', gap: 0.7, fat: 0.026, collarTop: 1.52 });
     norf(c, F, 0.115, 1.376, 0.019);
     c.on('skirt', () => c.patch(GOWN, [[-0.021, 1.14, 0.021, 1.14], [-0.021, 1.3, 0.021, 1.3], [-0.021, 1.47, 0.021, 1.47]], 'main', { lift: 0.005, thick: 0.006, across: 2, fine: 2.4, name: 'placket', paint: ({ x, y }) => (Math.abs(x) < 0.0036 ? 'mainLo' : border(gold, y, (Math.abs(x) - 0.004) / 0.015, 0.022)) }));
     collar(c, 'mainMid', { to: 'main', y1: 1.497, lift: 0.006, gap: 0.12, flare: 0.001, dip: 0.012, lining: 'mainLo', fine: 1.2 });
-    sleeves(c, 'main', { cuff: null, form: new Form(SLEEVE.rings.map(([y, w, f, b, ...r]) => { const d = y < 1.05 ? 0.004 : 0; return [y, w + d, (f ?? w) + d, (b ?? f ?? w) + d, ...r]; })), paint: ({ y, u }) => border(gold, u, (y - 0.908) / 0.034) });
+    sleeves(c, 'main', { cuff: null, form: new Form(SLEEVE.rings.map(([y, w, f, b, ...r]) => { const d = y < 1.05 ? 0.004 : 0; return [y, w + d, (f ?? w) + d, (b ?? f ?? w) + d, ...r]; })), paint: ({ y, u }) => border(gold, u, (y - 0.908) / 0.038, 0.042) });
     hands(c);
     trainers(c, { upper: 'white', guard: 'marl', flash: 'own' });
   },
@@ -283,9 +283,8 @@ export const OUTFITS = {
     legs(c, 'white', { low: 'cream', leg: STRAIGHT, fine: 0.4 });
     gown(c, 'white', { hem: 0.15, low: 'cream', lining: 'creamLo', waves: 0.009, fold: hanging(0.98, 0.4, 0.008, 8) });
     c.on('skirt', () => {
-      c.stroke(GOWN, [[0.017, 1.14], [0.017, 1.3], [0.017, 1.46]], 0.0035, 'creamLo');
-      c.stroke(GOWN, [[-0.017, 1.14], [0.017, 1.14]], 0.0035, 'creamLo');
-      for (const y of [1.2, 1.28, 1.36, 1.43]) c.button(GOWN, 0, y, 0.0075, 'pearl', { lift: 0.002, rim: 'creamLo', until: 0, fine: 0.8 });
+      c.stroke(GOWN, [[0.02, 1.13], [0.02, 1.3], [0.02, 1.46]], 0.007, '#dccfb4');
+      for (const y of [1.2, 1.28, 1.36, 1.43]) c.button(GOWN, 0, y, 0.008, 'pearl', { lift: 0.002, rim: '#bda982', until: 0, fine: 0.8 });
     });
     const F = puffer(c, { yoke: 'down', yokeHi: 'downHi', open: (y) => 0.42 + 0.2 * Math.max(0, y - 1.1), gap: 0.75, fat: 0.028, lining: 'mainLo' });
     norf(c, F, 0.125, 1.376, 0.019);
@@ -310,8 +309,8 @@ export const OUTFITS = {
   auntie(c) {
     const gold = '#e3bd66';
     legs(c, 'cream', { low: 'creamLo', leg: wider(LEGGINGS, 0.011) });
-    const print = flowers('cream', 0.05, gold);
-    const cloth = (p) => { const a = Math.atan2(p.x, p.z); return border(gold, a * 0.2, (p.y - 0.482) / 0.055, 0.036) || (p.y > 0.55 ? astride(print)(p) : null); };
+    const print = flowers('cream', 0.072, gold);
+    const cloth = (p) => { const a = Math.atan2(p.x, p.z); return border(gold, a * 0.2, (p.y - 0.482) / 0.055, 0.048) || (p.y > 0.55 ? astride(print)(p) : null); };
     gown(c, 'main', { hem: 0.47, low: 'mainMid', paint: cloth });
     slits(c, 0.47, 0.82, gold, { width: 0.012 });
     const F = puffer(c, { arms: false, form: STOUT, cloth: 'navy', low: 'navyLo', hem: 0.94, rib: 'navyLo', open: (y) => 0.4 + 0.25 * Math.max(0, y - 1.1), zipper: 'silver', gap: 0.85, fat: 0.024, collarTop: 1.512 });
@@ -319,7 +318,7 @@ export const OUTFITS = {
     norf(c, F, 0, 1.376, 0.03, { back: true });
     // An embroidered neckline, a chain below it.
     c.on('skirt', () => c.sweep([[-0.078, 1.462], [-0.055, 1.415], [0, 1.385], [0.055, 1.415], [0.078, 1.462]].map(([x, y]) => [...GOWN.point(GOWN.angle(x, y), y, 0.002), 0.011, 0.005]), gold, { steps: 2, seg: 5, face: [0, 0, 1], name: 'neckline', gloss: 0.4 }));
-    sleeves(c, 'main', { cuff: null, form: wider(SLEEVE, 0.002), paint: ({ y, u, v }) => border(gold, u, (y - 0.908) / 0.04, 0.036) || (y > 0.96 ? print({ u, v }) : null) });
+    sleeves(c, 'main', { cuff: null, form: wider(SLEEVE, 0.002), paint: ({ y, u, v }) => border(gold, u, (y - 0.908) / 0.042, 0.048) || (y > 0.96 ? print({ u, v }) : null) });
     hands(c);
     bangles(c, 1, ['brass', 'brassHi', 'brass'], { y: 0.876, lift: -0.012 });
     bangles(c, -1, ['brassHi', 'brass'], { y: 0.876, lift: -0.012 });
@@ -329,13 +328,14 @@ export const OUTFITS = {
   // Macawiis in a check, a white shirt, a brown jacket, a scarf in the player's colour.
   adeer(c) {
     legs(c, 'white', { low: 'cream', leg: LEGGINGS, fine: 0.4 });
-    const W = new Form([[0.14, 0.224, 0.178, 0.186, 2.4], [0.3, 0.219, 0.173, 0.181, 2.4], [0.5, 0.212, 0.167, 0.174, 2.45], [0.7, 0.206, 0.16, 0.168, 2.5], [0.87, 0.197, 0.153, 0.162, 2.5], [0.98, 0.184, 0.143, 0.148, 2.5], [1.04, 0.174, 0.136, 0.138, 2.5]]);
-    gown(c, 'main', { form: W, hem: 0.19, top: 1.03, waves: 0.004, name: 'macawiis', fold: hanging(1.0, 0.5, 0.005, 7), paint: astride(check('main', 'mainLo', 'cream', 0.09)) });
+    const W = new Form([[0.14, 0.224, 0.178, 0.186, 2.4], [0.3, 0.219, 0.173, 0.181, 2.4], [0.5, 0.212, 0.167, 0.174, 2.45], [0.7, 0.205, 0.159, 0.167, 2.5], [0.84, 0.196, 0.151, 0.16, 2.5], [0.91, 0.179, 0.137, 0.144, 2.5], [0.98, 0.166, 0.126, 0.13, 2.5], [1.04, 0.16, 0.122, 0.124, 2.5]]);
+    gown(c, 'main', { form: W, hem: 0.19, top: 1.03, waves: 0.004, lining: 'mainLo', name: 'macawiis', fold: hanging(1.0, 0.5, 0.005, 7), paint: astride(check('main', 'mainMid', 'cream', 0.115)) });
     // Folded over in front.
-    c.on('skirt', () => c.stroke(W, [[-0.075, 0.2], [-0.07, 0.6], [-0.05, 0.98]], 0.007, 'mainLo', { lift: 0.01 }));
+    c.on('skirt', () => c.stroke(W, [[-0.075, 0.2], [-0.07, 0.6], [-0.055, 0.89]], 0.007, 'mainLo', { lift: 0.01 }));
     const J = wider(TOP, 0.004);
-    c.on('trunk', () => top(c, '#7d6a54', { form: J, hem: 0.915, low: '#5f4f3f', name: 'jacket' }));
-    c.on('trunk', () => {
+    // It hangs over the hips, so it moves with the wrap under it.
+    c.on('skirt', () => top(c, '#7d6a54', { form: J, hem: 0.915, low: '#5f4f3f', name: 'jacket' }));
+    c.on('skirt', () => {
       c.patch(J, [[-0.012, 1.12, 0.012, 1.12], [-0.045, 1.27, 0.045, 1.27], [-0.075, 1.4, 0.075, 1.4], [-0.08, 1.462, 0.08, 1.462]], 'white', { to: 'white', lift: 0.006, across: 4 });
       c.stroke(J, [[0.004, 0.93], [0.004, 1.03], [0.006, 1.12]], 0.006, '#463a2e');
       for (const y of [1.02, 1.1]) c.button(J, -0.008, y, 0.0105, 'leather', { lift: 0.004, fine: 0.8 });

@@ -20,8 +20,8 @@ const LEVELS = { real: 'real', red: 'real', mild: 'mild', confetti: 'mild', off:
 const ROOM = { ultra: [900, 420, 1.15], high: [760, 360, 1], medium: [480, 260, 0.75], low: [230, 130, 0.45] }; // drops, marks, how many of each handful
 
 /** How freely each kind of blow draws blood. */
-const FLOW = { cut: 1, stab: 0.75, saw: 0.35, shot: 0.8, blast: 1, blunt: 0.22, punch: 0.12, kick: 0.12, butt: 0.14, train: 1.3, hand: 0.2, sign: 0.3, fall: 0.15 };
-const OPENS = { cut: 1, stab: 1, saw: 1, shot: 1, blast: 1, train: 1 };
+const FLOW = { cut: 1, stab: 0.75, saw: 0.35, shot: 0.8, blunt: 0.22, punch: 0.12, kick: 0.12, butt: 0.14, train: 1.3, hand: 0.2, sign: 0.3, fall: 0.15 };
+const OPENS = { cut: 1, stab: 1, saw: 1, shot: 1, train: 1 };
 
 /** Which way it pours out of what is left of the body when part i is gone, in the axes of the parent part. */
 const OUT = PARTS.map((p, i) => {

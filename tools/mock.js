@@ -136,7 +136,7 @@ export function mockView({ map = 'pub', t = 5, fighters = [], arms = 'all', item
   return {
     t, time: t, dt: 1 / 60, slow: 1, map, phase: PHASE.FIGHT, arms, fogStart: 45, me: 0, ground,
     fighters: fighters.map(([pose, o], i) => mockFighter(pose, { id: i, color: i, hat: i, skin: i % 6, me: i === 0, ...o })),
-    items: items.map((it, i) => ({ id: i, w: WEAPONS[it.w].id, p: it.p, q: it.q || [0, 0, 0, 1], flying: !!it.flying, stuck: !!it.stuck, fuse: it.fuse || 0, near: !!it.near })),
+    items: items.map((it, i) => ({ id: i, w: WEAPONS[it.w].id, p: it.p, q: it.q || [0, 0, 0, 1], flying: !!it.flying, stuck: !!it.stuck, near: !!it.near })),
     shots: [],
     birds: [],
     pads: m.pads.map((pad) => {

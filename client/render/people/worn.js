@@ -1,6 +1,6 @@
-// Armour, bandages and splints on real people, until they come out of tools/people like the clothes do: the pieces of armour.js were cut for
-// the bodies of the first version, whose limbs hang straight down at rest. Here their bones follow the real ones.
-import { PARTS } from '../../../shared/constants.js';
+// Armour, bandages and splints. The pieces of armour.js are drawn for limbs that hang straight down at rest, on bones of their own
+// (doll.js); here each of those follows the bone of the skeleton that carries it.
+import { HATS, PARTS } from '../../../shared/constants.js';
 import { NO_KIT } from '../../../shared/gear.js';
 import { INJURIES, REGION_COUNT, WOUND } from '../../../shared/injury.js';
 import { SKELETON } from '../../../shared/skeleton.js';
@@ -10,11 +10,10 @@ import { dressings, palette } from '../fighter-looks.js';
 import { materials } from '../fighter-paint.js';
 import { Rig, rigged } from './rig.js';
 
-/** [bone of the armour, bone that carries it, the same point of both at rest with hanging arms, size x, y, z]. */
+/** [bone of the armour, bone that carries it, the same point of both at rest with hanging arms]. */
 const HANGS = (() => {
   const at = (name) => SKELETON.findIndex((b) => b.name === name);
-  // The old heads were large ones, so what is worn on a head is drawn in, round the middle of the face.
-  const list = [[BONE.HEAD, at('Head'), [0, 1.53, 0], 0.62, 0.76, 0.7], [BONE.CHEST, at('UpperTorso'), [0, 1.22, 0]], [BONE.PELVIS, at('LowerTorso'), [0, 0.99, 0]]];
+  const list = [[BONE.HEAD, at('Head'), [0, 1.53, 0]], [BONE.CHEST, at('UpperTorso'), [0, 1.22, 0]], [BONE.PELVIS, at('LowerTorso'), [0, 0.99, 0]]];
   ['Right', 'Left'].forEach((side, k) => {
     const s = k ? 1 : -1;
     const [upper, lower, hand, thigh, shin, foot] = ['UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot'].map((n) => at(side + n));
@@ -23,11 +22,16 @@ const HANGS = (() => {
     list.push([BONE.HAND + k, hand, [s * 0.235, elbow - 0.24, 0]], [BONE.FIST + k, hand, [s * 0.235, elbow - 0.24, 0]], [BONE.FOOT + k, foot, [s * 0.1, 0.07, 0]]);
     for (const [part, bone, p] of [[3, upper, [s * 0.235, 1.43, 0]], [4, lower, [s * 0.235, elbow, 0]], [7, thigh, [s * 0.1, 0.93, 0]], [8, shin, [s * 0.1, 0.5, 0]]]) list.push([BONE.JOINT + part + k * 2, bone, p]);
   });
-  list.push([BONE.JOINT, at('Neck'), [0, 1.53, 0]]);
+  for (const b of [BONE.JOINT, BONE.COLLAR]) list.push([b, at('Neck'), [0, 1.47, 0]]);
   // Bandages and splints sit where the armour of the same limb does.
-  ['Neck', BONE.CHEST, BONE.PELVIS, 3, 5, 7, 9, 4, 6, 8, 10].forEach((host, i) => list.push([BONE.BAND + i, ...(i ? list.find((h) => h[0] === host).slice(1) : [at('Neck'), [0, 1.53, 0]])]));
+  [BONE.COLLAR, BONE.CHEST, BONE.PELVIS, 3, 5, 7, 9, 4, 6, 8, 10].forEach((host, i) => list.push([BONE.BAND + i, ...list.find((h) => h[0] === host).slice(1)]));
   return list;
 })();
+/** The mask is cut for the biggest heads: how wide it is on each, over whatever hat they wear. */
+const SNUG = { hood: 1, hijab: 1, parka: 1.08, helmet: 1.1, turban: 0.97, beanie: 0.96, nan: 0.95, gaffer: 0.93, bucket: 0.92 };
+/** Under these clothes nobody sees a bandage on the thigh, only its knot would stick out. */
+const LONG = ['parka', 'nan', 'kurta', 'thobe', 'auntie', 'adeer'];
+const THIGHS = (1 << 5) | (1 << 6);
 const LIMB_BONES = [WOUND.BONE_ARM_R, WOUND.BONE_ARM_L, WOUND.BONE_LEG_R, WOUND.BONE_LEG_L];
 /** Injuries of each region. */
 const OF_REGION = Array.from({ length: REGION_COUNT }, (_, r) => INJURIES.reduce((all, j) => (j.region === r ? all | j.bit : all), 0));
@@ -35,15 +39,15 @@ const OF_REGION = Array.from({ length: REGION_COUNT }, (_, r) => INJURIES.reduce
 const OVER = [[0, 0], [1, 0.16], [1, 0.18], [2, 0.24], [2, 0.24], [3, 0.3], [3, 0.3], [2, 0.3], [2, 0.3], [3, 0.3], [3, 0.3]];
 const lint = new Map(); // quality -> the cut of all bandages, the same for everybody
 
-/** The middle of the old heads, and how much lower the real ones have it. */
-const FACE = [0, 1.7, 0.015];
-const LOWER = 0.04;
 const V = [0, 0, 0];
 const NOWHERE = () => -1e9;
 
 export class Worn {
   constructor(kit, wearer, quality, group, sphere) {
     Object.assign(this, { wearer, quality: quality === 'ultra' ? 'high' : quality, group, sphere, key: 0, suit: null, mesh: null, aid: null, aided: 0, loose: [], mats: materials(kit, 'red') });
+    const look = HATS[wearer.hat]?.key;
+    this.snug = SNUG[look] ?? 0.88;
+    this.hidden = LONG.includes(look) ? THIGHS : 0;
     this.rig = new Rig(BONES);
     this.rig.boneMatrices.fill(0);
   }
@@ -85,6 +89,7 @@ export class Worn {
       if (!gone && (mended & OF_REGION[r] || tied & (1 << r))) show |= 1 << r;
     }
     for (let i = 0; i < 4; i++) if (mended & LIMB_BONES[i] && !(f.off & (3 << (3 + i * 2)))) show |= 1 << (7 + i);
+    show &= ~this.hidden;
     this.aided = show;
     if (show && !this.aid) {
       let g = lint.get(this.quality);
@@ -98,25 +103,24 @@ export class Worn {
 
   #pose(out, kit) {
     const m = this.rig.boneMatrices;
-    for (const [bone, by, p, wide = 1, sy = 1, deep = 1] of HANGS) {
-      let [sx, sz] = [wide, deep];
+    for (const [bone, by, p] of HANGS) {
+      let wide = bone === BONE.HEAD ? this.snug : 1;
       const b = bone - BONE.BAND;
       if (b >= 0 && b < 11) {
         if (!(this.aided & (1 << b))) { m.fill(0, bone * 16, bone * 16 + 15); continue; }
-        sx = sz = (b > 2 && b < 7 ? 1.18 : 1) + (kit[OVER[b][0]] ? OVER[b][1] : 0); // over loose cloth, and over armour
+        wide = (b > 2 && b < 7 ? 1.18 : 1) + (kit[OVER[b][0]] ? OVER[b][1] : 0); // over loose cloth, and over armour
       }
       const o = bone * 16;
       const a = by * 12;
-      // Shapes are stored as seen from the origin of their bone. Only a head is drawn in, round its middle.
-      const mid = sy === 1 ? (b >= 0 ? ORIGIN[bone] : p) : FACE;
-      for (let k = 0; k < 3; k++) V[k] = mid[k] + (ORIGIN[bone][k] - mid[k]) * (k === 0 ? sx : k === 1 ? sy : sz) - p[k] - (k === 1 && mid === FACE ? LOWER : 0);
+      // Shapes are stored as seen from the origin of their bone.
+      for (let k = 0; k < 3; k++) V[k] = ORIGIN[bone][k] - p[k];
       for (let r = 0; r < 3; r++) {
         const x = out[a + r * 3];
         const y = out[a + r * 3 + 1];
         const z = out[a + r * 3 + 2];
-        m[o + r] = x * sx;
-        m[o + 4 + r] = y * sy;
-        m[o + 8 + r] = z * sz;
+        m[o + r] = x * wide;
+        m[o + 4 + r] = y;
+        m[o + 8 + r] = z * wide;
         m[o + 12 + r] = out[a + 9 + r] + x * V[0] + y * V[1] + z * V[2];
       }
       m[o + 15] = 1;

@@ -909,7 +909,7 @@ export class Sim {
   #end(v, { part, neck = false, dmg, p, d, by, w, kind, heavy = false, knock = 0 }) {
     v.floor = 0;
     this.emit({ k: 'hit', p, d, f: v.id, part, by, w, kind, dmg: Math.round(dmg), h: 1, neck: neck ? 1 : 0 });
-    const edge = kind === 'cut' || kind === 'saw' || kind === 'blast' || (part === 0 && heavy && kind === 'blunt');
+    const edge = kind === 'cut' || kind === 'saw' || (part === 0 && heavy && kind === 'blunt');
     if (edge && PARTS[part].hp > 0 && !v.isOff(part)) this.sever(v, part, p, d, by, w);
     const point = kind === 'stab' || kind === 'shot';
     const how = part === 0 && point ? 'brain' : part === PART.CHEST && point ? 'heart' : part === 0 && !edge ? 'cold' : kind;
@@ -996,7 +996,7 @@ export class Sim {
   }
 
   #item(w, p, q, ammo = w.ammo || 0, fuel = w.fuel || 0) {
-    if (this.items.length >= MAX_ITEMS) this.discard(this.items.find((i) => !i.flying && !i.fuse) || this.items[0]);
+    if (this.items.length >= MAX_ITEMS) this.discard(this.items.find((i) => !i.flying) || this.items[0]);
     const L = w.tip - w.butt;
     const mass = Math.max(0.5, w.mass);
     const r = w.r || 0.045;
@@ -1007,7 +1007,7 @@ export class Sim {
     body.spinDrag = 2.2;
     body.drag = 0.1;
     this.world.add(body);
-    const it = { id: this.nextItem++, w, body, ammo, fuel, flying: false, owner: -1, fuse: 0, host: null, fist: null, shy: 0, born: this.time, seen: null, prev: [...p] };
+    const it = { id: this.nextItem++, w, body, ammo, fuel, flying: false, owner: -1, host: null, fist: null, shy: 0, born: this.time, seen: null, prev: [...p] };
     this.items.push(it);
     return it;
   }
@@ -1021,7 +1021,7 @@ export class Sim {
 
   /** Is this weapon still lying about, where a hand could find it? */
   lies(it) {
-    return this.items.includes(it) && !it.flying && !it.fuse;
+    return this.items.includes(it) && !it.flying;
   }
 
   /** The weapon in `best` (see `reachable`) goes into the hand, and the old one onto the floor. */
@@ -1058,7 +1058,7 @@ export class Sim {
     };
     if (!auto) {
       for (const it of this.items) {
-        if (it.flying || it.fuse || (it.owner === f.id && it.shy > this.time) || (it.host?.f && it.host.f.alive)) continue;
+        if (it.flying || (it.owner === f.id && it.shy > this.time) || (it.host?.f && it.host.f.alive)) continue;
         try_(it.body.x, it.body.y, it.body.z, { item: it });
       }
     }
@@ -1074,34 +1074,20 @@ export class Sim {
   launch(f, act) {
     if (!f.weapon) return;
     const { w, ammo, fuel } = f.weapon;
-    const bomb = w.kind === 'bomb';
-    const t = w.throw || { dmg: 8, speed: 13, spin: 9, stick: false };
-    const speed = (bomb ? w.speed : t.speed) * (1 + act.charge * 0.35);
+    const t = w.throw;
+    const speed = t.speed * (1 + act.charge * 0.35);
     const from = [...f.wp];
     const goal = [...act.a];
     if (f.target && act.aimed >= 0) mad(goal, f.target.vel, dist(from, goal) / speed, goal);
-    const dir = aimThrow(from, goal, speed, bomb ? 1 : 0.5);
-    let it;
-    if (bomb) {
-      it = this.#item(w, from, f.wq, 1);
-      it.fuse = w.fuse;
-      it.body.bounce = 0.4;
-      it.body.gravity = 1;
-      f.weapon.ammo--;
-      if (f.weapon.ammo <= 0) {
-        f.arm('fists');
-        f.empty = this.time;
-      }
-    } else {
-      it = this.#item(w, from, qZY(dir, [0, 1, 0]), ammo, fuel);
-      it.flying = true;
-      it.body.gravity = 0.5;
-      it.body.solid = false;
-      it.body.spinDrag = 0;
-      it.body.drag = 0;
-      f.arm('fists');
-      f.empty = this.time;
-    }
+    const dir = aimThrow(from, goal, speed, 0.5);
+    const it = this.#item(w, from, qZY(dir, [0, 1, 0]), ammo, fuel);
+    it.flying = true;
+    it.body.gravity = 0.5;
+    it.body.solid = false;
+    it.body.spinDrag = 0;
+    it.body.drag = 0;
+    f.arm('fists');
+    f.empty = this.time;
     it.owner = f.id;
     it.team = f.team;
     it.shy = this.time + 0.4;
@@ -1166,14 +1152,6 @@ export class Sim {
   #items(h) {
     for (const it of [...this.items]) {
       const b = it.body;
-      if (it.fuse > 0) {
-        it.fuse -= h;
-        if (it.fuse <= 0) {
-          this.boom([b.x, b.y + 0.05, b.z], it.w, it.owner);
-          this.discard(it);
-          continue;
-        }
-      }
       if (it.flying) this.#flight(it, h);
       else if (it.fist) b.asleep = it.fist.f.parts[it.fist.part].asleep;
       else if (!it.host && !b.asleep && b.still > 0.4) b.asleep = true;
@@ -1342,7 +1320,7 @@ export class Sim {
     });
   }
 
-  // ---------------------------------------------------------------- bullets and bangs
+  // ---------------------------------------------------------------- bullets
 
   /** Fires the gun in f's hand at act.a. The pattern of pellets and the climb of a burst never change. */
   shoot(f, act) {
@@ -1350,15 +1328,7 @@ export class Sim {
     qRot(f.wq, [0, 0, 1], V1);
     qRot(f.wq, [0, 1, 0], V2);
     const muzzle = add(mad(f.wp, V1, w.muzzle[0]), scale(V2, w.muzzle[1]));
-    const goal = [...act.a];
-    // Bullets take time to arrive: aim where a moving target will be if it keeps going.
-    if (f.target && act.aimed >= 0) {
-      const t = Math.min(0.4, dist(muzzle, goal) / (w.speed + (w.accel || 0) * 0.2));
-      goal[0] += f.target.vel[0] * t;
-      goal[2] += f.target.vel[2] * t;
-      if (!f.target.grounded) goal[1] += f.target.vel[1] * t - 9 * t * t;
-    }
-    const dir = norm(sub(goal, muzzle), [0, 0, 0], V1);
+    const dir = norm(sub(act.a, muzzle), [0, 0, 0], V1);
     // Point blank, the line from muzzle to target can point sideways: trust the barrel instead.
     if (dot(dir, V1) < 0.6) set(dir, V1[0], V1[1], V1[2]);
     const right = norm(cross(dir, [0, 1, 0]), [0, 0, 0], [1, 0, 0]);
@@ -1379,7 +1349,6 @@ export class Sim {
     for (const s of this.shots) {
       s.age += h;
       s.life -= h;
-      if (s.w.accel) s.v = Math.min(45, s.v + s.w.accel * h);
       const l = s.v * h;
       const wall = this.ground.ray(s.p, s.d, l);
       const far = wall ? wall.t : l;
@@ -1387,7 +1356,7 @@ export class Sim {
       let best = null;
       let bestT = 2;
       let bestI = -1;
-      const r2 = s.w.key === 'rocket' ? 0.09 : 0.025;
+      const r2 = 0.025;
       for (const foe of this.fighters) {
         if (foe.id === s.owner || (foe.alive && !this.friendly && s.team >= 0 && foe.team === s.team)) continue;
         for (let i = PART_COUNT; i >= 0; i--) {
@@ -1410,113 +1379,20 @@ export class Sim {
         continue;
       } else if (wall) {
         s.life = 0;
-        if (s.w.blast) this.boom(mad(V4, wall.n, 0.1), s.w, s.owner);
-        else this.emit({ k: 'spark', p: [...V4], n: wall.n, w: s.w.id, kind: 'shot' });
+        this.emit({ k: 'spark', p: [...V4], n: wall.n, w: s.w.id, kind: 'shot' });
         continue;
       }
       set(s.p, V4[0], V4[1], V4[2]);
-      if (s.life <= 0 && s.w.blast) this.boom([...s.p], s.w, s.owner);
     }
     if (this.shots.some((s) => s.life <= 0)) this.shots = this.shots.filter((s) => s.life > 0);
   }
 
-  // A bullet reaches somebody: it stops there, or flies on in a new direction.
+  // A bullet reaches somebody. Nothing they hold up stops it, only what they wear takes some of the force out of it.
   #struck(s, foe, i, p) {
     const neck = i === PART_COUNT;
     const part = neck ? 0 : i;
-    const back = scale(s.d, -1);
-    if (foe.controlled && foe.guard && foe.weapon && foe.faces(mad(p, back, 1))) {
-      if (foe.guard === 2) {
-        // Straight back where it came from.
-        const shooter = this.byId(s.owner);
-        const to = shooter && shooter.alive ? sub(shooter.chest.point([0, 0.05, 0]), p) : back;
-        // A handful of pellets is still only one parry.
-        const more = foe.pellets !== undefined && this.time - foe.pellets < 0.2;
-        this.emit({ k: 'parry', p, d: [...s.d], f: foe.id, by: s.owner, s: !more && this.#reward(foe) ? 1 : 0 });
-        foe.pellets = this.time;
-        norm(to, s.d, back);
-        set(s.p, p[0] + s.d[0] * 0.3, p[1], p[2] + s.d[2] * 0.3);
-        s.owner = foe.id;
-        s.team = foe.team;
-        s.life = Math.max(s.life, 0.4);
-        return;
-      }
-      const shield = foe.w.key === 'umbrella';
-      const angle = foe.guardAngle;
-      const covers = shield || (!(LOW & (1 << part)) && (angle === null || Math.abs(wrapAngle(angle + Math.PI / 2)) > 0.8));
-      if (covers && !s.w.blast) {
-        foe.spend(s.w.dmg * foe.w.guard * 0.62 * foe.cond.guard);
-        s.life = 0;
-        if (foe.puff <= 0) this.#breakGuard({ id: s.owner }, foe, p);
-        else this.emit({ k: 'block', p, d: [...s.d], f: foe.id, by: s.owner, w: s.w.id, h: 0, s: 0 });
-        return;
-      }
-    }
     s.life = 0;
-    if (s.w.blast) {
-      this.boom(p, s.w, s.owner);
-      return;
-    }
     this.wound(foe, { part, neck, dmg: s.w.dmg, p, d: [...s.d], by: s.owner, w: s.w.id, kind: 'shot', knock: s.w.knock, heavy: s.w.dmg > 40 });
-  }
-
-  /** An explosion of weapon w at p. */
-  boom(p, w, owner) {
-    this.emit({ k: 'boom', p: [...p], r: w.blast, w: w.id });
-    for (const f of this.fighters) {
-      let near = w.blast;
-      let hit = -1;
-      for (let i = 0; i < PART_COUNT; i++) {
-        const b = f.parts[i];
-        const d = Math.hypot(b.x - p[0], b.y - p[1], b.z - p[2]) - PARTS[i].r;
-        if (d < near) {
-          near = Math.max(0, d);
-          hit = i;
-        }
-      }
-      if (hit < 0) continue;
-      const c = [f.chest.x, f.chest.y, f.chest.z];
-      if (!this.ground.clear(add(p, [0, 0.12, 0]), c) && !this.ground.clear(add(p, [0, 0.12, 0]), [f.parts[0].x, f.parts[0].y, f.parts[0].z])) continue;
-      const k = 1 - near / w.blast;
-      const away = norm(sub(c, p), [0, 0, 0], [0, 1, 0]);
-      const mine = f.id === owner ? 0.6 : 1;
-      const guarded = f.controlled && f.guard && f.w.key === 'umbrella' && f.faces(p);
-      const dmg = w.dmg * (0.25 + 0.75 * k) * mine * (guarded ? 0.3 : 1);
-      if (guarded) f.spend(35);
-      // The nearest limbs take the worst of it.
-      const order = PARTS.map((_, i) => i).filter((i) => !f.isOff(i)).sort((a, b) => dist2(f.parts[a], p) - dist2(f.parts[b], p));
-      if (f.protect <= 0) {
-        for (const i of order.slice(0, 4)) {
-          if (i === 0 && k < 0.8) continue;
-          if (PARTS[i].hp) f.hurt[i] += (dmg * 0.75) / PARTS[i].hp;
-          if (PARTS[i].hp && f.hurt[i] >= 1) this.sever(f, i, [f.parts[i].x, f.parts[i].y, f.parts[i].z], away, owner, w.id);
-        }
-      }
-      const headGone = f.alive && f.off & 1;
-      if (f.alive) {
-        this.wound(f, { part: PART.CHEST, dmg, p: [...c], d: away, by: owner, w: w.id, kind: 'blast', heavy: true });
-        if (headGone && f.alive) this.kill(f, 'blast', owner, w.id, true);
-      }
-      const v = w.knock * (0.35 + 0.65 * k) * (guarded ? 0.5 : 1);
-      if (f.controlled && f.protect <= 0) f.knockDown(0.5 + k * 0.4);
-      for (const b of f.parts) {
-        const o = norm([b.x - p[0], b.y - p[1] + 0.25, b.z - p[2]], V1, [0, 1, 0]);
-        b.vx += o[0] * v;
-        b.vy += o[1] * v * 0.7 + 1.5 * k;
-        b.vz += o[2] * v;
-        b.wake();
-      }
-    }
-    for (const it of this.items) {
-      const b = it.body;
-      const d = Math.hypot(b.x - p[0], b.y - p[1], b.z - p[2]);
-      if (it.host || it.flying || d > w.blast) continue;
-      const k = (1 - d / w.blast) * 6;
-      b.vx += ((b.x - p[0]) / (d + 0.1)) * k;
-      b.vy += 2 + k * 0.5;
-      b.vz += ((b.z - p[2]) / (d + 0.1)) * k;
-      b.wake();
-    }
   }
 
   // ---------------------------------------------------------------- the arena fights back
@@ -1576,7 +1452,6 @@ function touches(z, b) {
   return inHazard(z, add(p, a), r) || inHazard(z, sub(p, a), r);
 }
 
-const dist2 = (b, p) => (b.x - p[0]) ** 2 + (b.y - p[1]) ** 2 + (b.z - p[2]) ** 2;
 
 /** Direction to throw at `speed` so that gravity (times g) brings the weapon down on the goal. */
 function aimThrow(from, goal, speed, g) {

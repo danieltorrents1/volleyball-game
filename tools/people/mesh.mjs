@@ -117,10 +117,12 @@ export function join(pieces) {
 
 /**
  * Takes away triangles one edge at a time, where it shows least (quadric error), until each of `goals` is reached.
- * Corners only ever move onto a neighbour, so all levels share the vertices. care[v]: how much a vertex matters.
+ * Corners only ever move onto a neighbour, so all levels share the vertices. care[v]: how much a vertex matters, from HOLD
+ * on it stays in every size: pupils are small, and a face is lost without them.
  * until[v]: the last level that still has the piece it belongs to. If the mesh was cut before (see `slice`), what lies on
  * the edge of a cut only moves along it. Every result knows which triangles of the full mesh it still has (`kept`).
  */
+const HOLD = 200;
 export function lighter(m, goals, care, until = null) {
   const ring = m.ring || null;
   const n = m.piece.length;
@@ -220,7 +222,7 @@ export function lighter(m, goals, care, until = null) {
     push([costOf(S[e], S[f]), S[e], S[f], 0, 0]);
     push([costOf(S[f], S[e]), S[f], S[e], 0, 0]);
   }
-  const held = (u, v) => ring && ring[u] && ring[u] !== ring[v];
+  const held = (u, v) => care[u] >= HOLD || (ring && ring[u] && ring[u] !== ring[v]);
   const out = [];
   for (const [level, goal] of goals.entries()) {
     if (until) for (let t = 0; t < alive.length; t++) if (alive[t] && until[tris[t * 3]] < level) { alive[t] = 0; left--; }

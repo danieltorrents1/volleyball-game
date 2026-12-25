@@ -47,8 +47,6 @@ export const GRIPS = {
   shotgun: [{ ...pistol(-0.012, -0.075, 0.029, 46, [0, -0.03, 0.02]), lean: [-6 * DEG, 44 * DEG] }, cradle(-0.004, 0.25, 0.034)],
   smg: [pistol(-0.052, -0.005, 0.025, 4, [0, -0.02, 0.064]), pistol(-0.062, 0.24, 0.0175, 0)],
   musket: [pistol(-0.054, -0.014, 0.024, 14, [0, -0.042, 0.066]), cradle(0, 0.36, 0.023)],
-  rocket: [pistol(-0.056, -0.008, 0.023, 8, [0, -0.02, 0.06]), pistol(-0.056, 0.22, 0.0215, 0)],
-  kettle: [haft(0, 0.021, 0.8, 0.002), null],
 };
 
 /** Furthest each finger joint bends: knuckle, middle, last; and the same for a fist with nothing in it. */

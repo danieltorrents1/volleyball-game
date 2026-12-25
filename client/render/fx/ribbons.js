@@ -1,4 +1,4 @@
-// Ribbons: the sweep of a blade, the wake of a thrown axe, a rocket's line of smoke. Every ribbon has the same
+// Ribbons: the sweep of a blade, the wake of a thrown axe. Every ribbon has the same
 // number of joints, so the triangles never change and the whole lot is one draw call.
 import { THREE } from '../kit.js';
 

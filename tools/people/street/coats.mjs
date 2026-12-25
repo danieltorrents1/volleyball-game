@@ -12,6 +12,13 @@ export const STOUT = new Form([[0.84, 0.202, 0.166, 0.166, 2.5], [0.925, 0.197, 
 /** Collars are cut on this. */
 export const NECK = new Form([[1.42, 0.13, 0.112, 0.12, 2.1, -0.002], [1.452, 0.094, 0.088, 0.098, 2, -0.002], [1.485, 0.077, 0.075, 0.083, 2, 0], [1.54, 0.079, 0.079, 0.085, 2, 0.002]]);
 
+/** What one sees when looking up under a hem: the inside of a coat or a skirt, closed towards the body. */
+export function inside(c, form, hem, color, seg = 20, more = () => 0) {
+  const angles = Array.from({ length: c.sides(seg) }, (_, i, n = c.sides(seg)) => (i / n) * TAU - Math.PI);
+  const row = (y, l) => angles.flatMap((a) => form.point(a, y, l + more(a)));
+  c.grid([row(hem, -0.001), row(hem + 0.05, -0.02), row(hem + 0.16, -0.075)], color, { closed: true, flip: true, top: 'flat', name: 'lining', fine: 0.3, care: 0.3, until: 1 });
+}
+
 /** Ribbing for cuffs and hems. */
 export const ribs = ({ u }) => Math.sin(u * 420) * 0.0006;
 const SOFT = folds([1.0, 0.0035, 1.1, 0.4, 0.05], [1.13, 0.003, 0.9, -0.5, 0.06]);
@@ -92,6 +99,7 @@ export function puffer(c, { form = TOP, yoke = null, yokeHi = yoke, hem = 0.925,
       const [a0, a1] = open ? arc(hem) : [-Math.PI, Math.PI];
       const n = 18;
       const angles = Array.from({ length: open ? n + 1 : n }, (_, i) => a0 + (i / n) * (a1 - a0));
+      if (hem < 0.8) inside(c, form, hem, lining || 'mainLo');
       c.grid([[hem + 0.025, -0.03], [hem - 0.012, -0.004], [hem - 0.006, 0.007], [hem + 0.012, 0.009]].map(([y, l]) => angles.flatMap((a) => around(at(y, l), a))), rib, { closed: !open, name: 'hem', fine: 0.7 });
     }
   });
@@ -109,16 +117,7 @@ export function puffer(c, { form = TOP, yoke = null, yokeHi = yoke, hem = 0.925,
     } else sleeve(c, low, { to: cloth, seams: [...all, 1.375, 1.45, 1.515], puff, ...o });
     if (cuff) armBand(c, 0.897, 0.94, 0.004, cuff, { name: 'cuff', fine: 0.7, sink: 0.02 });
   }));
-  else armholes(c, yoke || low);
   return F;
-}
-
-/** The bound edge of a gilet round the shoulder. */
-export function armholes(c, color, { r = 0.0135, ...o } = {}) {
-  c.both((s) => c.on(side(s, 'arm'), () => c.sweep(Array.from({ length: 12 }, (_, i) => {
-    const a = (i / 11) * TAU;
-    return [-0.198 - 0.012 * Math.cos(a), 1.388 + Math.cos(a) * 0.084, Math.sin(a) * 0.089, r];
-  }), color, { seg: 5, base: null, top: null, name: 'armhole', fine: 0.5, ...o })));
 }
 
 /** Plain sleeves, with a ribbed cuff or without. */

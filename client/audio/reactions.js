@@ -17,7 +17,6 @@ const byWeapon = (table) => {
 };
 
 const BAT = id('bat');
-const KETTLE = id('kettle');
 const TRIMMER = id('trimmer');
 const SWORD = id('sword');
 const CROSSBOW = id('musket');
@@ -25,18 +24,18 @@ const CROSSBOW = id('musket');
 // Guns are clumsy clubs. The disc cutter is not here because its engine does the talking.
 const SWING = byWeapon({
   fists: 'fists', knife: 'knife', machete: 'machete', sword: 'sword', axe: 'axe', pike: 'pike', bat: 'bat', umbrella: 'umbrella',
-  pistol: 'fists', shotgun: 'bat', smg: 'bat', musket: 'bat', rocket: 'axe', kettle: 'fists',
+  pistol: 'fists', shotgun: 'bat', smg: 'bat', musket: 'bat',
 }).map((kind) => [`swing.${kind}.0`, `swing.${kind}.1`]);
 
 // What a guard is made of.
 const GUARD = byWeapon({
   fists: 'soft', knife: 'steel', machete: 'steel', sword: 'steel', axe: 'steel', pike: 'steel', bat: 'tin', umbrella: 'soft', trimmer: 'steel',
-  pistol: 'steel', shotgun: 'wood', smg: 'steel', musket: 'wood', rocket: 'steel', kettle: 'steel',
+  pistol: 'steel', shotgun: 'wood', smg: 'steel', musket: 'wood',
 });
-const SHOT = byWeapon({ pistol: 'gun.pistol', shotgun: 'gun.shotgun', smg: 'gun.smg', musket: 'gun.musket', rocket: 'gun.rocket' });
+const SHOT = byWeapon({ pistol: 'gun.pistol', shotgun: 'gun.shotgun', smg: 'gun.smg', musket: 'gun.musket' });
 const GRAB = byWeapon({
   knife: 'grab.blade', machete: 'grab.blade', sword: 'grab.blade', axe: 'grab.blade', pike: 'grab.blade', bat: 'hit.tink', umbrella: 'grab.wood', trimmer: 'grab.gun',
-  pistol: 'grab.gun', shotgun: 'grab.gun', smg: 'grab.gun', musket: 'grab.gun', rocket: 'grab.gun', kettle: 'grab.gun',
+  pistol: 'grab.gun', shotgun: 'grab.gun', smg: 'grab.gun', musket: 'grab.gun',
 });
 const WOODEN = byWeapon({ umbrella: true, musket: true });
 const EDGED = byWeapon({ knife: true, machete: true, sword: true, axe: true, pike: true });
@@ -112,7 +111,6 @@ function wound(s, e, view, hard) {
       else s.at('hit.shot', e.p, hard, about(1.08 - 0.004 * Math.min(60, e.dmg || 0)), 1);
       if (e.dmg >= 40) s.at('hit.deep', e.p, hard * 0.8, about(1), 1);
       break;
-    case 'blast': s.at('hit.blast', e.p, hard, about(1), 1); break;
     case 'saw': s.at('hit.saw', e.p, hard, about(1, 0.06), 1); break;
     case 'butt': break; // has an event of its own, which knows more
     case 'train': s.at('hit.train', e.p, 1, 1, 4); break;
@@ -200,11 +198,7 @@ const REACTIONS = {
     else if (e.kind === 'thrown') s.at('disarm.metal', e.p, 0.7, about(1), 1);
     else s.at(`chip.${kind}`, e.p, 1, about(1, 0.06), 1);
   },
-  boom(s, e) {
-    s.at(e.w === KETTLE ? 'boom.kettle' : 'boom.rocket', e.p, clamp((e.r || 2.6) / 2.6, 0.6, 1.2), about(1, 0.03), 2.5);
-    s.dip(0.3, 0.9);
-  },
-  throw: (s, e) => s.at(DART[e.w] ? 'throw.dart' : 'throw.spin', e.p, 1, about(e.w === KETTLE ? 0.75 : 1), 1),
+  throw: (s, e) => s.at(DART[e.w] ? 'throw.dart' : 'throw.spin', e.p, 1, about(1), 1),
   stick(s, e, view) {
     s.at('stick', e.p, 1, about(1), 1.3);
     if (FABRIC[view.map] !== 'wood') s.at(`chip.${FABRIC[view.map] || 'stone'}`, e.p, 0.7, about(1), 1);

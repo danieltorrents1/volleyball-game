@@ -8,7 +8,7 @@
 //   flat   true: no triangles at all, the shape is only painted on whatever lies up to 3.5 cm below it (patches and
 //          strokes without `thick`, unless flat: false)
 //   paint  (p) => colour, [colour, 0..1] or null: a pattern. p = { u: metres round the shape, v: metres up it, x, y, z }
-//   fine   how many pixels it gets, 1 = as many as cloth           gloss  0 = cloth ... 1 = wet, metal: true
+//   fine   how many pixels it gets, 1 = as many as cloth           gloss  0 = cloth ... 1 = wet
 //   stiff  does not bend, like a button
 //   care   how much its shape matters when the mesh is made lighter   until  0, 1 or 2: the smallest size that still has it
 //   holy   worn for faith: no blood on it                          bone   see `on`

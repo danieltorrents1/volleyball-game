@@ -8,8 +8,6 @@ import { WEAPONS } from '../../shared/weapons.js';
 import { MAPS, bridgeAngle, clearZone, fogDepth, handAngles, nextTrain, signAt, trainAt } from '../../shared/maps.js';
 
 const TRIMMER = WEAPONS.trimmer.id;
-const ROCKET = WEAPONS.rocket.id;
-const FUSE = WEAPONS.kettle.fuse;
 const TRAIN_HALF = MAPS.tube.boxes.find((b) => b.tag === 'train').h[0];
 const RUMBLE_FROM = 3.6; // seconds before a train arrives that the rails start to talk
 const LANE = [-3.3, 0, 3.3]; // z of the three buses
@@ -95,8 +93,6 @@ export class Loops {
     this.#air(s, view, dt);
     HAZARDS[view.map]?.(s, view);
     for (const f of view.fighters) if (f.alive) this.#fighter(s, f, view);
-    for (const it of view.items) if (it.fuse > 0) this.#kettle(s, it);
-    for (const shot of view.shots) if (shot.w === ROCKET) s.hold('loop.rocket', shot.id, shot.p, 1, 1.06 - 0.1 * Math.min(1, shot.age || 0), 1.5);
     this.#heart(s, view, dt);
     this.#pigeons(s, view, dt);
   }
@@ -135,12 +131,6 @@ export class Loops {
       else s.hold('loop.idle', f.id, p, 0.9, tired, 1);
     }
     if (f.charge > 0.04) s.hold('loop.wind', f.id, p, 0.25 + 0.75 * f.charge, 0.8 + 0.6 * f.charge, 1);
-  }
-
-  /** Its pitch is its fuse. */
-  #kettle(s, it) {
-    const k = 1 - clamp(it.fuse / FUSE, 0, 1);
-    s.hold('loop.whistle', it.id, it.p, 0.45 + 0.75 * k, 0.55 + 0.75 * k * k, 1.5);
   }
 
   #heart(s, view, dt) {

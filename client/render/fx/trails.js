@@ -1,5 +1,5 @@
 // Things that follow something every frame: the sweep of a blade, the glint of a wound-up blow, shots in flight,
-// thrown weapons, the disc cutter's fumes and sparks, the kettle coming to the boil.
+// thrown weapons, the disc cutter's fumes and sparks.
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qMix, qRot } from '../../../shared/math3.js';
 import { Batch, THREE } from '../kit.js';
@@ -14,7 +14,6 @@ const TRACER = {
   pistol: [0.17, 1.2, 0.075],
   shotgun: [0.11, 0.6, 0.05],
   smg: [0.13, 0.95, 0.055],
-  rocket: [0.34, 0.5, 0.16],
 };
 const HOT = tint('#ffb52e');
 const INCOMING = tint('#ff4a2a');
@@ -49,21 +48,11 @@ export class Trails {
     this.box = box;
     this.hands = new Map(); // fighter id -> where the weapon was last frame
     this.flying = new Map(); // item id -> the same for thrown weapons
-    this.rockets = kit.instances(rocketShape(), 4, { receive: false });
-    this.rockets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.rockets.name = 'fx-rockets';
-    this.#showRockets(0);
-    scene.add(this.rockets);
   }
 
   reset() {
     this.hands.clear();
     this.flying.clear();
-    this.#showRockets(0);
-  }
-
-  #showRockets(n) {
-    this.rockets.count = n;
   }
 
   update(view) {
@@ -98,7 +87,7 @@ export class Trails {
       const s = this.#past(this.hands, f.id, f.wp, f.wq, view.time);
       if (f.alive) {
         const w = WEAPON_LIST[f.w];
-        if (f.strike && w.kind !== 'gun' && w.kind !== 'saw' && w.kind !== 'bomb') this.#swing(f, w, s, view.dt);
+        if (f.strike && w.kind !== 'gun' && w.kind !== 'saw') this.#swing(f, w, s, view.dt);
         if (f.charge > 0.3) this.#charge(f, w, view);
         if (f.running && w.kind === 'saw') this.#engine(f, w, s, view.dt);
       }
@@ -169,7 +158,6 @@ export class Trails {
   #shots(view) {
     const { box } = this;
     const me = view.me >= 0 ? view.fighters.find((f) => f.id === view.me && f.alive) : null;
-    let rockets = 0;
     for (const s of view.shots) {
       const w = WEAPON_LIST[s.w];
       const [head, long, wide] = TRACER[w.key] || TRACER.pistol;
@@ -178,10 +166,7 @@ export class Trails {
       const threat = me ? aimedAt(me, s) : 0;
       const color = threat ? INCOMING.screen : HOT.screen;
       const length = Math.min(long, 0.1 + s.v * s.age * 0.9);
-      if (w.key === 'rocket') {
-        if (rockets < 4) this.#rocket(rockets++, s);
-        this.#sparkle(s, view.dt);
-      } else if (w.key === 'musket') {
+      if (w.key === 'musket') {
         // A crossbow bolt: no light of its own, only itself and a thin line through the air.
         const long = Math.min(BOLT, 0.16 + s.v * s.age);
         box.sprites.add(LOOK.quarrel, x - dx * long * 0.4, y - dy * long * 0.4, z - dz * long * 0.4, 0, 0, 0, 1, WHITE.screen).aim(dx, dy, dz).shape(0.15, long, 1);
@@ -197,38 +182,6 @@ export class Trails {
         box.sprites.add(LOOK.warning, x, y, z, 0, 0, 0, 1).shape(size, size, 0.85);
       }
     }
-    if (rockets || this.rockets.count) {
-      this.#showRockets(rockets);
-      this.rockets.instanceMatrix.needsUpdate = true;
-    }
-  }
-
-  #rocket(i, s) {
-    AIM.set(s.d[0], s.d[1], s.d[2]);
-    ROT.setFromUnitVectors(FORWARD, AIM);
-    ROT.multiply(TURN.setFromAxisAngle(FORWARD, s.age * 9));
-    this.rockets.setMatrixAt(i, M.compose(POS.set(s.p[0], s.p[1], s.p[2]), ROT, ONE));
-  }
-
-  /** The tail of a firework: a thick line of smoke, a flame and a shower of gold. */
-  #sparkle(s, dt) {
-    const { box } = this;
-    const [dx, dy, dz] = s.d;
-    P[0] = s.p[0] - dx * 0.24;
-    P[1] = s.p[1] - dy * 0.24;
-    P[2] = s.p[2] - dz * 0.24;
-    box.ribbons.feed(SHOT + s.id, RIBBON.rocket, P[0], P[1], P[2], P[0], P[1], P[2], LINEN.screen, 1, 0, 0.3);
-    box.sprites.add(LOOK.slug, P[0], P[1], P[2], 0, 0, 0, 1, HOT.screen).shape(0.7, 0.7, 0.9);
-    const flick = 0.42 + 0.16 * Math.sin(box.time * 70);
-    box.sprites.add(LOOK.tracer, P[0] - dx * flick * 0.4, P[1] - dy * flick * 0.4, P[2] - dz * flick * 0.4, 0, 0, 0, 1, HOT.screen).aim(dx, dy, dz).shape(0.17, flick, 1);
-    B[0] = -dx;
-    B[1] = -dy + 0.1;
-    B[2] = -dz;
-    for (let n = Math.floor(110 * box.many * dt + box.rnd()); n > 0; n--) {
-      const c = box.cone(B, 0.34);
-      const v = box.range(1.5, 6);
-      box.sprites.add(LOOK.spark, P[0], P[1], P[2], c[0] * v, c[1] * v, c[2] * v, 1.15).aim(c[0], c[1], c[2]);
-    }
   }
 
   #items(view) {
@@ -236,7 +189,6 @@ export class Trails {
     for (const it of view.items) {
       const w = WEAPON_LIST[it.w];
       if (it.flying) this.#thrown(it, w, view);
-      if (it.fuse > 0) this.#boil(it, w, view);
     }
     if (this.flying.size) this.#forget(this.flying, view.time);
   }
@@ -256,21 +208,6 @@ export class Trails {
     }
     this.#keep(s, it.p, it.q);
   }
-
-  /** The kettle: more and more steam, then a red circle on the floor that says how far away to be. */
-  #boil(it, w, view) {
-    const { box } = this;
-    const heat = 1 - Math.min(1, it.fuse / w.fuse);
-    local(0.15, 0.06, it.p, it.q, P);
-    for (let n = Math.floor((9 + 34 * heat) * box.many * view.dt + box.rnd()); n > 0; n--) {
-      box.sprites.add(LOOK.wisp, P[0], P[1], P[2], box.range(-0.5, 0.5), box.range(1.2, 2.6), box.range(-0.5, 0.5), 0.6 + 0.7 * heat, WHITE.screen);
-    }
-    if (it.fuse > 1.3) return;
-    const hit = box.under(it.p);
-    if (!hit) return;
-    const blink = Math.sin((1.3 - it.fuse) * (14 + 14 * heat)) > -0.2 ? 0.95 : 0.35;
-    box.sprites.add(LOOK.danger, it.p[0], hit.y + 0.03, it.p[2], 0, 0, 0, 1).aim(...hit.n).shape(w.blast * 2, w.blast * 2, blink);
-  }
 }
 
 const OFF_DISC = [0, 0.8, 0.5]; // which way a disc cutter throws its sparks
@@ -285,16 +222,4 @@ function aimedAt(f, s) {
   const along = x * s.d[0] + y * s.d[1] + z * s.d[2];
   if (along < 0.3) return 0;
   return x * x + y * y + z * z - along * along < 0.8 ? along / s.v : 0;
-}
-
-/** Straight off the market: a red paper tube, a paper nose and a stick, nose along +z. */
-function rocketShape() {
-  const b = new Batch();
-  const lie = [Math.PI / 2, 0, 0];
-  b.cyl(0.062, 0.062, 0.3, '#e2252f', { r: lie, seg: 10 });
-  b.cyl(0.066, 0.066, 0.045, '#fff3d6', { r: lie, p: [0, 0, 0.05], seg: 10 });
-  b.cyl(0.066, 0.066, 0.045, '#fff3d6', { r: lie, p: [0, 0, -0.07], seg: 10 });
-  b.cyl(0, 0.088, 0.15, '#ffd23c', { r: lie, p: [0, 0, 0.225], seg: 10 });
-  b.cyl(0.013, 0.013, 0.66, '#b98a52', { r: lie, p: [0.052, -0.052, -0.3], seg: 5 });
-  return b;
 }

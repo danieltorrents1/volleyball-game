@@ -8,7 +8,7 @@ export const astride = (pattern, wide = 0.3) => (p) => pattern({ ...p, u: p.u + 
 /** A check of broad bands and thin lines: big squares of two colours, crossed by a third. */
 export const check = (a, b, line, size = 0.075) => ({ u, v }) => {
   const [x, y] = [mod(u / size, 1), mod(v / size, 1)];
-  if (Math.abs(x - 0.72) < 0.045 || Math.abs(y - 0.72) < 0.045) return line;
+  if (Math.abs(x - 0.72) < 0.07 || Math.abs(y - 0.72) < 0.07) return line;
   const bands = (x < 0.44 ? 1 : 0) + (y < 0.44 ? 1 : 0);
   return bands === 2 ? a : bands === 1 ? [a, 0.5] : b;
 };

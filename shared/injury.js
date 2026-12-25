@@ -29,7 +29,6 @@ export const MADE_OF = {
   kick: [0, 0, 0.7],
   butt: [0, 0, 0.6],
   shot: [0.1, 0.62, 0.2],
-  blast: [0.8, 0.5, 1.2],
   train: [1, 1, 1],
 };
 const CRUSHES = [0, 0, 1.2];

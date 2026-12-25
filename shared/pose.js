@@ -63,8 +63,6 @@ export const CARRY = {
   shotgun: carry([0.2, -0.1, -0.26], [0.9, -0.28, 0.12], [0, 0, 1], 0.2, 0.45),
   smg: carry([0.2, -0.1, -0.26], [0.9, -0.28, 0.12], [0, 0, 1], 0.2, 0.45),
   musket: carry([0.2, -0.1, -0.26], [0.9, -0.28, 0.12], [0, 0, 1], 0.2, 0.45),
-  rocket: carry([0.2, -0.1, -0.26], [0.9, -0.28, 0.12], [0, 0, 1], 0.2, 0.45),
-  kettle: carry([0.3, 0.02, -0.16], [1, 0, 0], [0, 0, 1], 0.2, 0.3),
 };
 
 /** Is the second hand behind the main one, as on a sword, a bat or an axe? Then the hands work side by side, before the middle of the body. */
@@ -149,12 +147,6 @@ export function guardHold(w, fr, aim, g, side, out) {
   const my = sy * 0.34 - 0.1 - ty * 0.42 * long;
   local(fr, side, 0.4, clamp(mx, -0.5, 0.32), clamp(my, -0.45, 0.42), out.h);
   return orient(out, local(fr, side, 0.2, tx, ty, T), local(fr, side, -1, 0, 0, T2));
-}
-
-/** Hanging from an open umbrella. */
-export function glideHold(fr, side, out) {
-  local(fr, side, 0.16, -0.12, 0.5, out.h);
-  return orient(out, local(fr, side, 0.05, 0, 1, T), local(fr, side, -1, 0, 0, T2));
 }
 
 const DA = [0, 0, 0];

@@ -14,7 +14,7 @@ import { Trails } from './fx/trails.js';
 
 const HEALING = 1.1; // seconds that a doner sparkles
 /** Light of each gun going off: power, seconds. */
-const GUN_LIGHT = { pistol: [5, 0.06], smg: [3.5, 0.045], shotgun: [8, 0.08], rocket: [8, 0.12] };
+const GUN_LIGHT = { pistol: [5, 0.06], smg: [3.5, 0.045], shotgun: [8, 0.08] };
 /** What a piece of armour is made of, by its sound. */
 const soundOf = (slot, piece) => STUFF[GEAR[SLOTS[slot]]?.[piece]?.stuff || 'padding'].sound;
 const STILL = [0, 0, 0];
@@ -147,9 +147,6 @@ export class Fx {
       case 'spark':
         bangs.spark(box, e);
         break;
-      case 'boom':
-        this.#boom(e);
-        break;
       case 'tea':
         moves.tea(box, e.p);
         this.healing.set(e.f, HEALING);
@@ -217,16 +214,7 @@ export class Fx {
     BACK[0] = -e.d[0];
     BACK[1] = -e.d[1];
     BACK[2] = -e.d[2];
-    this.shake.kick({ smg: 0.007, pistol: 0.014, shotgun: 0.04, musket: 0.022, rocket: 0.03 }[key] ?? 0.012, BACK);
-  }
-
-  #boom(e) {
-    const kettle = WEAPON_LIST[e.w]?.key === 'kettle';
-    bangs.boom(this.box, e);
-    this.#flash(e.p, kettle ? '#eaf6ff' : '#ffb35c', kettle ? 12 : 26, kettle ? 0.14 : 0.24);
-    const near = 1 / (1 + (this.box.away(e.p) / 5) ** 2);
-    this.shake.kick(0.13 * near, null, 0.03 * near);
-    this.shake.roar(0.12 * near);
+    this.shake.kick({ smg: 0.007, pistol: 0.014, shotgun: 0.04, musket: 0.022 }[key] ?? 0.012, BACK);
   }
 
   /** The speed of the pigeon that has just been rude. */

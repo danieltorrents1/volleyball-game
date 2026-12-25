@@ -1,6 +1,4 @@
 // Shoes: chunky trainers with a thick sole, and slippers. One upper, one sole; guards, tongue and laces are painted on them.
-import { Form } from './cloth.mjs';
-
 const TAU = Math.PI * 2;
 const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -49,16 +47,11 @@ export function trainers(c, { upper = 'shoe', shine = 'shoeHi', guard = 'shoeLo'
         if (across > 0.026 && across < 0.033 && front && z < 0.14 && y > 0.07) return [guard, 0.55];
         if (y < 0.052 + 0.02 * step(0.1, 0.19, z) + 0.006 * step(0, -0.08, z)) return guard;
         if (z < -0.052 && y < 0.125) return flash;
-        if (Math.abs(y - 0.066 - (z + 0.03) * 0.32) < 0.0052 && z > -0.045 && z < 0.055) return flash;
+        if (Math.abs(y - 0.068 - (z + 0.03) * 0.32) < 0.0072 && z > -0.045 && z < 0.055) return flash;
         return y > 0.13 + high ? [guard, 0.8] : null;
       },
     });
   }));
-}
-
-/** Smooth leather shoes, or sandals over socks: `strap` leaves the toes in the colour of the sock. */
-export function plainShoes(c, { upper = 'leather', shine = 'leatherHi', sole = 'ink', sock = null } = {}) {
-  trainers(c, { upper, shine, guard: upper, flash: upper, sole, lace: sock || shine });
 }
 
 /** Fluffy slippers. */
@@ -66,15 +59,14 @@ export function slippers(c, { cloth = 'slipper', light = 'slipperHi', wool = 'cr
   c.both((side) => c.on(side > 0 ? 'footR' : 'footL', () => {
     const n = Math.round(c.sides(14) / 2) * 2;
     const ring = (y, grow, zf, zb, thin) => Array.from({ length: n }, (_, i) => { const [x, z] = outline((i / n) * TAU - Math.PI, grow, zf, zb, thin); return [x, y, z]; }).flat();
-    c.grid([ring(0, 0, 0.19, -0.086), ring(0.008, 0.005, 0.192, -0.09), ring(0.026, 0.004, 0.192, -0.09)], 'creamLo', { to: 'cream', closed: true, base: 'flat', name: 'sole', fine: 0.7 });
-    c.grid([ring(0.022, 0.001, 0.19, -0.086), ring(0.056, 0.004, 0.186, -0.09), ring(0.08, -0.001, 0.158, -0.088), ring(0.092, -0.004, 0.1, -0.082, 0.95), ring(0.094, -0.012, 0.075, -0.066, 0.9)], cloth, { to: light, closed: true, name: 'shoe' });
+    c.grid([ring(0, 0, 0.19, -0.086), ring(0.008, 0.005, 0.192, -0.09), ring(0.026, 0.004, 0.192, -0.09)], 'creamLo', { to: 'cream', closed: true, base: 'flat', name: 'sole', fine: 0.7, care: 6 });
+    c.grid([ring(0.022, 0.001, 0.19, -0.086), ring(0.056, 0.004, 0.186, -0.09), ring(0.08, -0.001, 0.158, -0.088), ring(0.092, -0.004, 0.1, -0.082, 0.95), ring(0.094, -0.012, 0.075, -0.066, 0.9)], cloth, { to: light, closed: true, name: 'shoe', care: 6 });
     // A woolly cuff and a pompom.
     c.sweep(Array.from({ length: 11 }, (_, i) => [-0.1 + Math.sin((i / 10) * TAU) * 0.05, 0.092 + 0.012 * Math.cos((i / 10) * TAU), 0.004 + Math.cos((i / 10) * TAU) * 0.066, i % 2 ? 0.019 : 0.0155]), wool, { to: 'white', seg: 6, base: null, top: null });
     c.orb([-0.1, 0.11, 0.118], [0.028, 0.026, 0.028], wool, { to: 'white', seg: 8, until: 1 });
   }));
 }
 
-export const SOCK = new Form([[0.1, 0.05, 0.052, 0.056], [0.16, 0.05, 0.052, 0.055], [0.25, 0.052, 0.053, 0.056]], { x: -0.1 });
 /** Socks that show between shoe and trousers. */
 export function socks(c, color = 'white', top = 0.24, o = {}) {
   c.both((side) => c.on(side > 0 ? 'legR' : 'legL', () => c.loft([[0.1, 0.05, 0.052, 0.056], [0.15, 0.05, 0.052, 0.055], [top, 0.052, 0.053, 0.056]], color, { x: -0.1, seg: 9, base: null, top: null, fine: 0.6, name: 'sock', ...o })));

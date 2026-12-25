@@ -7,6 +7,7 @@ import { colour } from './colours.mjs';
 
 const GAP = 2; // pixels round every field, so that smaller versions of the picture do not mix neighbours
 const S = 2; // everything is painted this many times larger and then shrunk: smooth edges
+const SPOTS = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]];
 const REACH = 0.035; // metres within which something flat is printed on what lies below it
 const RAYS = 28;
 const FAR = 0.13; // metres that shadows in corners reach
@@ -228,15 +229,30 @@ export function bake(pieces, flats, stamps, size) {
     let c = [0, 1, 2].map((k) => low.rgb[k] + (high.rgb[k] - low.rgb[k]) * f);
     let dye = low.dye + (high.dye - low.dye) * f;
     let skin = low.skin + (high.skin - low.skin) * f;
-    let gloss = how.gloss ?? (skin > 0.5 ? 0.42 : 0.12);
     const [X, Y, Z] = [at[a], at[a + 1], at[a + 2]];
     let [nx, ny, nz] = [at[a + 3], at[a + 4], at[a + 5]];
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
     const p = { u: uvAt[o * 2], v: uvAt[o * 2 + 1], x: X, y: Y, z: Z, nx, ny, nz };
     const lay = (q, k = 1) => { c = c.map((v, i) => v + (q.rgb[i] - v) * k); dye += (q.dye - dye) * k; skin += (q.skin - skin) * k; };
-    const seen = how.paint?.(p);
-    if (seen) { if (Array.isArray(seen)) lay(colour(seen[0]), seen[1]); else lay(colour(seen)); }
+    if (how.paint) {
+      // Patterns are finer than pixels: they are asked in four places, between here and the next pixels of the same field.
+      const plain = { rgb: c, dye, skin };
+      const sum = [0, 0, 0, 0, 0];
+      const right = x + 1 < W && field[o + 1] === field[o] ? 1 : 0;
+      const down = y + 1 < W && field[o + W] === field[o] ? W : 0;
+      for (const [i, j] of SPOTS) {
+        const at2 = (list, wide, k) => list[o * wide + k] + (list[(o + right) * wide + k] - list[o * wide + k]) * i + (list[(o + down) * wide + k] - list[o * wide + k]) * j;
+        const seen = how.paint(i + j ? { ...p, u: at2(uvAt, 2, 0), v: at2(uvAt, 2, 1), x: at2(at, F, 0), y: at2(at, F, 1), z: at2(at, F, 2) } : p);
+        const [q, k] = !seen ? [plain, 0] : Array.isArray(seen) ? [colour(seen[0]), seen[1]] : [colour(seen), 1];
+        for (let n = 0; n < 3; n++) sum[n] += plain.rgb[n] + (q.rgb[n] - plain.rgb[n]) * k;
+        sum[3] += dye + (q.dye - dye) * k;
+        sum[4] += skin + (q.skin - skin) * k;
+      }
+      c = sum.slice(0, 3).map((v) => v / 4);
+      [dye, skin] = [sum[3] / 4, sum[4] / 4];
+    }
+    let gloss = how.gloss ?? (skin > 0.5 ? 0.42 : 0.12);
     let bright = dim[o];
     if (flats.length && how.bare !== true) {
       let best = -1;

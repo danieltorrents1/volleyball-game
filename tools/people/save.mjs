@@ -207,11 +207,11 @@ export function save({ key, rest, m, pieces, levels, lids, picture, hair, morphs
     const all = []; // the page gets the corners of all lids in one list
     for (const lid of lids) {
       const n = lid.ring;
-      for (const [end, side, bone] of [['CapUp', -1, lid.cut.segment], ['CapDown', 1, lid.cut.stays]]) {
+      for (const [end, side, bone, { pos, uv }] of [['CapUp', -1, lid.cut.segment, lid.falls], ['CapDown', 1, lid.cut.stays, lid.stays || lid.falls]]) {
         const list = [];
         const w = new Float32Array(N);
         w[boneIndex(bone)] = 1;
-        for (let i = 0; i < lid.pos.length / 3; i++) list.push({ pos: lid.pos.slice(i * 3, i * 3 + 3), normal: lid.cut.n.map((v) => v * side), uv: lid.uv.slice(i * 2, i * 2 + 2), w });
+        for (let i = 0; i < pos.length / 3; i++) list.push({ pos: pos.slice(i * 3, i * 3 + 3), normal: lid.cut.n.map((v) => v * side), uv: uv.slice(i * 2, i * 2 + 2), w });
         const tris = [];
         for (let i = 0; i < n; i++) {
           const j = (i + 1) % n;
@@ -233,7 +233,7 @@ export function save({ key, rest, m, pieces, levels, lids, picture, hair, morphs
   };
   // A look has a limit to its weight: pictures give way before shapes do.
   let web = out(true);
-  for (let less = 4; web.length > limit && less < 40; less += 4) web = out(true, less);
+  for (let less = 4; web.length > limit && less < 32; less += 4) web = out(true, less);
   return { web, roblox: roblox ? out(false) : null, note: `${Math.round(web.length / 1000)} kB, triangles ${many.join(' / ')}, vertices ${[...slots.values()].reduce((s, x) => s + x.list.length, 0)}${hair ? ` + ${strands.list.length}` : ''}` };
 }
 

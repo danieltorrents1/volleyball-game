@@ -79,7 +79,7 @@ export function lining(c, S, at, edge, color, { n = 16, part = [0, 1], ...o } = 
     const v = Math.max(S.lo + 0.01, y - 0.004);
     inner.push(...S.F.point(a * 1.06, v, -0.008));
   }
-  c.grid([inner, outer], color, { name: 'lining', fine: 0.5, care: 0.8, ...o });
+  c.grid([inner, outer], color, { name: 'lining', fine: 0.5, care: 4, ...o });
 }
 
 /** The ribs of knitted wool: a height for `fold`, in metres. */
@@ -99,7 +99,7 @@ export function hood(c, P, S, move) {
   const seam = (p) => { const q = natural(p); return ['mainLo', 0.55 * step(0.0045, 0.0025, Math.abs(q[0])) * step(0.06, 0.03, q[2])]; };
   c.on(drape(1.47, 1.6), () => {
     const edge = sheet(c, at, [1.465, 1.5, 1.54, 1.875, 1.908, 1.932, 1.946], { y: 1.7, h: 0.147, w: 0.78, n: 2.3 }, 'mainMid', { to: 'main', name: 'hood', fold, paint: seam, fine: 0.8, top: [0, 1.95, -0.07], care: 1.2 });
-    rim(c, at, edge, 0.0145, 'mainSoft', { to: 'main', n: 20, seg: 6, fine: 0.9, care: 1.5, fold: (p) => 0.002 * Math.cos(p.u * 137) });
+    rim(c, at, edge, 0.0145, 'mainSoft', { to: 'main', n: 18, seg: 5, fine: 0.9, care: 3, fold: (p) => 0.002 * Math.cos(p.u * 137) });
     lining(c, S, at, edge, 'mainLo');
   });
   cords(c, 0.13, 'cream');
@@ -108,15 +108,15 @@ export function hood(c, P, S, move) {
 /** Two cords with knotted ends that hang from a hood on the chest. */
 function cords(c, z, color) {
   for (const s of [-1, 1]) {
-    c.on(drape(1.4, 1.53), () => c.sweep([[s * 0.046, 1.54, z - 0.004, 0.0068], [s * 0.054, 1.485, z + 0.012, 0.0068], [s * 0.05, 1.425, z + 0.028, 0.0068], [s * 0.05, 1.408, z + 0.032, 0.011], [s * 0.05, 1.386, z + 0.034, 0.007]], color, { seg: 5, name: 'cord', until: 1, fine: 0.5 }));
+    c.on(drape(1.4, 1.53), () => c.sweep([[s * 0.046, 1.54, z - 0.004, 0.0068], [s * 0.054, 1.485, z + 0.012, 0.0068], [s * 0.05, 1.425, z + 0.028, 0.0068], [s * 0.05, 1.408, z + 0.032, 0.011], [s * 0.05, 1.386, z + 0.034, 0.007]], color, { seg: 4, name: 'cord', care: 2, until: 1, fine: 0.5 }));
   }
 }
 
 /** A tube of black wool, pulled up over the chin. It follows the jaw. */
 export function snood(c, P, S, move, { y1 = 1.588, color = 'knit', to = 'knitHi' } = {}) {
   const w = S.F.at(1.6)[1];
-  const F = [[1.455, 0.09, 0.094, 0.098, 2.1], [1.5, 0.092, 0.098, 0.096, 2.1, 0.002], [1.522, 0.102, 0.114, 0.102, 2.1, 0.004], [1.54, 0.1, 0.122, 0.1, 2.2, 0.008], [1.562, 0.112, 0.138, 0.106, 2.2, 0.01], [y1, w + 0.015, 0.146, 0.116, 2.3, 0.01], [y1 + 0.003, w + 0.002, 0.132, 0.103, 2.3, 0.01]];
-  c.on(drape(1.475, 1.555), () => stirred(c, move, () => c.loft(F, color, { to, seg: 14, base: null, top: null, name: 'snood', fine: 0.7, fold: ribs(30, 0.0009) })));
+  const F = [[1.47, 0.09, 0.094, 0.098, 2.1], [1.522, 0.102, 0.114, 0.102, 2.1, 0.004], [1.54, 0.1, 0.122, 0.1, 2.2, 0.008], [1.562, 0.112, 0.138, 0.106, 2.2, 0.01], [y1, w + 0.015, 0.146, 0.116, 2.3, 0.01], [y1 + 0.003, w + 0.002, 0.132, 0.103, 2.3, 0.01]];
+  c.on(drape(1.475, 1.555), () => stirred(c, move, () => c.loft(F, color, { to, seg: 12, base: null, top: null, name: 'snood', care: 1.5, fine: 0.7, fold: ribs(30, 0.0009) })));
 }
 
 /** The hood of a parka: deep, with a thick ring of fur round the face. */
@@ -133,7 +133,7 @@ export function parka(c, P, S) {
 
 /** Fur: a roll with locks that lie over it and point away from the face. The long ones make the outline. */
 function fur(c, at, edge) {
-  rim(c, at, edge, 0.034, 'peltLo', { to: 'pelt', lift: 0.012, n: 14, seg: 6, fine: 0.6, name: 'fur', fold: (p) => 0.004 * Math.sin(p.v * 160 + 2 * Math.sin(p.u * 60)) });
+  rim(c, at, edge, 0.034, 'peltLo', { to: 'pelt', lift: 0.012, n: 14, seg: 5, fine: 0.6, name: 'fur', fold: (p) => 0.004 * Math.sin(p.v * 160 + 2 * Math.sin(p.u * 60)) });
   const [cx, cy] = [0, 1.708];
   for (const [reach, high, n, first] of [[0.076, 0, 19, 0], [0.05, 0.013, 15, 0.5]]) {
     for (let i = 0; i < n; i++) {
@@ -169,7 +169,7 @@ export function bally(c, P, S, move, m) {
   const line = (p) => { const [x, y, z] = natural(p); return z > 0 ? ['knitLo', 0.95 * step(0.0062, 0.0035, Math.abs(y - M.y - 0.008 * (x / 0.04) ** 2 * (x > 0 ? 1 : 0.3))) * step(0.043, 0.036, Math.abs(x))] : null; };
   c.on(drape(1.475, 1.56), () => stirred(c, move, () => {
     const edge = sheet(c, at, [1.43, 1.475, 1.515, 1.545, 1.572, 1.594, M.y, 1.626, 1.647, 1.845, 1.87, 1.888], { y: 1.737, h: 0.08, w: 0.88, n: 2.7 }, 'knit', { to: 'knitHi', name: 'wool', seg: 16, steps: 6, fold: ribs(44), paint: line, fine: 1.2, care: 1.6 });
-    rim(c, at, edge, 0.0118, 'knitLo', { to: 'knit', thick: 0.01, n: 20, seg: 6, care: 2, fine: 0.8, fold: (p) => 0.0012 * Math.sin(p.v * 420) });
+    rim(c, at, edge, 0.0118, 'knitLo', { to: 'knit', thick: 0.01, n: 20, seg: 5, care: 3, fine: 0.8, fold: (p) => 0.0012 * Math.sin(p.v * 420) });
   }));
 }
 
@@ -190,22 +190,32 @@ export function hijab(c, P, S, move) {
   };
   const follow = (p) => (p[1] < 1.6 && p[2] > 0 ? move(p) : p);
   stirred(c, follow, () => c.on(drape(1.47, 1.58), () => {
-    const edge = sheet(c, at, [1.49, 1.522, 1.548, 1.85, 1.882, 1.908, 1.924], { y: 1.694, h: 0.128, w: 0.74, n: 2.15 }, 'mainMid', { to: 'main', name: 'scarf', fold, top: [0, 1.931, -0.014], care: 1.2, ...holy });
-    border(c, at, edge, 1.694, 1.1, 'main', { care: 1.5, ...holy });
-    // The band underneath shows along the forehead and the cheeks.
+    const edge = sheet(c, at, [1.505, 1.54, 1.85, 1.882, 1.908, 1.924], { y: 1.694, h: 0.128, w: 0.74, n: 2.15 }, 'mainMid', { to: 'main', name: 'scarf', fold, top: [0, 1.931, -0.014], care: 1.2, ...holy });
+    border(c, at, edge, 1.694, 1.1, 'main', { care: 12, ...holy });
+    // The band underneath shows along the forehead; further down one sees the inside of the scarf.
     const n = 18;
     const ring = (fn) => Array.from({ length: n + 1 }, (_, i) => { const [a, y] = edge((i % n) / n); return fn(a, y, Math.max(0, (y - 1.694) / 0.128)); }).flat();
     const on = (a, y, lift) => { const p = S.at(a, y); const l = Math.hypot(p[0], p[2]); return [p[0] + (p[0] / l) * lift, p[1], p[2] + (p[2] / l) * lift]; };
-    c.grid([ring((a, y, t) => on(a * 0.97, y - 0.017 * t, -0.003)), ring((a, y, t) => on(a * 0.985, y - 0.015 * t, 0.0035)), ring((a, y) => at(a, y).map((v, k) => (k === 1 ? v : v * 0.985)))], 'knit', { name: 'band', fine: 0.6, ...holy });
+    c.grid([ring((a, y, t) => on(a * 0.97, y - 0.017 * t, -0.003)), ring((a, y, t) => on(a * 0.985, y - 0.015 * t, 0.0035)), ring((a, y) => at(a, y).map((v, k) => (k === 1 ? v : v * 0.985)))], 'knit', { name: 'band', fine: 0.6, care: 6, ...holy, paint: (p) => ['mainLo', step(1.79, 1.75, natural(p)[1])] });
   }));
-  // The end that is thrown over the shoulder: from the temple under the chin.
-  c.on(drape(1.46, 1.56), () => stirred(c, follow, () => c.sweep([[-0.158, 1.62, 0.052, 0.012, 0.005], [-0.134, 1.562, 0.092, 0.028, 0.008], [-0.062, 1.522, 0.128, 0.034, 0.009], [0.03, 1.502, 0.13, 0.036, 0.009], [0.104, 1.494, 0.09, 0.036, 0.009], [0.137, 1.496, 0.008, 0.032, 0.008], [0.1, 1.51, -0.085, 0.022, 0.005]], 'mainMid', { to: 'mainSoft', seg: 6, steps: 2, name: 'scarf', face: [0, 0.35, 0.94], fine: 0.9, fold: (p) => 0.0035 * Math.sin(p.u * 190 + p.v * 12), ...holy })));
-  // Long at the front and the back, short at the sides, where the arms move.
-  const n = 20;
-  const hem = (a) => 1.452 - (Math.cos(a) > 0 ? 0.1 : 0.078) * Math.abs(Math.cos(a)) ** 1.4 + 0.005 * Math.sin(a * 5 + 0.6);
+  // One end is drawn under the chin and round the neck: a ribbon that lies on the rest. [angle, height, half width]
+  const way = [[-1.42, 1.652, 0.006], [-1.2, 1.596, 0.024], [-0.8, 1.55, 0.034], [-0.28, 1.523, 0.037], [0.28, 1.511, 0.037], [0.85, 1.507, 0.036], [1.45, 1.514, 0.034], [2.1, 1.53, 0.027], [2.7, 1.55, 0.012]];
+  const fall = (a, y, lift = 0) => FALL.point(a, y, 0.004 + 0.008 * step(1.45, 1.48, y) + lift);
+  const out = (a, y, lift) => { const [p, q] = [SCARF.point(a, Math.max(1.49, y)), fall(a, y)]; const r = Math.max(Math.hypot(p[0], p[2]), Math.hypot(q[0], q[2]) * step(1.545, 1.52, y)) + lift; return [Math.sin(a) * r, y, Math.cos(a) * r]; };
+  const ribbon = [[-1, 0.0035], [-0.8, 0.01], [0, 0.0135], [0.8, 0.0095], [1, 0.002]].map(([t, lift]) => way.flatMap(([a, y, w], i) => {
+    const [p, q] = [way[Math.max(0, i - 1)], way[Math.min(way.length - 1, i + 1)]];
+    const [dx, dy] = [(q[0] - p[0]) * 0.13, q[1] - p[1]];
+    const l = Math.hypot(dx, dy);
+    return out(a - (dy / l) * t * w * 7.5, y + (dx / l) * t * w, i && i < way.length - 1 ? lift : -0.004);
+  }));
+  c.on(drape(1.46, 1.56), () => stirred(c, follow, () => { const from = c.pos.length / 3; c.grid(ribbon, 'mainMid', { to: 'main', name: 'scarf', care: 3, fine: 0.9, fold: (p) => 0.004 * Math.sin(p.v * 250 + p.u * 9), ...holy }); relight(c, from, way.length); }));
+  // Long at the front and the back; at the sides it ends at the neck, because the sleeves of a thick coat begin there.
+  const n = 22;
+  const hem = (a) => { const k = Math.abs(Math.cos(a)); return 1.507 - step(0.3, 0.68, k) * (Math.cos(a) > 0 ? 0.118 + 0.034 * k : 0.1 + 0.026 * k) + 0.004 * Math.sin(a * 5 + 0.6); };
   const rows = [0, 0.02, 0.3, 0.55, 0.78, 1].map((t, r) => Array.from({ length: n }, (_, i) => {
     const a = (i / n) * TAU - Math.PI;
-    return FALL.point(a, hem(a) + (1.522 - hem(a)) * t, (r === 0 ? -0.006 : 0.004) + 0.006 * Math.sin(a * 5 + 1) * (1 - t));
+    const y = hem(a) + (1.522 - hem(a)) * t;
+    return fall(a, y, (r === 0 ? -0.01 : 0) + 0.006 * Math.sin(a * 5 + 1) * (1 - t));
   }).flat());
   c.on(drape(1.44, 1.56), () => c.grid(rows, 'mainMid', { to: 'main', closed: true, name: 'scarf', fine: 0.9, ...holy, fold: (p) => { const a = round(natural(p)); return 0.0045 * Math.sin(a * 5 + 1 + (p.y - 1.4) * 16) * step(1.5, 1.44, p.y); } }));
 }

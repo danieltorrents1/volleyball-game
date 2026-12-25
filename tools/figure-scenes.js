@@ -57,7 +57,6 @@ export const MOVES_OF = (key) => {
   const { kind } = WEAPONS[key];
   const all = ['stand', 'walk', 'run', 'cutR', 'cutL', 'stab', 'block', 'blockR', 'blockHigh', 'blockL', 'blockLow', 'duck', 'step'];
   if (kind === 'gun') return [...all, 'aim', 'shoot', 'throw'];
-  if (kind === 'bomb') return ['stand', 'walk', 'run', 'block', 'duck', 'step', 'throw'];
   return kind === 'fists' ? [...all, 'chop', 'upper', 'heavy'] : [...all, 'chop', 'upper', 'low', 'heavy', 'throw'];
 };
 

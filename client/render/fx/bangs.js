@@ -170,7 +170,6 @@ const MUZZLE = {
   pistol: [0.24, FLAME, 2, 0.75],
   smg: [0.2, FLAME, 1, 0.55],
   shotgun: [0.52, WIDE, 5, 1.15],
-  rocket: [0.42, WIDE, 8, 1.5],
 };
 
 /** A crossbow lets go: a breath of dust off the string, and nothing burns. */
@@ -237,54 +236,4 @@ export function spark(box, e) {
   const across = [Math.cos(turn), Math.sin(turn), Math.cos(turn * 2)];
   if (kind === 'shot') box.stains.add(box.rnd() < 0.5 ? 'bulletA' : 'bulletB', p[0], p[1], p[2], hit.n, across, box.range(0.11, 0.15), 0, dust.light, hit.b);
   else if (kind === 'blade' || kind === 'thrown') box.stains.add('gouge', p[0], p[1], p[2], hit.n, across, box.range(0.26, 0.4), 0, dust.light, hit.b);
-}
-
-// ------------------------------------------------------------------------------------------------
-// Explosions. The stir on the floor is exactly the radius that hurts.
-
-export function boom(box, e) {
-  const { p, r } = e;
-  const { sprites } = box;
-  const hit = box.under(p);
-  const low = hit && p[1] - hit.y < r;
-  if (low) {
-    sprites.add(LOOK.shock, p[0], hit.y + 0.03, p[2], 0, 0, 0, r, WEAPON_LIST[e.w]?.key === 'kettle' ? WHITE.screen : GOLD.screen).aim(...hit.n);
-  }
-  if (WEAPON_LIST[e.w]?.key === 'kettle') kettle(box, p, r, low);
-  else firework(box, p, r, low);
-}
-
-function firework(box, p, r, low) {
-  const { sprites } = box;
-  const set = FIREWORKS[Math.floor(box.rnd() * FIREWORKS.length) % FIREWORKS.length];
-  // Hot core, over in a blink; flames that boil away; dark smoke left hanging.
-  sprites.add(LOOK.flare, p[0], p[1], p[2], 0, 0, 0, r * 1.7, GOLD.screen);
-  box.spray(LOOK.smoke, 10, p, UP, 2, r * 0.7, r * 1.9, r * 0.34, [SOOT]);
-  box.spray(LOOK.fire, 13, p, UP, 2.4, r * 0.6, r * 2.6, r * 0.34);
-  box.spray(SPARK, 30, p, UP, 2.4, r * 2, r * 5, 1.6);
-  // Stars fly out to the edge of the blast, hang there and fall. Drag stops them at speed / drag metres.
-  const { drag } = EMBER;
-  const n = box.count(34);
-  for (let i = 0; i < n; i++) {
-    const c = box.cone(UP, 3);
-    const y = low ? Math.abs(c[1]) : c[1];
-    const v = r * drag * box.range(0.8, 1.08);
-    const color = set[i % set.length];
-    sprites.add(LOOK.ember, p[0], p[1], p[2], c[0] * v, y * v, c[2] * v, 1.1, color);
-    if (i % 2) sprites.add(EMBER, p[0], p[1], p[2], c[0] * v * 0.97, y * v * 0.97, c[2] * v * 0.97, 1.1, color).wait(0.06);
-  }
-  if (!low) return;
-  box.scatter(box.chips, CHIP.chip, 9, p, UP, 0.8, 3, 8, 1.2, [box.matter(box.floor.box)[0], SOOT]);
-  box.ringOf(LOOK.dust, 9, [p[0], box.floor.y, p[2]], r * 0.3, r * 3.2, 1.7, box.matter(box.floor.box)[1]);
-  box.mark('scorch', p, r * 0.95, 0.12, WHITE, 0.85);
-}
-
-function kettle(box, p, r, low) {
-  box.spray(LOOK.steam, 11, p, UP, 2.2, r * 1.2, r * 3.6, r * 0.34);
-  box.spray(LOOK.steam, 6, p, UP, 0.6, r * 0.8, r * 2.4, r * 0.4);
-  box.scatter(box.drops, DROP.water, 26, p, UP, 1.5, 3, 9.5, 1.1, [WATER, WHITE, WATER]);
-  box.scatter(box.chips, CHIP.shard, 9, p, UP, 1.1, 4, 9, 1.05, [TIN, TIN, PAPER]);
-  if (!low) return;
-  box.ringOf(LOOK.steam, 10, [p[0], box.floor.y, p[2]], r * 0.3, r * 4.4, r * 0.2, WHITE, 0.12);
-  box.mark('puddle', p, r * 0.5, 0.4, WATER, 0.4);
 }

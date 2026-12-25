@@ -13,10 +13,10 @@ import { GRIPS } from './grip.js';
 import { Body, Joint } from './physics.js';
 import { BRANCH, FOREARM, ORDER, SHIN, THIGH, UPPER_ARM, limb } from './rig.js';
 import {
-  add, cross, distXZ, dot, len, mad, mix, norm, qConj, qLog, qMix, qMul, qNorm, qRot, qX, qY, qZ, qZY, scale, set, setQ, sub, yawDir, yawOf,
+  add, cross, dist, distXZ, dot, len, mad, mix, norm, qConj, qLog, qMix, qMul, qNorm, qRot, qX, qY, qZ, qZY, scale, set, setQ, sub, yawDir, yawOf,
 } from './math3.js';
 import {
-  CARRY, blendHand, blendHold, elbowPole, freeHand, glideHold, guardHold, gunHold, limitHand, makeFrame, makeHold, pivotOf, punchHold, readyHold, slashEase, slashHold, slashPole,
+  CARRY, blendHand, blendHold, elbowPole, freeHand, guardHold, gunHold, limitHand, makeFrame, makeHold, pivotOf, punchHold, readyHold, slashEase, slashHold, slashPole,
   pointUp, stabHold, stabPole, stabReach, throwHold, throwPole, trunk, turnAside, twoHanded,
 } from './pose.js';
 
@@ -362,11 +362,6 @@ export class Fighter {
   get bent() {
     const { act } = this;
     return act !== null && act.kind === 'stoop' && act.low > 0.4 && (act.phase === 'windup' ? act.t > STOOP.sure : act.t < act.T.recover * STOOP.open);
-  }
-
-  /** Floating down under an open umbrella: hold Leap while falling. */
-  get gliding() {
-    return !!this.w.glide && !this.grounded && this.controlled && !this.kicking && !this.act && this.air > 0.2 && (this.input.buttons & BTN.LEAP) !== 0;
   }
 
   get busy() {
@@ -956,7 +951,7 @@ export class Fighter {
       const g = { ax: this.input.ax, ay: this.input.ay, yaw: this.input.yaw };
       if (this.act) return;
       if (w.auto) this.#fire(g);
-      else this.act = { kind: 'gun', phase: 'aim', t: 0, T: { windup: 0.12 }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge: 0 };
+      else this.act = { kind: 'gun', phase: 'aim', t: 0, T: { windup: w.raise }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge: 0 };
       return;
     }
     if (w.kind === 'saw') {
@@ -1002,7 +997,6 @@ export class Fighter {
     if (this.kicking) this.kicking = false;
     if (this.hand === 0) return this.#boot(g);
     if (w.kind === 'gun' && g.kind === 'tap') return this.#fire(g);
-    if (w.kind === 'bomb') return this.#throw(g, true);
     if (w.kind === 'saw') return this.#rev(0.45);
     const slash = g.kind === 'slash';
     const last = this.fist;
@@ -1292,7 +1286,7 @@ export class Fighter {
     const drag = act.drag ?? 0;
     act.t += dt * (drag > 0 ? 0.3 : 1);
     act.drag = Math.max(0, drag - dt);
-    if (act.kind === 'gun') return this.#shooting(act);
+    if (act.kind === 'gun') return this.#shooting(act, dt);
     if (act.kind === 'throw') return this.#throwing(act);
     if (act.kind === 'boot') return this.#booting(act);
     if (act.kind === 'butt') return this.#butting(act);
@@ -1493,7 +1487,7 @@ export class Fighter {
     this.grabT = -1;
     this.aid = 0;
     this.job = null;
-    if (tap && this.hand !== 0) this.#throw({ kind: 'tap', ax: this.input.ax, ay: this.input.ay, yaw: this.input.yaw }, false);
+    if (tap && this.hand !== 0) this.#throw({ kind: 'tap', ax: this.input.ax, ay: this.input.ay, yaw: this.input.yaw });
   }
 
   // Takes the nearest weapon: at once if it is at hand height, or else by bending down for it.
@@ -1599,12 +1593,12 @@ export class Fighter {
     this.sim.emit({ k: 'aid', f: this.id, p: this.middle(), j: job.bit, r: job.region });
   }
 
-  #throw(g, lob) {
+  #throw(g) {
     const { w } = this;
     if (!this.weapon) return;
     const charge = this.charge;
     this.charge = 0;
-    this.act = { kind: 'throw', phase: 'windup', t: 0, T: { windup: lob ? 0.16 : 0.17, strike: 0.09, recover: 0.22 }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], lob, charge, w };
+    this.act = { kind: 'throw', phase: 'windup', t: 0, T: { windup: 0.17, strike: 0.09, recover: 0.22 }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge, w };
     this.guard = 0;
   }
 
@@ -1662,11 +1656,11 @@ export class Fighter {
       return;
     }
     const up = this.sim.time - this.lastAim < 0.5; // the gun is already raised
-    this.act = { kind: 'gun', phase: 'windup', t: 0, T: { windup: up ? 0.03 : 0.12, recover: w.auto ? 0 : Math.min(0.25, w.cool * 0.5) }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge: 0 };
+    this.act = { kind: 'gun', phase: 'windup', t: 0, sure: false, T: { windup: (up ? 0 : w.raise) + w.sure, recover: w.auto ? 0 : Math.min(0.25, w.cool * 0.5) }, from: this.#keepHold(), g, a: [0, 0, 0], b: [0, 0, 0], charge: 0 };
     this.#line(this.act);
   }
 
-  #shooting(act) {
+  #shooting(act, dt) {
     const { w } = this;
     if (act.phase === 'aim') {
       act.g.ax = this.input.ax;
@@ -1676,17 +1670,22 @@ export class Fighter {
       if (act.t > act.T.windup) this.lastAim = this.sim.time;
     } else if (act.phase === 'windup') {
       this.lastAim = this.sim.time;
-      if (this.input.buttons & BTN.HOLD) {
-        act.g.ax = this.input.ax;
-        act.g.ay = this.input.ay;
-        act.g.yaw = this.input.yaw;
+      if (!act.sure) {
+        if (this.input.buttons & BTN.HOLD) {
+          act.g.ax = this.input.ax;
+          act.g.ay = this.input.ay;
+          act.g.yaw = this.input.yaw;
+        }
+        this.#line(act);
+        if (Math.max(act.T.windup - act.t, this.shotCool) <= w.sure) this.#click(act);
       }
-      this.#line(act);
       if (act.t >= act.T.windup && this.shotCool <= 0) this.#bang(act);
     } else {
       this.lastAim = this.sim.time;
+      set(V7, act.a[0], act.a[1], act.a[2]);
       this.#line(act);
       const more = w.auto && this.input.buttons & BTN.HOLD && !this.guard;
+      if (more) mix(V7, act.a, Math.min(1, (w.sweep * dt) / Math.max(1e-6, dist(V7, act.a))), act.a); // it kicks too much to follow quickly
       if (more && this.weapon.ammo > 0) {
         act.g.ax = this.input.ax;
         act.g.ay = this.input.ay;
@@ -1697,6 +1696,20 @@ export class Fighter {
         this.burst = 0;
       }
     }
+  }
+
+  // The hammer is back and the finger is on the trigger: from here on the line stays where it is. Somebody who is moving
+  // is led, as if they went on like that. Whoever steps aside now is not where the bullet goes.
+  #click(act) {
+    const foe = this.target;
+    act.sure = true;
+    if (foe && act.aimed >= 0) {
+      const t = this.w.sure + Math.min(0.4, dist(this.wp, act.a) / this.w.speed);
+      act.a[0] += foe.vel[0] * t;
+      act.a[2] += foe.vel[2] * t;
+      if (!foe.grounded) act.a[1] += foe.vel[1] * t - 9 * t * t;
+    }
+    this.sim.emit({ k: 'click', p: [...this.wp], f: this.id, w: this.w.id });
   }
 
   #bang(act) {
@@ -1783,7 +1796,6 @@ export class Fighter {
       this.ground.y += this.ground.vy * h;
     } else {
       ay = -GRAVITY;
-      if (this.gliding && this.vel[1] < 0) ay = clamp((-this.w.glide - this.vel[1]) * 14, -GRAVITY, 60);
     }
     const grip = this.grounded ? (this.step ? STEP.grip : this.shove > 0 ? 9 : MOVE.accel) : this.want[0] || this.want[2] ? MOVE.airAccel : 0;
     const keen = this.step ? 60 : 24;
@@ -2142,17 +2154,12 @@ export class Fighter {
       guardHold(w, fr, aim, this.guardAngle, side || 1, HOLD_B);
       ease(hold, HOLD_B, this.guard === 2 ? 34 * dt : 24 * dt);
       omega = 38;
-    } else if (this.gliding) {
-      glideHold(fr, side || 1, HOLD_B);
-      ease(hold, HOLD_B, 20 * dt);
-      fling = 0.5;
     } else if (!act || act.kind === 'crouch' || act.kind === 'butt') {
       ease(hold, HOLD_B, 13 * dt);
       if (act) fling = 0.8;
     } else if (act.kind === 'cock') {
       this.#cockLine(act);
-      if (w.kind === 'bomb') throwHold(w, fr, norm(sub(this.look, S, V6), V6, fr.f), 0, side || 1, HOLD_A);
-      else this.#swing(act, S, 0.02, side || 1, HOLD_A);
+      this.#swing(act, S, 0.02, side || 1, HOLD_A);
       const k = smooth(clamp(act.t / 0.2, 0, 1)) * (0.75 + 0.25 * this.charge);
       if (this.charge >= 1) HOLD_A.h[1] += Math.sin(this.sim.time * 70) * 0.004;
       blendHold(HOLD_B, HOLD_A, k, HOLD_A);

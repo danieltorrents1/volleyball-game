@@ -114,11 +114,11 @@ export function readQuat(n, out, o = 0) {
 
 /** Bits of a fighter's flags. */
 export const FLAG = {
-  ALIVE: 1, DOWN: 2, STUN: 4, GUARD: 8, PARRY: 16, STRIKE: 32, HEAVY: 64, DASH: 128, RUNNING: 256, PROTECT: 512, FROZEN: 1024, LEFT: 2048, AIR: 4096, FOG: 8192, GLIDE: 16384, WINDUP: 32768,
+  ALIVE: 1, DOWN: 2, STUN: 4, GUARD: 8, PARRY: 16, STRIKE: 32, HEAVY: 64, DASH: 128, RUNNING: 256, PROTECT: 512, FROZEN: 1024, LEFT: 2048, AIR: 4096, FOG: 8192, WINDUP: 16384,
 };
 /** More of them. LOW: about to strike low; FACE: close enough for a headbutt; SORE: first aid would find something to do. */
 export const ALSO = { STEP: 1, DUCK: 2, BUTT: 4, AID: 8, NERVE: 16, SLACK: 32, RIPOSTE: 64, LOW: 128, FACE: 256, SORE: 512, KICK: 1024, FLOOR: 2048, MERCY: 4096, SPARED: 8192, STOOP: 16384 };
-const ITEM = { FLYING: 1, STUCK: 2, FUSE: 4, FIST: 8 };
+const ITEM = { FLYING: 1, STUCK: 2, FIST: 4 };
 
 const MAX_FIGHTERS = 24;
 const MAX_ITEMS = 24;
@@ -173,8 +173,7 @@ export function packSnapshot(sim, { tick, round, phase, clock, birds }) {
     const b = it.body;
     w.u16(it.id & 0xffff);
     w.u8(it.w.id);
-    w.u8((it.flying ? ITEM.FLYING : 0) | (it.stuck || it.host ? ITEM.STUCK : 0) | (it.fuse > 0 ? ITEM.FUSE : 0) | (it.fist ? ITEM.FIST : 0));
-    w.u8(clamp(Math.round(it.fuse * 100), 0, 255));
+    w.u8((it.flying ? ITEM.FLYING : 0) | (it.stuck || it.host ? ITEM.STUCK : 0) | (it.fist ? ITEM.FIST : 0));
     point(w, b.x, b.y, b.z);
     w.u32(packQuat(b.qx, b.qy, b.qz, b.qw));
   }
@@ -211,11 +210,10 @@ function flagsOf(f) {
   if (f.hand < 0) flags |= FLAG.LEFT;
   if (!f.grounded) flags |= FLAG.AIR;
   if (f.fog) flags |= FLAG.FOG;
-  if (f.gliding) flags |= FLAG.GLIDE;
   if (act) {
     if (act.phase === 'strike') flags |= FLAG.STRIKE;
     if (act.phase === 'windup' || act.kind === 'cock') flags |= FLAG.WINDUP;
-    if (act.heavy) flags |= FLAG.HEAVY;
+    if (act.heavy || act.sure) flags |= FLAG.HEAVY; // for a gun: it has clicked, and the line is fixed
     if ((act.kind === 'saw' && act.phase === 'strike') || (act.kind === 'gun' && f.w.auto && f.burst > 0)) flags |= FLAG.RUNNING;
   }
   return flags;
@@ -302,13 +300,11 @@ export function readSnapshot(bytes) {
   };
   for (let n = r.u8(); n > 0; n--) s.fighters.push(readFighter(r));
   for (let n = r.u8(); n > 0; n--) {
-    const it = { id: r.u16(), w: r.u8(), flying: false, stuck: false, fist: false, fuse: 0, p: null, q: [0, 0, 0, 1] };
+    const it = { id: r.u16(), w: r.u8(), flying: false, stuck: false, fist: false, p: null, q: [0, 0, 0, 1] };
     const flags = r.u8();
-    const fuse = r.u8() / 100;
     it.flying = (flags & ITEM.FLYING) !== 0;
     it.stuck = (flags & ITEM.STUCK) !== 0;
     it.fist = (flags & ITEM.FIST) !== 0; // still in the hand that was cut off with it
-    if (flags & ITEM.FUSE) it.fuse = Math.max(fuse, 0.01);
     it.p = readPoint(r);
     readQuat(r.u32(), it.q);
     s.items.push(it);

@@ -7,7 +7,7 @@ const TAU = Math.PI * 2;
 const RAD = Math.PI / 180;
 const WIDE = 100 * RAD; // the lids reach this far round the ball to either side
 
-/** eye = { x, y, z, r, squash, up: where the upper lid rests, low: the lower one (degrees above the middle), bend, slant, pupil, lashes, bag } */
+/** eye = { x, y, z, r, squash, up: where the upper lid rests, low: the lower one (degrees above the middle), bend, slant, pupil, lashes: how long, bag } */
 export function eyes(c, P, m) {
   const e = P.eye;
   for (const s of [-1, 1]) {
@@ -28,9 +28,9 @@ export function eyes(c, P, m) {
       c.solid({ pos, nor: out, idx: Array.from({ length: n }, (_, i) => [i, (i + 1) % n, n]).flat() }, color, { even: true, bare: true, ...o });
     };
     // It keeps its own light: only the lid throws a shadow on it.
-    c.grid([ring(1.62, 12, 1), ring(1.02, 12, 1), ring(0.44, 12, 1)], e.ball || 'eye', { name: 'eye', closed: true, gloss: 0.85, fine: 0.7, care: 6, bare: true, even: true, paint: (p) => ['#8f8b9c', 0.6 * step(0.12, 0.5, p.ny) + 0.35 * step(-0.35, -0.8, p.ny)] });
-    disc(e.pupil ?? 0.46, 12, 1.018, 'pupil', { name: 'pupil', gloss: 0.9, fine: 0.5, care: 30 });
-    disc(0.125, 6, 1.032, 'white', { name: 'light', gloss: 0.4, fine: 0.4, care: 20, until: 1 }, -0.2, 0.1);
+    c.grid([ring(1.62, 12, 1), ring(1.02, 12, 1), ring(0.44, 12, 1)], e.ball || 'eye', { name: 'eye', closed: true, gloss: 0.85, fine: 0.7, care: 12, bare: true, even: true, paint: (p) => ['#8f8b9c', 0.6 * step(0.12, 0.5, p.ny) + 0.35 * step(-0.35, -0.8, p.ny)] });
+    disc(e.pupil ?? 0.46, 12, 1.018, 'pupil', { name: 'pupil', gloss: 0.9, fine: 0.5, care: 150 });
+    disc(0.125, 6, 1.032, 'white', { name: 'light', gloss: 0.4, fine: 0.4, care: 1000, until: 1 }, -0.2, 0.1);
 
     // The lids. w: how far round to the side, out: -1 at the nose, 1 at the temple.
     const R = 1.12;
@@ -44,24 +44,25 @@ export function eyes(c, P, m) {
       const t = w / WIDE;
       const out = t * s;
       const rest = e.up + (e.slant || 0) * out - (e.bend ?? 14) * t * t;
-      return rest + shut * (-27 + 10 * t * t - rest) - m.angry * (3 + 17 * (0.5 - 0.5 * out) ** 1.2) - m.pain * (9 + 13 * (0.5 + 0.5 * out) ** 1.2) + m.gazeUp * 9;
+      return rest + shut * (-27 + 10 * t * t - rest) - m.angry * (3 + 17 * (0.5 - 0.5 * out) ** 1.2) - m.pain * (21 + 15 * (0.5 + 0.5 * out) ** 1.2) + m.gazeUp * 9;
     };
     const lower = (w) => {
       const t = w / WIDE;
       const rest = e.low + 12 * t * t;
-      return rest + shut * (-31 + 10 * t * t - rest) + m.angry * 4 + m.pain * 12 + m.teeth * 4 + m.gazeUp * 5;
+      return rest + shut * (-31 + 10 * t * t - rest) + m.angry * 4 + m.pain * 17 + m.teeth * 4 + m.gazeUp * 5;
     };
     const lash = e.lash ?? 6;
     const top = [[(w) => upper(w), 0.99], [(w) => upper(w), R], [(w) => upper(w) + lash, R * 1.015], [(w) => upper(w) + lash + (84 - upper(w) - lash) * 0.45, R * 1.012], [() => 86, R]];
     c.grid(top.map(([f, k]) => ws.flatMap((w) => at(w, f(w), k))), e.lid || 'skinLid', {
-      name: 'lid', fine: 1.3, care: 7, gloss: 0.3, bare: true,
+      name: 'lid', fine: 1.3, care: 14, gloss: 0.3, bare: true,
       paint: (p) => (p.v < e.r * (0.1 + lash * RAD * 1.12) ? (e.lash ? 'lash' : e.edge || { skin: [0.17, 0.1, 0.1] }) : [e.fold || 'skinMid', step(0.018, 0.035, p.v)]),
     });
     const under = [[() => -86, R * 0.99], [(w) => -86 + (lower(w) + 86) * 0.6, R * 1.0], [(w) => lower(w), R * 0.99], [(w) => lower(w), 0.985]];
-    c.grid(under.map(([f, k]) => ws.flatMap((w) => at(w, f(w), k))), e.lid || 'skinMid', { name: 'bag', fine: 1, care: 5, bare: true, paint: e.bag ? (p) => ['skinLo', 0.7 * soft((p.v - e.r * 0.62) / 1, 0.0045)] : null });
+    c.grid(under.map(([f, k]) => ws.flatMap((w) => at(w, f(w), k))), e.lid || 'skinMid', { name: 'bag', fine: 1, care: 8, bare: true, paint: e.bag ? (p) => ['skinLo', 0.7 * soft((p.v - e.r * 0.62) / 1, 0.0045)] : null });
     if (e.lashes) {
       // Three points at the outer corner, one triangle to the front and one to the side each.
-      for (const [t, long, lift] of [[0.42, 0.017, 0.35], [0.62, 0.02, 0.18], [0.8, 0.019, 0]]) {
+      for (const [t, size, lift] of [[0.5, 0.012, 0.35], [0.68, 0.016, 0.18], [0.85, 0.018, 0]]) {
+        const long = size * e.lashes;
         const w = t * WIDE * s;
         const deg = upper(w);
         const [a, b] = [at(w - 0.09 * s, deg + 1, R * 1.01), at(w + 0.09 * s, deg + 1, R * 1.01)];
@@ -85,10 +86,10 @@ export function brows(c, P, S, m) {
       const r = b.thick * [0.74, 1, 1.02, 0.8, 0.3][i];
       const p = S.on(s * x, y);
       const dx = -0.004 * inner * m.angry;
-      const dy = m.angry * (-0.016 * inner + 0.004 * t) + m.pain * (0.022 * inner - 0.008 * t) - 0.003 * (s > 0 ? m.shutLeft : m.shutRight) - 0.002 * m.teeth + 0.004 * m.gazeUp;
+      const dy = m.angry * (-0.016 * inner + 0.004 * t) + m.pain * (0.026 * inner - 0.012 * t) - 0.003 * (s > 0 ? m.shutLeft : m.shutRight) - 0.002 * m.teeth + 0.004 * m.gazeUp;
       return [p[0] + s * dx, y + dy, p[2] + r * b.deep * 0.5 + 0.0035 + 0.003 * m.angry * inner, r, r * b.deep];
     });
     // Lighter along the top, where the light falls on the hairs.
-    c.sweep(points, b.color || P.hair, { name: 'brow', seg: 6, face: [0, 0, 1], fine: 0.9, care: 5, bare: true, paint: (p) => [b.light || '#7a6558', 0.3 * step(0.2, 1, p.ny)] });
+    c.sweep(points, b.color || P.hair, { name: 'brow', seg: 5, face: [0, 0, 1], fine: 0.9, care: 10, bare: true, paint: (p) => [b.light || '#7a6558', 0.3 * step(0.2, 1, p.ny)] });
   }
 }

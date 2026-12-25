@@ -24,7 +24,7 @@ export const FIRST = WEAPONS.knife.id;
 /** What things are worth: which one a winner wants most, which one the river takes, and how much of a target you are. */
 const WORTH = {
   collar: 2, grille: 3, tray: 3, vest: 5, cuirass: 8, mitts: 2, sleeves: 5, wellies: 2, pads: 4, greaves: 6,
-  umbrella: 2, bat: 3, machete: 3, kettle: 3, pike: 4, pistol: 4, smg: 5, trimmer: 5, musket: 5, shotgun: 6, axe: 6, sword: 6, rocket: 6,
+  umbrella: 2, bat: 3, machete: 3, pike: 4, pistol: 4, smg: 5, trimmer: 5, musket: 5, shotgun: 6, axe: 6, sword: 6,
 };
 
 /**
@@ -176,7 +176,7 @@ export const choiceName = (c) => (c >= LEARN ? UPGRADES[c - LEARN].name : THINGS
 const STALL = [
   'wellies', 'lungs', 'bat', 'collar', 'blood', 'umbrella', 'tray', 'feet', 'machete', 'mitts', 'milk', 'pistol',
   'vest', 'hands', 'pike', 'grille', 'skull', 'smg', 'pads', 'star', 'sword', 'sleeves', 'spare', 'axe',
-  'greaves', 'trimmer', 'kettle', 'cuirass', 'musket', 'shotgun', 'rocket',
+  'greaves', 'trimmer', 'cuirass', 'musket', 'shotgun',
 ];
 const OFFERS = [];
 for (const key of STALL) {

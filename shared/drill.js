@@ -716,7 +716,7 @@ export class Drill {
     this.sore = barry.lost.length || barry.bleed > 0 || barry.inj.wounds || barry.inj.gush ? this.sore + DT : 0;
     if (this.sore > 1.5) this.#mend(barry);
     for (const { body: f } of this.match.seats) if (f.controlled && !f.weapon && !f.act && f.hand && sim.time - (f.empty ?? -9) > 0.9) f.arm('sword');
-    if (sim.items.length) for (const it of [...sim.items]) if (!it.flying && !it.fuse && sim.time - it.born > 1.2) sim.discard(it);
+    if (sim.items.length) for (const it of [...sim.items]) if (!it.flying && sim.time - it.born > 1.2) sim.discard(it);
   }
 
   /** Gives the pupil something to mend: `points` of one kind of force, all at once. */

@@ -28,7 +28,7 @@ export function simView(sim, { me = 0, map = sim.map.key } = {}) {
         doll: Array.from({ length: REGION_COUNT }, (_, r) => f.inj.state(r, f.off, f.hurt)), kit: [...f.kit], worn: f.kit.map((n, k) => n > 0 && f.life[k] < GEAR[SLOTS[k]][n].life * 0.5),
       };
     }),
-    items: sim.items.map((it) => ({ id: it.id, w: it.w.id, p: [it.body.x, it.body.y, it.body.z], q: [it.body.qx, it.body.qy, it.body.qz, it.body.qw], flying: it.flying, stuck: !!it.stuck || !!it.host, fuse: it.fuse, near: false })),
+    items: sim.items.map((it) => ({ id: it.id, w: it.w.id, p: [it.body.x, it.body.y, it.body.z], q: [it.body.qx, it.body.qy, it.body.qz, it.body.qw], flying: it.flying, stuck: !!it.stuck || !!it.host, near: false })),
     shots: sim.shots.map((s) => ({ id: s.id, w: s.w.id, p: [...s.p], d: [...s.d], v: s.v, age: s.age })),
     birds: [], pads: [], tea: [],
   };

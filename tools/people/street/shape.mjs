@@ -13,7 +13,7 @@
 //               any name of a bone in SKELETON ('RightIndex2'), stiff      or (x, y, z) => [[name, weight], ...]
 //             The old numbers of doll.js (BONE.CHEST ...) work too, so old functions can be tried as they are.
 //   Colours   names of colours.mjs. 'main...' is the player's colour, 'skin...' the player's skin.
-//   Options   see cloth.mjs: to, tint, flat, paint, fine, gloss, metal, care, until, holy.
+//   Options   see cloth.mjs: to, tint, flat, paint, fine, gloss, stiff, care, until, holy.
 //   Moods     a head is drawn once per mood with the same number and order of shapes: build.mjs keeps the difference.
 //
 //   import { Cloth, Form } from './cloth.mjs';

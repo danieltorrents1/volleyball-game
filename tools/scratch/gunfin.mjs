@@ -1,0 +1,11 @@
+const { duel } = await import('/home/user/volleyball-game/test/duel.js');
+const { LIFE } = await import('/home/user/volleyball-game/shared/life.js');
+const { WEAPONS } = await import('/home/user/volleyball-game/shared/weapons.js');
+const [w = 'musket', d = '0.9'] = process.argv.slice(2);
+let A, B;
+const r = duel({ a: w, b: 'sword', d: 1.5, secs: 3.2, mercy: LIFE.floor, setup: (sim, a, b) => { A = a; B = b; sim.kill(b, 'cut', a.id, WEAPONS.sword.id);
+  const st = sim.step.bind(sim); let t = 0;
+  sim.step = () => { t += 1 / 60; const dx = b.chest.x - a.pelvis.x, dz = b.chest.z - a.pelvis.z, gap = Math.hypot(dx, dz); const k = t < 1.1 ? Math.max(-1, Math.min(1, (gap - d) * 3)) : 0; Object.assign(a.input, { target: b.id, yaw: Math.atan2(dx, dz), mx: dx / gap * k, mz: dz / gap * k });
+    if (Math.abs(t - 1.3) < 0.005) a.input.gestures.push({ kind: 'tap', ax: 0, ay: 0.2, yaw: a.input.yaw }); st();
+    const e = sim.events.find((x) => x.k === 'shot'); if (e) console.log('shot', t.toFixed(2), 'from', e.p?.map((v) => v.toFixed(2)).join(), 'dir', e.d?.map((v) => v.toFixed(2)).join(), 'chest', [b.chest.x, b.chest.y, b.chest.z].map((v) => v.toFixed(2)).join(), 'aim', a.act?.a.map((v) => v.toFixed(2)).join(), 'aimed', a.act?.aimed); }; } });
+for (const e of r.log) if (!['step', 'foot', 'pad'].includes(e.k)) console.log(JSON.stringify({ ...e, t: +e.t.toFixed(2), p: e.p?.map((v) => +v.toFixed(2)), d: e.d?.map((v) => +v.toFixed(2)) }).slice(0, 190));

@@ -5,7 +5,7 @@
 //
 // Common fields
 //   key, name      identity
-//   kind           'fists' | 'blade' | 'blunt' | 'gun' | 'saw' | 'bomb'
+//   kind           'fists' | 'blade' | 'blunt' | 'gun' | 'saw'
 //   butt, tip      z extent of the whole object (butt is negative)
 //   mass           kg, felt when swinging it
 //   grip           z where the main hand holds it (0 if left out)
@@ -23,7 +23,6 @@
 //   heavy          multiplier at full wind-up
 //   windup, strike, recover   seconds for each phase of a quick attack
 //   knock          speed (m/s) given to the victim
-//   glide          fastest fall (m/s) while Leap is held (the umbrella is also a parachute)
 //   lunge          how far (m) the attacker steps in by themselves to reach the target
 //   cut            cutting energy: how much body it can pass through (see PARTS[].soak)
 //   hew            how well its cuts take things off, 1 = as well as a sword
@@ -36,6 +35,9 @@
 //   fan            fixed pellet pattern: [right, up] angles in radians around the aim
 //   climb          [[right, up], ...] fixed, learnable recoil pattern per shot in a burst
 //   recoil         speed (m/s) pushed back into the shooter
+//   raise          seconds until a gun that hangs down is levelled at somebody
+//   sure           seconds between the click and the shot. The line no longer changes: time enough to step out of it
+//   sweep          how fast (m/s, where they stand) the rest of a burst can follow somebody
 //   muzzle         [z, y] of the barrel end
 
 const ring = (n, a, turn = 0) =>
@@ -85,7 +87,7 @@ export const WEAPON_LIST = [
     key: 'umbrella', name: 'Nan\'s Brolly', kind: 'blade', sharp: true,
     butt: -0.14, tip: 0.86, mass: 0.6, grip2: null, reach: [0.8, 2.1], guard: 0.34,
     edge: [0.5, 0.86], w: 0.05, dmg: 15, stab: 20, swat: true, heavy: 3.6, windup: 0.35, strike: 0.2, recover: 0.26,
-    knock: 2.2, lunge: 0.5, cut: 1, glide: 2.2, puff: 14, throw: { dmg: 46, speed: 19, spin: 0, stick: true },
+    knock: 2.2, lunge: 0.5, cut: 1, puff: 14, throw: { dmg: 46, speed: 19, spin: 0, stick: true },
   },
   {
     key: 'trimmer', name: 'Disc Cutter', kind: 'saw', sharp: true,
@@ -96,41 +98,29 @@ export const WEAPON_LIST = [
   {
     key: 'pistol', name: 'Dodgy Revolver', kind: 'gun', auto: false,
     butt: -0.08, tip: 0.26, mass: 0.9, grip2: null, reach: [0.6, 1.5], guard: 2,
-    ammo: 6, cool: 0.36, dmg: 22, speed: 46, life: 0.9, fan: [[0, 0]], climb: [[0, 0]], recoil: 0.7, muzzle: [0.27, 0.05],
+    ammo: 6, cool: 0.36, raise: 0.2, sure: 0.28, dmg: 22, speed: 46, life: 0.9, fan: [[0, 0]], climb: [[0, 0]], recoil: 0.7, muzzle: [0.27, 0.05],
     knock: 1.5, cut: 0.5, throw: { dmg: 22, speed: 17, spin: 14, stick: false },
   },
   {
     key: 'shotgun', name: 'Sawn-Off', kind: 'gun', auto: false,
     butt: -0.2, tip: 0.46, mass: 1.8, grip2: 0.26, reach: [0.6, 1.7], guard: 1.7,
-    ammo: 4, cool: 1, dmg: 4.5, speed: 40, life: 0.2, fan: [[0, 0], ...ring(4, 0.065, 0.4), ...ring(5, 0.13)], climb: [[0, 0]],
+    ammo: 4, cool: 1, raise: 0.26, sure: 0.28, dmg: 4.5, speed: 40, life: 0.2, fan: [[0, 0], ...ring(4, 0.065, 0.4), ...ring(5, 0.13)], climb: [[0, 0]],
     recoil: 5.5, muzzle: [0.48, 0.04],
     knock: 1, cut: 0.4, throw: { dmg: 26, speed: 14, spin: 11, stick: false },
   },
   {
     key: 'smg', name: 'Machine Pistol', kind: 'gun', auto: true,
     butt: -0.3, tip: 0.46, mass: 1.7, grip2: 0.24, reach: [0.6, 1.7], guard: 1.7,
-    ammo: 26, cool: 0.085, dmg: 5, speed: 42, life: 0.7, fan: [[0, 0]],
+    ammo: 26, cool: 0.085, raise: 0.24, sure: 0.24, sweep: 2.4, dmg: 5, speed: 42, life: 0.7, fan: [[0, 0]],
     climb: [[0, 0], [0.004, 0.012], [-0.004, 0.026], [-0.012, 0.04], [-0.02, 0.05], [-0.016, 0.058], [0, 0.062], [0.018, 0.064], [0.03, 0.062], [0.028, 0.06], [0.012, 0.058], [-0.01, 0.06]],
     recoil: 0.25, muzzle: [0.48, 0.03],
     knock: 0.4, cut: 0.35, throw: { dmg: 24, speed: 14, spin: 11, stick: false },
   },
   {
     key: 'musket', name: 'Crossbow', kind: 'gun', auto: false,
-    butt: -0.45, tip: 0.95, mass: 2.2, grip2: 0.36, reach: [0.7, 2.2], guard: 1.3,
-    ammo: 2, cool: 1.6, dmg: 56, speed: 70, life: 0.8, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.6, muzzle: [0.96, 0.02],
-    knock: 4.5, cut: 1.5, throw: { dmg: 48, speed: 15, spin: 0, stick: true },
-  },
-  {
-    key: 'rocket', name: 'Firework Rocket', kind: 'gun', auto: false,
-    butt: -0.42, tip: 0.62, mass: 2.4, grip2: 0.22, reach: [0.7, 1.9], guard: 1.6,
-    ammo: 1, cool: 1.1, dmg: 54, speed: 6, accel: 7, life: 3.2, blast: 2, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.8, muzzle: [0.66, 0.05],
-    knock: 8.5, cut: 1, throw: { dmg: 26, speed: 13, spin: 8, stick: false },
-  },
-  {
-    key: 'kettle', name: 'Boiling Kettle', kind: 'bomb',
-    butt: -0.14, tip: 0.16, mass: 0.9, grip2: null, reach: [0.6, 1.4], guard: 1.7,
-    ammo: 3, cool: 0.6, dmg: 96, blast: 2.9, fuse: 1, speed: 9, heavy: 1.6, r: 0.13,
-    knock: 9, cut: 1, throw: null,
+    butt: -0.45, tip: 0.8, mass: 2.2, grip2: 0.36, reach: [0.7, 2], guard: 1.3,
+    ammo: 2, cool: 1.6, raise: 0.3, sure: 0.3, dmg: 56, speed: 70, life: 0.8, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.6, muzzle: [0.96, 0.02],
+    knock: 4.5, cut: 1.5, throw: { dmg: 26, speed: 13, spin: 8, stick: false },
   },
 ];
 
@@ -164,7 +154,7 @@ WEAPON_LIST.forEach((w, i) => {
 });
 
 /** The numbers that count when weapon w is swung: its own, or those of a club for guns. */
-export const blowOf = (w) => (w.kind === 'gun' || w.kind === 'bomb' ? BASH : w);
+export const blowOf = (w) => (w.kind === 'gun' ? BASH : w);
 
 /** Weapons by key: WEAPONS.sword.dmg */
 export const WEAPONS = Object.fromEntries(WEAPON_LIST.map((w) => [w.key, w]));
@@ -180,7 +170,7 @@ export const ARMOURY = {
     name: 'Everything',
     start: 'knife',
     side: ['sword', 'pistol', 'bat', 'umbrella', 'smg', 'pike'],
-    power: ['axe', 'shotgun', 'rocket', 'musket', 'trimmer', 'kettle'],
+    power: ['axe', 'shotgun', 'trimmer', 'musket'],
   },
   blades: {
     name: 'Blades only',
@@ -192,7 +182,7 @@ export const ARMOURY = {
     name: 'Guns only',
     start: 'pistol',
     side: ['pistol', 'smg', 'shotgun'],
-    power: ['musket', 'rocket', 'shotgun', 'kettle'],
+    power: ['musket', 'shotgun'],
   },
   fists: {
     name: 'Bare hands',

@@ -242,14 +242,6 @@ Object.assign(SOUNDS, {
       thump(s, { from: 330 * k, to: 110, fall: 0.02, d: 0.065, g: 0.34 });
     },
   },
-  'hit.blast': {
-    n: 1, len: 0.45, db: -16.5, rate: 22050,
-    make(s) {
-      thump(s, { from: 260, to: 54, fall: 0.1, d: 0.24, g: 0.55 });
-      s.noise({ type: 'lowpass', f: [[0, 3000], [0.3, 380]], a: 0.004, d: 0.34, g: 0.9 });
-      s.grains({ at: 0.04, len: 0.34, n: 26, d: [0.002, 0.008], g: 0.5 });
-    },
-  },
   // One bite of the disc cutter. Many of these follow each other, so each is short and dry.
   'hit.saw': {
     n: 3, len: 0.17, db: -16.5,
@@ -754,16 +746,6 @@ Object.assign(SOUNDS, {
       s.noise({ at: 0.012, f: [[0, 5200], [0.16, 1500]], q: 2.2, env: [[0, 0.1], [0.015, 1], [0.17, 0.004]], g: 0.45 }); // off it goes
     },
   },
-  'gun.rocket': {
-    n: 1, len: 0.75, db: -14.5,
-    make(s) {
-      thump(s, { from: 320, to: 66, fall: 0.08, d: 0.18, g: 0.5 });
-      s.noise({ type: 'lowpass', f: [[0, 1300], [0.15, 450]], a: 0.002, d: 0.2, g: 0.9 });
-      s.noise({ at: 0.03, f: [[0, 1800], [0.18, 5200], [0.7, 3600]], q: 0.8, env: [[0, 0.02], [0.05, 1], [0.3, 0.4], [0.7, 0.003]], g: 0.6 });
-      const cry = s.tone({ at: 0.08, f: [[0, 900], [0.3, 2500], [0.6, 2900]], env: [[0, 0.01], [0.12, 0.7], [0.4, 0.5], [0.62, 0.003]], g: 0.4 });
-      s.lfo(cry.detune, 27, 60);
-    },
-  },
   dry: {
     n: 1, len: 0.12, db: -23,
     make(s) {
@@ -771,31 +753,6 @@ Object.assign(SOUNDS, {
       slap(s, { type: 'highpass', f: 2500, d: 0.004, g: 0.8 });
       s.ring(1650, STEEL.slice(0, 4), { at: 0.045, d: 0.03, g: 0.7 });
       slap(s, { at: 0.045, f: 1500, d: 0.007, g: 0.6 });
-    },
-  },
-
-  // The firework rocket: a flat bang, then the sky full of crackle.
-  'boom.rocket': {
-    n: 1, len: 2.1, db: -9.5,
-    make(s) {
-      gun(s, { crack: 1, bright: 7500, crackLen: 0.12, body: 1.2, mid: 950, bodyLen: 0.3, boom: 0.7, from: 210, to: 32, boomLen: 0.42, tail: 0.35, tailLen: 1.1, tailLp: 1500 });
-      const sky = s.filter('highpass', 1700);
-      s.grains({ at: 0.14, len: 1.6, n: 190, d: [0.003, 0.012], g: 2.6, crowd: 1.2, fade: 0.75, to: sky });
-      s.grains({ at: 0.3, len: 1.2, n: 60, d: [0.001, 0.003], g: 3.2, fade: 0.7, to: sky });
-      s.grains({ at: 0.2, len: 1.3, n: 26, f: [2600, 5200], d: [0.03, 0.09], chirp: 0.6, g: 0.3 });
-    },
-  },
-  // The kettle: a lid blown off, and a great rush of steam.
-  'boom.kettle': {
-    n: 1, len: 1.5, db: -10.5,
-    make(s) {
-      thump(s, { from: 280, to: 46, fall: 0.11, d: 0.28, g: 0.6 });
-      slap(s, { type: 'highpass', f: 1400, d: 0.04, g: 0.9 });
-      s.noise({ type: 'highpass', f: [[0, 1500], [0.25, 2600], [1.4, 4200]], env: [[0, 0.1], [0.02, 1], [0.3, 0.55], [0.8, 0.14], [1.45, 0.001]], g: 0.75 });
-      s.noise({ f: [[0, 5200], [1.2, 2600]], q: 1.4, env: [[0, 0.1], [0.03, 1], [0.5, 0.3], [1.3, 0.002]], g: 0.4 });
-      s.ring(720, PLATE, { d: 0.45, g: 0.3 });
-      s.tone({ f: [[0, 2500], [0.32, 850]], a: 0.005, d: 0.34, g: 0.25 });
-      bounces(s, [0.5, 0.72, 0.87, 0.97, 1.04], (t, g, k) => s.ring(1050 * k, PLATE, { at: t, d: 0.1, g: g * 0.22 }));
     },
   },
 
@@ -1627,29 +1584,6 @@ Object.assign(SOUNDS, {
       const disc = s.tone({ wave: 'triangle', f: s.fit(2790), g: 0.13 });
       s.lfo(disc.detune, 14, 35);
       s.noise({ f: 5200, q: 1.4, g: 0.26, to: s.tremolo(46, 0.5) });
-    },
-  },
-  // Kettle on the boil. It is played at a rising speed as the fuse runs down.
-  'loop.whistle': {
-    n: 1, loop: 0.5, db: -17.5,
-    make(s) {
-      for (const [f, g] of [[1580, 0.5], [1664, 0.22], [2370, 0.22], [3160, 0.07]]) {
-        const o = s.tone({ f: s.fit(f), g });
-        s.lfo(o.detune, 14, 14);
-      }
-      s.noise({ f: 1900, q: 4, g: 0.16 });
-      s.noise({ type: 'highpass', f: 3600, g: 0.1 });
-    },
-  },
-  'loop.rocket': {
-    n: 1, loop: 0.5, db: -16,
-    make(s) {
-      for (const [f, g] of [[2140, 0.5], [2196, 0.25], [4290, 0.12]]) {
-        const o = s.tone({ f: s.fit(f), g });
-        s.lfo(o.detune, 26, 75);
-      }
-      s.noise({ f: 5200, q: 0.8, g: 0.36, to: s.tremolo(34, 0.5) });
-      s.noise({ type: 'lowpass', f: 420, g: 0.2 });
     },
   },
   // Eight carriages that do not stop here: roar, wheels over joints, and the rails singing.

@@ -4,7 +4,7 @@
 //   mouth   y, w: half width, up: how far the right and the left corner are lifted, full: upper and lower lip, line: the dark line, lip: how red
 //   eye     see eyes.mjs       brow   see `brows` in eyes.mjs       hair   colour of hair and brows
 //   relief  bumps of the skin [x, y, width, height, out]            marks  painted on the skin: (mix, x, y, z) => mix(how much, red, green, blue)
-//   ears    see `ear` in face.mjs; left out where something covers them     stubble, lines: how much, and the marks of age
+//   high    true: the forehead reaches far up      ears    see `ear` in face.mjs; left out where something covers them     stubble, lines: how much, and the marks of age
 import { step } from './face.mjs';
 
 const SQUARE = [[1.553, 0.055, 0.08, 0.03, 2.5, 0.03], [1.566, 0.098, 0.112, 0.058, 2.6, 0.022], [1.592, 0.127, 0.136, 0.09, 2.6, 0.014], [1.63, 0.142, 0.147, 0.124, 2.4, 0.01], [1.69, 0.151, 0.15, 0.154, 2.3, 0.01], [1.75, 0.157, 0.149, 0.166, 2.3, 0.01], [1.81, 0.148, 0.138, 0.157, 2.3, 0.01], [1.855, 0.115, 0.106, 0.122, 2.2, 0.01], [1.88, 0.06, 0.055, 0.065, 2.1, 0.01], [1.888, 0.02, 0.018, 0.022, 2, 0.01]];
@@ -35,25 +35,25 @@ const fade = (from, to, lines = false) => (mix, x, y, z) => {
   if (!line) mix(0.9 * step(from, to, y) * step(0.98, 1.1, a - 2.2 * Math.max(0, y - 1.79)), 0.17, 0.14, 0.15);
 };
 
-const person = (o) => ({ ...o, mouth: { y: 1.609, w: 0.0385, up: [0.002, 0.011], full: [0.0022, 0.0038], ...o.mouth }, eye: { x: 0.053, y: 1.73, z: 0.123, r: 0.052, squash: 0.9, up: 25, low: -47, ...o.eye } });
+const person = (o) => ({ ...o, mouth: { y: 1.609, w: 0.0385, up: [0.002, 0.011], full: [0.0022, 0.0038], ...o.mouth }, eye: { x: 0.053, y: 1.73, z: 0.123, r: 0.052, squash: 0.9, up: 31, low: -47, ...o.eye } });
 
 export const FACES = Object.fromEntries(Object.entries({
-  bally: { skull: SQUARE, nose: BOXER, hair: DARK, brow: { thick: 0.0155, arch: 0.004, tilt: 0.007 }, eye: { up: 23 } },
-  hood: { skull: NARROW, nose: BUTTON, hair: DARK, brow: { thick: 0.0125, arch: 0.005, tilt: 0.006 }, eye: { up: 22 }, mouth: { w: 0.036 } },
-  cap: { skull: half(SQUARE, ROUND, 0.4), nose: BUTTON, hair: '#5b3a22', ears: { size: 1.14, out: 0.75 }, brow: { thick: 0.0125, arch: 0.009, tilt: 0 }, eye: { up: 31 }, mouth: { up: [0.004, 0.014], w: 0.042 } },
-  beanie: { skull: ROUND, nose: BULB, hair: DARK, ears: {}, brow: { thick: 0.0142, arch: 0.006 }, eye: { up: 25 }, stubble: 0.55, mouth: { up: [0.004, 0.012], w: 0.041 } },
-  bucket: { skull: NARROW, nose: HOOK, hair: BLACK, brow: { thick: 0.0114, arch: 0.011, tilt: 0 }, eye: { up: 13, bend: 9 } },
-  parka: { skull: half(ROUND, HEART), nose: BUTTON, hair: BLACK, brow: { thick: 0.012, arch: 0.01 }, eye: { up: 25 }, mouth: { full: [0.004, 0.006], lip: 0.6 } },
-  trim: { skull: SQUARE, nose: BOXER, hair: BLACK, ears: {}, brow: { thick: 0.0128, arch: 0.004, tilt: 0.006 }, eye: { up: 24 }, mouth: { full: [0.0032, 0.005], w: 0.041 }, marks: fade(1.67, 1.8, true) },
-  hoops: { skull: HEART, nose: SLIM, hair: BLACK, ears: { size: 0.9 }, brow: { thick: 0.0092, arch: 0.016, fall: 0.003, tilt: 0.005 }, eye: { up: 25, slant: 8, bend: 9, lashes: true, lash: 9 }, mouth: { full: [0.0045, 0.0068], w: 0.034, lip: 1, up: [0.002, 0.01] } },
-  helmet: { skull: half(SQUARE, LONG, 0.35), nose: BOXER, hair: DARK, brow: { thick: 0.0132, arch: 0.003 }, eye: { up: 23 }, stubble: 0.6 },
-  pigeon: { skull: NARROW, nose: BUTTON, hair: '#59627d', bird: true, brow: { y: 1.794, thick: 0.0114, arch: 0.003, tilt: 0.004, light: '#8d97b0' }, eye: { up: 27, ball: 'iris', lid: 'birdLo', fold: 'bird', edge: '#3f465e' } },
-  nan: { skull: half(ROUND, HEART, 0.3), nose: ball(1.677, 0.03, 0.027, 0.028, 0.019, [[1.705, 0.017, 0.018], [1.73, 0.0125, 0.008], [1.76, 0.0115, 0.002]]), hair: '#dcd6de', brow: { thick: 0.0088, arch: 0.007, light: '#ffffff' }, eye: { up: 25 }, lines: true, mouth: { w: 0.033, lip: 1, full: [0.003, 0.0045] } },
-  gaffer: { skull: SQUARE, nose: ball(1.675, 0.0445, 0.03, 0.034, 0.021, [[1.706, 0.0245, 0.024], [1.733, 0.0165, 0.011], [1.76, 0.013, 0.004]]), hair: GREY, ears: { size: 1.16, out: 0.5 }, brow: { thick: 0.0162, arch: 0.004, light: '#dedad8' }, eye: { up: 21, bag: true }, lines: true },
-  turban: { skull: SQUARE, nose: PROUD, hair: BLACK, ears: null, brow: { thick: 0.0148, arch: 0.007 }, eye: { up: 25 }, mouth: { up: [0.003, 0.01] } },
-  kurta: { skull: half(SQUARE, NARROW, 0.4), nose: PROUD.map(([y, w, o]) => [y, w * 0.92, o * 0.85]), hair: BLACK, ears: { size: 0.98 }, brow: { thick: 0.0135, arch: 0.008 }, eye: { up: 24 }, mouth: { up: [0.001, 0.013] }, marks: fade(1.7, 1.8) },
-  thobe: { skull: half(LONG, SQUARE, 0.3), nose: HOOK.map(([y, w, o]) => [y, w * 1.06, o * 0.86]), hair: DARK, ears: { size: 1.02 }, brow: { thick: 0.013, arch: 0.006, tilt: 0.001 }, eye: { up: 27, slant: -3 } },
-  hijab: { skull: HEART, nose: SLIM.map(([y, w, o]) => [y, w * 1.08, o]), hair: BLACK, brow: { thick: 0.0098, arch: 0.011, fall: 0.004, tilt: 0.003 }, eye: { up: 26, slant: 6, bend: 10, lashes: true, lash: 9 }, mouth: { full: [0.0045, 0.0068], w: 0.035, lip: 0.9 } },
-  auntie: { skull: half(ROUND, HEART, 0.45), nose: ball(1.678, 0.028, 0.0245, 0.026, 0.021, [[1.705, 0.0165, 0.021], [1.73, 0.0125, 0.01], [1.76, 0.0112, 0.002]]), hair: '#2c2422', ears: { size: 0.98 }, brow: { thick: 0.0102, arch: 0.013 }, eye: { up: 23, slant: 4, lash: 9 }, lines: true, mouth: { full: [0.0038, 0.0058], lip: 1, up: [0, 0.009] } },
-  adeer: { skull: LONG, nose: HOOK.map(([y, w, o]) => [y, w * 1.14, o * 0.8]), hair: '#8f8a88', ears: { size: 1.12 }, brow: { thick: 0.0126, arch: 0.007, fall: 0.01, tilt: 0, light: '#d8d2ce' }, eye: { up: 21, bag: true, slant: -5 }, lines: true, relief: [[0.098, 1.664, 0.024, 0.016, 0.007], [0.1, 1.622, 0.026, 0.02, -0.007]] },
+  bally: { skull: SQUARE, nose: BOXER, hair: DARK, brow: { thick: 0.0155, arch: 0.004, tilt: 0.007 }, eye: { up: 29 } },
+  hood: { skull: NARROW, nose: BUTTON, hair: DARK, brow: { thick: 0.0125, arch: 0.005, tilt: 0.006 }, eye: { up: 28 }, mouth: { w: 0.036 } },
+  cap: { skull: half(SQUARE, ROUND, 0.4), nose: BUTTON, hair: '#5b3a22', ears: { size: 1.14, out: 0.75 }, brow: { thick: 0.0125, arch: 0.009, tilt: 0 }, eye: { up: 37 }, mouth: { up: [0.004, 0.014], w: 0.042 } },
+  beanie: { skull: ROUND, nose: BULB, hair: DARK, ears: {}, brow: { thick: 0.0142, arch: 0.006 }, eye: { up: 31 }, stubble: 0.55, mouth: { up: [0.004, 0.012], w: 0.041 } },
+  bucket: { skull: NARROW, nose: HOOK, hair: BLACK, brow: { thick: 0.0114, arch: 0.011, tilt: 0 }, eye: { up: 19, bend: 9 } },
+  parka: { skull: half(ROUND, HEART), nose: BUTTON, hair: BLACK, brow: { thick: 0.012, arch: 0.01 }, eye: { up: 31 }, mouth: { full: [0.004, 0.006], lip: 0.6 } },
+  trim: { skull: SQUARE, nose: BOXER, hair: BLACK, ears: {}, brow: { thick: 0.0128, arch: 0.004, tilt: 0.006 }, eye: { up: 30 }, mouth: { full: [0.0032, 0.005], w: 0.041 }, marks: fade(1.67, 1.8, true) },
+  hoops: { skull: HEART, high: true, nose: SLIM, hair: BLACK, ears: { size: 0.9 }, brow: { thick: 0.0092, arch: 0.016, fall: 0.003, tilt: 0.005 }, eye: { up: 31, slant: 8, bend: 9, lashes: 1, lash: 9 }, mouth: { full: [0.0045, 0.0068], w: 0.034, lip: 1, up: [0.002, 0.01] } },
+  helmet: { skull: half(SQUARE, LONG, 0.35), nose: BOXER, hair: DARK, brow: { thick: 0.0132, arch: 0.003 }, eye: { up: 29 }, stubble: 0.6 },
+  pigeon: { skull: NARROW, nose: BUTTON, hair: '#59627d', bird: true, brow: { y: 1.794, thick: 0.0114, arch: 0.003, tilt: 0.004, light: '#8d97b0' }, eye: { up: 33, ball: 'iris', lid: 'birdLo', fold: 'bird', edge: '#3f465e' } },
+  nan: { skull: half(ROUND, HEART, 0.3), nose: ball(1.677, 0.03, 0.027, 0.028, 0.019, [[1.705, 0.017, 0.018], [1.73, 0.0125, 0.008], [1.76, 0.0115, 0.002]]), hair: '#dcd6de', brow: { thick: 0.0088, arch: 0.007, light: '#ffffff' }, eye: { up: 31 }, lines: true, mouth: { w: 0.033, lip: 1, full: [0.003, 0.0045] } },
+  gaffer: { skull: SQUARE, nose: ball(1.675, 0.0445, 0.03, 0.034, 0.021, [[1.706, 0.0245, 0.024], [1.733, 0.0165, 0.011], [1.76, 0.013, 0.004]]), hair: GREY, ears: { size: 1.16, out: 0.5 }, brow: { thick: 0.0162, arch: 0.004, light: '#dedad8' }, eye: { up: 27, bag: true }, lines: true },
+  turban: { skull: SQUARE, nose: PROUD, hair: BLACK, ears: null, brow: { thick: 0.0148, arch: 0.007 }, eye: { up: 31 }, mouth: { up: [0.003, 0.01] } },
+  kurta: { skull: half(SQUARE, NARROW, 0.4), nose: PROUD.map(([y, w, o]) => [y, w * 0.92, o * 0.85]), hair: BLACK, ears: { size: 0.98 }, brow: { thick: 0.0135, arch: 0.008 }, eye: { up: 30 }, mouth: { up: [0.001, 0.013] }, marks: fade(1.7, 1.8) },
+  thobe: { skull: half(LONG, SQUARE, 0.3), nose: HOOK.map(([y, w, o]) => [y, w * 1.06, o * 0.86]), hair: DARK, ears: { size: 1.02 }, brow: { thick: 0.013, arch: 0.006, tilt: 0.001 }, eye: { up: 33, slant: -3 } },
+  hijab: { skull: HEART, nose: SLIM.map(([y, w, o]) => [y, w * 1.08, o]), hair: BLACK, brow: { thick: 0.0098, arch: 0.011, fall: 0.004, tilt: 0.003 }, eye: { up: 32, slant: 6, bend: 10, lashes: 0.7, lash: 9 }, mouth: { full: [0.0045, 0.0068], w: 0.035, lip: 0.9 } },
+  auntie: { skull: half(ROUND, HEART, 0.45), high: true, nose: ball(1.678, 0.028, 0.0245, 0.026, 0.021, [[1.705, 0.0165, 0.021], [1.73, 0.0125, 0.01], [1.76, 0.0112, 0.002]]), hair: '#2c2422', ears: { size: 0.98 }, brow: { thick: 0.0102, arch: 0.013 }, eye: { up: 29, slant: 4, lash: 9 }, lines: true, mouth: { full: [0.0038, 0.0058], lip: 1, up: [0, 0.009] } },
+  adeer: { skull: LONG, nose: HOOK.map(([y, w, o]) => [y, w * 1.14, o * 0.8]), hair: '#8f8a88', ears: { size: 1.12 }, brow: { thick: 0.0126, arch: 0.007, fall: 0.01, tilt: 0, light: '#d8d2ce' }, eye: { up: 27, bag: true, slant: -5 }, lines: true, relief: [[0.098, 1.664, 0.024, 0.016, 0.007], [0.1, 1.622, 0.026, 0.02, -0.007]] },
 }).map(([k, o]) => [k, person(o)]));

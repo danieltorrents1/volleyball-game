@@ -9,7 +9,7 @@ import { WEAPON_LIST } from '../shared/weapons.js';
 import { Timeline } from './net/timeline.js';
 import { onScreen } from './input/aim.js';
 
-const PROPS = ['umbrella', 'sword', 'bat', 'axe', 'knife', 'kettle', 'pike', 'sword'];
+const PROPS = ['umbrella', 'sword', 'bat', 'axe', 'knife', 'pike', 'sword'];
 const ROW = { z: -1.9, x: 0.95, back: 0.95 }; // the first four in front, the others in the gaps behind them
 
 export class Parade {

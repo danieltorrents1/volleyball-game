@@ -143,7 +143,7 @@ export function skin(c, P, S, move, { shows = null, back = false } = {}) {
     { y: M.y - 0.015, lip: 0.4 }, { y: M.y - 0.0075, lip: 1, full: M.full[1], side: 1 }, { y: M.y, lip: 1, full: M.full[1] * 0.5 - 0.0012, side: 1, cross: 0.0006 },
     { y: M.y, lip: 1, full: M.full[0] * 0.6, side: -1, cross: -0.0006 }, { y: M.y + 0.0068, lip: 1, full: M.full[0], side: -1 }, { y: M.y + 0.0145, lip: 0.4, side: -1 },
     ...N.map(([y, hw, out]) => ({ y, hw, out })),
-    { y: 1.785 }, { y: 1.812 }, { y: 1.85 },
+    { y: 1.785 }, { y: 1.814 }, { y: 1.85 }, ...(P.high ? [{ y: 1.874 }] : []),
   ];
   const lower = 6; // the lower edge of the mouth; the next row is the upper one
   const spot = (row, i) => {
@@ -223,7 +223,7 @@ const LINES = [[0.045, 1.66, 0.06, 1.637], [0.06, 1.637, 0.064, 1.61], [0.114, 1
 const age = (x, y) => { let d = 1; for (const l of LINES) d = Math.min(d, near(x, y, ...l)); return step(0.0046, 0.0016, d); };
 
 /** What is inside a mouth, and the dark line between closed lips: it hangs on the upper lip, so that it is crisp from far away. */
-export function mouthful(c, P, S, move, { gold = false } = {}) {
+export function mouthful(c, P, S, move) {
   const { mouth: M } = P;
   const ks = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
   const lipAt = (k, y, out) => {
@@ -239,31 +239,31 @@ export function mouthful(c, P, S, move, { gold = false } = {}) {
     return move(p, side);
   });
   const [low, high] = [M.full[1] * 0.5 - 0.0012, M.full[0] * 0.6];
-  c.grid([wall(0.0006, 0, low, 1), wall(-0.012, 0.01, low, 1), wall(0, 0.05, 0, 0), wall(0.011, 0.009, high, -1), wall(-0.0006, 0, high, -1)], 'mouth', { name: 'pocket', even: true, fine: 0.4, care: 1.5, bare: true });
+  c.grid([wall(0.0006, 0, low, 1), wall(-0.014, 0.034, 0, 1), wall(0.012, 0.034, 0, -1), wall(-0.0006, 0, high, -1)], 'mouth', { name: 'pocket', even: true, fine: 0.4, care: 2, bare: true });
   // The line.
-  const half = (M.line ?? 0.0036);
-  const edge = (s) => ks.flatMap((k) => { const t = LIP[Math.abs(k)]; const p = lipAt(k, 0, high); p[1] += s * half * (0.35 + 0.65 * Math.sqrt(1 - t * t)); p[2] += 0.0012; return move(p, -1); });
-  c.grid([edge(-1), edge(1)], { skin: [0.13, 0.06, 0.06] }, { name: 'line', even: true, fine: 0.5, care: 6, gloss: 0.2, bare: true });
+  const half = M.line ?? 0.0043;
+  const edge = (s) => ks.flatMap((k) => { const t = LIP[Math.abs(k)]; const p = lipAt(k, 0, high); p[1] += s * half * (0.45 + 0.55 * Math.sqrt(1 - t * t)); p[2] += 0.0012; return move(p, -1); });
+  c.grid([edge(-1), edge(1)], { skin: [0.13, 0.06, 0.06] }, { name: 'line', even: true, fine: 0.5, care: 30, gloss: 0.2, bare: true });
   if (M.up[1] > 0.005) {
     // A small dimple across the end of a smile.
     const p = lipAt(4, 0, 0);
     const at = (dx, dy) => { const q = S.on(p[0] + dx, p[1] + dy); q[2] += 0.0012; return move(q, -1); };
-    c.grid([[...at(0.0006, -0.0052), ...at(0.0042, -0.0042)], [...at(-0.0026, 0.0048), ...at(0.0008, 0.0058)]], { skin: [0.2, 0.1, 0.1] }, { name: 'line', even: true, fine: 0.5, until: 0, bare: true });
+    c.grid([[...at(0.0006, -0.0052), ...at(0.0042, -0.0042)], [...at(-0.0026, 0.0048), ...at(0.0008, 0.0058)]], { skin: [0.2, 0.1, 0.1] }, { name: 'line', even: true, fine: 0.5, care: 100, until: 0, bare: true });
   }
-  const n = 6;
+  const n = 5;
   const row = (y, deep, w) => Array.from({ length: n + 1 }, (_, i) => {
     const x = (i / n * 2 - 1) * M.w * w;
     const p = S.on(x, M.y);
     return [x, y + S.smirk(x) * 0.5, p[2] - deep - 0.004 * (x / M.w) ** 2];
   });
-  const paint = (p) => { const [x] = natural(p); const d = Math.abs(((x / 0.0125 + 100.5) % 1) - 0.5); return gold && x > 0.0125 && x < 0.025 ? 'brassHi' : ['#a3938c', 0.8 * step(0.4, 0.5, d)]; };
-  const o = { fine: 1, care: 1.5, gloss: 0.5, paint, until: 1, even: true, name: 'teeth', bare: true };
+  const paint = (p) => { const [x] = natural(p); const d = Math.abs(((x / 0.0125 + 100.5) % 1) - 0.5); return ['#a3938c', 0.8 * step(0.4, 0.5, d)]; };
+  const o = { fine: 1, care: 8, gloss: 0.5, paint, until: 1, even: true, name: 'teeth', bare: true };
   const jaw = (p) => { const q = move([p[0], M.y - 0.03, p[2]], 1); return [p[0], p[1] + q[1] - M.y + 0.03, q[2]]; };
   c.grid([row(M.y - 0.0035, 0.0085, 0.86), row(M.y + 0.012, 0.0095, 0.86)].map((r) => r.flat()), 'tooth', o);
   c.grid([row(M.y - 0.017, 0.0115, 0.8), row(M.y - 0.0042, 0.01, 0.8)].map((r) => r.flatMap(jaw)), 'tooth', o);
   const z = S.on(0, M.y)[2];
   const tongue = [[-0.0135, -0.015], [-0.0095, -0.02], [-0.0085, -0.036], [-0.013, -0.05]].map(([y, d], i) => [-1, 0, 1].flatMap((t) => jaw([t * M.w * [0.35, 0.55, 0.62, 0.55][i], M.y + y - 0.004 * t * t, z + d])));
-  c.grid(tongue, 'tongue', { name: 'tongue', fine: 0.5, gloss: 0.5, until: 0, even: true, bare: true });
+  c.grid(tongue, 'tongue', { name: 'tongue', fine: 0.5, gloss: 0.5, care: 4, until: 0, even: true, bare: true });
 }
 
 /** An ear: a rolled rim round a hollow, standing off at the back. */
@@ -285,8 +285,8 @@ export function ear(c, s, { size = 1, y = 1.7, x = 0.152, out = 0.4 } = {}) {
 
 /** The neck. Its lower end stays on the shoulders, its upper end goes with the head. */
 export function neck(c, { r = 0.066 } = {}) {
-  c.on('neck', () => c.loft([[1.43, r + 0.012], [1.475, r + 0.001], [1.52, r - 0.001], [1.565, r + 0.001], [1.615, r]], 'skin', {
-    name: 'neck', seg: 12, base: null, top: null, fine: 0.8, z: -0.004,
+  c.on('neck', () => c.loft([[1.43, r + 0.012], [1.475, r], [1.54, r], [1.615, r]], 'skin', {
+    name: 'neck', seg: 11, base: null, top: null, fine: 0.8, z: -0.004,
     paint: (p) => { const t = step(1.5, 1.565, p.y); return { skin: [1 - 0.24 * t, 1 - 0.34 * t, 1 - 0.36 * t] }; },
   }));
 }

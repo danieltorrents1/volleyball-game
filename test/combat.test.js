@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BTN, PART } from '../shared/constants.js';
-import { WEAPON_LIST } from '../shared/weapons.js';
+import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
 import { SIDE, attack, block, dodge, duel, heavy, kick, press, release, unblock, walk } from './duel.js';
 
 const lands = (o = {}) => duel({ ...o, A: [[0, attack(o.line || 'neckR')]] }).first('hit').t;
@@ -131,15 +131,18 @@ test('a hit interrupts somebody who is still winding up', () => {
   assert.ok(!r.log.some((e) => e.k === 'hit' && e.by === r.b.id && e.h), 'the heavy blow never comes');
 });
 
-test('bullets: blocked at a price, parried straight back', () => {
-  const open = duel({ a: 'pistol', d: 4, secs: 0.8, A: [[0.3, attack('chest')]] });
+test('a bullet goes where the gun pointed when it clicked: a step aside gets out of its way, a guard does not', () => {
+  const shoot = (B, d = 4, a = 'pistol') => duel({ a, d, secs: 1.4, A: [[0.3, attack('chest')]], B });
+  const { raise, sure } = WEAPONS.pistol;
+  const open = shoot([]);
+  const [click, shot] = ['click', 'shot'].map((k) => open.log.find((e) => e.k === k).t);
+  assert.ok(Math.abs(click - 0.3 - raise) < 0.03 && Math.abs(shot - click - sure) < 0.03, `click ${click}, shot ${shot}`);
   assert.ok(open.b.blood < 95);
-  const shut = duel({ a: 'pistol', d: 4, secs: 0.8, A: [[0.3, attack('chest')]], B: [[0, block()]] });
-  assert.ok(shut.b.blood === 100 && shut.saw('block'));
-  const back = duel({ a: 'pistol', d: 4, secs: 1.2, A: [[0.3, attack('chest')]], B: [[0.42, block()]] });
-  assert.ok(back.saw('parry') && back.b.blood === 100 && back.saw('hit', back.a) && back.a.blood < 97, 'into the arms that hold the gun');
-  const rocket = duel({ a: 'rocket', d: 5, secs: 2.2, A: [[0.1, attack('chest')]], B: [[0.65, block()]] });
-  assert.ok(rocket.a.blood < 60 && rocket.b.blood === 100, 'return to sender');
+  assert.ok(shoot([[0, block()]]).b.blood === open.b.blood, 'nobody stops a bullet with a sword');
+  const aside = [[click + 0.1, press(BTN.LEAP, { mx: 1 })], [click + 0.16, release(BTN.LEAP)]];
+  assert.equal(shoot(aside).b.blood, 100, 'aside after the click');
+  const early = [[0.32, press(BTN.LEAP, { mx: 1 })], [0.38, release(BTN.LEAP)]];
+  assert.ok(shoot(early).b.blood < 95, 'too soon: the gun comes along');
 });
 
 test('thrown weapons stick, can be blocked, and bare hands can catch them', () => {

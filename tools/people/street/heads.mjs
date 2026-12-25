@@ -31,6 +31,7 @@ const moodOf = (m) => (typeof m === 'string' ? { ...REST, [m]: 1 } : Array.isArr
 /** The middle of a face as far as a hood lets it show. */
 const oval = (y0, y1, w) => (x, y, z) => z > 0 && y > y0 && y < y1 && Math.abs(Math.atan2(x, z)) < w;
 
+const CARE = 5;
 const under = (y) => (_, v) => v < y;
 const HENNA = '#a8481c';
 /** The hairline of somebody whose hair is drawn back tightly. */
@@ -49,7 +50,7 @@ const WEAR = {
   bucket: { shows: under(1.8), wear: (c, P, S, move) => { bucket(c); scalp(c, P, S, { open: true, top: 1.81, temple: 1.14, burns: 1.59, ear: null, nape: 1.572, jag: 0.02, lift: 0.019 }); moustache(c, P, S, move, { wide: 0.055, thick: 0.0145, drop: 0.027, y: 1.6325 }); } },
   parka: { shows: oval(1.5, 1.86, 1.08), wear: parka },
   trim: { back: true, wear: (c, P) => flattop(c, P) },
-  hoops: { shows: under(1.86), wear: (c, P, S) => { scalp(c, P, S, { edge: SLEEK, rows: 4, lift: (a, y) => 0.0055 + 0.007 * step(0.9, 1.6, a) + 0.003 * step(1.84, 1.88, y), light: '#6d5550' }); bun(c, P.hair, '#6d5550'); hoops(c); } },
+  hoops: { shows: under(1.88), wear: (c, P, S) => { scalp(c, P, S, { edge: SLEEK, rows: 4, lift: (a, y) => 0.0055 + 0.007 * step(0.9, 1.6, a) + 0.003 * step(1.84, 1.88, y), light: '#6d5550' }); bun(c, P.hair, '#6d5550'); hoops(c); } },
   helmet: { shows: oval(1.5, 1.83, 1.25), wear: helmet },
   pigeon: { face: false, mouth: false, neck: false, wear: (c, P, S, move, m) => pigeon(c, m, drape) },
   nan: { shows: under(1.82), wear: (c, P, S) => { rollers(c, P.hair); scalp(c, P, S, { open: true, top: 1.83, temple: 1.15, burns: 1.61, ear: null, nape: 1.602, jag: 0.014, lift: 0.018, light: '#ffffff' }); glasses(c); } },
@@ -57,8 +58,8 @@ const WEAR = {
   turban: { shows: under(1.835), back: true, wear: (c, P, S, move) => { turban(c); beard(c, P, S, move, { long: 0.05, thick: 0.017, cheek: 0.6, point: 0.45 }); moustache(c, P, S, move, { wide: 0.058, thick: 0.0145, drop: 0.021 }); } },
   kurta: { back: true, wear: (c, P, S, move) => { crop(c, P, S); beard(c, P, S, move, { long: 0.006, thick: 0.0075, cheek: 0.35, point: 0.2 }); moustache(c, P, S, move, { wide: 0.049, thick: 0.0088, drop: 0.021, y: 1.6335 }); } },
   thobe: { shows: under(1.825), wear: (c, P, S, move) => { kufi(c); scalp(c, P, S, { open: true, top: 1.82, temple: 1.14, burns: 1.655, wide: 0.15, ear: 1.75, nape: 1.62, lift: 0.0065 }); beard(c, P, S, move, { long: 0.026, thick: 0.0135, cheek: 0.45, point: 0.35 }); moustache(c, P, S, move, { wide: 0.052, thick: 0.0105, drop: 0.022, y: 1.6335 }); } },
-  hijab: { shows: oval(1.5, 1.85, 1.0), wear: hijab },
-  auntie: { shows: under(1.86), wear: auntie },
+  hijab: { shows: oval(1.5, 1.85, 1.12), wear: hijab },
+  auntie: { shows: under(1.88), wear: auntie },
   adeer: { shows: under(1.825), wear: (c, P, S, move) => { koofiyad(c); scalp(c, P, S, { open: true, top: 1.82, temple: 1.16, burns: 1.668, wide: 0.15, ear: 1.75, nape: 1.615, lift: 0.0085, light: '#e0dcda' }); beard(c, P, S, move, { long: 0.034, thick: 0.0155, cheek: 0.3, point: 0.75, color: HENNA, light: '#f08a3c' }); moustache(c, P, S, move, { wide: 0.05, thick: 0.0112, drop: 0.024, y: 1.6325, color: HENNA, light: '#f08a3c' }); } },
 };
 
@@ -97,7 +98,8 @@ export function drawHead(c, key, mood = REST) {
   const m = moodOf(mood);
   const S = surface(P);
   const move = feelings(P, m);
-  const W = WEAR[key] || {};
+  const W = WEAR[key];
+  const first = c.shapes.length;
   c.on('head', () => grown(c, () => {
     if (W.face !== false) skin(c, P, S, move, { shows: W.shows, back: W.back });
     if (W.mouth !== false) mouthful(c, P, S, move);
@@ -107,4 +109,6 @@ export function drawHead(c, key, mood = REST) {
     W.wear?.(c, P, S, move, m);
   }));
   if (W.neck !== false) neck(c);
+  // People look at faces: when a mesh is made lighter, a head gives up less than a coat.
+  for (const s of c.shapes.slice(first)) s.o = { ...s.o, care: (s.o.care ?? 1) * CARE };
 }

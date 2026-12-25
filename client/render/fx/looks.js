@@ -86,7 +86,6 @@ export const LOOK = {
   quarrel: look({ pic: 'quarrel', way: 'along', size: 1, long: 1, lift: 0.12, layer: 'now' }),
   slug: look({ pic: 'glow', size: 1, heat: 0.4, lift: 0.12, layer: 'now' }),
   warning: look({ pic: 'ring', size: 1, k: 0.16, lift: 0.5, layer: 'now', color: on('#ff3b2f') }),
-  danger: look({ pic: 'ring', way: 'flat', size: 1, k: 0.02, lift: 0.1, layer: 'now', color: on('#ff3b2f') }),
 
   // Air and ground ------------------------------------------------------------------------------
   dust: look({ pic: PUFFS, life: [0.3, 0.6], size: [0.1, 0.34], grow: 2.6, turn: TURN, spin: [-0.7, 0.7], k: [0.3, 1], drag: 5, fall: -0.4, fade: 0.15, alpha: 0.32, matte: 1, layer: 'back', lift: 0.35 }),
@@ -125,6 +124,5 @@ export const RIBBON = {
   heavySwing: ribbon({ style: 'blade', life: 0.12, alpha: 0.4 }),
   thrust: ribbon({ style: 'line', life: 0.09, width: [0.05, 0], alpha: 0.35 }),
   flight: ribbon({ style: 'line', life: 0.16, width: [0.05, 0], alpha: 0.3 }),
-  rocket: ribbon({ style: 'smoke', life: 0.6, width: [0.08, 0.36], alpha: 0.45, rise: 0.25 }),
   musket: ribbon({ style: 'line', life: 0.26, width: [0.035, 0], alpha: 0.8 }),
 };

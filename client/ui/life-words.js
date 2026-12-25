@@ -50,7 +50,6 @@ export function factsOf(what) {
   if (!w) return [];
   const kilos = ['Weighs', `${one(w.mass || 1.2)} kg`];
   if (w.kind === 'gun') return [['Rounds', w.ammo], ['Harm a shot', Math.round(w.dmg * w.fan.length)], ['Between shots', `${+w.cool.toFixed(2)} s`], kilos];
-  if (w.kind === 'bomb') return [['You get', w.ammo], ['Harm', w.dmg], ['Bursts over', `${one(w.blast)} m`], kilos];
   if (w.kind === 'saw') return [['Reach', `${one(w.reach[1])} m`], ['Harm a second', w.dmg], ['Fuel for', `${w.fuel} s`], kilos];
   return [['Reach', `${one(w.reach[1])} m`], ['Swing / stab', `${w.dmg} / ${w.stab}`], ['A blow takes', `${(w.windup + w.strike).toFixed(2)} s`], kilos];
 }
@@ -69,7 +68,7 @@ const PLACES = {
 };
 /** How somebody went down, to follow their name or "You". null if there is nothing special about it. */
 export const accident = (how) => PLACES[how] || null;
-const GONE = { bled: 'bled out', heart: 'stabbed through the heart', brain: 'hit in the head', cold: 'knocked out cold', cut: 'cut down', stab: 'stabbed', blunt: 'beaten', saw: 'cut down', thrown: 'hit by a thrown weapon', blast: 'blown up', punch: 'beaten', kick: 'kicked', butt: 'headbutted' };
+const GONE = { bled: 'bled out', heart: 'stabbed through the heart', brain: 'hit in the head', cold: 'knocked out cold', cut: 'cut down', stab: 'stabbed', blunt: 'beaten', saw: 'cut down', thrown: 'hit by a thrown weapon', punch: 'beaten', kick: 'kicked', butt: 'headbutted' };
 /** For the certificate. */
 export const causeOf = (how) => (how === 'left' ? 'Walked out while beaten' : GONE[how] ? `Finished: ${GONE[how]}` : 'Finished');
 

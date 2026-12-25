@@ -19,7 +19,7 @@ const HOLE = 1;
 const BRUISE = 2;
 const SPOT = 3;
 const STUMP = 4;
-const KINDS = { cut: CUT, saw: CUT, blast: CUT, train: CUT, stab: HOLE, shot: HOLE };
+const KINDS = { cut: CUT, saw: CUT, train: CUT, stab: HOLE, shot: HOLE };
 
 export class Paint {
   constructor(renderer, px = 512) {

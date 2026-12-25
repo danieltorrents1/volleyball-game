@@ -52,7 +52,7 @@ export function scalp(c, P, S, { front = 1.822, temple = 1.02, burns = 1.7, wide
   }));
   const from = c.pos.length / 3;
   c.grid(list, color, { closed: !open, name: 'hair', fine: 0.9, gloss: 0.25, fold: grooves(), paint: strands(light), top: top ? null : 'round', ...o });
-  relight({ pos: top ? c.pos : c.pos.slice(0, (from + ts.length * (cols.length + (open ? 0 : 1))) * 3), nor: c.nor }, from, cols.length + (open ? 0 : 1), { closed: !open });
+  relight(c, from, cols.length + (open ? 0 : 1), { closed: !open, rows: ts.length });
 }
 
 /**
@@ -86,7 +86,7 @@ export function beard(c, P, S, move, { long = 0.04, thick = 0.014, cheek = 0.5, 
     rows[0].push(jaw[0] * 0.66, jaw[1] + 0.004 - drop * 0.45, jaw[2] * 0.52);
   }
   const under = (p) => move(p, p[1] < M.y && Math.abs(p[0]) < M.w * 1.3 ? 1 : 0);
-  stirred(c, under, () => { const first = c.pos.length / 3; c.grid(rows, color, { name: 'beard', fine: 1.1, care: 1.6, gloss: 0.2, fold: grooves(70, 0.0018), paint: strands(light), ...o }); relight(c, first, cols.length); });
+  stirred(c, under, () => { const first = c.pos.length / 3; c.grid(rows, color, { name: 'beard', fine: 1.1, care: 3, gloss: 0.2, fold: grooves(70, 0.0018), paint: strands(light), ...o }); relight(c, first, cols.length); });
 }
 
 /** A moustache of two halves. up: how far its ends are lifted. */
@@ -98,7 +98,7 @@ export function moustache(c, P, S, move, { wide = 0.05, thick = 0.0135, drop = 0
         const p = S.on(s * wide * t, v);
         return [p[0], p[1], p[2] + r * 0.62 + 0.002, r, r * 0.85];
       };
-      c.sweep([at(0.0, thick * 0.74), at(0.3, thick), at(0.65, thick * 0.86), at(1, thick * 0.3)], color, { seg: 6, name: 'moustache', face: [0, 0, 1], fine: 1.1, care: 1.8, bare: true, paint: strands(light, { dir: 1, n: 130 }), ...o });
+      c.sweep([at(0.0, thick * 0.74), at(0.3, thick), at(0.65, thick * 0.86), at(1, thick * 0.3)], color, { seg: 6, name: 'moustache', face: [0, 0, 1], fine: 1.1, care: 4, bare: true, paint: strands(light, { dir: 1, n: 130 }), ...o });
     }
   });
 }

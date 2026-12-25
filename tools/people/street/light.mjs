@@ -6,9 +6,9 @@ import { cross, unit } from './cloth.mjs';
  * Works out the normals of a grid again that has just been drawn, without `hard` rows: it began at vertex `from`.
  *   cols    points per row, including the last one that lies on the first where the grid is closed
  *   closed  whether it is        cut   a row that has nothing to do with the next one (a mouth)
+ *   rows    how many, if more points follow that do not belong to the grid
  */
-export function relight(c, from, cols, { closed = false, cut = -1 } = {}) {
-  const rows = Math.floor((c.pos.length / 3 - from) / cols);
+export function relight(c, from, cols, { closed = false, cut = -1, rows = Math.floor((c.pos.length / 3 - from) / cols) } = {}) {
   const n = closed ? cols - 1 : cols;
   const at = (r, i) => { const o = (from + r * cols + (closed ? (i + n) % n : i)) * 3; return [c.pos[o], c.pos[o + 1], c.pos[o + 2]]; };
   /** The direction of a line through p from one neighbour to the other: the closer one counts for more. */
