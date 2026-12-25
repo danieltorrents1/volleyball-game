@@ -19,7 +19,7 @@ What each part is to become, word for word as the helpers got it: `docs/notes/or
 | part | order | what |
 |---|---|---|
 | **Roblox** | `port` | a command that writes a place file: a double click opens it in Studio, Play starts the fight |
-| | `assets` | research and plan: how our models, pictures, sounds and screens get there, and what can be done by command (`docs/ROBLOX-BUILD.md`) |
+| | `models` | the real people and weapons in that file, posed by `shared/figure.js` (step 3 of `docs/ROBLOX-BUILD.md`, which is the plan for everything after it) |
 | The streets | `feet`, then `eyes` | walking with the weapon in the coat; free camera, controls, signs for safe and road |
 | | `rules`, then `panels` | shops, jobs, bando, crews, word, talk (`shared/streets.js` and others); what their screens say (`shared/boards.js`) and the page's way of drawing it |
 | | `high`, `homes`, then `crowd` | drawing Camlock; passers-by, keepers, fox, onlookers at the Cage |
@@ -47,3 +47,4 @@ After that: `play` (somebody plays all of it hard and mends it).
 ## Onto your own PC
 1. Install Node 22 and Git. 2. `git clone -b claude/amazing-planck-f77q3c https://github.com/danieltorrents1/volleyball-game`
 3. In the folder: `node server.js`, or double-click `Play on Windows.bat`. 4. Open Claude Code there and say "read CLAUDE.md and docs/STATUS.md and go on".
+5. For Roblox: install Roblox Studio, log in, and let Claude Code into it (three clicks, `docs/ROBLOX-BUILD.md`, first section). From then on Claude can open the game in Studio, play it, take pictures of it and mend it by itself.

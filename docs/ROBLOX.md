@@ -29,7 +29,7 @@ This was tried with the Luau of Roblox outside of Roblox. **Nobody has run it in
 1. **Stand the fight up on the server.** Translated modules into a folder in `ReplicatedStorage` (with [Rojo](https://rojo.space) or by hand). A server script does what
    `shared/room.js` does: collects inputs, calls `match:step()` 60 times a second, sends `packSnapshot(...)` to everybody. Draw the eleven parts of a fighter as plain
    blocks first (sizes: `PARTS`), arenas and town as their boxes (`MAPS.town.boxes`: middle `c`, half sizes `h`, turn `q`).
-2. **Measure on a real server** (`MicroProfiler`, `debug.profilebegin`). Native Luau here: 0.8 ms a step with 2 fighters, 3.4 with 8, 6.2 with 16; 16 ms is all there is.
+2. **Measure on a real server** (`MicroProfiler`, `debug.profilebegin`). Native Luau on one core here: 0.5 ms a step with 2 fighters, 1.7 with 8, 3.6 with 16 (plain Luau twice that); 16 ms is all there is.
    Every module starts with `--!native`; it holds for server scripts, with at most 64,000 instructions a block and a million a script [1]. If it is too slow: fights
    far apart can run in Actors of their own [2], or fewer people.
 3. **Controls.** PC first: `UserInputService` with the mouse locked, as in `client/input/`. On phones follow each finger with `TouchStarted`, `TouchMoved`, `TouchEnded`:
