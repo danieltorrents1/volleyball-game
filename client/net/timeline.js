@@ -1,0 +1,322 @@
+// Turns the host's snapshots, which arrive unevenly, into one smooth picture per frame: the `view` that renderer,
+// sound, camera and controls share. It always shows the very recent past, just far enough back that the next
+// snapshot has nearly always arrived.
+import { DT, PART_COUNT, PHASE, clamp, wrapAngle } from '../../shared/constants.js';
+import { Ground, MAPS, PADS, padDelivery, padNext } from '../../shared/maps.js';
+import { FLAG, assemble } from '../../shared/protocol.js';
+import { WEAPONS, WEAPON_LIST } from '../../shared/weapons.js';
+
+const STEP = DT * 1000;
+const KEEP = 60; // snapshots
+const LONGEST = 160; // ms: never show anything older than this
+const SPARE = 3; // ms on top of what the network seems to need
+const PACE = 0.82; // metres between two footsteps
+const REACH = 1.35; // how far Grab reaches: the same as in shared/sim.js
+
+export class Timeline {
+  constructor() {
+    this.meId = -1;
+    this.serial = -1;
+    this.players = new Map(); // player id -> player, also those who have left
+    this.owners = new Map(); // body id -> player id
+    this.snaps = [];
+    this.queue = []; // events that have arrived but not happened yet
+    this.news = []; // what happens in this frame
+    this.actors = new Map();
+    this.loose = new Map();
+    this.bullets = new Map();
+    this.offset = null; // host time minus our clock, for the packets that travelled fastest
+    this.late = 0; // how much later than those the slow ones come, ms
+    this.gap = STEP; // time between snapshots
+    this.delay = STEP * 2;
+    this.at = -Infinity; // the host's time that is on the screen
+    this.newest = 0;
+    this.view = {
+      t: 0, time: 0, dt: 0, slow: 1, map: 'pub', phase: PHASE.LOBBY, clock: 0, arms: 'all', fogStart: Infinity, me: -1, ground: new Ground(MAPS.pub), fighters: [], items: [], shots: [], pads: [], tea: [], birds: [],
+    };
+  }
+
+  /** A new line, perhaps to a host that has started again: forget what time it was over there. */
+  reset() {
+    this.snaps.length = this.queue.length = 0;
+    this.offset = null;
+    this.newest = 0;
+    this.serial = -1;
+  }
+
+  /** The room has changed. Returns true when a new round has begun. */
+  setRoom(room, meId) {
+    this.meId = meId;
+    for (const p of room.players) this.players.set(p.id, p);
+    const { view } = this;
+    view.arms = room.arms;
+    view.fogStart = room.fogStart ?? Infinity;
+    if (room.serial === this.serial) return false;
+    this.serial = room.serial;
+    view.map = room.map;
+    view.ground = new Ground(MAPS[room.map]);
+    this.actors.clear();
+    this.loose.clear();
+    this.bullets.clear();
+    for (const list of ['fighters', 'items', 'shots', 'birds']) view[list].length = 0;
+    this.#stock(0, view.t = 0);
+    this.at = -Infinity;
+    return true;
+  }
+
+  /** A snapshot has come in at our time `now` (ms). */
+  add(s, now) {
+    if (s.tick <= this.newest && this.newest - s.tick < 600) return;
+    const steps = s.tick - this.newest;
+    this.newest = s.tick;
+    for (const f of s.fighters) this.owners.set(f.id, f.pid);
+    // The quickest packets show what time it is over there. Forget them slowly, because clocks drift.
+    const offset = s.tick * STEP - now;
+    if (this.offset === null || offset > this.offset || this.offset - offset > 400) {
+      this.offset = offset;
+      this.late = Math.min(this.late, 60);
+    } else {
+      this.late = Math.max(this.late * 0.994, this.offset - offset);
+      this.offset -= 0.01;
+    }
+    if (steps < 9) this.gap += (steps * STEP - this.gap) * 0.1;
+    this.snaps.push(s);
+    if (this.snaps.length > KEEP) this.snaps.shift();
+  }
+
+  /** Things that happened during the host's step number `tick`. */
+  tell(tick, events) {
+    for (const e of events) this.queue.push({ at: tick * STEP, e });
+  }
+
+  /** The player a body belongs to, as in the room's list. */
+  who(body) {
+    return this.players.get(this.owners.get(body)) || null;
+  }
+
+  /** Works out this frame. now: our clock in ms, dt: seconds since the last frame. */
+  frame(now, dt) {
+    const { view, news } = this;
+    news.length = 0;
+    view.time += dt;
+    const want = clamp(this.gap + this.late + SPARE, this.gap, LONGEST);
+    this.delay += (want - this.delay) * (want > this.delay ? 0.2 : 0.01);
+    const at = this.offset === null ? 0 : Math.max(this.at, now + this.offset - this.delay);
+    this.at = at;
+
+    const list = this.snaps;
+    let a = null;
+    let b = null;
+    for (const s of list) {
+      if (s.round !== this.serial) continue;
+      if (s.tick * STEP <= at || !a) a = s;
+      else {
+        b = s;
+        break;
+      }
+    }
+    while (this.queue.length && this.queue[0].at <= at + 0.5) news.push(this.queue.shift().e);
+    if (!a) {
+      view.dt = dt;
+      return view;
+    }
+    while (list[0] !== a && list.length) list.shift();
+    const k = b ? clamp((at / STEP - a.tick) / (b.tick - a.tick), 0, 1) : 0;
+    this.#blend(a, b || a, k, dt);
+    return view;
+  }
+
+  #blend(a, b, k, dt) {
+    const { view } = this;
+    const span = Math.max(1, b.tick - a.tick) * DT;
+    view.slow = a.slow;
+    view.dt = Math.min(dt, 0.05) * a.slow;
+    view.t = a.t + (b.t - a.t) * k;
+    view.phase = a.phase;
+    view.clock = a.phase === b.phase ? a.clock + (b.clock - a.clock) * k : a.clock;
+    view.me = a.body;
+    view.ground.at(view.t, view.dt);
+
+    view.fighters.length = 0;
+    for (const fa of a.fighters) {
+      let v = this.actors.get(fa.id);
+      if (!v) this.actors.set(fa.id, (v = newActor(fa)));
+      this.#pose(v, fa, b.fighters.find((o) => o.id === fa.id) || fa, k, span);
+      view.fighters.push(v);
+    }
+    if (this.actors.size > view.fighters.length + 4) for (const id of this.actors.keys()) if (!a.fighters.some((f) => f.id === id)) this.actors.delete(id);
+    for (const v of view.fighters) this.#gaze(v);
+    this.#steps(dt);
+
+    const me = view.fighters.find((f) => f.me && f.alive);
+    let near = null;
+    let reach = REACH;
+    view.items.length = 0;
+    for (const ia of a.items) {
+      const ib = b.items.find((o) => o.id === ia.id) || ia;
+      let it = this.loose.get(ia.id);
+      if (!it) this.loose.set(ia.id, (it = { id: ia.id, w: 0, p: [0, 0, 0], q: [0, 0, 0, 1], flying: false, stuck: false, fuse: 0, near: false }));
+      mix3(ia.p, ib.p, k, it.p);
+      mixQ(ia.q, 0, ib.q, 0, k, it.q, 0);
+      Object.assign(it, { w: ia.w, flying: ia.flying, stuck: ia.stuck, fuse: ia.fuse, near: false });
+      view.items.push(it);
+      if (me && !it.flying && !it.fuse) {
+        const d = Math.hypot(it.p[0] - me.pos[6], (it.p[1] - me.pos[7]) * 0.4, it.p[2] - me.pos[8]);
+        if (d < reach) {
+          reach = d;
+          near = it;
+        }
+      }
+    }
+    if (near) near.near = true;
+    if (this.loose.size > a.items.length + 8) for (const id of this.loose.keys()) if (!a.items.some((i) => i.id === id)) this.loose.delete(id);
+
+    view.shots.length = 0;
+    for (const sa of a.shots) {
+      let s = this.bullets.get(sa.id);
+      if (!s) this.bullets.set(sa.id, (s = { id: sa.id, w: sa.w, p: [0, 0, 0], d: sa.d, v: sa.v, age: 0 }));
+      const sb = b.shots.find((o) => o.id === sa.id);
+      const far = sa.v * k * span * a.slow;
+      if (sb) mix3(sa.p, sb.p, k, s.p);
+      else for (let i = 0; i < 3; i++) s.p[i] = sa.p[i] + sa.d[i] * far; // about to hit something
+      s.d = sa.d;
+      s.age += view.dt;
+      view.shots.push(s);
+    }
+    if (this.bullets.size > a.shots.length + 20) for (const id of this.bullets.keys()) if (!a.shots.some((s) => s.id === id)) this.bullets.delete(id);
+
+    view.birds = a.birds.map((ba) => {
+      const bb = b.birds.find((o) => o.pid === ba.pid) || ba;
+      const p = this.players.get(ba.pid);
+      return { pid: ba.pid, color: colorOf(p), hat: p ? p.hat : 0, team: p ? p.team : -1, p: mix3(ba.p, bb.p, k, [0, 0, 0]), yaw: ba.yaw + wrapAngle(bb.yaw - ba.yaw) * k, air: ba.air, vel: [0, 1, 2].map((i) => (bb.p[i] - ba.p[i]) / span) };
+    });
+    this.#stock(a.stock, view.t);
+  }
+
+  #pose(v, fa, fb, k, span) {
+    const p = this.players.get(fa.pid);
+    if (p) Object.assign(v, { name: p.name, color: colorOf(p), hat: p.hat, skin: p.skin, team: p.team });
+    const { flags } = fa;
+    const has = (bit) => (flags & bit) !== 0;
+    for (let i = 0; i < 3; i++) v.vel[i] += ((fb.root[i] - fa.root[i]) / span - v.vel[i]) * 0.5;
+    mix3(fa.root, fb.root, k, ROOT);
+    for (let i = 0; i < PART_COUNT; i++) mixQ(fa.rot, i * 4, fb.rot, i * 4, k, v.rot, i * 4);
+    mixQ(fa.wq, 0, fb.wq, 0, k, v.wq, 0);
+    let cut = null;
+    if (fa.off) {
+      cut = CUT;
+      const later = fb.cut && fb.off === fa.off ? fb.cut : fa.cut;
+      for (let i = 0; i < cut.length; i++) cut[i] = fa.cut[i] + (later[i] - fa.cut[i]) * k;
+    }
+    const left = has(FLAG.LEFT);
+    assemble(v.pos, v.wp, { root: ROOT, rot: v.rot, off: fa.off, cut, left });
+    v.me = fa.pid === this.meId;
+    v.off = fa.off;
+    v.hurt = fa.hurt;
+    v.blood = fa.blood + (fb.blood - fa.blood) * k;
+    v.puff = fa.puff + (fb.puff - fa.puff) * k;
+    v.charge = fa.charge + (fb.charge - fa.charge) * k;
+    v.w = fa.w;
+    const weapon = WEAPON_LIST[fa.w];
+    v.ammo = weapon.ammo ? fa.ammo : 0;
+    v.fuel = weapon.fuel ? fa.ammo / 255 : 1;
+    v.hand = left ? -1 : 1;
+    v.alive = has(FLAG.ALIVE);
+    v.down = has(FLAG.DOWN);
+    v.stun = has(FLAG.STUN);
+    v.gliding = has(FLAG.GLIDE);
+    v.guard = has(FLAG.PARRY) ? 2 : has(FLAG.GUARD) || v.gliding ? 1 : 0;
+    v.strike = has(FLAG.STRIKE);
+    v.windup = has(FLAG.WINDUP);
+    v.heavy = has(FLAG.HEAVY);
+    v.dash = has(FLAG.DASH);
+    v.running = has(FLAG.RUNNING);
+    v.protect = has(FLAG.PROTECT);
+    v.frozen = has(FLAG.FROZEN);
+    v.air = has(FLAG.AIR);
+    v.fog = has(FLAG.FOG);
+    v.yaw = fa.yaw + wrapAngle(fb.yaw - fa.yaw) * k;
+    v.target = fa.target;
+    v.dead = v.alive ? 0 : v.dead + this.view.dt;
+  }
+
+  // Eyes on the one they are fighting, or straight ahead.
+  #gaze(v) {
+    const foe = v.target ? this.view.fighters.find((o) => o.pid === v.target && o.alive) : null;
+    if (foe) for (let i = 0; i < 3; i++) v.look[i] = foe.pos[i];
+    else {
+      v.look[0] = v.pos[6] + Math.sin(v.yaw) * 6;
+      v.look[1] = v.pos[7] + 0.6;
+      v.look[2] = v.pos[8] + Math.cos(v.yaw) * 6;
+    }
+  }
+
+  // Nobody sends footsteps over the network: whoever covers the ground on their feet makes them.
+  #steps(dt) {
+    for (const v of this.view.fighters) {
+      const speed = Math.hypot(v.vel[0], v.vel[2]);
+      if (!v.alive || v.down || v.air || speed < 1.1) {
+        v.walked = Math.min(v.walked, PACE * 0.6);
+        continue;
+      }
+      v.walked += speed * dt * this.view.slow;
+      if (v.walked < PACE) continue;
+      v.walked -= PACE;
+      this.news.push({ k: 'step', p: [v.pos[6], v.pos[7] - 0.9, v.pos[8]], f: v.id, v: speed });
+    }
+  }
+
+  // What stands on the pads follows from the timetable; the host only says whether it is still there.
+  #stock(bits, t) {
+    const { view } = this;
+    const { map } = view.ground;
+    map.pads.forEach((pad, i) => {
+      const now = bits & (1 << i) ? padDelivery(pad, t, view.arms) : null;
+      const next = padNext(pad, t, view.arms);
+      const v = (view.pads[i] ||= { p: [0, 0, 0], set: 'side', w: -1, next: -1, in: 0 });
+      view.ground.place(pad, v.p);
+      v.set = pad.set;
+      v.w = now ? WEAPONS[now.key].id : -1;
+      v.next = next ? WEAPONS[next.key].id : -1;
+      v.in = next ? next.in : 0;
+    });
+    view.pads.length = map.pads.length;
+    const { first, period } = PADS.tea;
+    map.tea.forEach((cup, i) => {
+      const v = (view.tea[i] ||= { p: [0, 0, 0], on: false, in: 0 });
+      view.ground.place(cup, v.p);
+      v.on = (bits & (64 << i)) !== 0;
+      v.in = t < first ? first - t : period - ((t - first) % period);
+    });
+    view.tea.length = map.tea.length;
+  }
+}
+
+const ROOT = [0, 0, 0];
+const CUT = new Float32Array(PART_COUNT * 3);
+
+/** On a team everybody wears its colour. */
+export const colorOf = (p) => (!p ? 0 : p.team >= 0 ? p.team : p.color);
+
+const newActor = (f) => ({
+  id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, puff: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], hand: 1, ammo: 0, fuel: 1,
+  alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, gliding: false, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, fog: false, vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0,
+});
+
+function mix3(a, b, k, out) {
+  for (let i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * k;
+  return out;
+}
+
+/** Between two rotations, the short way round. */
+function mixQ(a, i, b, j, k, out, o) {
+  const s = a[i] * b[j] + a[i + 1] * b[j + 1] + a[i + 2] * b[j + 2] + a[i + 3] * b[j + 3] < 0 ? -k : k;
+  let l = 0;
+  for (let n = 0; n < 4; n++) {
+    out[o + n] = a[i + n] * (1 - k) + b[j + n] * s;
+    l += out[o + n] * out[o + n];
+  }
+  l = 1 / Math.sqrt(l || 1);
+  for (let n = 0; n < 4; n++) out[o + n] *= l;
+}
+

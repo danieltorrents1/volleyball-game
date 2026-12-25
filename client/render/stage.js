@@ -14,6 +14,8 @@ const QUALITY = {
   low: { dpr: 1.15, shadow: 0, msaa: false },
 };
 
+const NO_SHIFT = [0, 0];
+
 export class Stage {
   constructor(canvas, { quality = 'high', gore = 'red', dpr = null } = {}) {
     this.q = QUALITY[quality] || QUALITY.high;
@@ -63,20 +65,38 @@ export class Stage {
     this.renderer.setPixelRatio(this.maxDpr * this.scale);
     this.renderer.setSize(this.w, this.h, false);
     this.camera.aspect = this.w / this.h;
-    this.camera.updateProjectionMatrix();
+    this.shiftX = null; // the lens has to be set again
+  }
+
+  has(key) {
+    return this.arenas.has(key);
+  }
+
+  /** Builds an arena ahead of time. Takes a second or so on a phone, and nothing else happens meanwhile. */
+  prepare(key) {
+    let a = this.arenas.get(key);
+    if (!a) {
+      a = { key, light: {}, ...ARENAS[key](this.kit, MAPS[key] || MAPS.pub, { quality: this.quality }) };
+      a.group.name = key;
+      this.arenas.set(key, a);
+    }
+    return a;
+  }
+
+  /** What comes out when somebody is hit: 'red', 'confetti' or 'off'. */
+  setGore(gore) {
+    if (gore === this.gore) return;
+    this.gore = gore;
+    this.fx.gore.mode = gore;
+    this.fx.gore.reset();
+    for (const v of this.views.values()) v.look = null; // dressed again in the next frame
   }
 
   /** Shows an arena by key, building it the first time. 'studio' is a plain floor for the bench. */
   setMap(key) {
     if (this.arena?.key === key) return this.arena;
     if (this.arena) this.scene.remove(this.arena.group);
-    let a = this.arenas.get(key);
-    if (!a) {
-      const build = ARENAS[key];
-      a = { key, light: {}, ...build(this.kit, MAPS[key] || MAPS.pub, { quality: this.quality }) };
-      a.group.name = key;
-      this.arenas.set(key, a);
-    }
+    const a = this.prepare(key);
     this.arena = a;
     this.scene.add(a.group);
     const L = a.light;
@@ -124,7 +144,7 @@ export class Stage {
     return slot.obj;
   }
 
-  /** Draws one frame. cam = {p: [x,y,z], look: [x,y,z], fov, roll}. */
+  /** Draws one frame. cam = {p: [x,y,z], look: [x,y,z], fov, roll, shift: [x, y]}. */
   draw(view, cam) {
     const { camera, scene } = this;
     if (view.map) this.setMap(view.map);
@@ -136,9 +156,16 @@ export class Stage {
     camera.position.y += shake.y;
     camera.position.z += shake.z;
     if (cam.roll || shake.roll) camera.rotateZ((cam.roll || 0) + shake.roll);
-    if (cam.fov && camera.fov !== cam.fov) {
-      camera.fov = cam.fov;
+    const [sx, sy] = cam.shift || NO_SHIFT;
+    if ((cam.fov && camera.fov !== cam.fov) || this.shiftX !== sx || this.shiftY !== sy) {
+      camera.fov = cam.fov || camera.fov;
       camera.updateProjectionMatrix();
+      // Slides the finished picture, as a view camera does: 1 = half a screen to the right or up.
+      camera.projectionMatrix.elements[8] = -sx;
+      camera.projectionMatrix.elements[9] = -sy;
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      this.shiftX = sx;
+      this.shiftY = sy;
     }
     // World units per pixel at one metre, for outline widths.
     this.kit.pixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / (this.h * Math.max(1, this.maxDpr * this.scale * 0.75));

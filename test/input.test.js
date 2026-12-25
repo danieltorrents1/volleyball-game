@@ -1,0 +1,118 @@
+// Fingers: what counts as a cut, a stab, a wind-up, and where on the enemy it lands.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cutLine, level, onScreen, onSheet, stabPoint } from '../client/input/aim.js';
+import { Strokes } from '../client/input/strokes.js';
+
+/** Moves a finger along points [x, y, t], with a sample every 8 ms in between. */
+function trace(s, points, { lift = true } = {}) {
+  let [x, y, t] = points[0];
+  s.start(x, y, t);
+  for (const [x1, y1, t1] of points.slice(1)) {
+    const n = Math.max(1, Math.round((t1 - t) / 8));
+    for (let i = 1; i <= n; i++) {
+      const k = i / n;
+      if (x1 !== x || y1 !== y) s.move(x + (x1 - x) * k, y + (y1 - y) * k, t + (t1 - t) * k);
+      s.tick(t + (t1 - t) * k);
+    }
+    [x, y, t] = [x1, y1, t1];
+  }
+  if (lift) s.end(x, y, t + 1);
+  return s.take();
+}
+
+const angle = ({ a, b }) => (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+
+test('a swipe is one cut along its line, and it does not wait for the finger to lift', () => {
+  const s = new Strokes();
+  s.start(500, 200, 0);
+  let at = null;
+  for (let i = 1; i <= 20 && at === null; i++) {
+    s.move(500 - i * 12, 200 + i * 3, i * 8);
+    if (s.done.length) at = i * 8;
+  }
+  assert.ok(at <= 40, `known after ${at} ms`);
+  const [g] = s.take();
+  assert.equal(g.kind, 'slash');
+  assert.ok(Math.abs(angle(g) - 166) < 2, `${angle(g)}`);
+  for (let i = 5; i <= 20; i++) s.move(500 - i * 12, 200 + i * 3, i * 8);
+  s.end(260, 260, 170);
+  assert.deepEqual(s.take(), [], 'the rest of the same swipe is not another one');
+});
+
+test('a tap is a stab, also with an unsteady thumb; a short flick is still a cut', () => {
+  assert.deepEqual(trace(new Strokes(), [[400, 200, 0], [406, 203, 90]]).map((g) => g.kind), ['tap']);
+  assert.deepEqual(trace(new Strokes(), [[400, 200, 0], [430, 205, 60]]).map((g) => g.kind), ['slash']);
+});
+
+test('hold winds up; then a swipe or letting go strikes', () => {
+  const s = new Strokes();
+  s.start(400, 200, 0);
+  for (let t = 0; t < 700; t += 16) s.tick(t);
+  assert.ok(s.holding);
+  for (let i = 1; i <= 6; i++) s.move(400 + i * 14, 200, 700 + i * 8);
+  assert.equal(s.take()[0].kind, 'slash');
+  assert.ok(!s.holding, 'the blow is on its way');
+  const [g] = trace(new Strokes(), [[400, 200, 0], [402, 201, 700]]);
+  assert.deepEqual(g, { kind: 'tap', a: [402, 201] });
+});
+
+test('there and back again without lifting is two cuts', () => {
+  const got = trace(new Strokes(), [[600, 200, 0], [440, 200, 110], [600, 240, 230]]);
+  assert.deepEqual(got.map((g) => g.kind), ['slash', 'slash']);
+  assert.ok(Math.abs(Math.abs(angle(got[0])) - 180) < 3 && Math.abs(angle(got[1]) - 14) < 8, got.map(angle).join());
+});
+
+test('a curved swipe goes the way it ended up going, and a finger that rests after a cut winds up again', () => {
+  const [g] = trace(new Strokes(), [[600, 200, 0], [590, 215, 40], [500, 215, 100]]);
+  assert.ok(Math.abs(Math.abs(angle(g)) - 180) < 32, `${angle(g)}`);
+  const s = new Strokes();
+  trace(s, [[600, 200, 0], [480, 200, 90], [480, 200, 400]], { lift: false });
+  assert.ok(s.holding);
+});
+
+const cam = (() => {
+  // Looking level along +z from 3 m away.
+  return { p: [0, 1, -3], right: [-1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], tan: Math.tan((25 * Math.PI) / 180) };
+})();
+const size = { w: 844, h: 390 };
+
+test('screen and sheet agree with each other, also when the camera looks down', () => {
+  const tilt = 0.2;
+  const tilted = { ...cam, p: [0, 1.8, -3], up: [0, Math.cos(tilt), Math.sin(tilt)], forward: [0, -Math.sin(tilt), Math.cos(tilt)] };
+  for (const c of [cam, tilted]) {
+    for (const [x, y] of [[0, 0], [0.4, 0.55], [-0.3, -0.7]]) {
+      const { r } = level(0);
+      const [px, py] = onScreen([r[0] * x, 0.95 + y, 0], c, size);
+      const got = onSheet(px, py, c, size, 0, [0, 0.95, 0]);
+      assert.ok(Math.hypot(got[0] - x, got[1] - y) < 1e-6, `${got} for ${x},${y}`);
+    }
+  }
+  const [px] = onScreen([-0.4, 1, 0], cam, size);
+  assert.ok(px > 422, 'their left arm is on our right');
+});
+
+test('cuts keep their height and angle, and those that miss are brought back to the body', () => {
+  const near = (v, w) => assert.ok(Math.abs(v - w) < 0.02, `${v} is not ${w}`);
+  let c = cutLine([0.5, 0.2], [-0.3, 0.2]);
+  near(c.ay, 0.2);
+  near(c.by, 0.2);
+  assert.ok(c.ax > 0.4 && c.bx < -0.4);
+  c = cutLine([1.4, 0.2], [0.9, 0.2]); // in the empty air on the right
+  near((c.ax + c.bx) / 2, 0);
+  c = cutLine([0.4, 1.8], [-0.4, 1.8]); // over their head
+  assert.ok(c.ay <= 0.75 && c.ay > 0.6, `${c.ay}`);
+  c = cutLine([0.4, 0.62], [-0.4, 0.5]); // nearly the throat
+  near((c.ay + c.by) / 2, 0.555);
+  c = cutLine([0.8, 0.9], [0.8, -0.3]); // straight down beside them
+  assert.ok(Math.abs(c.ax) <= 0.25 && c.ay > c.by);
+  c = cutLine([-0.6, 0.8], [0.6, -0.4]); // from the shoulder to the hip
+  near((c.by - c.ay) / (c.bx - c.ax), -1);
+  c = cutLine([0.5, -0.9], [-0.5, -0.9]);
+  assert.ok(c.ay >= -0.36, 'not into the floor');
+});
+
+test('a tap beside them hits them, a tap far away does not', () => {
+  assert.deepEqual(stabPoint([0.5, 0.1]), [0.24, 0.1]);
+  assert.deepEqual(stabPoint([1.5, 0.1]), [1.5, 0.1]);
+});
