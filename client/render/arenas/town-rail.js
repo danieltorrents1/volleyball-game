@@ -75,10 +75,12 @@ function viaduct(f, s, x0, x1, town, detail) {
     // The wall between two arches, down to where they begin.
     const c = curve(a.x0, a.x1, n);
     sheet(f, c.map(([x, y]) => [x, y, FRONT]), c.map(([x]) => [x, LOW, FRONT]), BRICK, { mat: 'brick' });
-    // A ring of bricks set on edge, standing out a little.
+    // A ring of bricks set on edge, standing out a little: far away nearly flat, because there it has no edges to close the slit behind it.
+    const far = f.least > 0.15;
     const ring = curve(a.x0, a.x1, n, 0.42);
-    sheet(f, c.map(([x, y]) => [x, y, FRONT + 0.05]), ring.map(([x, y]) => [x, y, FRONT + 0.05]), '#9c5a42', { mat: 'brick' });
-    if (!(f.least > 0.15)) { // its edges: a hand wide, and dark
+    const out = FRONT + (far ? 0.015 : 0.05);
+    sheet(f, c.map(([x, y]) => [x, y, out]), ring.map(([x, y]) => [x, y, out]), '#9c5a42', { mat: 'brick' });
+    if (!far) { // its edges: a hand wide, and dark
       sheet(f, ring.map(([x, y]) => [x, y, FRONT + 0.05]), ring.map(([x, y]) => [x, y, FRONT]), SOOT, { mat: 'brick' });
       sheet(f, c.map(([x, y]) => [x, y, FRONT]), c.map(([x, y]) => [x, y, FRONT + 0.05]), '#7a4636', { mat: 'brick' });
     }
