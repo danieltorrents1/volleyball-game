@@ -51,7 +51,8 @@ export function gate(f, x, sign) {
     f.group([x + s * 0.41, -0.24, -5.6], [0, s * HALF_PI, 0], () => f.decal('leak', { w: 0.6, h: 0.5, glow: 0.2 }));
   }
   // The plank: boards across, both edges painted white so that one sees them in the dark.
-  for (let i = 0; i < 16; i++) block(f, a, b, 0, 0.055, Z0 + i * 0.5 + 0.01, Z0 + i * 0.5 + 0.49, ['#7a6a52', '#6a5a46', '#84735a'][(i * 5) % 3], { mat: 'wood', wet: 0.4 });
+  const n = f.least > 0.1 ? 4 : 16;
+  for (let i = 0; i < n; i++) block(f, a, b, 0, 0.055, Z0 + (i * 8) / n + 0.01, Z0 + ((i + 1) * 8) / n - 0.01, ['#7a6a52', '#6a5a46', '#84735a'][(i * 5) % 3], { mat: 'wood', wet: 0.4 });
   for (const s of [-1, 1]) block(f, x + s * 0.4 - 0.03 * (s + 1), x + s * 0.4 + 0.03 * (1 - s), 0.05, 0.06, Z0, Z1, '#e4e0d2', { mat: 'paint' });
   // The rail stands outside the plank, over the water.
   const r = b + 0.05;

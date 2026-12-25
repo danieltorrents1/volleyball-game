@@ -1,6 +1,7 @@
 // Camlock, what moves on the railway and under it: the train to Nowhere Central, and the sparks of the grinder in Arch 4.
 // Both are pure functions of the town's clock, so that everybody sees the same.
 import { Batch, THREE } from '../kit.js';
+import { coarse, levelOf } from './town-high-levels.js';
 
 const HALF_PI = Math.PI / 2;
 /** Middle of the two tracks. */
@@ -26,6 +27,7 @@ function coach(f) {
 /** Adds the train; returns a function that puts it where it is at t. Every other one goes the other way, on the other track. */
 export function train(town, atlas, end) {
   const f = town.flat(atlas);
+  if (!levelOf(town).detail) coarse(f, 0.2);
   coach(f);
   const one = f.bake((x, y, z, nx, ny, nz, out) => { out[0] = 0.8; out[1] = 0.72; out[2] = 0.7; return out; }, 0.3).mesh(town.kit, { cast: false });
   const mesh = new THREE.InstancedMesh(one.geometry, town.kit.surface({ map: atlas.texture, use: 'many' }), COACHES);

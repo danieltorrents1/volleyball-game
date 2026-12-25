@@ -2,9 +2,9 @@
 // studio, two walls for the crews to paint), three are open: Big Kev's gym, Arch 4 Repairs, Kicks and Mortar.
 import { ARCHES } from '../../../shared/town.js';
 import { shade } from '../kit.js';
-import { car } from './town-high-street.js';
+import { car } from './town-high-motors.js';
 import { recess } from './town-high-house.js';
-import { bead, ring } from './town-high-shapes.js';
+import { bead } from './town-high-shapes.js';
 import { BACK, FRONT, LOW, SPRING, curve, sheet } from './town-rail-shape.js';
 
 const HALF_PI = Math.PI / 2;

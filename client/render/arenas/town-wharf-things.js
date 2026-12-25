@@ -58,17 +58,23 @@ export function crane(f, town) {
   const [X, Z, R] = [40.6, -12.2, 0.55];
   const IRON = '#c8862c'; // yellow once
   const RUSTY = '#7a4a2c';
+  // One steers by the crane: from afar it has fewer and simpler struts, but it is there.
+  const far = f.least > 0.2;
+  const bar = far ? { keep: true, seg: 3 } : {};
   f.group([X, 0, Z], null, () => {
     block(f, -0.6, 0.6, 0, 0.5, -0.6, 0.6, TONE.stone);
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * R, b * R]);
-    for (const [a, b] of corners) block(f, a - 0.05, a + 0.05, 0.5, 6, b - 0.05, b + 0.05, IRON, { mat: 'paint' });
+    for (const [a, b] of corners) {
+      if (far) strut(f, [a, 0.5, b], [a, 6, b], 0.06, IRON, { mat: 'paint', ...bar });
+      else block(f, a - 0.05, a + 0.05, 0.5, 6, b - 0.05, b + 0.05, IRON, { mat: 'paint' });
+    }
     const n = 5;
     for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) {
       const [p, q] = [corners[k], corners[(k + 1) % 4]];
       const [y0, y1] = [0.5 + (i * 5.5) / n, 0.5 + ((i + 1) * 5.5) / n];
       const [a, b] = (i + k) % 2 ? [p, q] : [q, p];
-      strut(f, [a[0], y0, a[1]], [b[0], y1, b[1]], 0.028, i % 2 ? RUSTY : IRON, { mat: 'rust', seg: 4 });
-      strut(f, [p[0], y1, p[1]], [q[0], y1, q[1]], 0.028, IRON, { mat: 'paint', seg: 4 });
+      strut(f, [a[0], y0, a[1]], [b[0], y1, b[1]], 0.028, i % 2 ? RUSTY : IRON, { mat: 'rust', seg: 4, ...bar });
+      if (!far) strut(f, [p[0], y1, p[1]], [q[0], y1, q[1]], 0.028, IRON, { mat: 'paint', seg: 4 });
     }
     for (let i = 0; i < 12; i++) f.box(0.36, 0.03, 0.03, TONE.steel, { mat: 'metal', p: [-0.6, 0.8 + i * 0.44, 0], r: [0, HALF_PI, 0], bevel: 0 });
     // The cabin, with curtains and a pot plant.
@@ -83,21 +89,21 @@ export function crane(f, town) {
     // The jib leans out over the water; a weight of stone behind it keeps the peace.
     const [foot, tip] = [[0, 7.9, 0.3], [0, 11.6, 9]];
     const at = (u, dx, dy) => [dx * (1 - 0.55 * u), foot[1] + (tip[1] - foot[1]) * u + dy * (1 - 0.6 * u), foot[2] + (tip[2] - foot[2]) * u];
-    for (const [dx, dy] of [[-0.34, 0], [0.34, 0], [0, 0.55]]) strut(f, at(0, dx, dy), at(1, dx, dy), 0.05, IRON, { mat: 'paint', seg: 4 });
+    for (const [dx, dy] of [[-0.34, 0], [0.34, 0], [0, 0.55]]) strut(f, at(0, dx, dy), at(1, dx, dy), 0.05, IRON, { mat: 'paint', seg: 4, ...bar });
     for (let i = 0; i < 8; i++) {
       const [u, v] = [i / 8, (i + 1) / 8];
-      for (const s of [-1, 1]) strut(f, at(i % 2 ? u : v, s * 0.34, 0), at(i % 2 ? v : u, 0, 0.55), 0.024, RUSTY, { mat: 'rust', seg: 3 });
-      strut(f, at(u, i % 2 ? 0.34 : -0.34, 0), at(v, i % 2 ? -0.34 : 0.34, 0), 0.024, RUSTY, { mat: 'rust', seg: 3 });
+      for (const s of [-1, 1]) strut(f, at(i % 2 ? u : v, s * 0.34, 0), at(i % 2 ? v : u, 0, 0.55), 0.024, RUSTY, { mat: 'rust', seg: 3, ...bar });
+      if (!far) strut(f, at(u, i % 2 ? 0.34 : -0.34, 0), at(v, i % 2 ? -0.34 : 0.34, 0), 0.024, RUSTY, { mat: 'rust', seg: 3 });
     }
     block(f, -0.5, 0.5, 7.9, 8.9, -2.4, -1.3, '#6a665e', { mat: 'concrete' });
     for (const s of [-1, 1]) {
-      strut(f, [s * 0.4, 8, -1.8], [s * 0.3, 8, 0.4], 0.05, IRON, { mat: 'paint', seg: 4 });
-      strut(f, [s * 0.4, 8.9, -1.6], [0, 10.4, -0.2], 0.03, IRON, { mat: 'paint', seg: 4 });
+      strut(f, [s * 0.4, 8, -1.8], [s * 0.3, 8, 0.4], 0.05, IRON, { mat: 'paint', seg: 4, ...bar });
+      strut(f, [s * 0.4, 8.9, -1.6], [0, 10.4, -0.2], 0.03, IRON, { mat: 'paint', seg: 4, ...bar });
     }
-    strut(f, [0, 8, 0], [0, 10.4, -0.2], 0.06, IRON, { mat: 'paint', seg: 4 });
+    strut(f, [0, 8, 0], [0, 10.4, -0.2], 0.06, IRON, { mat: 'paint', seg: 4, ...bar });
     strut(f, [0, 10.4, -0.2], tip, 0.018, TONE.rubber, { seg: 3 });
     // On the hook since the winter of the flood.
-    strut(f, tip, [0, 5.5, 9], 0.016, TONE.rubber, { seg: 3 });
+    strut(f, tip, [0, 5.5, 9], 0.016, TONE.rubber, { seg: 3, ...bar });
     f.torus(0.12, 0.035, TONE.steel, { mat: 'metal', p: [0, 5.4, 9], seg: 8, tseg: 4 });
     f.group([0, 4.1, 9], [0, 0.5, 0.12], () => {
       for (const s of [-1, 1]) for (const t of [-1, 1]) strut(f, [s * 1.1, 0.24, t * 0.42], [0, 1.24, 0], 0.014, '#d8cba0', { seg: 3 });

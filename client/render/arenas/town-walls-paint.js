@@ -1,7 +1,7 @@
 // How the walls of Camlock are painted: rollers, spray cans and fat letters, and the mural of whoever holds a wall. In centimetres, on
 // 400 x 240 of them. Nothing here looks like the sign of a real crew.
 import { blend, seeded, shade } from '../kit.js';
-import { INK, NARROW, ROUND, TAU, disc, fade, glowing, line, oval, poly, rect, round, shape, words } from './town-homes-brush.js';
+import { INK, NARROW, ROUND, TAU, disc, fade, glowing, line, poly, rect, round, shape, words } from './town-homes-brush.js';
 
 export const CREAM = '#f6eedb';
 
@@ -118,9 +118,12 @@ function flat(img, color) {
   return s;
 }
 
-/** Turns a photograph into paint: few tones, strong colours. */
+/** Turns a photograph into paint: few tones, plain colours, none of them brighter than what comes out of a can. */
 function stencil(img) {
-  const [s, c] = sheet(img.width, img.height, 1);
+  const s = document.createElement('canvas');
+  s.width = img.width;
+  s.height = img.height;
+  const c = s.getContext('2d', { willReadFrequently: true });
   c.drawImage(img, 0, 0);
   const d = c.getImageData(0, 0, img.width, img.height);
   const p = d.data;
@@ -132,11 +135,11 @@ function stencil(img) {
     const step = Math.floor(x);
     const e = x - step;
     const tone = (step + (e < 0.42 ? 0 : e > 0.58 ? 1 : (e - 0.42) / 0.16)) / 5;
-    const k = (0.1 + 0.95 * tone) / Math.max(0.04, l);
-    for (let j = 0; j < 3; j++) {
-      const own = p[i + j] / 255;
-      p[i + j] = Math.max(0, Math.min(255, 255 * (l + (own - l) * 1.35) * k));
-    }
+    const k = Math.min(1.35, (0.09 + 0.86 * tone) / Math.max(0.04, l));
+    // A colour as pure as that of a screen looks like a lamp on a wall: those lose the most.
+    const [most, least] = [Math.max(p[i], p[i + 1], p[i + 2]) / 255, Math.min(p[i], p[i + 1], p[i + 2]) / 255];
+    const own = 1.12 - 0.42 * Math.max(0, most - least - 0.45);
+    for (let j = 0; j < 3; j++) p[i + j] = Math.max(0, Math.min(236, 255 * (l + (p[i + j] / 255 - l) * own) * k));
   }
   c.putImageData(d, 0, 0);
   return s;
@@ -155,8 +158,9 @@ const dark = (hex) => blend(shade(hex, 0.32), '#14122c', 0.55);
 /**
  * The mural of whoever holds the wall: their face, as large as the wall is high, and the name in the colour of the crew.
  * lines: one or two of them; small: what is written above, sign: who did it; face: a canvas with their portrait, or null.
+ * It stops (`yield`) after each part of the work, so that nobody has to wait for the whole of it: see town-walls.js.
  */
-export function mural(c, w, h, { lines, small, sign, color, face, seed = 1 }) {
+export function* mural(c, w, h, { lines, small, sign, color, face, seed = 1 }) {
   const rnd = seeded(seed * 7 + 3);
   const night = dark(color);
   rolled(c, w, h, [blend(night, '#000000', 0.1), night, blend(night, color, 0.22)], seed + 2);
@@ -170,8 +174,9 @@ export function mural(c, w, h, { lines, small, sign, color, face, seed = 1 }) {
     disc(c, x, y, r, i % 3 ? `${CREAM}66` : `${color}aa`);
   }
   c.restore();
+  yield;
   // A sun of the crew's colour behind the head, with an edge that was sprayed twice.
-  disc(c, fx, fy, fr + 5, `${CREAM}`);
+  disc(c, fx, fy, fr + 5, CREAM);
   disc(c, fx, fy, fr, color);
   c.save();
   c.beginPath();
@@ -180,27 +185,36 @@ export function mural(c, w, h, { lines, small, sign, color, face, seed = 1 }) {
   rays(c, fx, fy, fr, 11, shade(color, 0.86), 0.4);
   spray(c, fx - 30, fy - 45, 90, 'rgba(255,255,255,0.4)', 'rgba(255,255,255,0)');
   c.restore();
+  yield;
   if (face) {
-    const size = 226;
-    const [x, y] = [fx - size / 2 + 2, h - 5 - size];
+    const size = 232;
+    const [x, y] = [fx - size / 2 + 2, h - 1 - size];
     const rim = flat(face, CREAM);
+    const paint = stencil(face);
+    yield;
+    // Down to where the roller stopped, and no further: the bust is cut off by the edge of the wall, not by one of its own.
+    c.save();
+    c.beginPath();
+    c.rect(4, 0, w, h - 6);
+    c.clip();
     for (let i = 0; i < 16; i++) c.drawImage(rim, x + Math.cos((i / 16) * TAU) * 4.5, y + Math.sin((i / 16) * TAU) * 4.5, size, size);
-    c.drawImage(stencil(face), x, y, size, size);
+    c.drawImage(paint, x, y, size, size);
+    c.restore();
+    yield;
   }
-  // The lower edge of the wall goes over all of it.
   const box = [178, 0, 214, 0];
   const two = lines.length > 1;
   if (small) words(c, small, 285, two ? 30 : 46, 190, two ? 17 : 20, CREAM, { font: NARROW, lean: 0.12 });
   const run = [];
-  lines.forEach((text, i) => {
+  for (let i = 0; i < lines.length; i++) {
     box[1] = two ? 50 + i * 82 : 82;
     box[3] = two ? 64 : 84;
-    run.push(...fat(c, text.toUpperCase(), [...box], color, { side: blend(night, '#000000', 0.35), seed: seed + i * 5, block: 6 }));
-  });
+    run.push(...fat(c, lines[i].toUpperCase(), [...box], color, { side: blend(night, '#000000', 0.35), seed: seed + i * 5, block: 6 }));
+    yield;
+  }
   drips(c, run.filter((_, i) => i % 2 === seed % 2).slice(0, 7).map(([x, y]) => [x, y, 7 + rnd() * 26, 1.1 + rnd() * 1.1]), shade(color, 0.86));
   if (sign) words(c, sign, 318, 219, 130, 9.5, CREAM, { font: ROUND, lean: 0.25 });
   // One stroke under it all, as one does at the end.
   shape(c, null, () => { c.moveTo(196, 214); c.bezierCurveTo(230, 203, 262, 209, 292, 204); }, 3.4, color);
   dust(c, w, h, [color, CREAM, shade(color, 0.6)], 130, seed + 21);
-  oval(c, 0, 0, 0, 0, null);
 }

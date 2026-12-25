@@ -221,6 +221,11 @@ export function makeTrolleys(town, atlas) {
   };
   show(null);
   mesh.computeBoundingSphere();
-  return { mesh, show };
+  /** Shows them all as soon as one of them is less than `far` metres away: this many entries for Town.pieces. */
+  const near = (far) => {
+    let any = false;
+    return SUNK.map(([x, z], i) => ({ at: { x, y: CANAL.bed, z }, r: 0, far, g: { set visible(v) { any = (i > 0 && any) || v; mesh.visible = any; } } }));
+  };
+  return { mesh, show, near };
 }
 export { bush };

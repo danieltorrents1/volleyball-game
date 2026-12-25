@@ -1,5 +1,20 @@
 // Camlock, near and far: big things are built twice by the same code, once in full and once without small parts and with few
 // corners, and only one of the two is in the picture. That halves what a look down the whole street costs.
+//
+// Measured, worst of 24 views, these three parts together: high 24 calls and 61,000 triangles, medium 23 and 40,000, low 18 and
+// 30,000 (allowed: 35 and 65,000, 27 and 45,000, 20 and 30,000, which is half of what the whole town may cost).
+//
+// The way of the High Street, the railway and the ground to Roblox (tools/roblox/scenery.mjs takes them as they are on `high`):
+// - Groups: what stands still is merged there by stuff and by picture and cut into meshes of at most 20,000 triangles. The pieces
+//   made here are for the page only. Far versions join the scene with the first picture, so an exporter finds everything once.
+// - Pictures: one canvas of six sheets of 1024 px (town-high-paint.js says what is on which); no picture crosses the edge of a
+//   sheet, and `map.userData.sheet` is their size. Everything else is plain stuff in its own colour: MaterialVariants.
+// - `paint` (sharedPaint) is the only see-through mesh: lettering, bills, ivy, shutter art and the pools of light on the road.
+// - Meshes with a name of their own move: `doner` turns, `clock` is told the time, `train` drives along x, `sparks` fly (a
+//   ParticleEmitter there). The code that moves them is in town-high.js, town-high-station.js and town-rail-train.js.
+// - Light: lamplight is baked into the colours of the corners and comes along. Halos exist only as a shader: there a small
+//   neon part and, for the few worth it, a PointLight at the points of `lamps()`; `tired` ones flicker. Wet ground mirrors the
+//   sky here by its roughness, which Roblox can do as well.
 import { THREE } from '../kit.js';
 import { Flat } from './estate-flat.js';
 import { bead } from './town-high-shapes.js';
@@ -93,27 +108,43 @@ const half = (east, at) => ({ at: { x: east ? VAST : -VAST, y: 0, z: 0 }, r: 0, 
 
 /** detail: how much of its ornaments a thing gets near by; rough: from what size on they count even there; metres: how near that is; least: the same as rough for the far version. */
 export const LEVELS = {
-  high: { detail: 2, rough: 0, metres: 15, least: 0.2 },
+  high: { detail: 2, rough: 0, metres: 10, least: 0.2 },
   medium: { detail: 1, rough: 0.05, metres: 8, least: 0.26 },
   low: { detail: 0, rough: 0.09, metres: 3, least: 0.34 },
 };
 export const levelOf = (town) => LEVELS[town.quality] || LEVELS.high;
 const DARK = { halo() {} };
 
+const films = new WeakMap();
+const SHARERS = 3; // town-ground.js, town-high.js, town-rail.js
+/**
+ * Everything see-through of the ground, the street and the railway: lettering, bills, panes, the lamps' light on the road. It
+ * all comes from the same pictures, so it is one mesh. Whoever has drawn his part into `paint` says done(); the last one makes it.
+ */
+export function sharedPaint(town, atlas) {
+  if (!films.has(town)) films.set(town, { flat: town.flat(atlas), left: SHARERS });
+  const film = films.get(town);
+  const done = () => { if (--film.left === 0) town.piece(film.flat, { fill: 0.1 }).name = 'paint'; };
+  return { paint: film.flat.glass, done };
+}
+
 /**
  * Builds a piece of scenery twice and lets the distance decide which one shows: draw(flat, detail, near, town) is called for
- * both; the far one gets a town that takes no halos, because there is only one set of them. wall: its boxes sit on walls.
+ * both; the far one gets a town that takes no halos, because there is only one set of them. paint: a flat for everything
+ * see-through (see `sharedPaint`). It never changes with the distance: a mural that comes and goes is the first thing one
+ * would notice. wall: its boxes sit on walls.
  * east, at: see `swap`. The rest is for Town.piece.
  */
-export function twice(town, atlas, name, draw, { wall = false, east = null, at = 0, metres = 0, ...o } = {}) {
+export function twice(town, atlas, name, draw, { paint, wall = false, east = null, at = 0, metres = 0, ...o } = {}) {
   const level = levelOf(town);
   const make = (near) => {
     const f = town.flat(atlas);
+    f.glass = near ? paint : town.flat(atlas);
     if (wall) onWall(f);
     const size = near ? level.rough : level.least;
-    if (size) for (const g of [f, f.glass]) coarse(g, size);
+    if (size) coarse(f, size);
     draw(f, near ? level.detail : 0, near, near ? town : DARK);
-    if (!near) f.glass = null; // glass and paint would cost a second mesh, and nobody sees them from there
+    f.glass = null;
     const g = town.piece(f, { fill: 0.12, ...o });
     g.name = near ? name : `${name} far`;
     return g;

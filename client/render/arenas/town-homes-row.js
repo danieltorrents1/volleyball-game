@@ -3,8 +3,10 @@
 // the street, with z = 0 where its box in shared/town.js ends. Its real front stands 60 cm further back, behind a low wall.
 import { BANDOS, HOUSES } from '../../../shared/town.js';
 import { blend, shade } from '../kit.js';
+import { eastEnd } from './town-homes-ends.js';
+import { both, either, flatFor } from './town-homes-far.js';
 import { number } from './town-homes-windows.js';
-import { BRICK, HALF_PI, MADE_OF, Slots, TONE, bin, block, bush, dish, facets, lump, pot, strut, wall, withLamps } from './town-homes-tools.js';
+import { BRICK, HALF_PI, Slots, TONE, bin, block, bush, dish, facets, lump, pot, strut, wall, withLamps } from './town-homes-tools.js';
 
 const W = 5;
 const BACK = -0.6; // the front wall
@@ -331,12 +333,12 @@ function rows() {
 
 export const rowLamps = () => rows().flatMap((r) => r.houses.filter((h) => h.lived).flatMap((h) => lampsOf(h, 3)));
 
-export function buildRow(town, atlas) {
+/** lane(f, leaves) draws what stands behind the shops on the way here. */
+export function buildRow(town, atlas, lane) {
   const stages = new Map(BANDOS.map((b, i) => [b.n, i]));
   const now = BANDOS.map(() => 0);
-  const flat = () => town.flat(atlas, MADE_OF);
-  const sides = rows().map((r) => {
-    const f = flat();
+  const sides = rows();
+  const side = (r, f, to, leaves) => {
     const ridge = r.side ? 5.4 : 5.5;
     f.group(r.origin, [0, r.turn, 0], () => {
       terrace(f, r.houses, r.brick, r.depth, ridge);
@@ -359,37 +361,39 @@ export function buildRow(town, atlas) {
     if (!r.side) f.group([48, 0, zN], [0, Math.PI, 0], () => backs(f, r.houses, shade(r.brick, 0.94)));
     // The name of the street, at the corner where one comes in.
     f.group(r.origin, [0, r.turn, 0], () => f.picture('street', { p: [r.side ? W * 6 - 0.75 : 0.75, 2.72, BACK + 0.2 + 0.0], w: 1.15, h: 0.26 }));
-    town.piece(f);
+    eastEnd(f, to, leaves, !!r.side);
+    if (r.side) lane(f, leaves);
+  };
+  if (town.quality === 'low') both(town, atlas, 'row', (f, to, leaves) => sides.forEach((r) => side(r, f, to, leaves)), { wall: true });
+  else for (const r of sides) both(town, atlas, `row ${r.side ? 'south' : 'north'}`, (f, to, leaves) => side(r, f, to, leaves), { wall: true });
 
-    const fronts = new Slots(town, { name: `row${r.side}` });
-    const empty = r.houses.filter((h) => !h.lived);
-    const draw = (k) => {
-      const h = empty[k];
-      const stage = now[stages.get(h.n)];
-      const g = flat();
+  // The fronts that change with their owners: all eight in one mesh, and once more for afar.
+  const empty = sides.flatMap((r) => r.houses.filter((h) => !h.lived).map((h) => ({ r, h })));
+  const fronts = [true, false].map((near) => new Slots(town, { name: near ? 'fronts' : 'fronts far' }));
+  const draw = ({ r, h }, k) => {
+    const stage = now[stages.get(h.n)];
+    const mine = lampsOf(h, stage);
+    fronts.forEach((slots, i) => {
+      const g = flatFor(town, atlas, !i, true);
       g.group(r.origin, [0, r.turn, 0], () => g.group([h.at * W, 0, 0], null, () => bando(g, h, stage)));
-      const mine = lampsOf(h, stage);
-      fronts.set(k, g, mine.length ? withLamps(town.lamps.at, mine) : town.lamps.at);
-    };
-    empty.forEach((_, k) => draw(k));
-    town.add(fronts.join());
-    return { empty, draw, fronts };
-  });
+      slots.set(k, g, mine.length ? withLamps(town.lamps.at, mine) : town.lamps.at);
+    });
+  };
+  empty.forEach(draw);
+  either(town, ...fronts.map((slots) => slots.join()));
   return {
     /** houses: eight numbers 0 to 4, in the order of BANDOS. Only those that have changed are drawn anew. */
     tell(houses) {
-      for (const { empty, draw, fronts } of sides) {
-        let changed = false;
-        empty.forEach((h, k) => {
-          const i = stages.get(h.n);
-          const stage = Math.max(0, Math.min(4, houses[i] | 0));
-          if (now[i] === stage) return;
-          now[i] = stage;
-          draw(k);
-          changed = true;
-        });
-        if (changed) fronts.join();
-      }
+      let changed = false;
+      empty.forEach((e, k) => {
+        const i = stages.get(e.h.n);
+        const stage = Math.max(0, Math.min(4, houses[i] | 0));
+        if (now[i] === stage) return;
+        now[i] = stage;
+        draw(e, k);
+        changed = true;
+      });
+      if (changed) fronts.forEach((slots) => slots.join());
     },
   };
 }

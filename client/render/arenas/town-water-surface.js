@@ -2,6 +2,7 @@
 // up by small waves: lamps and lit windows become streaks, as they do. Weak machines get a plain dark surface instead.
 import { CANAL } from '../../../shared/town.js';
 import { Batch, THREE, seeded } from '../kit.js';
+import { showAll } from './town-homes-far.js';
 
 const ENDS = [-52, -6.3, 6.3, 52]; // from tunnel to bridge, from bridge to tunnel
 const HIGH = 15; // metres of the banks that are mirrored
@@ -152,6 +153,7 @@ export function makeWater(town) {
     for (const c of [...hidden, mesh]) c.visible = false;
     [town.above.visible, town.below.visible] = [true, false];
     for (const p of town.pieces) p.g.visible = true;
+    showAll(town);
     renderer.shadowMap.autoUpdate = false;
     renderer.autoClear = true;
     scene.fog = null;

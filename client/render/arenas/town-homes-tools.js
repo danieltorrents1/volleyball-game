@@ -58,11 +58,13 @@ export function wall(f, w, h, color, { mat = 'brick', holes = [], cell = 2.4, cu
 }
 
 /** A bar from a to b. sides: 4 looks square, 6 round. */
+/** keep: also from afar, where thin things are left out, see `coarse` in town-high-levels.js. */
 export function strut(f, a, b, r, color, o = {}) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const l = Math.hypot(...d) || 1e-6;
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(d[0] / l, d[1] / l, d[2] / l));
-  f.cyl(r, r, l, color, { seg: 5, open: true, ...o, p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], q: [q.x, q.y, q.z, q.w] });
+  const cyl = o.keep ? Object.getPrototypeOf(f).cyl : f.cyl;
+  cyl.call(f, r, r, l, color, { seg: 5, open: true, ...o, p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], q: [q.x, q.y, q.z, q.w] });
 }
 
 /** Draws into the see-through part of f, in the group f is in. */
@@ -103,15 +105,17 @@ export function awning(f, w, a, b, n, colors, o = {}) {
     });
   }
 }
-/** The teeth that hang from an awning's edge: h deep, from (x, y, z) along x. Seen from both sides, six triangles each. */
+/** The teeth that hang from an awning's edge: h deep, from (x, y, z) along x. Seen from both sides, four triangles each; from afar they are square. */
 export function valance(f, w, [x, y, z], h, n, colors, o = {}) {
   const s = w / n;
+  const [shape, faces] = f.least > 0.08 ? [[[0, 0], [0, -h * 0.84], [1, -h * 0.84], [1, 0]], [[0, 1, 3], [3, 1, 2]]]
+    : [[[0, 0], [0, -h * 0.55], [0.25, -h], [0.75, -h], [1, -h * 0.55], [1, 0]], [[0, 1, 5], [5, 1, 4], [1, 2, 4], [4, 2, 3]]];
   colors.forEach((color, k) => {
     for (const front of [true, false]) {
       const pos = [];
       for (let i = k; i < n; i += colors.length) {
-        const at = [[0, 0], [0, -h * 0.55], [0.25, -h], [0.75, -h], [1, -h * 0.55], [1, 0]].map(([u, v]) => [x + (i + u) * s, y + v, z]);
-        for (const [a, b, c] of [[0, 1, 5], [5, 1, 4], [1, 2, 4], [4, 2, 3]]) pos.push(...at[a], ...at[front ? b : c], ...at[front ? c : b]);
+        const at = shape.map(([u, v]) => [x + (i + u) * s, y + v, z]);
+        for (const [a, b, c] of faces) pos.push(...at[a], ...at[front ? b : c], ...at[front ? c : b]);
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -202,6 +206,7 @@ export function pot(f, r, { clay = '#9a5236', grows = 'leafy', h = r * 1.5, k = 
 
 /** A satellite dish on its bracket; it looks out along +z and up, turned aside by `turn`. */
 export function dish(f, turn = 0.5, r = 0.27) {
+  if (f.least > 0.2) return f.group([0, 0, 0.2], [0.42, turn, 0], () => f.disc(r, '#c4c6c8', { r: [HALF_PI, 0, 0], seg: 6 }));
   f.group([0, 0, 0.17], [0.42, turn, 0], () => {
     f.cyl(r, r * 0.35, 0.07, '#8f9296', { r: [HALF_PI, 0, 0], seg: 10, open: true });
     f.disc(r, '#c4c6c8', { p: [0, 0, 0.034], r: [HALF_PI * 2, 0, 0], seg: 10 });
@@ -209,6 +214,7 @@ export function dish(f, turn = 0.5, r = 0.27) {
     f.box(0.03, 0.03, 0.24, TONE.dark, { p: [0, -r * 0.5, 0.13], r: [-0.45, 0, 0], bevel: 0 });
   });
   f.box(0.05, 0.05, 0.2, TONE.dark, { p: [0, 0, 0.08], bevel: 0 });
+  return f;
 }
 
 // ------------------------------------------------------------------------------------------------

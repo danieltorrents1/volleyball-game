@@ -1,0 +1,6 @@
+# Task `hud`: what the screen of a fight says, worked out once
+Roblox and the page must show the same: blood, breath, wounds and what they do, the weapon, who is aimed at, the body part under the aim, the bar of a strike, the prompts for picking up, first aid, putting down, sparing or finishing, who beat whom, the chart of the body. Today the page works all that out inside its drawing code (`client/ui/hud.js` and its neighbours, `client/overlay.js`, `client/prompts.js`). Do for the fight what `shared/boards.js` does for the shops (`docs/STREETS.md`, "Screens: worked out once, drawn twice"):
+1. `shared/hud.js`: `hudOf(view, me, options)` gives plain data (lists, no key order), everything already in words and shares from 0 to 1, colours as names. No rounding or wording left to whoever draws. Words from `shared/words.js`.
+2. The page draws from it and looks exactly as before (pictures before and after at 1366x768, 1920x1080, 844x390: compare pixel by pixel where nothing moves), and costs no more per frame than before (measure).
+3. `MODULES`, a comparison in Luau, tests with the odd cases (dead, spectating, arm off, nobody to aim at, first aid, in the streets with the weapon in the coat).
+4. How Roblox draws it: `tools/roblox/place/screen.luau` exists (made by `port`): let it draw from `hudOf` and drop what it worked out by itself.

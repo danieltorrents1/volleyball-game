@@ -65,6 +65,7 @@ node server.js                     play it in the browser, alone against bots
 node --test test/*.test.js         all tests (split them up and run the parts side by side, it is quicker)
 node tools/smoke.mjs [folder]      does the page really run? Title, a fight, One Life (before every push of the page)
 node tools/roblox/check.mjs        the game logic in Luau against the same in JavaScript
+node tools/roblox/place.mjs London.rbxlx   writes the place for Roblox Studio: double click, Play (docs/ROBLOX.md, "The first evening")
 node tools/tourney.mjs             bots fight bots: is it fair, does skill win?
 node tools/balance.mjs             every weapon against every other one
 node tools/shot.mjs <page> out.png picture of a page or test bench

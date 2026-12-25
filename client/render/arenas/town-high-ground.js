@@ -1,6 +1,8 @@
 // Camlock, the ground: what lies on it. Paint, puddles, drains, the marks of wheels and the shadow at the foot of things.
 import { CAGE, CARS, LAMPS } from '../../../shared/town.js';
 import { THREE } from '../kit.js';
+import { WIDE } from './town-high-paint.js';
+import { SHINES, lampState } from './town-high-street.js';
 
 const TAU = Math.PI * 2;
 export const UP = [-Math.PI / 2, 0, 0];
@@ -10,7 +12,7 @@ export const KERB = 0.12;
 export const lay = (f, name, x0, x1, z0, z1, y, o = {}) => f.group([x0, y, z1], UP, () => cover(f, name, x1 - x0, z1 - z0, o));
 
 function cover(f, name, w, h, o) {
-  if (name !== 'white') return f.tiled(name, w, h, o);
+  if (name !== 'white') return f.tiled(WIDE.has(name) && f.least > 0.15 ? `${name} wide` : name, w, h, o);
   const cell = o.cell || 6;
   return f.card(w, h, o.tint, { ...o, p: [w / 2, h / 2, 0], nx: Math.ceil(w / cell), ny: Math.ceil(h / cell) });
 }
@@ -38,10 +40,11 @@ export function stripe(f, name, a, b, w, y, o = {}) {
 
 /** The lamps' light on road and pavement, each on its own level. */
 export function pools(f, within, levels) {
-  for (const [x, z] of LAMPS) {
-    if (!within(x, z)) continue;
-    for (const [clip, y] of levels) stamp(f, 'pool', x, z, 8, 8, y + 0.008, { clip, glow: 1 });
-  }
+  LAMPS.forEach(([x, z], i) => {
+    const shines = SHINES[lampState(i)];
+    if (!shines || !within(x, z)) return;
+    for (const [clip, y] of levels) stamp(f, 'pool', x, z, 8, 8, y + 0.008, { clip, glow: 1, tint: shines.pool });
+  });
 }
 
 /** Darkness at the foot of a box: a strip along each long side that is not up against another wall. */
@@ -103,6 +106,9 @@ export function roadPaint(f) {
 }
 
 export function streetBits(f) {
+  // Red-brown tarmac with teeth across every way out of the safe streets: whoever crosses it has been told.
+  for (const [x0, x1, z0, z1] of [[-3.5, 3.5, 0.9, 2.1], [11.2, 12, 15, 18], [-11.8, -11, -20.4, -15.6]]) lay(f, 'tarmac', x0, x1, z0, z1, 0.0035, { wet: 0.7, tint: '#7d3a2c', cell: 1.2 });
+  for (let i = 0; i < 7; i++) for (const s of [-1, 1]) lay(f.glass, 'paint', -3.3 + i, -2.9 + i, s < 0 ? 0.35 : 2.2, s < 0 ? 0.8 : 2.65, 0.0045, { cell: 3 });
   for (const [x, z] of [[0.9, 6.4], [-1.1, -8.4], [-0.6, 24.6], [1.2, -27], [-0.9, 38.2]]) stamp(f, 'manhole', x, z, 0.72, 0.72, 0.003);
   for (const [x, z] of [[4.9, 12.6], [-5, 9.6], [-4.8, -16.6], [4.8, -8.8], [5.2, 34.6]]) stamp(f, 'manhole', x, z, 0.62, 0.62, KERB + 0.003);
   for (const s of [-1, 1]) for (const z of [-35, -23.8, -10.4, 3.6, 13.2, 20.4, 35.6]) stamp(f, 'grate', s * 3.3, z, 0.3, 0.7, 0.006, {});
@@ -145,7 +151,7 @@ export function wheels(f, within) {
 
 /** Still water: [x, z, half width, half depth, seed, height]. What it mirrors is the arena's own picture, like every other wet thing. */
 export function puddles(f, list) {
-  const n = 22;
+  const n = !f.least ? 22 : f.least > 0.15 ? 9 : 14;
   for (const [x, z, rx, rz, seed, y = 0.0045] of list) {
     const pos = [x, y, z];
     const idx = [];

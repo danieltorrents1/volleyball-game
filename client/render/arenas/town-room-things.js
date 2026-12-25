@@ -373,11 +373,11 @@ export function odds(f, comfort, shelves) {
     [4, () => south(f, () => f.picture('pic-boxing', { p: [0.06, 1.75, 0.015], r: [0, 0, -0.02], glow: 0.12 }))],
     [6, () => f.group([-1.5, 0, -2.46], null, () => pot(f, 0.17, { clay: '#c4602c', k: 1.25 }))],
     [7, () => east(f, () => f.picture('pic-canal', { p: [-0.5, 1.6, 0.02], w: 0.93, h: 0.63, glow: 0.12 }))],
-    [9, () => north(f, () => f.picture('pic-fox', { p: [1.78, 1.56, 0.015], w: 0.52, h: 0.74, glow: 0.12 }))],
+    [9, () => east(f, () => f.picture('pic-fox', { p: [1.86, 1.72, 0.015], w: 0.52, h: 0.74, glow: 0.12 }))],
     [11, () => f.group([3.1, 0, -1.76], null, () => pot(f, 0.15, { clay: '#3f6a86', k: 1.3, turn: 1 }))],
     [12, () => east(f, () => f.picture('pic-cat', { p: [-1.32, 1.62, 0.02], w: 0.36, h: 0.46, glow: 0.12 }))],
     [13, () => {
-      for (const x of [-1.6, 1.4]) {
+      for (const x of [-1.6, 0.95]) {
         for (let k = 0; k < 3; k++) strut(f, [x, UP - 0.02, -2.25], [x + 0.15 * Math.cos((k * TAU) / 3), 2.18, -2.25 + 0.15 * Math.sin((k * TAU) / 3)], 0.006, '#d8cba0', { seg: 3 });
         f.group([x, 2.08, -2.25], null, () => pot(f, 0.15, { clay: '#d8cbb0', h: 0.13, k: 0.95, turn: x }));
       }

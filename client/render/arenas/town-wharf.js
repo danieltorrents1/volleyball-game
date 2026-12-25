@@ -1,6 +1,7 @@
 // The Wharf of Camlock: containers, the crane, the boot sale. What the parts are: town.js.
+import { both } from './town-homes-far.js';
 import { homesAtlas } from './town-homes-paint.js';
-import { HALF_PI, MADE_OF, TONE, bin, block, bush, wall } from './town-homes-tools.js';
+import { HALF_PI, TONE, bin, block, bush, wall } from './town-homes-tools.js';
 import { CRANE_LAMPS, VAN_LAMPS, blanket, container, crane, crate, nets, rope, van } from './town-wharf-things.js';
 
 const TAGS = ['container', 'van', 'crate', 'crane'];
@@ -14,7 +15,15 @@ export const lamps = () => [
 
 export function build(town) {
   const atlas = homesAtlas(town);
-  const f = town.flat(atlas, MADE_OF);
+  both(town, atlas, 'wharf', (f, to) => {
+    yard(f, to);
+    if (town.quality === 'low') sale(f, to);
+  });
+  if (town.quality !== 'low') both(town, atlas, 'boot sale', sale);
+  return {};
+}
+
+function yard(f, town) {
   container(f, [27, 33, -27.6, -25.2], 0, '#c4542c', 'ship-problem', 1);
   container(f, [26.4, 32.4, -27.5, -25.1], 2.6, '#2f6f8a', 'ship-leaves', -1);
   container(f, [36, 38.4, -28, -22], 0, '#3f7a4a', 'ship-heavy', -1);
@@ -31,9 +40,9 @@ export function build(town) {
   nets(f, 42.6, -16, 2.2);
   crane(f, town);
   endWall(f, town);
-  town.piece(f);
+}
 
-  const g = town.flat(atlas, MADE_OF);
+function sale(g, town) {
   van(g, town);
   blanket(g);
   crate(g, [31.5, 32.7, -15.8, -14.6], 0.9, () => rope(g));
@@ -42,8 +51,6 @@ export function build(town) {
     for (const t of [0, Math.PI]) g.picture('card', { p: [0, 0.2, t ? -0.212 : 0.212], r: [0, t, 0] });
   }));
   crate(g, [36.4, 37.6, -13.6, -12.4], 0.9, () => rope(g, 0.3));
-  town.piece(g, { far: 60 });
-  return {};
 }
 
 /** Where the Wharf ends: old brick, and in front of it the hoarding of flats that nobody will build. */
