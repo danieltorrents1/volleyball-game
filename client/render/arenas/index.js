@@ -6,5 +6,6 @@ import { build as tube } from './tube.js';
 import { build as ben } from './ben.js';
 import { build as bus } from './bus.js';
 import { build as studio } from './studio.js';
+import { build as town } from './town.js';
 
-export const ARENAS = { estate, shop, bridge, tube, ben, bus, studio };
+export const ARENAS = { estate, shop, bridge, tube, ben, bus, studio, town };

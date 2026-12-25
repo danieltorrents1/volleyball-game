@@ -6,7 +6,7 @@
 <canvas id="c"></canvas>
 <script type="module">
 // Shows game art without running a match. Everything is set in the address:
-//   ?map=estate|shop|bridge|tube|ben|bus|studio  &t=12 (round clock)
+//   ?map=estate|shop|bridge|tube|ben|bus|town|studio  &t=12 (round clock)
 //   &f=ready:sword,guard:axe             fighters as pose:weapon[:off1+off2]  (poses are in tools/mock.js)
 //   &people=turban/sword/0/2/ready/-1/0/20,...   anybody anywhere instead: look/weapon/colour/skin/pose/x/z/degrees
 //   &d=2.2 distance between them   &eye=x,y,z &look=x,y,z &fov=50   (default: the duel camera)
@@ -132,5 +132,16 @@ if (q.get('live')) {
   };
   requestAnimationFrame(loop);
 }
+/** Another picture of the same place, without loading everything again. Returns what it cost. */
+window.shoot = (p, look, fov = cam.fov) => {
+  stage.renderer.info.autoReset = false;
+  stage.renderer.info.reset();
+  stage.draw(view, { p, look, fov });
+  const { calls, triangles } = stage.renderer.info.render;
+  stage.renderer.info.autoReset = true;
+  return { calls, triangles };
+};
+/** For the town: what has changed in it. */
+window.tell = (state) => stage.arena.tell(state);
 window.ready = true;
 </script>

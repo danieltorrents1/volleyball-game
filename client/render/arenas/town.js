@@ -1,0 +1,80 @@
+// Camlock, NW12, an hour after the rain: the open district of the streets. This file only puts the parts together. What
+// stands where, and everything one can bump into, is in shared/town.js; what it looks like is in the parts below.
+//
+// A part is a module with
+//   draws(box)   does it draw this box of the map? Whatever nobody draws appears as a plain block
+//   lamps()      the light it brings along, for everybody's walls: [{ p, c, k, reach }], see Lamplight
+//   build(town)  adds its pieces (see Town in town-frame.js) and returns { update(t, dt, view), event(e, view), tell(state) },
+//                each of them only if there is something to do
+import { LAMPS } from '../../../shared/town.js';
+import { City } from './city.js';
+import { LEVEL } from './estate-light.js';
+import { Town } from './town-frame.js';
+import * as ground from './town-ground.js';
+import * as high from './town-high.js';
+import * as homes from './town-homes.js';
+import * as market from './town-market.js';
+import * as rail from './town-rail.js';
+import * as room from './town-room.js';
+import * as statue from './town-statue.js';
+import * as walls from './town-walls.js';
+import * as water from './town-water.js';
+import * as wharf from './town-wharf.js';
+
+const PARTS = [ground, high, rail, water, market, wharf, homes, room, walls, statue];
+const SODIUM = [1, 0.62, 0.24];
+
+export function build(kit, map, { quality = 'high' } = {}) {
+  const town = new Town(kit, map, quality);
+  for (const [x, z] of LAMPS) {
+    town.lamps.add({ p: [x, 4.7, z], c: SODIUM, k: 7, reach: 3 });
+    town.halo([x, 4.85, z], 1.5, 'lamp');
+  }
+  for (const part of PARTS) for (const lamp of part.lamps()) town.lamps.add(lamp);
+  const live = PARTS.map((part) => part.build(town) || {});
+  town.rest(map.boxes.filter((b) => !PARTS.some((part) => part.draws(b))));
+
+  // Beyond the last houses London goes on, up to the towers in the haze.
+  const city = new City(1212);
+  city.ring(82, 34, 4, 9, ['terrace', 'london', 'slabs']).ring(112, 40, 6, 24, ['slabs', 'offices', 'slabs', 'terrace']);
+  for (const [x, z, h, turn] of [[-70, -78, 36, 0.4], [76, 60, 40, 2.4]]) for (const p of city.crane(x, z, h, turn)) town.halo(p, 1.4, 'crane');
+  town.above.add(city.mesh(kit), kit.sky({ top: '#0c1424', horizon: '#5a4a48', bottom: '#1a1a1c', bend: 0.4, clouds: 0.62, under: '#4a3c36', over: '#141b28', last: ['#a8643c', -2.2] }));
+  town.finish();
+
+  const updates = live.filter((l) => l.update);
+  const events = live.filter((l) => l.event);
+  const told = live.filter((l) => l.tell);
+  const level = town.glow.uniforms.level.value;
+  return {
+    group: town.group,
+    light: {
+      sun: { color: '#ffd2a0', power: 2.4, from: [4, 9, 5] },
+      sky: { top: '#7f93b4', ground: '#4a4038', power: 1.1 },
+      fog: { color: '#2e2b30', near: 20, far: 135 },
+      background: '#1a1a1c',
+      mirror: 0.9,
+      room: [[-52, -0.02, -42], [52, 14, 42]],
+      stand: [0, 1.7, 12],
+      exposure: 1.9,
+      shadowSpan: 9,
+    },
+    /** Before every picture: where the camera is. */
+    see: (p) => town.see(p),
+    update(t, dt, view) {
+      const { time } = view;
+      const s = (time * 0.37) % 1;
+      level[LEVEL.flicker] = s > 0.86 && Math.sin(time * 41) > 0 ? 0.25 : 1;
+      level[LEVEL.neon] = 0.92 + 0.08 * Math.sin(time * 13) * Math.sin(time * 3.1);
+      level[LEVEL.crane] = 0.25 + 0.75 * Math.max(0, Math.sin(time * 1.9)) ** 0.5;
+      level[LEVEL.telly] = 0.75 + 0.25 * Math.sin(time * 5.1) * Math.sin(time * 2.3);
+      for (const l of updates) l.update(t, dt, view);
+    },
+    event(e, view) {
+      for (const l of events) l.event(e, view);
+    },
+    /** What has changed in the town: { houses, walls, sunk, statue, room }, each only if it has. See docs/STREETS.md. */
+    tell(state) {
+      for (const l of told) l.tell(state);
+    },
+  };
+}

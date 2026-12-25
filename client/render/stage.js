@@ -3,7 +3,7 @@ import { MAPS } from '../../shared/maps.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
 import { Kit, THREE } from './kit.js';
 import { ARENAS } from './arenas/index.js';
-import { BirdView, PersonView, loadLook } from './people.js';
+import { BirdView, PersonView, loadLook, wardrobe } from './people.js';
 import { animateWeapon, weaponMesh } from './weapons.js';
 import { Pads } from './pads.js';
 import { Fx } from './fx.js';
@@ -166,12 +166,45 @@ export class Stage {
     return a.mirror.texture;
   }
 
-  /** Compiles everything the fight will need, so that the first blow does not stutter. Resolves when it is done. */
+  /**
+   * A dress rehearsal behind the curtain: everything that a fight here can bring is drawn once, unseen, so that nothing has to
+   * be cut, compiled or sent to the graphics card when the first blow lands. Resolves when that is done.
+   */
   async warm(view, cam) {
+    const { camera, kit, quality, renderer, scene } = this;
+    if (this.arena?.key !== view.map) this.draw(view, cam);
     // Whose files do not come is not there, but the others can fight.
-    await Promise.allSettled(view.fighters.map((f) => loadLook(f.hat, this.quality === 'low')));
-    this.draw(view, cam);
-    await this.renderer.compileAsync(this.scene, this.camera);
+    await Promise.allSettled([...view.fighters.map((f) => loadLook(f.hat, quality === 'low')), this.xray.prepare()]);
+    for (const v of this.views.values()) v.coat()?.warm();
+    const props = new THREE.Group();
+    for (const { key } of WEAPON_LIST) props.add(weaponMesh(kit, key));
+    const clothes = wardrobe(kit, view.fighters, quality);
+    props.add(clothes);
+    // A shader depends on where its picture goes. Where the browser can, it compiles while the countdown goes on.
+    const to = this.post ? this.post.main : null;
+    const into = (draw) => {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(to);
+      const result = draw();
+      renderer.setRenderTarget(was);
+      return result;
+    };
+    await into(() => renderer.compileAsync(props, camera, scene));
+    scene.add(props);
+    const hidden = [];
+    const culled = [];
+    scene.traverse((o) => {
+      if (!o.visible) hidden.push(o);
+      if (o.frustumCulled) culled.push(o);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    into(() => renderer.render(scene, camera)); // the next frame is drawn over it before anybody has seen it
+    for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+    scene.remove(props);
+    clothes.dispose();
+    props.clear();
   }
 
   /** A brief burst of light at p, for muzzle flashes and explosions. */
@@ -296,6 +329,7 @@ export class Stage {
     this.pads.update(view, camera);
     this.arena.update?.(view.t, view.dt, view);
     this.#openSides(cam.p);
+    this.arena.see?.(cam.p);
     this.fx.update(view, camera);
     this.xray.update(view.dt, view, camera);
     this.feet?.update(view);
