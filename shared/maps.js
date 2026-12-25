@@ -80,7 +80,7 @@ const estate = {
     { p: [5.6, 0, 0.4], set: 'side', offset: 0 },
     { p: [0, 0.76, -4.25], set: 'power', offset: 0 },
   ],
-  tea: [{ p: [0, 0, 5.2], offset: 0 }],
+  doners: [{ p: [0, 0, 5.2], offset: 0 }],
   hazards: () => [],
   cues: () => [],
 };
@@ -88,8 +88,8 @@ const estate = {
 // ------------------------------------------------------------------------------------------------
 // Organ Doner: an enclosed kebab shop. Nowhere to fall, plenty to climb on.
 
-const pub = {
-  key: 'pub',
+const shop = {
+  key: 'shop',
   name: 'Organ Doner',
   place: 'Kebabs, E21, open late',
   half: [8, 6],
@@ -118,7 +118,7 @@ const pub = {
     { p: [5.3, 0, 0.6], set: 'side', offset: 0 },
     { p: [0, 1.1, -4.1], set: 'power', offset: 0 },
   ],
-  tea: [{ p: [0, 0, 4.9], offset: 0 }],
+  doners: [{ p: [0, 0, 4.9], offset: 0 }],
   hazards: () => [],
   cues: () => [],
 };
@@ -183,7 +183,7 @@ const bridge = {
     { p: [7.9, 0, 0], mover: 'leafW', set: 'power', offset: 0 },
     { p: [-7.9, 0, 0], mover: 'leafE', set: 'power', offset: 0 },
   ],
-  tea: [
+  doners: [
     { p: [-12.6, 0, -3.2], offset: 0 },
     { p: [12.6, 0, 3.2], offset: 0 },
   ],
@@ -276,7 +276,7 @@ const tube = {
     { p: [-8.6, 0, 3], set: 'side', offset: 3 },
     { p: [0, -1.1, 0], set: 'power', offset: 0 },
   ],
-  tea: [
+  doners: [
     { p: [0, 0, -5.4], offset: 0 },
     { p: [0, 0, 5.4], offset: 0 },
   ],
@@ -346,7 +346,7 @@ const ben = {
     { p: [0, 0, 6.6], set: 'side', offset: 3 },
     { p: [0, 0.95, 0], set: 'power', offset: 0 },
   ],
-  tea: [
+  doners: [
     { p: [-4.6, 0, -4.6], offset: 0 },
     { p: [4.6, 0, 4.6], offset: 0 },
   ],
@@ -436,7 +436,7 @@ const bus = {
     { p: [-4.4, 0, 0], mover: 'busS', set: 'side', offset: 3 },
     { p: [0, 0, 0], mover: 'busM', set: 'power', offset: 0 },
   ],
-  tea: [
+  doners: [
     { p: [0, 0, 0], mover: 'busN', offset: 0 },
     { p: [0, 0, 0], mover: 'busS', offset: 0 },
   ],
@@ -464,8 +464,8 @@ const bus = {
 /** Where people stand about before a match. */
 export const HOME = 'estate';
 
-export const MAPS = { estate, pub, bridge, tube, ben, bus };
-export const MAP_LIST = [estate, pub, bridge, tube, ben, bus];
+export const MAPS = { estate, shop, bridge, tube, ben, bus };
+export const MAP_LIST = [estate, shop, bridge, tube, ben, bus];
 MAP_LIST.forEach((m, i) => {
   m.id = i;
 });
@@ -482,21 +482,21 @@ function every(t0, t1, first, period, key, more = () => ({})) {
 }
 const once = (t0, t1, t, key) => (t > t0 && t <= t1 ? [{ t, key }] : []);
 
-export const FOG = { start: 45, close: 22, dps: 14 };
+export const FEDS = { start: 45, close: 22, dps: 14 };
 
 /**
- * The part of the arena that is still clear of fog, as a rounded rectangle centred on the origin:
- * half extents x and z, corner radius r. `on` is false while there is no fog.
+ * The part of the arena that is still clear of the feds, as a rounded rectangle centred on the origin:
+ * half extents x and z, corner radius r. `on` is false while there are none.
  */
-export function clearZone(map, t, fogStart = FOG.start) {
-  const k = clamp((t - fogStart) / FOG.close, 0, 1);
+export function clearZone(map, t, fedsStart = FEDS.start) {
+  const k = clamp((t - fedsStart) / FEDS.close, 0, 1);
   const x = (map.half[0] + 2) * (1 - k) + 2.3 * k;
   const z = (map.half[1] + 2) * (1 - k) + 2.3 * k;
-  return { on: t > fogStart, x, z, r: map.round ? Math.min(x, z) : Math.min(x, z, 2.3 + (1 - k) * 1.5) };
+  return { on: t > fedsStart, x, z, r: map.round ? Math.min(x, z) : Math.min(x, z, 2.3 + (1 - k) * 1.5) };
 }
 
 /** How far a point is outside the clear zone, in metres. Negative inside. */
-export function fogDepth(zone, x, z) {
+export function pastTape(zone, x, z) {
   const dx = Math.abs(x) - (zone.x - zone.r);
   const dz = Math.abs(z) - (zone.z - zone.r);
   return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0) - zone.r;
@@ -505,7 +505,7 @@ export function fogDepth(zone, x, z) {
 export const PADS = {
   side: { first: 3, period: 14 },
   power: { first: 9, period: 20 },
-  tea: { first: 20, period: 25 },
+  doner: { first: 20, period: 25 },
 };
 
 /** The delivery a pad makes at or before time t: {n, t, key} with key the weapon, or null before the first. */

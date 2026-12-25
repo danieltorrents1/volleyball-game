@@ -473,7 +473,7 @@ export function build(kit) {
   fittings.position.z = -SIDE;
   fittings.updateMatrix();
   const hang = [
-    [['glue', -2.35, 1.99], ['tea', 1.4, 1.99], ['lost', 2.85, 1.99], ['seaside', 6.3, 1.99], ['lawyers', 9.6, 1.99]],
+    [['glue', -2.35, 1.99], ['trainers', 1.4, 1.99], ['lost', 2.85, 1.99], ['seaside', 6.3, 1.99], ['lawyers', 9.6, 1.99]],
     [['seaside', -2.35, 1.99], ['cereal', 1.4, 1.99], ['musical', 2.85, 1.99], ['glue', 6.3, 1.99], ['gravy', 9.6, 1.99]],
   ];
   const sides = [-1, 1].map((s, i) => {

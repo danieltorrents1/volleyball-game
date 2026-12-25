@@ -766,7 +766,7 @@ function collar(f, out, A, off, me) {
   // The upper arm's direction in the chest's space.
   qRot(QU, DOWN, V);
   qRot(qConj(QC, QL), V, V);
-  const lift = off ? -0.05 : clamp((V[1] + 0.55) * 0.24, 0, 0.3) + (f.alive ? 0.012 * Math.sin(me.time * (f.puff < 25 ? 6.5 : 2.4)) : -0.04);
+  const lift = off ? -0.05 : clamp((V[1] + 0.55) * 0.24, 0, 0.3) + (f.alive ? 0.012 * Math.sin(me.time * (f.stamina < 25 ? 6.5 : 2.4)) : -0.04);
   const push = off ? 0 : clamp(V[2] * 0.2 - 0.04, -0.12, 0.17);
   // Push turns about the vertical, lift about the axis that runs to the front.
   const a = push * A.side * 0.5;
@@ -1039,7 +1039,7 @@ function face(f, me, dt) {
   me.wince = Math.max(0, me.wince - dt);
   const effort = f.strike || f.butt ? 1 : f.windup ? 0.55 : f.guard ? 0.35 : 0;
   const pain = me.wince > 0 ? 1 : f.gush ? 0.55 : f.blood < 35 ? 0.35 : 0;
-  const tired = f.puff < 25 ? 1 - f.puff / 25 : 0;
+  const tired = f.stamina < 25 ? 1 - f.stamina / 25 : 0;
   LOOKS[5] = Math.max(effort * 0.9, awake ? 0.25 : 0) * (1 - pain * 0.5);
   LOOKS[6] = awake ? pain : 0;
   LOOKS[7] = Math.max(effort * 0.7, pain * 0.8);

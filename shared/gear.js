@@ -8,13 +8,13 @@ import { PART, PART_COUNT } from './constants.js';
 const { HEAD, CHEST, PELVIS, ARM_R, FORE_R, ARM_L, FORE_L, THIGH_R, SHIN_R, THIGH_L, SHIN_L } = PART;
 const NECK = PART_COUNT;
 
-/** What each stuff lets through: [cut, deep, crush]. What it stops turns into a shove and lost puff. */
+/** What each stuff lets through: [cut, deep, crush]. What it stops turns into a shove and lost stamina. */
 export const STUFF = {
   padding: { lets: [0.6, 0.8, 0.5], sound: 'thud' },
   mail: { lets: [0.28, 0.65, 0.85], sound: 'chink' },
   plate: { lets: [0.12, 0.25, 0.7], sound: 'clang' },
 };
-/** Share of what armour stops that is taken from the wearer's puff. */
+/** Share of what armour stops that is taken from the wearer's stamina. */
 export const WINDED = 0.35;
 
 export const SLOTS = ['head', 'body', 'arms', 'legs'];
@@ -48,7 +48,7 @@ export const GEAR = {
   ],
 };
 
-/** What one point of weight costs: walking speed, how fast puff comes back, and the price of a step. */
+/** What one point of weight costs: walking speed, how fast stamina comes back, and the price of a step. */
 export const WEIGHT = { run: 0.012, regen: 0.025, step: 0.03 };
 
 /** How much weight a match allows. Everybody gets the same, whatever they own. */

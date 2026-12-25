@@ -33,7 +33,7 @@ step 1 below.
 1. **Stand the fight up on the server.** Put the translated modules into a folder in `ReplicatedStorage` (with
    [Rojo](https://rojo.space) or by hand). A server script does what `shared/room.js` does: collects inputs, calls
    `match:step()` 60 times a second, sends `packSnapshot(...)` to everybody. Draw the eleven parts of each fighter as plain
-   blocks first (`PARTS` in `rig`/`constants` has their sizes), and the arenas as their boxes (`MAPS.pub.solids`).
+   blocks first (`PARTS` in `rig`/`constants` has their sizes), and the arenas as their boxes (`MAPS.shop.solids`).
 2. **Measure.** In the check, five armoured fighters cost about 8 ms per step in a WebAssembly interpreter, and one step
    may take 16 ms. Roblox runs Luau natively (`--!native` is already in every module), which should be several times faster,
    but this has not been measured. If a server is too slow, start with four to six players.

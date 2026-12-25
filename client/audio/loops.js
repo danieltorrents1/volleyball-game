@@ -5,7 +5,7 @@
 // `s` is the Sound: `s.hold(key, id, p, gain, rate, reach)` keeps a loop going at a place, `s.holdFlat(key,
 // gain, rate)` one that is all around you.
 import { WEAPONS } from '../../shared/weapons.js';
-import { MAPS, bridgeAngle, clearZone, fogDepth, handAngles, nextTrain, signAt, trainAt } from '../../shared/maps.js';
+import { MAPS, bridgeAngle, clearZone, pastTape, handAngles, nextTrain, signAt, trainAt } from '../../shared/maps.js';
 
 const TRIMMER = WEAPONS.trimmer.id;
 const TRAIN_HALF = MAPS.tube.boxes.find((b) => b.tag === 'train').h[0];
@@ -18,7 +18,7 @@ const FAINT = 25; // blood under which you hear your own heart
 /** Odd noises off stage, per arena: [sound, shortest and longest gap in seconds, level]. */
 const FAR = {
   estate: [['far.dog', 11, 30, 1], ['far.moped', 20, 46, 1], ['far.siren', 26, 60, 1], ['far.ball', 9, 24, 1], ['far.shout', 17, 42, 1]],
-  pub: [['far.bell', 8, 22, 1], ['far.knife', 7, 18, 1], ['far.moped', 25, 60, 0.7]],
+  shop: [['far.bell', 8, 22, 1], ['far.knife', 7, 18, 1], ['far.moped', 25, 60, 0.7]],
   bridge: [['far.siren', 18, 40, 1], ['far.gull', 9, 24, 1]],
   tube: [['far.drip', 1.5, 6, 1]],
   ben: [['far.tick', 2, 2, 1]],
@@ -110,14 +110,14 @@ export class Loops {
       this.waits[i] = between(a, b);
       s.flat(key, gain, 1, a === b ? 0 : between(-0.7, 0.7));
     });
-    if (view.t > view.fogStart) this.#feds(s, view);
+    if (view.t > view.fedsStart) this.#feds(s, view);
   }
 
   /** Sirens that come closer as the cordon does. Outside it there is a police car on top of you. */
   #feds(s, view) {
-    const zone = clearZone(MAPS[view.map], view.t, view.fogStart);
+    const zone = clearZone(MAPS[view.map], view.t, view.fedsStart);
     const me = s.fighter(view, view.me);
-    const depth = me?.alive ? fogDepth(zone, me.pos[0], me.pos[2]) : -FEDS_FROM;
+    const depth = me?.alive ? pastTape(zone, me.pos[0], me.pos[2]) : -FEDS_FROM;
     const near = clamp(1 + depth / FEDS_FROM, 0, 1);
     s.holdFlat('loop.feds', 0.5 + 0.7 * near, 1 + 0.03 * near);
     if (depth > 0) s.holdFlat('loop.nicked', clamp(0.75 + depth * 0.25, 0, 1.1));

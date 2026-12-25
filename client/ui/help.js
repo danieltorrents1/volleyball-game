@@ -1,7 +1,7 @@
 // How to fight: the chapters of the help. Every number comes from the rules themselves, so this cannot go out of date.
-import { BOX, BUTT, COUNTER, DUCK, GUARD, KICK, PUFF, SHAVE, STEP, STOOP } from '../../shared/fighter.js';
+import { BOX, BUTT, COUNTER, DUCK, GUARD, KICK, STAMINA, SHAVE, STEP, STOOP } from '../../shared/fighter.js';
 import { GEAR, KITS, SLOTS, STUFF, WEIGHT } from '../../shared/gear.js';
-import { AID, BOTTLE } from '../../shared/injury.js';
+import { AID, HYPE } from '../../shared/injury.js';
 import { LIFE } from '../../shared/life.js';
 import { PUNCHES, WEAPONS } from '../../shared/weapons.js';
 import { BodyChart } from './anatomy.js';
@@ -18,8 +18,8 @@ const m1 = (v) => `${+v.toFixed(1)}\u00a0m`;
 /** What the buttons are called on each device. */
 const called = (device) => {
   if (device === 'touch') return { block: 'Block', dodge: 'Dodge', grab: 'Grab', hype: 'Hype', strike: 'a tap', aim: 'drag' };
-  if (device === 'pad') return { block: PAD.block, dodge: PAD.dodge, grab: PAD.grab, hype: PAD.bottle, strike: PAD.strike, aim: 'push the right stick' };
-  return { block: keys.say('block'), dodge: keys.say('dodge'), grab: keys.say('grab'), hype: keys.say('bottle'), strike: keys.say('strike'), aim: 'move the mouse' };
+  if (device === 'pad') return { block: PAD.block, dodge: PAD.dodge, grab: PAD.grab, hype: PAD.hype, strike: PAD.strike, aim: 'push the right stick' };
+  return { block: keys.say('block'), dodge: keys.say('dodge'), grab: keys.say('grab'), hype: keys.say('hype'), strike: keys.say('strike'), aim: 'move the mouse' };
 };
 const WALKS = ['up', 'left', 'down', 'right'];
 const DODGE = `Tap while walking: a quick step. Tap standing still: a duck. Hold longer than ${STEP.hold} s: a jump`;
@@ -69,7 +69,7 @@ const TRICKS = (b) => [
   ['butt', 'Headbutt', `${b.grab} when you are nose to nose, about ${m1(BUTT.range)}. Beats any guard, but takes ${BUTT.windup} s: step back if you see it coming.`],
   ['kick', 'Dropkick', `Walk at them and hold ${b.dodge}, from within ${m1(KICK.range)}. It beats a guard. Miss, and you are on the floor.`],
   ['aid', 'First aid', `Hold ${b.grab} when nobody is near. Each wound takes ${AID.takes} s, the worst first. Any blow interrupts it.`],
-  ['hype', 'Hype', `Bolts, earned by skill: a parry, close shave or headbutt is ${share(BOTTLE.parry)}, spot on or a counter-cut ${share(BOTTLE.spotOn)}. With all ${BOTTLE.max}, press ${b.hype}: for ${BOTTLE.lasts} s injuries do not slow you, nothing bleeds, and it ends a stagger.`],
+  ['hype', 'Hype', `Bolts, earned by skill: a parry, close shave or headbutt is ${share(HYPE.parry)}, spot on or a counter-cut ${share(HYPE.spotOn)}. With all ${HYPE.max}, press ${b.hype}: for ${HYPE.lasts} s injuries do not slow you, nothing bleeds, and it ends a stagger.`],
 ];
 
 // ---- Boxing: which stroke is which punch, and what the head can do about it (see #punch and #weave in shared/fighter.js).
@@ -104,7 +104,7 @@ const boxing = (ui, device) => {
       ['weave', 'Move your head', `Hold ${b.block} and ${b.aim}: left, right, back (up) or under (down). For ${BOX.fresh} s their blow still goes where your head was. Leaning there early is no use: the next one finds you.`],
       ['parry', 'One, two', `The other hand within ${BOX.combo} s comes ${Math.round((1 - BOX.flow) * 100)}% quicker. A blow that has just missed opens them up: hit back at once.`],
     ], '.long'),
-    el('p.wise', null, `Each move of the head costs ${BOX.puff} stamina, and only one every ${BOX.again} s counts. Lean with a hook instead of into it and it hurts more.`),
+    el('p.wise', null, `Each move of the head costs ${BOX.stamina} stamina, and only one every ${BOX.again} s counts. Lean with a hook instead of into it and it hurts more.`),
   ];
 };
 
@@ -132,7 +132,7 @@ const moves = (list, cls = '') => el(`ul.moves${cls}`, null, list.map(([pic, nam
 const PAGES = {
   basics: ['Basics', (ui, device) => [
     moves(BASICS[device](ui.options.leftHanded)),
-    el('p.wise', null, `The blue bar is stamina. Blows, blocks and dodges cost some, and it comes back ${PUFF.wait} s after the last. Run out and it is peak for you.`),
+    el('p.wise', null, `The blue bar is stamina. Blows, blocks and dodges cost some, and it comes back ${STAMINA.wait} s after the last. Run out and it is peak for you.`),
   ]],
   tricks: ['Tricks', (ui, device) => [el('h3', null, 'Tricks that win fights'), moves(TRICKS(called(device)), '.long')]],
   boxing: ['Boxing', boxing],

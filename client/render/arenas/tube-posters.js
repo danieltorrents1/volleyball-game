@@ -503,7 +503,7 @@ export const PICTURES = {
   seaside: [2.8, 1.5, seaside, 150],
   gravy: [1, 1.5, gravy, 150],
   musical: [1, 1.5, musical, 150],
-  tea: [1, 1.5, trainers, 150], // (the key names the place on the wall)
+  trainers: [1, 1.5, trainers, 150],
   lost: [1, 1.5, lost, 150],
   lawyers: [1, 1.5, lawyers, 150],
   cereal: [1, 1.5, cereal, 150],

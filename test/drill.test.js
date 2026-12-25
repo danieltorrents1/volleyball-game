@@ -15,7 +15,7 @@ const texts = new Set(); // everything Barry has said in here
 /** A drill and somebody who takes it: play(pupil) is asked before every step what to press. */
 class Lesson {
   constructor(play = () => {}) {
-    this.match = new Match({ mode: 'last', target: 3, map: 'pub', arms: 'blades', seats: [{ id: 1 }, { id: 2, bot: 0 }] });
+    this.match = new Match({ mode: 'last', target: 3, map: 'shop', arms: 'blades', seats: [{ id: 1 }, { id: 2, bot: 0 }] });
     this.drill = new Drill(this.match, 1);
     this.play = play;
     this.t = 0;
@@ -160,7 +160,7 @@ const RIGHT = {
   counter: (p) => p.now(0.13) && p.strike(TO_RIGHT),
   butt: (p) => (p.gap > 0.95 ? p.walk(0.6) : p.tap(BTN.GRAB, 0.3)),
   aid: (p) => (p.gap > 1.4 ? p.press(BTN.GRAB) : p.walk(-1)),
-  bottle: (p) => p.tap(BTN.NERVE, 0.3),
+  hype: (p) => p.tap(BTN.HYPE, 0.3),
   fight: (p) => {
     p.fighter ||= new Bot({ level: 3, seat: p.match.seat(1), seed: 5 });
     if (p.drill.duel) p.fighter.think(p.match);
@@ -224,7 +224,7 @@ test('whoever does nothing is neither killed nor taken any further, and can skip
     assert.equal(drill.at, at, `${p.key} was passed by doing nothing`);
     drill.skip();
   }
-  assert.deepEqual(seen, ['walk', 'arm', 'heavy', 'block', 'cover', 'parry', 'step', 'duck', 'hop', 'counter', 'butt', 'aid', 'bottle', 'fight']);
+  assert.deepEqual(seen, ['walk', 'arm', 'heavy', 'block', 'cover', 'parry', 'step', 'duck', 'hop', 'counter', 'butt', 'aid', 'hype', 'fight']);
   assert.ok(p.deaths === 0 && p.least >= 40 && match.round === 1);
   // Losing the fight at the end is an end as well.
   assert.ok(p.until(() => drill.over, 90));
@@ -249,7 +249,7 @@ test('the button each lesson is about can be pointed out', () => {
     if (drill.button) buttons[p.key] = drill.button;
     drill.skip();
   }
-  assert.deepEqual(buttons, { block: 'block', cover: 'block', parry: 'block', step: 'dodge', duck: 'dodge', hop: 'dodge', butt: 'grab', aid: 'grab', bottle: 'bottle' });
+  assert.deepEqual(buttons, { block: 'block', cover: 'block', parry: 'block', step: 'dodge', duck: 'dodge', hop: 'dodge', butt: 'grab', aid: 'grab', hype: 'hype' });
   assert.equal(drill.button, null);
 });
 
@@ -346,7 +346,7 @@ test('whoever is hopeless at it needs no more than the right button in the end',
 });
 
 test('a death is no end: a new round, and the same lesson again', () => {
-  for (const key of ['cut', 'leg', 'block', 'parry', 'aid', 'bottle']) {
+  for (const key of ['cut', 'leg', 'block', 'parry', 'aid', 'hype']) {
     for (const victim of ['me', 'barry']) {
       const p = new Lesson().reach(key);
       const { drill, match } = p;
@@ -380,11 +380,11 @@ test('his straw head comes off once, and that counts', () => {
   assert.ok(q.match.round === 1 && q.barry.alive);
 });
 
-test('nothing distracts from the lesson: no deliveries, no fog, a clear floor, and swords that come back', () => {
+test('nothing distracts from the lesson: no deliveries, no feds, a clear floor, and swords that come back', () => {
   const p = new Lesson((o) => o.gap > 1.4 && o.tap(BTN.GRAB, 2)).reach('arm');
   const { sim } = p.match;
   p.until(() => {
-    assert.ok(sim.items.length < 3 && sim.pads.every((pad) => pad.w < 0) && !sim.fogged);
+    assert.ok(sim.items.length < 3 && sim.pads.every((pad) => pad.w < 0) && !sim.raided);
     return false;
   }, 60);
   p.play = () => {};

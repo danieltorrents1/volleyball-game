@@ -33,9 +33,9 @@ export function top(c, color, { form = TOP, hem = 0.925, seg = 20, low = color, 
 
 /**
  * A collar that stands round the neck, open at the front by `gap` radians on each side, with a lining to look into.
- *   puff   swells like a roll, `rolls` of them      flare   leans out at the top      dip   how much lower it is at the throat
+ *   stamina   swells like a roll, `rolls` of them      flare   leans out at the top      dip   how much lower it is at the throat
  */
-export function collar(c, color, { form = NECK, y0 = 1.448, y1 = 1.505, lift = 0.02, gap = 0.45, to, lining = 'lining', flare = 0.004, puff = 0, dip = 0.018, seg = 16, bone = 'trunk', rolls = 1, ...o } = {}) {
+export function collar(c, color, { form = NECK, y0 = 1.448, y1 = 1.505, lift = 0.02, gap = 0.45, to, lining = 'lining', flare = 0.004, stamina = 0, dip = 0.018, seg = 16, bone = 'trunk', rolls = 1, ...o } = {}) {
   const n = c.sides(seg);
   const rows = [];
   const hard = [];
@@ -47,10 +47,10 @@ export function collar(c, color, { form = NECK, y0 = 1.448, y1 = 1.505, lift = 0
     const [a, b] = [y0 + ((y1 - y0) * r) / rolls, y0 + ((y1 - y0) * (r + 1)) / rolls];
     const lean = (flare * r) / rolls;
     if (r) hard.push(rows.length);
-    add(a, r ? lift - puff * 0.1 + lean : lift - 0.012);
-    if (puff) { add(a + (b - a) * 0.25, lift + puff * 0.75 + lean); add(a + (b - a) * 0.7, lift + puff + lean); } else add(a + (b - a) * 0.4, lift + flare * 0.4);
+    add(a, r ? lift - stamina * 0.1 + lean : lift - 0.012);
+    if (stamina) { add(a + (b - a) * 0.25, lift + stamina * 0.75 + lean); add(a + (b - a) * 0.7, lift + stamina + lean); } else add(a + (b - a) * 0.4, lift + flare * 0.4);
   }
-  add(y1, lift + flare + puff * 0.35);
+  add(y1, lift + flare + stamina * 0.35);
   add(y1 + 0.003, lift + flare - 0.006);
   hard.push(rows.length - 1);
   add(y1 - 0.012, lift * 0.35);
@@ -103,18 +103,18 @@ export function puffer(c, { form = TOP, yoke = null, yokeHi = yoke, hem = 0.925,
       c.grid([[hem + 0.025, -0.03], [hem - 0.012, -0.004], [hem - 0.006, 0.007], [hem + 0.012, 0.009]].map(([y, l]) => angles.flatMap((a) => around(at(y, l), a))), rib, { closed: !open, name: 'hem', fine: 0.7 });
     }
   });
-  collar(c, yoke || low, { to: yoke ? yokeHi : cloth, y0: 1.45, y1: collarTop, lift: 0.014, puff: 0.018, rolls: 2, gap: open ? Math.max(gap, open(1.45)) : gap, dip: 0.022, lining: lining || (yoke ? 'lining' : 'mainLo') });
+  collar(c, yoke || low, { to: yoke ? yokeHi : cloth, y0: 1.45, y1: collarTop, lift: 0.014, stamina: 0.018, rolls: 2, gap: open ? Math.max(gap, open(1.45)) : gap, dip: 0.022, lining: lining || (yoke ? 'lining' : 'mainLo') });
   const F = form.wider(0.026);
   if (!open) tape(c, F, hem + 0.004, 1.43, band || (yoke ? 'downHi' : 'mainLo'), zipper);
   else c.both(() => c.on('skirt', () => c.sweep(seams(hem - 0.004, 1.45, 7).map((y) => [...form.point(-open(y), y, 0.016), 0.013, 0.0085]), yoke || low, { seg: 6, face: [0, 0, 1], name: 'zip', fine: 0.8, paint: ({ x, y }) => (Math.abs(x) < Math.abs(form.point(open(y), y, 0.016)[0]) - 0.004 ? zipper : null) })));
   const o = { name: 'sleeve', care: 0.7 };
   if (arms) c.both((s) => c.on(side(s, 'arm'), () => {
     const all = [0.93, 1.004, 1.078, 1.152, 1.226, 1.302];
-    const puff = [0, 0.022];
+    const stamina = [0, 0.022];
     if (yoke) {
-      sleeve(c, low, { to: cloth, seams: all, puff, top: null, ...o });
-      sleeve(c, yoke, { to: yokeHi, seams: [1.302, 1.375, 1.45, 1.515], puff, base: null, ...o });
-    } else sleeve(c, low, { to: cloth, seams: [...all, 1.375, 1.45, 1.515], puff, ...o });
+      sleeve(c, low, { to: cloth, seams: all, stamina, top: null, ...o });
+      sleeve(c, yoke, { to: yokeHi, seams: [1.302, 1.375, 1.45, 1.515], stamina, base: null, ...o });
+    } else sleeve(c, low, { to: cloth, seams: [...all, 1.375, 1.45, 1.515], stamina, ...o });
     if (cuff) armBand(c, 0.897, 0.94, 0.004, cuff, { name: 'cuff', fine: 0.7, sink: 0.02 });
   }));
   return F;

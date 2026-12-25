@@ -213,7 +213,7 @@ export function choose(life, c) {
 // The morning after
 
 /** The ways to go that are nobody's decision. They cost the best thing, but never the life. */
-const ACCIDENTS = ['thames', 'road', 'fall', 'train', 'hand', 'sign', 'fog', 'nicked', 'left'];
+const ACCIDENTS = ['thames', 'road', 'fall', 'train', 'hand', 'sign', 'nicked', 'left'];
 export const isAccident = (how) => ACCIDENTS.includes(how);
 
 /**
@@ -269,12 +269,12 @@ const [T, L, R, B] = [0, 1, 2, 3]; // Tourist, Local, Roadman, Final Boss
  */
 const STREET = [
   ['estate', [T, [0, 0, 0, 0], 'fists', ['Dizzy', 'Chantelle']]],
-  ['pub', [T, [0, 0, 0, 1], 'bat', ['Big Kev', 'Imran']]],
+  ['shop', [T, [0, 0, 0, 1], 'bat', ['Big Kev', 'Imran']]],
   ['tube', [L, [1, 0, 0, 0], 'knife', ['Abdi', 'Zaynab']]],
   ['bus', [T, [0, 1, 0, 0], 'umbrella', ['Priya', 'Kacper']], [T, [0, 0, 1, 0], 'knife', ['Lil Dave', 'Dizzy']]],
   ['estate', [L, [0, 2, 0, 1], 'bat', ['Moped Mike', 'Adeer Farah']]],
   ['bridge', [L, [2, 0, 1, 0], 'pike', ['Big Harj', 'Shaz']], [T, [0, 0, 0, 0], 'knife', ['Biscuits', 'Abdi']]],
-  ['pub', [R, [1, 0, 0, 2], 'sword', ['Tunde', 'Yusuf']]],
+  ['shop', [R, [1, 0, 0, 2], 'sword', ['Tunde', 'Yusuf']]],
   ['ben', [L, [0, 1, 0, 2], 'pistol', ['Smiley', 'Pigeon Pete']], [L, [0, 0, 1, 1], 'bat', ['Yusuf', 'Priya']]],
   ['tube', [R, [2, 2, 0, 0], 'axe', ['Hodan', 'Big Harj']], [T, [0, 0, 0, 0], 'bat', ['Shaz', 'Big Kev']]],
   ['estate', [B, [2, 3, 2, 3], 'sword', ['Nan', 'Auntie Meena']]],

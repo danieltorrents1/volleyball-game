@@ -27,7 +27,7 @@ const q = new URLSearchParams(location.search);
 const [wa, wb] = (q.get('w') || 'sword,sword').split(',');
 const d = +(q.get('d') || 1.7);
 const map = q.get('map') || 'studio';
-const sim = new Sim({ map: map === 'studio' ? 'pub' : map });
+const sim = new Sim({ map: map === 'studio' ? 'shop' : map });
 const A = sim.spawn({ pid: 0, p: [-d / 2, 0, 0], yaw: Math.PI / 2, weapon: wa });
 const B = sim.spawn({ pid: 1, p: [d / 2, 0, 0], yaw: -Math.PI / 2, weapon: wb });
 A.input.target = B.id;

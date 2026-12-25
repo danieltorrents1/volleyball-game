@@ -45,7 +45,7 @@ const { HEAD, CHEST, BELLY, ARM_R, ARM_L, LEG_R, LEG_L } = REGION;
 const { CUT, DEEP, CRUSH } = FORCE;
 const ARM_TENDON = 'Weak grip: a parry or a heavy blow on the guard knocks the weapon away. Cuts take longer to draw back.';
 const LEG_TENDON = 'Slower on the feet, and a shorter dodge.';
-const ARM_BONE = 'Weaker blows, and blocking costs more puff.';
+const ARM_BONE = 'Weaker blows, and blocking costs more stamina.';
 const LEG_BONE = 'Slower, and leaps cost twice as much.';
 const LOST_BREATH = 'Puff comes back more slowly.';
 
@@ -105,12 +105,12 @@ export const AID = {
   trickle: 0.8, // blood per second below which a cut is not worth a bandage
 };
 
-/** Bottle, as Londoners call nerve: earned only by skill, spent on not falling apart. */
-export const BOTTLE = {
+/** Hype: earned only by skill, spent on not falling apart. */
+export const HYPE = {
   max: 3,
   parry: 0.5, spotOn: 1, counter: 1, shave: 0.5, butt: 0.5,
-  lasts: 4, // seconds of a stiff upper lip: no injury counts and nothing bleeds
-  puff: 60, // and at least this much puff
+  lasts: 4, // seconds of being hyped: no injury counts and nothing bleeds
+  stamina: 60, // and at least this much stamina
 };
 
 /** What injuries can do at the very worst. */
@@ -250,7 +250,7 @@ export function condition({ wounds, mended }, hand, offArm, numb, out = {}) {
   const legBroken = Math.max(share(BONE[LEG_R]), share(BONE[LEG_L]));
   out.draw = 1 + LIMIT.draw * tendon; // time to draw a cut back; stabs are not touched
   out.force = 1 - LIMIT.force * bone; // of blows
-  out.guard = 1 + Math.max(LIMIT.guardBone * bone, LIMIT.guardTendon * tendon); // puff a block costs
+  out.guard = 1 + Math.max(LIMIT.guardBone * bone, LIMIT.guardTendon * tendon); // stamina a block costs
   out.slack = tendon > AID.left;
   out.second = 1 + LIMIT.second * second; // time a two-handed weapon takes
   out.run = 1 - LIMIT.run * Math.max(legCut, legBroken);

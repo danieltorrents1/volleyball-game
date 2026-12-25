@@ -42,7 +42,7 @@ const EDGED = byWeapon({ knife: true, machete: true, sword: true, axe: true, pik
 const DART = byWeapon({ pike: true, umbrella: true }); // thrown point first
 
 // What an arena is made of, and the boxes in it that are made of something else (see the tags in maps.js).
-const FABRIC = { estate: 'stone', pub: 'stone', bridge: 'stone', tube: 'stone', ben: 'glass', bus: 'metal' };
+const FABRIC = { estate: 'stone', shop: 'stone', bridge: 'stone', tube: 'stone', ben: 'glass', bus: 'metal' };
 const METAL = /^(rail|machine|train|hub|bus|bins|fence|cage)/;
 const TIMBER = /^(bench|table|bar|booth)/;
 
@@ -205,7 +205,7 @@ const REACTIONS = {
     if (FABRIC[view.map] !== 'wood') s.at(`chip.${FABRIC[view.map] || 'stone'}`, e.p, 0.7, about(1), 1);
   },
   grab: (s, e) => s.at(GRAB[e.w] || 'grab.wood', e.p, 1, about(1), 1),
-  tea: (s, e) => s.at('tea', e.p, 1, 1, 1.3),
+  doner: (s, e) => s.at('doner', e.p, 1, 1, 1.3),
   dodge: (s, e, view) => s.at('dodge', e.p, e.f === view.me ? 0.9 : 1.1, about(1), 1.2),
   duck: (s, e, view) => s.at('duck', e.p, e.f === view.me ? 0.9 : 1.1, about(1), 1.2),
   // The one sound that has to be heard over all others by whoever it is meant for.
@@ -228,8 +228,8 @@ const REACTIONS = {
   winded: (s, e, view) => s.at('winded', e.p, s.weight(e, view), about(1), 1),
   injury: (s, e, view) => s.at(harmOf(e.j), e.p, s.weight(e, view) * (e.s ? 0.7 : 1), about(1), 1.2),
   aid: (s, e, view) => s.at('aid', e.p, e.f === view.me ? 1 : 0.7, about(1), 1),
-  nerve(s, e, view) {
-    s.at('nerve', e.p, s.weight(e, view), 1, 2);
+  hyped(s, e, view) {
+    s.at('hyped', e.p, s.weight(e, view), 1, 2);
     s.dip(0.5, 0.9);
   },
   armour(s, e, view) {
@@ -262,9 +262,9 @@ const REACTIONS = {
     if (view.me >= 0 && e.by === view.me) s.flat('kill', 1);
   },
   spawn: (s, e, view) => s.at('spawn', e.p, e.f === view.me ? 1 : 0.5, 1, 1),
-  pad: (s, e) => s.at(e.w < 0 ? 'pad.tea' : e.set === 'power' ? 'pad.power' : 'pad.side', e.p, 1, 1, e.set === 'power' ? 3 : 1.5),
+  pad: (s, e) => s.at(e.w < 0 ? 'pad.doner' : e.set === 'power' ? 'pad.power' : 'pad.side', e.p, 1, 1, e.set === 'power' ? 3 : 1.5),
   cue: (s, e) => CUES[e.key]?.(s, e),
-  fog(s) {
+  feds(s) {
     s.flat('cue.feds', 1);
     s.dip(0.4, 3.4);
   },

@@ -29,7 +29,7 @@ const stage = new Stage(canvas, { quality: 'high', dpr: devicePixelRatio });
 const { renderer, scene, kit } = stage;
 stage.resize(innerWidth, innerHeight);
 const view = mockView({ fighters: [] });
-Object.assign(view, { map: 'studio', pads: [], tea: [], fighters: [], time: 0 });
+Object.assign(view, { map: 'studio', pads: [], doners: [], fighters: [], time: 0 });
 stage.draw(view, { p: [0, 1, 3], look: [0, 1, 0], fov: 40 });
 stage.arena.group.visible = false;
 scene.background = new THREE.Color(q.get('bg') || '#8f97a8');

@@ -93,7 +93,7 @@ export class Stage {
   prepare(key) {
     let a = this.arenas.get(key);
     if (!a) {
-      a = { key, light: {}, ...ARENAS[key](this.kit, MAPS[key] || MAPS.pub, { quality: this.quality }) };
+      a = { key, light: {}, ...ARENAS[key](this.kit, MAPS[key] || MAPS.shop, { quality: this.quality }) };
       a.group.name = key;
       this.arenas.set(key, a);
     }

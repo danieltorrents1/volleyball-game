@@ -70,7 +70,7 @@ export function winded(box, p) {
 }
 
 /** Hyped: a breath one can see, and the dust jumps off the floor round them. */
-export function nerve(box, p) {
+export function hyped(box, p) {
   box.under(p);
   set(P, p[0], box.floor.y > -1e5 ? box.floor.y : p[1] - 0.95, p[2]);
   box.ringOf(LOOK.dust, 9, P, 0.3, 2.2, 0.9, dustAt(box, p));
@@ -141,7 +141,7 @@ export function die(box, e) {
   const { p } = e;
   if (e.how === 'thames' || e.how === 'road') return;
   feathers(box, set(P, p[0], p[1] + 0.2, p[2]), 9, 2.4);
-  if (e.how === 'fog' || e.how === 'nicked') box.spray(LOOK.smoke, 5, P, UP, 1, 0.5, 1.4, 0.7, [FED]);
+  if (e.how === 'nicked') box.spray(LOOK.smoke, 5, P, UP, 1, 0.5, 1.4, 0.7, [FED]);
 }
 
 function feathers(box, p, n, speed) {
@@ -179,7 +179,7 @@ export function pad(box, e) {
 export function grab() {} // taking something off the floor makes no light
 
 /** A doner: foil goes everywhere, and some of the salad. */
-export function tea(box, p) {
+export function doner(box, p) {
   box.under(p);
   box.scatter(box.chips, CHIP.plaster, 5, p, UP, 0.9, 1.8, 3.6, 0.8, [TIN, WHITE]);
   box.scatter(box.chips, CHIP.chip, 4, p, UP, 0.9, 1.5, 3, 0.5, [LETTUCE]);

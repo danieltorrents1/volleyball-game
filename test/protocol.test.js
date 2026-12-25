@@ -13,7 +13,7 @@ const seen = (r) => readSnapshot(packSnapshot(r.sim, more));
 
 test('inputs arrive as they were sent', () => {
   const i = {
-    time: 70000, seen: 4000000000, mx: -0.5, mz: 1, buttons: BTN.BLOCK | BTN.NERVE, target: 300, yaw: 3, ax: -0.4, ay: 0.72, guard: -Math.PI / 2,
+    time: 70000, seen: 4000000000, mx: -0.5, mz: 1, buttons: BTN.BLOCK | BTN.HYPE, target: 300, yaw: 3, ax: -0.4, ay: 0.72, guard: -Math.PI / 2,
     gestures: [{ n: 255, kind: 'slash', ax: 0.5, ay: 0.5, bx: -0.5, by: 0.1, yaw: -3 }, { n: 1, kind: 'tap', ax: 0.08, ay: 0.35, yaw: 0 }],
   };
   const o = readInput(packInput(i));
@@ -62,14 +62,14 @@ test('a fight in the middle of everything comes out the same', () => {
     assert.equal(g.off, f.off);
     assert.equal(g.w, f.w.id);
     close(g.blood, f.blood, 0.51, 'blood');
-    close(g.puff, f.puff, 0.51, 'puff');
+    close(g.stamina, f.stamina, 0.51, 'stamina');
     assert.equal(!!(g.flags & FLAG.ALIVE), f.alive);
     assert.equal(!!(g.flags & FLAG.GUARD), f.guard > 0);
     assert.equal(g.wounds, f.inj.wounds);
     assert.equal(g.mended, f.inj.mended);
     assert.equal(g.gush, f.inj.gush);
     for (let i = 0; i < 7; i++) assert.equal(g.doll[i], f.inj.state(i, f.off, f.hurt), `region ${i}`);
-    assert.equal(g.bottle, f.bottle);
+    assert.equal(g.hype, f.hype);
     assert.deepEqual(g.kit, f.kit);
     const pos = new Float32Array(33);
     const wp = [0, 0, 0];
@@ -99,8 +99,8 @@ test('every move that has to be seen coming is in the snapshot', () => {
   };
   const nurse = seen(duel({ secs: 0.8, d: 6, setup: hurt, B: [[0, press(BTN.GRAB)]] })).fighters[1];
   assert.ok(nurse.also & ALSO.AID && nurse.aid > 0.3 && nurse.aid < 0.8);
-  const brave = seen(duel({ secs: 0.5, d: 6, setup: (sim, a, b) => b.earn(3), B: [[0, press(BTN.NERVE)]] })).fighters[1];
-  assert.ok(brave.also & ALSO.NERVE && brave.nerve > 0.8 && brave.bottle === 0);
+  const brave = seen(duel({ secs: 0.5, d: 6, setup: (sim, a, b) => b.earn(3), B: [[0, press(BTN.HYPE)]] })).fighters[1];
+  assert.ok(brave.also & ALSO.HYPED && brave.hyped > 0.8 && brave.hype === 0);
 });
 
 test('every player gets their own copy of the private part', () => {

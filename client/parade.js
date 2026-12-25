@@ -46,7 +46,7 @@ export class Parade {
       p.home = home;
       this.#dress(p, o);
     });
-    this.timeline.setRoom({ players, serial: 0, map: HOME, arms: 'fists', fogStart: null }, spot ? players[0].id : -1);
+    this.timeline.setRoom({ players, serial: 0, map: HOME, arms: 'fists', fedsStart: null }, spot ? players[0].id : -1);
   }
 
   // Only what is new, so that nobody drops their arms every time the room has news.
@@ -84,7 +84,7 @@ export class Parade {
       this.timeline.tell(this.tick, this.sim.events.splice(0));
     }
     const view = this.timeline.frame(now, dt);
-    view.pads.length = view.tea.length = 0;
+    view.pads.length = view.doners.length = 0;
     return view;
   }
 

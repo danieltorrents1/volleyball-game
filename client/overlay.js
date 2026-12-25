@@ -28,7 +28,7 @@ const PATHS = {
   butt: 'M-.36 -.62 A.4 .42 0 1 0 -.35 -.62 M.36 -.62 A.4 .42 0 1 1 .35 -.62 M0 -.5 L0 -.9 M-.24 -.62 L-.46 -.94 M.24 -.62 L.46 -.94 M-.62 .62 C-.6 .44 -.5 .34 -.36 .3 M.62 .62 C.6 .44 .5 .34 .36 .3',
   throw: 'M-.7 .7 L.32 -.32 M.62 -.62 L.1 -.52 L.52 -.1 Z M-.86 .3 L-.56 .56 M-.3 .86 L-.56 .56 M-.1 .66 C.3 .7 .7 .5 .84 .16',
   aid: 'M-.3 -.8 L.3 -.8 L.3 -.3 L.8 -.3 L.8 .3 L.3 .3 L.3 .8 L-.3 .8 L-.3 .3 L-.8 .3 L-.8 -.3 L-.3 -.3 Z',
-  bottle: 'M.1 -.95 L-.5 .1 L-.1 .1 L-.32 .95 L.5 -.22 L.08 -.22 L.34 -.95 Z',
+  hype: 'M.1 -.95 L-.5 .1 L-.1 .1 L-.32 .95 L.5 -.22 L.08 -.22 L.34 -.95 Z',
   grab: 'M-.42 .1 L-.42 -.42 M-.14 0 L-.14 -.66 M.14 0 L.14 -.62 M.42 .12 L.42 -.4 M-.42 .1 C-.44 .66 -.2 .82 .06 .82 C.4 .82 .44 .5 .42 .12 M-.42 .3 C-.7 .1 -.78 .02 -.7 -.12',
 };
 
@@ -421,12 +421,12 @@ export class Overlay {
     const bird = !me || !me.alive;
     const pressed = new Set([...controls.fingers.values()].map((f) => f.role));
     for (const [name, b] of Object.entries(buttons)) {
-      if (bird ? name !== 'dodge' : name === 'bottle' && !controls.brave) continue;
+      if (bird ? name !== 'dodge' : name === 'hype' && !controls.brave) continue;
       const down = pressed.has(name);
-      const ready = name === 'dodge' ? bird || me.puff >= 10 : name !== 'grab' || hands !== null;
-      const calls = name === 'bottle' || (name === 'grab' && hands !== null && hands !== 'throw');
+      const ready = name === 'dodge' ? bird || me.stamina >= 10 : name !== 'grab' || hands !== null;
+      const calls = name === 'hype' || (name === 'grab' && hands !== null && hands !== 'throw');
       g.globalAlpha = down ? 0.95 : ready ? (calls ? 0.92 : 0.62) : 0.28;
-      const beat = name === 'bottle' ? 1 + Math.sin(this.pulse * 7) * 0.05 : 1;
+      const beat = name === 'hype' ? 1 + Math.sin(this.pulse * 7) * 0.05 : 1;
       this.#disc(b.x, b.y, b.r * (down ? 0.94 : beat), down || calls ? BRASS : ENAMEL, INK, 3);
       g.save();
       g.translate(b.x, b.y);

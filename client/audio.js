@@ -27,7 +27,7 @@ const FIRST = [
 // Only heard in one arena, and only kept while that is where the game is.
 const ARENAS = {
   estate: ['step.estate', 'air.estate', 'far.dog', 'far.moped', 'far.siren', 'far.ball', 'far.shout'],
-  pub: ['step.pub', 'air.pub', 'far.bell', 'far.knife', 'far.moped'],
+  shop: ['step.shop', 'air.shop', 'far.bell', 'far.knife', 'far.moped'],
   bridge: ['step.bridge', 'air.bridge', 'far.siren', 'far.gull', 'cue.siren', 'cue.clunk', 'loop.machine', 'splash.thames'],
   tube: ['step.tube', 'air.tube', 'far.drip', 'cue.chime', 'loop.rumble', 'loop.train', 'hit.train'],
   ben: ['step.ben', 'air.ben', 'far.tick', 'cue.hands', 'cue.bong', 'loop.sweep', 'hit.hand', 'chip.glass', 'spark.glass', 'splash.fall'],
@@ -72,7 +72,7 @@ export class Sound {
     this.checking = 0;
     this.unlocked = false;
     this.map = '';
-    this.step = 'step.pub'; // the footstep of this arena
+    this.step = 'step.shop'; // the footstep of this arena
     this.ear = [0, 2, 0];
     this.right = [1, 0, 0];
     this.level = 1; // of the event being handled

@@ -9,7 +9,7 @@
 //   ?kinds=bone,organ,vessel,tendon,muscle,skin  &keys=heart,lung  only these  &yaw=0.4  &look=x,y,z  &size=2 metres high
 //   &rules=1  the capsules of shared/anatomy.js over the model
 //   ?flash=radius:1:0.2,...  the X-ray instead, on a person in the studio: key:side:seconds after the blow; side by side if there are several
-//      &pose=guard &w=knife &map=pub &quality=medium &fov=35 &eye=x,y,z &out=0.06 how far outside the thing the blow landed &cost=1 measure it
+//      &pose=guard &w=knife &map=shop &quality=medium &fov=35 &eye=x,y,z &out=0.06 how far outside the thing the blow landed &cost=1 measure it
 import * as THREE from '../client/vendor/three.module.min.js';
 import { Choice, bonesAtRest, insideMaterial, loadAnatomy } from '../client/ui/anatomy-model.js';
 import { INSIDES } from '../shared/anatomy.js';
@@ -73,7 +73,7 @@ async function fight() {
   stage.resize(innerWidth, innerHeight);
   const xray = new XRay({ scene: stage.scene, renderer: stage.renderer, quality });
   await xray.prepare();
-  const sim = new Sim({ map: 'pub' });
+  const sim = new Sim({ map: 'shop' });
   const A = sim.spawn({ pid: 0, p: [-0.75, 0, 0], yaw: Math.PI / 2, weapon });
   const B = sim.spawn({ pid: 1, p: [0.75, 0, 0], yaw: -Math.PI / 2, weapon: 'fists' });
   A.input.target = B.id;
@@ -87,7 +87,7 @@ async function fight() {
     if (n % 70 === 40 && !seen) A.input.gestures.push({ kind: weapon === 'pistol' ? 'tap' : 'slash', ax, ay, bx, by, yaw: A.input.yaw });
     sim.events.length = 0;
     sim.step();
-    const view = simView(sim, { map: 'pub' });
+    const view = simView(sim, { map: 'shop' });
     for (const e of sim.events) {
       if (e.k !== 'injury' || seen) continue;
       stage.draw(view, cam);
@@ -122,11 +122,11 @@ async function flashes() {
     const o = INSIDES.find((x) => x.key === key && x.side === +side);
     const map = q.get('map') || 'studio';
     const view = mockView({
-      map: map === 'studio' ? 'pub' : map,
+      map: map === 'studio' ? 'shop' : map,
       fighters: [[q.get('pose') || 'guard', { p: [0, 0, 0], yaw: +(q.get('yaw') || 0), w: q.get('w') || 'knife', hat: +(q.get('hat') || 6) }]],
     });
     view.map = map;
-    if (map === 'studio') view.pads = view.tea = [];
+    if (map === 'studio') view.pads = view.doners = [];
     const v = view.fighters[0];
     v.me = true;
     // The blow lands beside the middle of the thing, from the front.

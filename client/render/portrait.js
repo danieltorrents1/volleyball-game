@@ -33,7 +33,7 @@ function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT }) {
     rot[i * 4 + 3] = 1;
   });
   return {
-    id: 0, color, hat, skin, team, kit, worn: NO_KIT, nerve: 0, wounds: 0, mended: 0, gush: 0, pos, rot, off: 0, hurt: new Float32Array(PART_COUNT), blood: 100, puff: 100, charge: 0, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1,
+    id: 0, color, hat, skin, team, kit, worn: NO_KIT, hyped: 0, wounds: 0, mended: 0, gush: 0, pos, rot, off: 0, hurt: new Float32Array(PART_COUNT), blood: 100, stamina: 100, charge: 0, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1,
     alive: true, down: false, stun: false, guard: 0, strike: false, dash: false, protect: false, happy: true, dead: 0,
     look: [Math.sin(SITTING.turn) * 3, 1.75, Math.cos(SITTING.turn) * 3],
   };

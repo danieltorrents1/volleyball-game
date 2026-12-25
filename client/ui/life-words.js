@@ -64,7 +64,7 @@ export const priceOf = (cost) => (cost.over ? 'You left while you were beaten. T
 
 const PLACES = {
   thames: 'went into the Thames', road: 'went under the traffic', fall: 'fell too far', train: 'met the train', hand: 'met the clock hands', sign: 'met a low bridge',
-  fog: 'got nicked', nicked: 'got nicked', left: 'walked out',
+  nicked: 'got nicked', left: 'walked out',
 };
 /** How somebody went down, to follow their name or "You". null if there is nothing special about it. */
 export const accident = (how) => PLACES[how] || null;

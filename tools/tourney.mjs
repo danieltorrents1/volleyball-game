@@ -1,12 +1,12 @@
 // Bots against bots without a screen, to check the balance of the game.
-//   node tools/tourney.mjs --levels 3,1 [--rounds 60] [--map pub] [--arms fists] [--weapons sword,axe] [--kit none] [--seed 1]
+//   node tools/tourney.mjs --levels 3,1 [--rounds 60] [--map shop] [--arms fists] [--weapons sword,axe] [--kit none] [--seed 1]
 //   node tools/tourney.mjs --suite levels|weapons|tricks|kits|arenas [--rounds 60] [--seed 1]
 //   ... --try BLEED.gush=2,WEAPONS.bat.dmg=26 to see what other numbers would do, without touching the files
 // Prints who won how often, how long rounds took, what whoever drew first blood made of it, what people died of and
 // how often every move came up. The tests use the same functions.
 import { pathToFileURL } from 'node:url';
 import { BTN, DT, PHASE } from '../shared/constants.js';
-import { FOG, MAP_LIST } from '../shared/maps.js';
+import { FEDS, MAP_LIST } from '../shared/maps.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { KITS, fitKit } from '../shared/gear.js';
 import { BUTT, noInput } from '../shared/fighter.js';
@@ -75,14 +75,14 @@ export class Trick {
     const free = !f.busy && !f.act;
     if (this.trick === 'cuts' || this.trick === 'stabs') {
       go(d > reach - 0.6 ? 1 : 0);
-      if (d < reach && (!f.act || f.act.phase === 'recover') && f.puff > 12) {
+      if (d < reach && (!f.act || f.act.phase === 'recover') && f.stamina > 12) {
         if (this.trick === 'cuts') swing();
         else strike(CHEST);
       }
     } else if (this.trick === 'heavies') {
       go(d > reach - 0.6 ? 1 : 0);
       if (f.charge >= 1 && d < reach) swing();
-      else if (f.puff > 25 || f.charge > 0) input.buttons |= BTN.HOLD;
+      else if (f.stamina > 25 || f.charge > 0) input.buttons |= BTN.HOLD;
     } else if (this.trick === 'blocks') {
       go(d > reach - 0.5 ? 0.8 : 0);
       const open = foe.act?.kind === 'recoil' || foe.stun > 0.15 || f.riposte > 0.1;
@@ -100,13 +100,13 @@ export class Trick {
       }
     } else if (this.trick === 'butts') {
       go(1);
-      if (d < BUTT.range - 0.04 && free && f.puff > 15 && this.wait <= 0) {
+      if (d < BUTT.range - 0.04 && free && f.stamina > 15 && this.wait <= 0) {
         input.buttons |= BTN.GRAB;
         this.wait = 0.1;
       }
     } else if (this.trick === 'kicks') {
       go(d > 2.6 ? 1 : d < 1.9 ? -1 : 0);
-      if (d > 1.8 && d < 2.9 && free && f.grounded && f.leapCool <= 0 && f.puff > 24) {
+      if (d > 1.8 && d < 2.9 && free && f.grounded && f.leapCool <= 0 && f.stamina > 24) {
         this.bit = BTN.LEAP;
         this.down = 0.2;
         input.buttons |= BTN.LEAP;
@@ -130,7 +130,7 @@ function sideOf(f, { kind, a, b }) {
  * Lets two or more of them fight. who: [{ level or trick, weapon, kit }]. Weapons lie about only if `arms` says so.
  * Everybody keeps their seat, but the places they start from go round. Returns what there is to know about it.
  */
-export function bout({ who, rounds = 40, map = 'pub', arms = 'fists', seed = 1, limit = 100 }) {
+export function bout({ who, rounds = 40, map = 'shop', arms = 'fists', seed = 1, limit = 100 }) {
   const seats = who.map((o, i) => {
     const seat = { id: seed * 10 + i, body: null, input: noInput() };
     seat.bot = o.trick ? new Trick({ trick: o.trick, seat }) : new Bot({ level: o.level, seat, seed: seed * 10 + i });
@@ -140,7 +140,7 @@ export function bout({ who, rounds = 40, map = 'pub', arms = 'fists', seed = 1, 
   const out = { who, n: 0, wins: who.map(() => 0), order: [], draws: 0, times: [], first: 0, firstOf: 0, how: {}, seen: {}, deaths: {}, left: 0 };
   const count = (o, k) => (o[k] = (o[k] || 0) + 1);
   for (let r = 0; r < rounds; r++) {
-    const sim = new Sim({ map: maps[r % maps.length], arms, fogStart: FOG.start });
+    const sim = new Sim({ map: maps[r % maps.length], arms, fedsStart: FEDS.start });
     seats.forEach((seat, i) => {
       const p = sim.map.spawns[(i + r) % Math.max(2, who.length)];
       seat.input = noInput();
@@ -236,7 +236,7 @@ const SUITES = {
   levels({ rounds, seed, map }) {
     for (let a = 3; a >= 0; a--) {
       for (let b = a; b >= 0; b--) {
-        const r = series({ level: a }, { level: b }, { bouts: 4, rounds: Math.ceil(rounds / 4), seed, map: map || 'pub' });
+        const r = series({ level: a }, { level: b }, { bouts: 4, rounds: Math.ceil(rounds / 4), seed, map: map || 'shop' });
         console.log(`${NAMES[a].padEnd(8)} v ${NAMES[b].padEnd(8)} rounds ${pc(r.share)}  first to five ${pc(setsWon(r.share))}  median ${r.median.toFixed(1)} s  first blood wins ${pc(r.blood)}`);
       }
     }
@@ -245,7 +245,7 @@ const SUITES = {
     for (const level of levels || [3, 2]) {
       console.log(`${NAMES[level]}s, each weapon against the sword`);
       for (const w of WEAPON_LIST) {
-        const r = series({ level, weapon: w.key }, { level }, { bouts: 4, rounds: Math.ceil(rounds / 4), seed, map: map || 'pub' });
+        const r = series({ level, weapon: w.key }, { level }, { bouts: 4, rounds: Math.ceil(rounds / 4), seed, map: map || 'shop' });
         console.log(`  ${w.key.padEnd(9)} ${pc(r.share)}  median ${r.median.toFixed(1)} s  first blood wins ${pc(r.blood)}`);
       }
     }
@@ -276,7 +276,7 @@ const SUITES = {
   arenas({ rounds, seed }) {
     for (const level of [3, 2, 1, 0]) {
       const r = bout({ who: [level, level, level, level].map((l) => ({ level: l })), rounds, map: 'rotate', arms: 'all', seed });
-      const own = Object.entries(r.deaths).filter(([k]) => /thames|road|fall|train|hand|sign|fog/.test(k));
+      const own = Object.entries(r.deaths).filter(([k]) => /thames|road|fall|train|hand|sign|nicked/.test(k));
       console.log(`${NAMES[level].padEnd(8)} ${r.n} rounds of four, median ${r.median.toFixed(1)} s, died of the arena: ${own.map(([k, v]) => `${k} ${v}`).join(', ') || 'nobody'}`);
     }
   },
@@ -313,7 +313,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     const arm = (args.weapons || 'sword').split(',');
     const { budget } = KITS.find((k) => k.key === (args.kit || 'none'));
     const who = (levels || [3, 3]).map((level, i) => ({ level, weapon: arm[i % arm.length], kit: Bot.kitFor(o.seed * 10 + i, level, budget) }));
-    report(bout({ ...o, who, map: args.map || 'pub', arms: args.arms || 'fists' }));
+    report(bout({ ...o, who, map: args.map || 'shop', arms: args.arms || 'fists' }));
   }
   console.log(`${((performance.now() - began) / 1000).toFixed(1)} s`);
 }

@@ -1,13 +1,13 @@
 // The fight itself: who hits whom, what a guard or armour stops, what comes off, bullets, thrown weapons,
-// explosions, weapon pads, hazards and fog. Runs at 60 steps a second on whichever device hosts.
+// explosions, weapon pads, hazards and the feds. Runs at 60 steps a second on whichever device hosts.
 // There is no randomness in here: the same inputs always give the same fight.
 import { DT, HAND, PART, PARTS, PART_COUNT, SUBSTEPS, clamp, wrapAngle } from './constants.js';
 import { WEAPONS, WEAPON_LIST, lever } from './weapons.js';
-import { FOG, Ground, HOME, MAPS, PADS, clearZone, fogDepth, hazardVelocity, inHazard, padDelivery } from './maps.js';
+import { FEDS, Ground, HOME, MAPS, PADS, clearZone, pastTape, hazardVelocity, inHazard, padDelivery } from './maps.js';
 import { Body, Joint, World, segments } from './physics.js';
 import { BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE, STOOP } from './fighter.js';
 import { insideAt } from './anatomy.js';
-import { BLEED, BOTTLE, FATAL, FORCE, REGION, REGION_OF, SHOCK, madeOf } from './injury.js';
+import { BLEED, HYPE, FATAL, FORCE, REGION, REGION_OF, SHOCK, madeOf } from './injury.js';
 import { GEAR, SLOTS, WINDED, coveredBy, letsThrough } from './gear.js';
 import { LIFE, isAccident } from './life.js';
 import { sweepOf, thrustOf } from './pose.js';
@@ -33,10 +33,10 @@ export class Sim {
    * mercy: seconds a beaten fighter lies there until whoever beat them decides, 0 = beaten is dead (One Life, see life.js).
    * ease: share of its weight that armour costs.
    */
-  constructor({ map = HOME, arms = 'all', fogStart = Infinity, friendly = false, mercy = 0, ease = 1 } = {}) {
+  constructor({ map = HOME, arms = 'all', fedsStart = Infinity, friendly = false, mercy = 0, ease = 1 } = {}) {
     this.map = MAPS[map];
     this.arms = arms;
-    this.fogStart = fogStart;
+    this.fedsStart = fedsStart;
     this.mercy = mercy;
     this.ease = ease;
     this.friendly = friendly;
@@ -58,9 +58,9 @@ export class Sim {
     this.nextItem = 1;
     this.nextShot = 1;
     this.pads = this.map.pads.map(() => ({ n: -1, w: -1 }));
-    this.tea = this.map.tea.map(() => ({ n: -1, on: false }));
+    this.doners = this.map.doners.map(() => ({ n: -1, on: false }));
     this.hazardHits = new Map();
-    this.fogged = false;
+    this.raided = false;
   }
 
   emit(e) {
@@ -109,9 +109,9 @@ export class Sim {
     if (this.mercy > 0) this.#verdicts(h);
     for (const f of this.fighters) f.settle();
     if (!this.held) for (const c of this.map.cues(t0, this.t)) this.emit({ ...c, k: 'cue' });
-    if (!this.fogged && this.t > this.fogStart) {
-      this.fogged = true;
-      this.emit({ k: 'fog' });
+    if (!this.raided && this.t > this.fedsStart) {
+      this.raided = true;
+      this.emit({ k: 'feds' });
     }
   }
 
@@ -283,7 +283,7 @@ export class Sim {
     if (act.shaved || !foe || !foe.controlled || act.near > SHAVE.gap || this.time - foe.dodged > SHAVE.fresh) return;
     act.shaved = true;
     foe.riposte = Math.max(foe.riposte, SHAVE.lasts);
-    foe.earn(BOTTLE.shave);
+    foe.earn(HYPE.shave);
     this.emit({ k: 'shave', p: [foe.chest.x, foe.chest.y, foe.chest.z], f: foe.id, by: f.id });
   }
 
@@ -373,8 +373,8 @@ export class Sim {
     if (f.cond.slack && f.weapon) this.#knockAway(f, p, foe);
     answer.sure = true; // nothing stops it now
     if (answer.phase === 'windup') answer.t = Math.max(answer.t, answer.T.windup - 0.04);
-    foe.spend(COUNTER.puff);
-    foe.earn(BOTTLE.counter);
+    foe.spend(COUNTER.stamina);
+    foe.earn(HYPE.counter);
     this.emit({ k: 'counter', p, d, f: foe.id, by: f.id });
     return true;
   }
@@ -417,7 +417,7 @@ export class Sim {
     if (quality === 'plain' && heavy && !bare) return this.#breakGuard(f, foe, p);
     const cost = blow.dmg * foe.w.guard * (quality === 'strong' ? 0.28 : 0.62) * (heavy && bare ? 1.6 : 1) * (f.weapon ? 1 : 0.5) * foe.cond.guard;
     foe.spend(cost);
-    if (foe.puff <= 0) return this.#breakGuard(f, foe, p);
+    if (foe.stamina <= 0) return this.#breakGuard(f, foe, p);
     if (heavy && foe.cond.slack && foe.weapon) this.#knockAway(foe, p, f); // stopped, but what a grip
     this.emit({ k: 'block', p, d, f: foe.id, by: f.id, w: w.id, h: heavy ? 1 : 0, s: quality === 'strong' ? 1 : 0 });
     foe.shunt(d[0] * 1.2, 0, d[2] * 1.2);
@@ -436,9 +436,9 @@ export class Sim {
   // What a parry is worth to whoever made it. Returns whether it was spot on: pressed at the very last moment.
   #reward(foe) {
     const spotOn = this.time - foe.pressed <= GUARD.spotOn;
-    foe.puff = Math.min(100, foe.puff + (spotOn ? 26 : 15));
+    foe.stamina = Math.min(100, foe.stamina + (spotOn ? 26 : 15));
     foe.riposte = 0.9;
-    foe.earn(spotOn ? BOTTLE.spotOn : BOTTLE.parry);
+    foe.earn(spotOn ? HYPE.spotOn : HYPE.parry);
     return spotOn;
   }
 
@@ -566,7 +566,7 @@ export class Sim {
     if (!foe.controlled) return;
     if (guarded) {
       foe.spend(25);
-      f.earn(BOTTLE.butt);
+      f.earn(HYPE.butt);
     }
     foe.stagger(guarded ? 0.55 : 0.25);
   }
@@ -618,7 +618,7 @@ export class Sim {
           else {
             foe.spend(7 * foe.w.guard);
             this.emit({ k: 'block', p, d, f: foe.id, by: f.id, w: f.w.id, h: 0, s: 0 });
-            if (foe.puff <= 0) this.#breakGuard(f, foe, p);
+            if (foe.stamina <= 0) this.#breakGuard(f, foe, p);
           }
           continue;
         }
@@ -714,7 +714,7 @@ export class Sim {
     if (region === REGION.CHEST || region === REGION.BELLY) {
       if (crush >= WIND) {
         v.spend(Math.min(30, crush * 0.8));
-        v.puffWait = 1;
+        v.staminaWait = 1;
         this.emit({ k: 'winded', p, f: v.id, by });
       } else if (kind === 'punch') v.spend(crush * 0.8); // body work: it does not look like much, but it takes the legs away
     }
@@ -738,7 +738,7 @@ export class Sim {
   }
 
   // What armour makes of a blow: it takes its share of each force and wears out doing so, and stopping a blow costs
-  // puff. Changes `force` and returns the share of the whole that gets through.
+  // stamina. Changes `force` and returns the share of the whole that gets through.
   #armoured(v, place, force, from, { p, d, by }) {
     if (!v.alive || v.load <= 0) return 1;
     const slot = coveredBy(v.kit, place, from ? v.faces(from.middle()) : d[0] * v.fr.f[0] + d[2] * v.fr.f[2] < 0);
@@ -851,7 +851,7 @@ export class Sim {
   /** meant: the last blow at somebody who is already beaten. In One Life that is the only one that kills. */
   kill(v, how, by, w, head = false, meant = false) {
     if (!v.alive) return;
-    // A fall or the fog belongs to whoever hurt them last, if that was not long ago; a wound to whoever made it.
+    // A fall or the feds belong to whoever hurt them last, if that was not long ago; a wound to whoever made it.
     if (by < 0 || by === v.id) {
       const c = v.foe;
       by = c && (how === 'bled' || this.time - c.t < CREDIT) && c.f !== v.id ? c.f : -1;
@@ -928,9 +928,9 @@ export class Sim {
     }
   }
 
-  // Bleeding, fog, falling out of the arena, and corpses that have settled.
+  // Bleeding, the feds, falling out of the arena, and corpses that have settled.
   #drain(h) {
-    const zone = clearZone(this.map, this.t, this.fogStart);
+    const zone = clearZone(this.map, this.t, this.fedsStart);
     for (const f of this.fighters) {
       const b = f.pelvis;
       if (!f.alive) {
@@ -944,7 +944,7 @@ export class Sim {
         continue;
       }
       if (this.held || f.floor > 0) continue;
-      if (f.nerve <= 0) f.blood -= f.inj.flow(f.bleed) * f.perks.bleed * h;
+      if (f.hyped <= 0) f.blood -= f.inj.flow(f.bleed) * f.perks.bleed * h;
       f.bleed *= Math.exp(-BLEED.clot * h);
       if (f.bleed < 0.05) f.bleed = 0;
       if (f.blood <= 0) {
@@ -952,13 +952,13 @@ export class Sim {
         continue;
       }
       if (zone.on) {
-        const depth = fogDepth(zone, b.x, b.z);
-        f.fog = depth > 0;
+        const depth = pastTape(zone, b.x, b.z);
+        f.wanted = depth > 0;
         if (depth > 0) {
-          f.blood -= FOG.dps * (1 + Math.min(depth, 5) * 0.2) * h;
-          if (f.blood <= 0) this.kill(f, 'fog', -1, 0);
+          f.blood -= FEDS.dps * (1 + Math.min(depth, 5) * 0.2) * h;
+          if (f.blood <= 0) this.kill(f, 'nicked', -1, 0);
         }
-      } else f.fog = false;
+      } else f.wanted = false;
     }
   }
 
@@ -1225,7 +1225,7 @@ export class Sim {
         } else {
           foe.spend(it.dmg * foe.w.guard * 0.6);
           this.emit({ k: 'block', p, d: dir, f: foe.id, by: it.owner, w: w.id, h: 0, s: 0 });
-          if (foe.puff <= 0) this.#breakGuard({ id: it.owner }, foe, p);
+          if (foe.stamina <= 0) this.#breakGuard({ id: it.owner }, foe, p);
         }
         this.#tumble(it, dir);
         return;
@@ -1280,7 +1280,7 @@ export class Sim {
     it.body.drag = 0.1;
   }
 
-  // Pads and tea run on a timetable everybody can learn.
+  // Pads and doners run on a timetable everybody can learn.
   #supplies() {
     if (this.held) return;
     this.map.pads.forEach((spot, i) => {
@@ -1291,21 +1291,21 @@ export class Sim {
       pad.w = WEAPONS[d.key].id;
       this.emit({ k: 'pad', p: this.ground.place(spot), w: pad.w, set: spot.set });
     });
-    if (this.t < PADS.tea.first) return;
-    this.map.tea.forEach((spot, i) => {
-      const n = Math.floor((this.t - PADS.tea.first) / PADS.tea.period);
-      const cup = this.tea[i];
-      if (n !== cup.n) {
-        cup.n = n;
-        cup.on = true;
-        this.emit({ k: 'pad', p: this.ground.place(spot), w: -1, set: 'tea' });
+    if (this.t < PADS.doner.first) return;
+    this.map.doners.forEach((spot, i) => {
+      const n = Math.floor((this.t - PADS.doner.first) / PADS.doner.period);
+      const stand = this.doners[i];
+      if (n !== stand.n) {
+        stand.n = n;
+        stand.on = true;
+        this.emit({ k: 'pad', p: this.ground.place(spot), w: -1, set: 'doner' });
       }
-      if (!cup.on) return;
+      if (!stand.on) return;
       const p = this.ground.place(spot, V1);
       for (const f of this.fighters) {
         if (!f.controlled || (f.blood > 96 && !f.lost.length && f.inj.wounds === 0)) continue;
         if (Math.hypot(f.pelvis.x - p[0], f.pelvis.z - p[2]) > 0.75 || Math.abs(f.pelvis.y - 0.9 - p[1]) > 0.8) continue;
-        cup.on = false;
+        stand.on = false;
         f.blood = Math.min(100, f.blood + 35);
         f.bleed = 0;
         f.inj.heal();
@@ -1314,7 +1314,7 @@ export class Sim {
           if (!(f.off & (1 << k))) f.hurt[k] = Math.max(0, v - 0.5);
         });
         f.refresh();
-        this.emit({ k: 'tea', p: [...p], f: f.id });
+        this.emit({ k: 'doner', p: [...p], f: f.id });
         break;
       }
     });

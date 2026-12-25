@@ -12,14 +12,14 @@ export const ACTIONS = [
   ['block', 'Block', 'move the mouse to cover one side; with bare hands, to move your head'],
   ['dodge', 'Dodge', 'tap to step or duck, hold to jump'],
   ['grab', 'Use', 'pick up, headbutt, spare, throw; hold for first aid'],
-  ['bottle', 'Hype', 'when all three bolts are full'],
+  ['hype', 'Hype', 'when all three bolts are full'],
   ['next', 'Next enemy', ''],
   ['prev', 'Enemy before', ''],
   ['flop', 'Drop down', 'fall over on purpose'],
 ];
 const FIRST = {
   up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  strike: ['Mouse0', null], block: ['Mouse2', 'ShiftLeft'], dodge: ['Space', 'Mouse3'], grab: ['KeyE', 'KeyF'], bottle: ['KeyC', 'Mouse1'],
+  strike: ['Mouse0', null], block: ['Mouse2', 'ShiftLeft'], dodge: ['Space', 'Mouse3'], grab: ['KeyE', 'KeyF'], hype: ['KeyC', 'Mouse1'],
   next: ['KeyQ', 'WheelDown'], prev: ['Tab', 'WheelUp'], flop: ['KeyR', null],
 };
 /** The browser or the system keeps these for itself (Ctrl and W closes the page), and Esc is always the menu. */
@@ -120,6 +120,6 @@ class Keys {
 export const keys = new Keys();
 
 /** What the four buttons of the fight are called on each device. */
-export const PAD = { strike: 'RT', block: 'LT', dodge: 'A', grab: 'X', bottle: 'B', next: 'RB' };
-const THUMB = { strike: 'Tap', block: 'Block', dodge: 'Dodge', grab: 'Grab', bottle: 'Hype', next: '' };
+export const PAD = { strike: 'RT', block: 'LT', dodge: 'A', grab: 'X', hype: 'B', next: 'RB' };
+const THUMB = { strike: 'Tap', block: 'Block', dodge: 'Dodge', grab: 'Grab', hype: 'Hype', next: '' };
 export const capOn = (device, what) => (device === 'pad' ? PAD[what] : device === 'touch' ? THUMB[what] : keys.main(what));

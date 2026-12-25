@@ -5,7 +5,7 @@
 // Who hits whom is decided in sim.js, what that does to a body in injury.js; the shapes of the moves come from pose.js.
 import { BTN, GRAVITY, HAND, PART, PARTS, PART_COUNT, TARGETS, clamp, lerp, smooth, wrapAngle } from './constants.js';
 import { PUNCHES, WEAPONS, blowOf, lever } from './weapons.js';
-import { AID, BOTTLE, Injuries, REGION_OF, condition } from './injury.js';
+import { AID, HYPE, Injuries, REGION_OF, condition } from './injury.js';
 import { perksOf } from './life.js';
 import { meant, newIntent } from './intent.js';
 import { GEAR, NO_KIT, SLOTS, WEIGHT, weightOf } from './gear.js';
@@ -24,10 +24,10 @@ export const MOVE = {
   run: 4.8, strafe: 3.9, back: 3.2, // m/s
   accel: 44, airAccel: 9,
   hip: 0.92, // height of the pelvis when standing ready
-  leapUp: 5.8, leapOut: 6.6, leapCool: 0.65, leapPuff: 12, // on top of the step it begins with
+  leapUp: 5.8, leapOut: 6.6, leapCool: 0.65, leapStamina: 12, // on top of the step it begins with
   turn: 10, // rad/s
 };
-export const PUFF = { max: 100, regen: 25, wait: 0.45, guardRegen: 7, hold: 7, feint: 6 };
+export const STAMINA = { max: 100, regen: 25, wait: 0.45, guardRegen: 7, hold: 7, feint: 6 };
 /**
  * Seconds of parry after pressing Block, how late in them counts as spot on, and the least time between two that
  * count; radians off the right side for a strong and for a useless guard.
@@ -37,20 +37,20 @@ export const GUARD = { parry: 0.2, spotOn: 0.09, again: 0.45, side: 1.13, wrong:
  * `cocked`: the share of the wind-up it has already done by then. */
 export const CHARGE = { start: 0.14, full: 0.62, max: 2.2, heave: 0.11, cocked: 0.35 };
 /** A tap on Dodge with the stick pushed: a quick step that way. Held longer than `hold`, it becomes a leap. No magic: the body has to be gone. */
-export const STEP = { hold: 0.12, time: 0.19, speed: 6.2, grip: 120, cool: 0.36, puff: 12 };
+export const STEP = { hold: 0.12, time: 0.19, speed: 6.2, grip: 120, cool: 0.36, stamina: 12 };
 /** With the stick at rest: a duck. */
-export const DUCK = { time: 0.42, down: 0.38, bend: 0.95, puff: 7, cool: 0.24 };
+export const DUCK = { time: 0.42, down: 0.38, bend: 0.95, stamina: 7, cool: 0.24 };
 /**
  * Dropkick: seconds of crouch, and how far into it the line is fixed: a step aside after that gets out of its way. Then in the air
  * before the boots go out and before they hurt; then time on the floor after a miss.
  */
 export const KICK = { crouch: 0.22, sure: 0.07, up: 4.4, tuck: 0.08, reach: 0.09, miss: 0.25, range: 3.6 };
 /** Headbutt: beats a guard and a parry, loses to any blow and to a step back. */
-export const BUTT = { range: 1.08, reach: 1.02, windup: 0.42, strike: 0.1, recover: 0.24, miss: 0.55, puff: 15 };
+export const BUTT = { range: 1.08, reach: 1.02, windup: 0.42, strike: 0.1, recover: 0.24, miss: 0.55, stamina: 15 };
 /** A dodge that lets a blow pass within `gap` metres, begun at most `fresh` seconds ago, opens the attacker up for `lasts` seconds. */
 export const SHAVE = { gap: 0.42, fresh: 0.36, lasts: 0.65 };
 /** A cut begun at most `window` seconds before theirs lands, and swung within `angle` radians of the side it comes from, beats it aside. */
-export const COUNTER = { window: 0.16, angle: 0.75, puff: 6 };
+export const COUNTER = { window: 0.16, angle: 0.75, stamina: 6 };
 /**
  * Boxing. With bare hands up, the guard's direction moves the head instead: to a side (`tilt`), back (`pull`) or down
  * and under (`roll`, and the knees give by `dip`). It gets out of the way of a punch or a blade if it comes at the
@@ -58,7 +58,7 @@ export const COUNTER = { window: 0.16, angle: 0.75, puff: 6 };
  * so that nobody can simply keep swaying. `combo`: how soon one hand has to follow the other to be a combination, and
  * `flow`: the share of the wind-up it then takes.
  */
-export const BOX = { tilt: 0.78, pull: 0.6, roll: 0.86, dip: 0.34, fresh: 0.34, again: 0.5, puff: 5, combo: 0.9, flow: 0.65 };
+export const BOX = { tilt: 0.78, pull: 0.6, roll: 0.86, dip: 0.34, fresh: 0.34, again: 0.5, stamina: 5, combo: 0.9, flow: 0.65 };
 /**
  * Bending down for a weapon: seconds until the hand has it, and until we stand again; `sure`: how long we can still
  * change our mind; `open`: share of the way up during which we can neither guard nor dodge; how deep the hips and the
@@ -129,21 +129,21 @@ export class Fighter {
     this.alive = true;
     this.dead = 0; // seconds since death
     this.blood = 100;
-    this.puff = PUFF.max;
-    this.puffWait = 0;
+    this.stamina = STAMINA.max;
+    this.staminaWait = 0;
     this.bleed = 0;
     this.hurt = new Float64Array(PART_COUNT); // damage taken by each part, 1 = off
     this.off = 0; // parts cut through
     this.gone = 0; // those parts and everything beyond them
     this.numb = new Float64Array(PART_COUNT); // how slack each part's muscles are after a blow, 0..1
-    this.lost = []; // parts in the order they came off, for tea to put back
+    this.lost = []; // parts in the order they came off, for a doner to put back
     this.foe = null; // who gets the credit if we die: {f, w, t}
     this.struck = -1; // where the last blow landed, 11 = the neck
     this.inj = new Injuries(); // tendons, bones, arteries: see injury.js
     this.cond = condition(this.inj, 1, false, false); // and what they do to the way we fight
     this.perks = perksOf(upgrades); // what they have learned in One Life, see life.js
-    this.bottle = this.perks.hype; // nerve, earned by skill
-    this.nerve = 0; // seconds left of a stiff upper lip
+    this.hype = this.perks.hype; // hyped, earned by skill
+    this.hyped = 0; // seconds left of being hyped
     this.kit = NO_KIT; // armour worn: a piece of GEAR per slot
     this.life = [0, 0, 0, 0]; // punishment each piece can still take
     this.load = 0; // weight of what is left of it
@@ -427,30 +427,30 @@ export class Fighter {
     this.load = weightOf(this.kit) * this.sim.ease;
   }
 
-  /** Call this whenever an injury, a missing limb or a stiff upper lip has changed what we can do. */
+  /** Call this whenever an injury, a missing limb or being hyped has changed what we can do. */
   refresh() {
     const { hand } = this;
     const other = hand < 0 ? PART.FORE_R : PART.FORE_L;
-    condition(this.inj, hand || 1, this.isOff(other), this.nerve > 0, this.cond);
+    condition(this.inj, hand || 1, this.isOff(other), this.hyped > 0, this.cond);
     this.cond.run *= this.perks.run;
     this.cond.regen *= this.perks.regen;
   }
 
   /** Skill has its rewards. */
-  earn(bottle) {
-    this.bottle = Math.min(BOTTLE.max, this.bottle + bottle);
+  earn(hype) {
+    this.hype = Math.min(HYPE.max, this.hype + hype);
   }
 
-  // A stiff upper lip: up at once, and nothing hurts for a while.
+  // Hyped: up at once, and nothing hurts for a while.
   #steel() {
-    this.bottle = 0;
-    this.nerve = BOTTLE.lasts;
+    this.hype = 0;
+    this.hyped = HYPE.lasts;
     this.stun = 0;
     this.flinch = 0;
     if (this.limp > 0) this.limp = 1e-6;
-    this.puff = Math.max(this.puff, BOTTLE.puff);
+    this.stamina = Math.max(this.stamina, HYPE.stamina);
     this.refresh();
-    this.sim.emit({ k: 'nerve', f: this.id, p: this.middle() });
+    this.sim.emit({ k: 'hyped', f: this.id, p: this.middle() });
   }
 
   // ---------------------------------------------------------------- weapon in hand
@@ -518,7 +518,7 @@ export class Fighter {
     return true;
   }
 
-  /** Puts the last lost limb back on (tea is remarkable stuff). */
+  /** Puts the last lost limb back on (a doner is remarkable stuff). */
   regrow() {
     const i = this.lost.pop();
     if (i === undefined) return null;
@@ -576,7 +576,7 @@ export class Fighter {
     this.mercy = by;
     this.blood = 1;
     this.bleed = 0;
-    this.nerve = 0;
+    this.hyped = 0;
     this.stun = 0;
     this.protect = 0;
   }
@@ -639,7 +639,7 @@ export class Fighter {
     this.guard = 0;
     this.charge = 0;
     this.limp = 0;
-    this.nerve = 0;
+    this.hyped = 0;
     this.#stand();
     this.#goLimp();
     for (const b of this.parts) b.ghost = true;
@@ -665,9 +665,9 @@ export class Fighter {
     }
   }
 
-  spend(puff) {
-    this.puff = Math.max(0, this.puff - puff);
-    this.puffWait = PUFF.wait;
+  spend(stamina) {
+    this.stamina = Math.max(0, this.stamina - stamina);
+    this.staminaWait = STAMINA.wait;
   }
 
   // ---------------------------------------------------------------- thinking, once per tick
@@ -682,7 +682,7 @@ export class Fighter {
     this.#timers(dt);
     this.#probe();
     if (this.floor > 0) this.#beg();
-    else if (this.input.buttons & ~this.last & BTN.NERVE && this.bottle >= BOTTLE.max && !this.frozen) this.#steel();
+    else if (this.input.buttons & ~this.last & BTN.HYPE && this.hype >= HYPE.max && !this.frozen) this.#steel();
     if (this.perks.backup > 0 && this.controlled && !this.weapon && this.empty > 0 && this.sim.time - this.empty > BACKUP && this.hand !== 0 && !this.act) this.#backup();
     if (this.limp > 0) this.#floored(dt);
     if (this.controlled) {
@@ -706,19 +706,19 @@ export class Fighter {
     this.kick = Math.max(0, this.kick - dt * 7);
     for (let i = 0; i < PART_COUNT; i++) if (this.numb[i] > 0) this.numb[i] = Math.max(0, this.numb[i] - dt * 3.5);
     this.duck = Math.max(0, this.duck - dt);
-    if (this.nerve > 0) {
-      this.nerve = Math.max(0, this.nerve - dt);
-      if (this.nerve <= 0) this.refresh();
+    if (this.hyped > 0) {
+      this.hyped = Math.max(0, this.hyped - dt);
+      if (this.hyped <= 0) this.refresh();
     }
     if (this.step) {
       this.step.t += dt;
       if (this.step.t > STEP.time) this.step = null;
     }
     this.inj.rest(dt);
-    this.puffWait -= dt;
-    if (this.puffWait <= 0) {
-      const rate = this.guard ? PUFF.guardRegen : PUFF.regen * this.cond.regen * (1 - WEIGHT.regen * this.load);
-      this.puff = Math.min(PUFF.max, this.puff + rate * dt);
+    this.staminaWait -= dt;
+    if (this.staminaWait <= 0) {
+      const rate = this.guard ? STAMINA.guardRegen : STAMINA.regen * this.cond.regen * (1 - WEIGHT.regen * this.load);
+      this.stamina = Math.min(STAMINA.max, this.stamina + rate * dt);
     }
   }
 
@@ -891,7 +891,7 @@ export class Fighter {
       // Raising the guard cancels anything that has not started to swing yet: that is a feint.
       const early = !act || act.kind === 'cock' || (act.kind === 'stoop' ? !this.bent : act.phase === 'windup' || (act.phase === 'recover' && act.t > act.T.recover * 0.45));
       if (!early) return;
-      if (act && act.phase !== 'recover') this.spend(PUFF.feint);
+      if (act && act.phase !== 'recover') this.spend(STAMINA.feint);
       this.act = null;
       this.next = null;
       this.charge = 0;
@@ -929,10 +929,10 @@ export class Fighter {
     }
     this.slip = { x, y };
     const { time } = this.sim;
-    if (time - this.slipped < BOX.again || this.puff < BOX.puff) return;
+    if (time - this.slipped < BOX.again || this.stamina < BOX.stamina) return;
     this.slipped = time;
     this.dodged = time;
-    this.spend(BOX.puff);
+    this.spend(BOX.stamina);
     this.sim.emit({ k: 'slip', f: this.id, p: [this.parts[0].x, this.parts[0].y, this.parts[0].z] });
   }
 
@@ -965,10 +965,10 @@ export class Fighter {
     }
     this.act.t += dt;
     const was = this.charge;
-    this.charge = this.puff > 0 ? clamp((this.act.t - CHARGE.start) / (CHARGE.full - CHARGE.start), 0, 1) : Math.max(0, was - dt);
+    this.charge = this.stamina > 0 ? clamp((this.act.t - CHARGE.start) / (CHARGE.full - CHARGE.start), 0, 1) : Math.max(0, was - dt);
     if (this.charge > 0) {
-      this.puff = Math.max(0, this.puff - PUFF.hold * dt);
-      this.puffWait = Math.max(this.puffWait, 0.15);
+      this.stamina = Math.max(0, this.stamina - STAMINA.hold * dt);
+      this.staminaWait = Math.max(this.staminaWait, 0.15);
     }
     if (this.charge >= 1 && was < 1) this.sim.emit({ k: 'charged', f: this.id });
     if (this.act.t > CHARGE.max) this.act.t = CHARGE.max;
@@ -1004,8 +1004,8 @@ export class Fighter {
     const punch = this.weapon ? '' : this.#punch(g, charge);
     const follows = lately && this.fist !== last;
     const m = punch ? PUNCHES[punch] : blowOf(w);
-    const tired = this.puff < m.puff * 0.6;
-    this.spend(m.puff * (1 + charge * 0.6));
+    const tired = this.stamina < m.stamina * 0.6;
+    this.spend(m.stamina * (1 + charge * 0.6));
     const slow = (tired ? 1.5 : 1) * (w.grip2 !== null ? this.cond.second : 1);
     const quick = this.riposte > 0 ? 0.55 : 1;
     this.riposte = 0;
@@ -1388,8 +1388,8 @@ export class Fighter {
     const { input } = this;
     const m = Math.hypot(input.mx, input.mz);
     const quick = m > 0.3;
-    const cost = quick ? STEP.puff * (1 + WEIGHT.step * this.load) * this.perks.step : DUCK.puff;
-    const tired = this.puff < cost * 0.7;
+    const cost = quick ? STEP.stamina * (1 + WEIGHT.step * this.load) * this.perks.step : DUCK.stamina;
+    const tired = this.stamina < cost * 0.7;
     this.spend(cost);
     this.guard = 0;
     this.aid = 0;
@@ -1430,8 +1430,8 @@ export class Fighter {
 
   // Off the ground, in direction (dx, dz), or straight up when both are 0.
   #jump(dx, dz, flat = false) {
-    const cost = MOVE.leapPuff * this.cond.leapCost;
-    const tired = this.puff < cost * 0.6;
+    const cost = MOVE.leapStamina * this.cond.leapCost;
+    const tired = this.stamina < cost * 0.6;
     this.spend(cost);
     this.leapCool = MOVE.leapCool;
     this.dodged = this.sim.time;
@@ -1539,7 +1539,7 @@ export class Fighter {
   }
 
   #butt() {
-    this.spend(BUTT.puff);
+    this.spend(BUTT.stamina);
     this.guard = 0;
     this.charge = 0;
     this.next = null;

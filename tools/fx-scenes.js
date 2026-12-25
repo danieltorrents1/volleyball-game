@@ -92,7 +92,7 @@ export const SCENES = {
   down: { f: () => [me('ready'), foe('down')], ev: [[0.05, { k: 'down', p: [D / 2, 0.1, 0], f: 2 }]] },
   corpse: { f: (t) => [me('ready'), foe('down', { off: ['armL'], alive: false })], ev: [[0.05, { k: 'die', p: [D / 2, 0.4, 0], f: 2, by: 1, w: 2, how: 'cut', head: 0 }]], length: 8 },
   drip: { f: () => [me('ready'), foe('ready', { hurt: 0.8, blood: 22 })], ev: [], length: 5 },
-  tea: { f: () => [me('cheer'), foe('ready')], ev: [[0.05, { k: 'tea', p: [-D / 2, 1.2, 0], f: 1 }]], length: 1.8 },
+  doner: { f: () => [me('cheer'), foe('ready')], ev: [[0.05, { k: 'doner', p: [-D / 2, 1.2, 0], f: 1 }]], length: 1.8 },
   spawn: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'spawn', p: [D / 2, 0, 0], f: 2 }]], length: 1.2 },
   pad: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'pad', p: [0.4, 0, 1], w: 2, set: 'side' }], [0.05, { k: 'pad', p: [0.6, 0, -1.2], w: 3, set: 'power' }], [0.6, { k: 'grab', p: [0.4, 0.4, 1], f: 1, w: 2 }]], length: 1.4 },
   bird: { f: () => [me('ready'), foe('ready')], ev: [[0.5, { k: 'poop', p: [0.3, 2.3, 0.4] }], [0.95, { k: 'splat', p: [0.5, 0, 0.4] }]], birds: (t) => [{ pid: 3, color: 3, hat: 2, p: [0.3, t < 0.1 ? 0.1 : Math.min(2.4, 0.1 + (t - 0.1) * 6), 0.4], yaw: 1, air: t > 0.1, vel: [0.5, 0, 0] }], length: 1.8 },
@@ -108,7 +108,7 @@ export const SCENES = {
   counter: { f: () => [me('slash', { u: 0.5 }), foe('slash', { u: 0.5 })], ev: [[0.05, { k: 'counter', p: [-0.1, 1.45, 0], d: [-0.8, -0.2, 0.5], f: 1, by: 2 }]] },
   spoton: { f: () => [me('guard'), foe('slash', { u: 0.4 })], ev: [[0.05, { k: 'parry', p: [-0.45, 1.45, 0], d: [-0.6, -0.3, 0.74], f: 1, by: 2, s: 1 }]] },
   winded: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'winded', p: CHEST, f: 2, by: 1 }]] },
-  nerve: { f: (t) => [me('ready'), state(foe('ready'), { nerve: t > 0.05 ? 1 - t / 4 : 0 })], ev: [[0.05, { k: 'nerve', p: [D / 2, 1, 0], f: 2 }]], length: 4 },
+  hyped: { f: (t) => [me('ready'), state(foe('ready'), { hyped: t > 0.05 ? 1 - t / 4 : 0 })], ev: [[0.05, { k: 'hyped', p: [D / 2, 1, 0], f: 2 }]], length: 4 },
   aid: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'aid', p: [D / 2, 1, 0], f: 2, j: WOUND.GUT, r: 2 }]], length: 2 },
   armour: { f: () => [me('follow'), foe('ready')], ev: [[1, 3], [2, 2], [1, 2]].map(([r, w], i) => [0.05 + i * 0.4, { k: 'armour', p: CHEST, d: ACROSS, f: 2, by: 1, r, w }]), length: 1.5 },
   gear: { f: () => [me('follow'), foe('ready')], ev: [[0.05, { k: 'gear', p: CHEST, d: ACROSS, f: 2, by: 1, r: 1, w: 3 }]] },
@@ -120,7 +120,7 @@ export const SCENES = {
   train: { f: () => [me('ready'), foe('ready')], ev: [[0.05, hit('train', 200, { d: [0, 0.3, -0.95] })]] },
   hand: { f: () => [me('ready'), foe('ready')], ev: [[0.05, hit('hand', 9, { d: [0.3, 0.3, -0.9], p: [D / 2, 0.4, 0] })]] },
   sign: { f: () => [me('ready'), foe('ready')], ev: [[0.05, hit('sign', 30, { d: [-0.95, 0.2, 0], p: [D / 2, 1.5, 0] })]] },
-  fog: { f: () => [me('ready'), foe('ready')], ev: [], t0: 58, length: 8 },
+  feds: { f: () => [me('ready'), foe('ready')], ev: [], t0: 58, length: 8 },
   outside: { f: () => [me('ready', { p: [-5.6, 0, 1] }), foe('ready', { p: [-1.5, 0, 0.4] })], ev: [], t0: 66, length: 6, cam: { p: [-8.2, 2.3, 2.6], look: [-3, 1, 0], fov: 55 } },
   cutter: { f: () => [me('aim', { w: 'trimmer', running: true }), foe('guard')], ev: [0.1, 0.2, 0.3, 0.4].map((t) => [t, { k: 'block', p: [0.62, 1.4, 0], d: ACROSS, f: 2, by: 1, w: id('trimmer'), h: 0 }]) },
   bolt: { f: () => [me('aim', { w: 'musket' }), foe('ready', { p: [1.2, 0, -1.4] })], ev: [shot('musket', 0.05), [0.1, { k: 'spark', p: [1.2, 0, 0.6], n: [0, 1, 0], w: id('musket'), kind: 'shot' }]], length: 3 },
@@ -165,11 +165,11 @@ function qYX(yaw, pitch) {
 /** Gets a scene ready to be stepped through: `step(stage, t, dt)` plays its events up to time t and draws it. */
 export function play(scene, map, fov = null) {
   const start = scene.t0 ?? 5;
-  const view = mockView({ map: map === 'studio' ? 'pub' : map, t: start, fighters: [] });
+  const view = mockView({ map: map === 'studio' ? 'shop' : map, t: start, fighters: [] });
   view.map = map;
   if (map === 'studio') {
     view.pads = [];
-    view.tea = [];
+    view.doners = [];
   }
   view.me = 1;
   const todo = [...scene.ev].sort((a, b) => a[0] - b[0]);

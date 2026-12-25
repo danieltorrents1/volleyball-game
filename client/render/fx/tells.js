@@ -49,7 +49,7 @@ export class Tells {
       if (s.heave > 0) this.#coming(f, s, view.dt, !!me && f !== me && f.target === me.pid);
       if (f.low) this.#low(f, s, view.dt);
       if (f.kick && !s.kick) this.#crouch(f);
-      if (f.nerve > 0) this.#proud(f, view);
+      if (f.hyped > 0) this.#proud(f, view);
       s.low = !!f.low;
       s.kick = !!f.kick;
     }
@@ -117,7 +117,7 @@ export class Tells {
   #proud(f, view) {
     if (!this.#floor(f)) return;
     const { box } = this;
-    const over = f.nerve < 0.25 && Math.sin(view.time * 22) < 0;
+    const over = f.hyped < 0.25 && Math.sin(view.time * 22) < 0;
     const size = 1.15 + 0.05 * Math.sin(view.time * 7);
     box.sprites.add(LOOK.proud, P[0], P[1] - 0.02, P[2], 0, 0, 0, 1).aim(0, 1, 0).shape(size, size, over ? 0.25 : 0.9);
   }

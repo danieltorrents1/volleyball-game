@@ -3,8 +3,8 @@
 // Their dice are seeded, so the same match always plays out the same way.
 import { BTN, DT, PART, PART_COUNT, PHASE, TAU, clamp, lerp, wrapAngle } from './constants.js';
 import { PUNCHES, WEAPON_LIST, blowOf, isMelee } from './weapons.js';
-import { busAt, clearZone, fogDepth, handAngles, nextSign, nextTrain, trainAt } from './maps.js';
-import { AID, BOTTLE, REGION, REGION_OF, WOUND, madeOf } from './injury.js';
+import { busAt, clearZone, pastTape, handAngles, nextSign, nextTrain, trainAt } from './maps.js';
+import { AID, HYPE, REGION, REGION_OF, WOUND, madeOf } from './injury.js';
 import { GEAR, SLOTS, coveredBy, fitKit, letsThrough } from './gear.js';
 import { BUTT, STEP } from './fighter.js';
 import { letsGo } from './life.js';
@@ -17,8 +17,8 @@ import { letsGo } from './life.js';
  *   counter, parry, dodge, block, away   how often a blow they saw is met that way; the rest are mistakes
  *   heavy, feint, kick, butt, toss, rush, chain   how often they choose to
  *   wary    how often they go in behind a guard, since nobody can see a quick cut in time to stop it
- *   pause   seconds between attacks, from and to         puff    how much of it they want to have left before attacking
- *   aid     how readily they see to their wounds         nerve   how readily they think of the Bottle
+ *   pause   seconds between attacks, from and to         stamina    how much of it they want to have left before attacking
+ *   aid     how readily they see to their wounds         hype    how readily they use their Hype
  *   weave   how often they move their head out of the way of a blow, with nothing in their hands
  *   rash    how often they bend down for a weapon with somebody standing right there
  *   begs    how often a second they ask for mercy        listens seconds they give somebody who is at theirs
@@ -26,22 +26,22 @@ import { letsGo } from './life.js';
 export const LEVELS = [
   {
     react: 0.42, slip: 0.16, wobble: 0.22, side: 0.15, smart: 0.1, care: 0.9, counter: 0, parry: 0.03, dodge: 0.06, block: 0.25, away: 0.18,
-    heavy: 0.18, feint: 0, kick: 0.05, butt: 0.05, toss: 0.05, rush: 0, chain: 0.1, wary: 0.2, pause: [1, 2.1], puff: 15, aid: 0.25, nerve: 0.2,
+    heavy: 0.18, feint: 0, kick: 0.05, butt: 0.05, toss: 0.05, rush: 0, chain: 0.1, wary: 0.2, pause: [1, 2.1], stamina: 15, aid: 0.25, hype: 0.2,
     weave: 0.05, rash: 0.7, begs: 1.5, listens: 1.2,
   },
   {
     react: 0.32, slip: 0.1, wobble: 0.13, side: 0.45, smart: 0.5, care: 0.96, counter: 0, parry: 0.13, dodge: 0.14, block: 0.42, away: 0.08,
-    heavy: 0.28, feint: 0.04, kick: 0.12, butt: 0.2, toss: 0.1, rush: 0.1, chain: 0.25, wary: 0.5, pause: [0.5, 1.2], puff: 25, aid: 0.5, nerve: 0.5,
+    heavy: 0.28, feint: 0.04, kick: 0.12, butt: 0.2, toss: 0.1, rush: 0.1, chain: 0.25, wary: 0.5, pause: [0.5, 1.2], stamina: 25, aid: 0.5, hype: 0.5,
     weave: 0.16, rash: 0.4, begs: 0.8, listens: 1.6,
   },
   {
     react: 0.24, slip: 0.05, wobble: 0.07, side: 0.76, smart: 0.78, care: 0.99, counter: 0.05, parry: 0.32, dodge: 0.18, block: 0.34, away: 0,
-    heavy: 0.36, feint: 0.12, kick: 0.16, butt: 0.45, toss: 0.14, rush: 0.25, chain: 0.4, wary: 0.6, pause: [0.25, 0.8], puff: 36, aid: 0.8, nerve: 0.8,
+    heavy: 0.36, feint: 0.12, kick: 0.16, butt: 0.45, toss: 0.14, rush: 0.25, chain: 0.4, wary: 0.6, pause: [0.25, 0.8], stamina: 36, aid: 0.8, hype: 0.8,
     weave: 0.3, rash: 0.15, begs: 0.4, listens: 2,
   },
   {
     react: 0.18, slip: 0.025, wobble: 0.04, side: 0.94, smart: 0.97, care: 1, counter: 0.14, parry: 0.52, dodge: 0.2, block: 0.13, away: 0,
-    heavy: 0.5, feint: 0.2, kick: 0.2, butt: 0.7, toss: 0.16, rush: 0.15, chain: 0.3, wary: 0.45, pause: [0.1, 0.45], puff: 48, aid: 1, nerve: 1,
+    heavy: 0.5, feint: 0.2, kick: 0.2, butt: 0.7, toss: 0.16, rush: 0.15, chain: 0.3, wary: 0.45, pause: [0.1, 0.45], stamina: 48, aid: 1, hype: 1,
     weave: 0.45, rash: 0.03, begs: 0, listens: 2.4,
   },
 ];
@@ -364,11 +364,11 @@ export class Bot {
     }
   }
 
-  // The Bottle: for when it hurts, when we have been caught out, or when it is going badly.
+  // Hype: for when it hurts, when we have been caught out, or when it is going badly.
   #steel(f, foe) {
-    if (f.bottle < BOTTLE.max || f.nerve > 0) return;
+    if (f.hype < HYPE.max || f.hyped > 0) return;
     const hurt = f.stun > 0.25 || f.limp > 0.2 || f.inj.gush !== 0 || f.cond.slack || f.cond.force < 1 || f.blood < Math.min(50, foe.blood - 12);
-    if (hurt && this.dice.chance(this.level.nerve * 4 * DT)) this.#tap(BTN.NERVE);
+    if (hurt && this.dice.chance(this.level.hype * 4 * DT)) this.#tap(BTN.HYPE);
   }
 
   // ---------------------------------------------------------------- defence
@@ -418,11 +418,11 @@ export class Bot {
       }
     }
     if (f.act || this.dist > foe.w.reach[1] + 0.3 || foe.stun > 0 || foe.act?.kind === 'recoil') return false;
-    if (this.patient > this.now && f.puff > 12 && f.riposte <= 0) {
+    if (this.patient > this.now && f.stamina > 12 && f.riposte <= 0) {
       this.#shield(f, input, this.expect);
       return true;
     }
-    if (f.puff > 40 && this.dice.chance(L.block * 0.35 * DT)) {
+    if (f.stamina > 40 && this.dice.chance(L.block * 0.35 * DT)) {
       this.blockUntil = this.now + this.dice.from(0.3, 0.9);
       const r = this.dice.roll();
       this.blockAngle = r < 0.3 ? null : r < 0.55 ? RIGHT : r < 0.8 ? LEFT : ABOVE;
@@ -465,18 +465,18 @@ export class Bot {
     if (of.kind === 'gun') {
       // Nothing stops a bullet. Too soon, and the gun comes along; once it has clicked, a step aside gets out of its way.
       const s = this.circle * (this.#footing(this.dir[1] * this.circle, -this.dir[0] * this.circle) ? 1 : -1);
-      if (f.puff > 8 && take(L.parry + L.dodge * 1.2)) Object.assign(plan, { kind: 'step', x: this.dir[1] * s, z: -this.dir[0] * s, at: land - DODGE_SHOT + slip });
-    } else if (blow && free && f.unarmed && f.puff > 12 && left > 0.1 && take(L.weave)) {
+      if (f.stamina > 8 && take(L.parry + L.dodge * 1.2)) Object.assign(plan, { kind: 'step', x: this.dir[1] * s, z: -this.dir[0] * s, at: land - DODGE_SHOT + slip });
+    } else if (blow && free && f.unarmed && f.stamina > 12 && left > 0.1 && take(L.weave)) {
       plan.angle = this.#lean(f, of);
       plan.kind = plan.angle === null ? 'block' : 'weave';
       plan.at = land - 0.18 + slip;
-    } else if (blow && melee && free && f.puff > 20 && (f.weapon || !foe.weapon) && left > 0.06 && take(L.counter)) {
+    } else if (blow && melee && free && f.stamina > 20 && (f.weapon || !foe.weapon) && left > 0.06 && take(L.counter)) {
       plan.kind = 'counter';
       plan.at = land - this.dice.from(0.06, 0.12) + slip;
     } else if (of.kind !== 'butt' && !flying && take(L.parry) && left > 0.03) {
       plan.kind = 'parry';
       plan.at = land - 0.09 + slip;
-    } else if (f.puff > 8 && take(L.dodge * (of.kind === 'butt' || of.kind === 'crouch' || (of.heavy && left > 0.15) ? 2.8 : 0.9))) this.#wayOut(f, of, left, plan, slip);
+    } else if (f.stamina > 8 && take(L.dodge * (of.kind === 'butt' || of.kind === 'crouch' || (of.heavy && left > 0.15) ? 2.8 : 0.9))) this.#wayOut(f, of, left, plan, slip);
     else if (take(L.block) && (f.w.kind !== 'fists' || !foe.weapon) && of.kind !== 'butt') {
       // A heavy blow goes through a plain guard: whoever has not seen which side it comes from can only try to parry it.
       plan.kind = of.heavy && plan.angle === null && this.dice.chance(L.smart) ? 'parry' : 'block';
@@ -722,7 +722,7 @@ export class Bot {
     }
     if (f.riposte > 0.1 && later < reach) return this.#strike(this.#pick(f, foe), input);
     // One that lands is followed by the next while they are still flinching.
-    if (f.act?.hit && this.chained !== f.act && f.puff > 30) {
+    if (f.act?.hit && this.chained !== f.act && f.stamina > 30) {
       this.chained = f.act;
       if (this.dice.chance(f.weapon ? L.chain : L.chain + 0.35)) this.ready = this.now; // fists come in twos and threes
     }
@@ -731,7 +731,7 @@ export class Bot {
     // Something for the ranges at which no blade reaches.
     if (this.dist > reach + 0.4) {
       const guarded = this.known.guard ? 3 : 1;
-      if (this.dist < 3 && this.dist > 1.9 && f.puff > 45 && this.#nimble(f) && !this.known.busy && this.dice.chance(L.kick * guarded * DT * 1.6) && this.#footing(dx, dz, this.dist)) {
+      if (this.dist < 3 && this.dist > 1.9 && f.stamina > 45 && this.#nimble(f) && !this.known.busy && this.dice.chance(L.kick * guarded * DT * 1.6) && this.#footing(dx, dz, this.dist)) {
         this.#leap(want, dx, dz);
         this.ready = this.now + 0.6;
         return;
@@ -743,21 +743,21 @@ export class Bot {
         return;
       }
       // A quick step takes us in before they have thought about it.
-      if (this.dist < reach + 1.1 && f.puff > 50 && this.#nimble(f) && this.dice.chance(L.rush * (open ? 6 : reach < foe.w.reach[1] - 0.2 ? 9 : 1.5) * DT) && this.#footing(dx, dz, 1.2)) {
+      if (this.dist < reach + 1.1 && f.stamina > 50 && this.#nimble(f) && this.dice.chance(L.rush * (open ? 6 : reach < foe.w.reach[1] - 0.2 ? 9 : 1.5) * DT) && this.#footing(dx, dz, 1.2)) {
         this.#step(want, dx, dz);
         return;
       }
       // Wind up on the way in.
-      if (this.dist < reach + 1.6 && f.puff > 45 && this.dice.chance(L.heavy * DT * 2.2)) this.cock = { move: this.#pick(f, foe, true), until: this.now + 1.4 };
+      if (this.dist < reach + 1.6 && f.stamina > 45 && this.dice.chance(L.heavy * DT * 2.2)) this.cock = { move: this.#pick(f, foe, true), until: this.now + 1.4 };
       return;
     }
     // Skull to skull: goes through any guard.
-    if (this.dist < BUTT.range - 0.06 && f.puff > 25 && this.dice.chance(L.butt * (this.known.guard ? 0.5 : 0.06)) && f.inFace && (f.weapon || !this.sim.reachable(f)) && this.#tap(BTN.GRAB)) {
+    if (this.dist < BUTT.range - 0.06 && f.stamina > 25 && this.dice.chance(L.butt * (this.known.guard ? 0.5 : 0.06)) && f.inFace && (f.weapon || !this.sim.reachable(f)) && this.#tap(BTN.GRAB)) {
       this.ready = this.now + 0.55;
       return;
     }
     if (later > reach - 0.15) return;
-    if (open && f.puff > 30 && foe.stun > 0.45) {
+    if (open && f.stamina > 30 && foe.stun > 0.45) {
       this.cock = { move: this.#pick(f, foe, true), until: this.now + 0.8 };
       return;
     }
@@ -983,10 +983,10 @@ export class Bot {
   #keen(f, foe) {
     if (f.act || this.cock) return true;
     const open = foe.stun > 0.12 || f.riposte > 0 || this.known.busy > 1;
-    return open || (this.now > this.ready - 0.15 && f.puff > this.level.puff);
+    return open || (this.now > this.ready - 0.15 && f.stamina > this.level.stamina);
   }
 
-  // A better weapon, or a cup of tea when it hurts.
+  // A better weapon, or a doner when it hurts.
   #fetch(f, want) {
     if (this.now > this.errandAt) {
       this.errandAt = this.now + 0.4;
@@ -1048,26 +1048,26 @@ export class Bot {
       consider([it.body.x, it.body.y, it.body.z], VALUE[it.w.key] - have + 1, true, !f.weapon);
     }
     if (f.blood < 60 || f.lost.length) {
-      sim.map.tea.forEach((spot, i) => {
-        if (sim.tea[i].on) consider(sim.ground.place(spot), 3 + (100 - f.blood) * 0.06 + f.lost.length * 2, false, f.blood < 35);
+      sim.map.doners.forEach((spot, i) => {
+        if (sim.doners[i].on) consider(sim.ground.place(spot), 3 + (100 - f.blood) * 0.06 + f.lost.length * 2, false, f.blood < 35);
       });
     }
     if (best && this.dice.chance(this.level.rash * 0.4)) best.rash = true;
     return best;
   }
 
-  // Trains, clock hands, low bridges and fog. True when nothing else matters right now.
+  // Trains, clock hands, low bridges and the feds. True when nothing else matters right now.
   #hazards(want) {
     const { sim, body: f, level } = this;
     const { key } = sim.map;
     const { t } = sim;
     const { x, z } = f.pelvis;
-    const zone = clearZone(sim.map, t, sim.fogStart);
-    if (zone.on && fogDepth(zone, x, z) > -0.8) {
+    const zone = clearZone(sim.map, t, sim.fedsStart);
+    if (zone.on && pastTape(zone, x, z) > -0.8) {
       const d = Math.hypot(x, z) || 1;
       want[0] = -x / d;
       want[1] = -z / d;
-      if (fogDepth(zone, x, z) > 0.1) return true;
+      if (pastTape(zone, x, z) > 0.1) return true;
     }
     if (key === 'tube') {
       const soon = this.#train() < 2.8;
@@ -1169,7 +1169,7 @@ export class Bot {
     // Out of a pit: up against its wall, then a leap.
     const step = ground.floor(x + ux * 0.6, z + uz * 0.6, y + 1.2);
     if (step && step.y > feet + 0.6 && step.y < feet + 1.3) {
-      if (f.puff > 20 && f.leapCool <= 0) this.#leap(want, ux, uz);
+      if (f.stamina > 20 && f.leapCool <= 0) this.#leap(want, ux, uz);
       return;
     }
     const speed = Math.hypot(f.vel[0] - f.ground.vx, f.vel[2] - f.ground.vz);
@@ -1177,7 +1177,7 @@ export class Bot {
     // Over there, or not at all.
     const far = ground.floor(x + ux * 2.4, z + uz * 2.4, y + 0.6);
     const across = foe && ux * this.dir[0] + uz * this.dir[1] > 0.2;
-    if ((across || this.warned) && far && far.y > feet - 0.4 && f.puff > 24) {
+    if ((across || this.warned) && far && far.y > feet - 0.4 && f.stamina > 24) {
       if (f.leapCool <= 0) this.#leap(want, ux, uz); // the step it begins with takes us to the edge
       return;
     }

@@ -432,7 +432,7 @@ export class Room {
       map: match ? match.map : HOME,
       next: match && !over ? match.next : first,
       arms: match ? match.sim.arms : settings.arms,
-      fogStart: match && match.sim.fogStart < 1e6 ? match.sim.fogStart : null,
+      fedsStart: match && match.sim.fedsStart < 1e6 ? match.sim.fedsStart : null,
       winner: match ? match.winner : null,
       news: match ? match.news : null,
       stats: over ? Object.fromEntries(match.seats.map((s) => [s.id, tidy(s.stats)])) : null,

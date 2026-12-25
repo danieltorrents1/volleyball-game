@@ -37,10 +37,10 @@ export const onSleeve = (form, y, a, lift = 0) => ring(form, y - WRIST, lift)(a)
 
 /**
  * A sleeve from height y0 to y1 (measured along the arm, so 1.5 is well inside the shoulder).
- *   seams   heights (along the arm) of the seams of a quilted sleeve, puff = [lift at a seam, between two]
+ *   seams   heights (along the arm) of the seams of a quilted sleeve, stamina = [lift at a seam, between two]
  *   fold    height field of the folds, see `fold` in bake.mjs
  */
-export function sleeve(c, color, { form = SLEEVE, y0 = 0.915, y1 = 1.5, seams = null, puff = [0, 0.02], pucker = 0.14, seg = 12, rows = [0.955, 1.02, 1.075, 1.11, 1.14, 1.17, 1.2, 1.26, 1.32, 1.365, 1.405, 1.445], ...o } = {}) {
+export function sleeve(c, color, { form = SLEEVE, y0 = 0.915, y1 = 1.5, seams = null, stamina = [0, 0.02], pucker = 0.14, seg = 12, rows = [0.955, 1.02, 1.075, 1.11, 1.14, 1.17, 1.2, 1.26, 1.32, 1.365, 1.405, 1.445], ...o } = {}) {
   const n = Math.round(c.sides(seg) / 2) * 2;
   const angles = Array.from({ length: n }, (_, i) => PI / 2 + ((i + 0.5) / n) * PI * 2); // the seam of the picture runs down the inside
   const list = [];
@@ -49,9 +49,9 @@ export function sleeve(c, color, { form = SLEEVE, y0 = 0.915, y1 = 1.5, seams = 
   if (seams) {
     seams.forEach((y, i) => {
       if (i) hard.push(list.length);
-      add(y, puff[0]);
+      add(y, stamina[0]);
       if (i === seams.length - 1) return;
-      for (const [t, k] of [[0.2, 0.75], [0.62, 1]]) add(y + (seams[i + 1] - y) * t, puff[0] + (puff[1] - puff[0]) * k, pucker);
+      for (const [t, k] of [[0.2, 0.75], [0.62, 1]]) add(y + (seams[i + 1] - y) * t, stamina[0] + (stamina[1] - stamina[0]) * k, pucker);
     });
     hard.pop();
   } else [y0, ...rows.filter((y) => y > y0 + 0.01 && y < y1 - 0.01), y1].forEach((y) => add(y, 0));

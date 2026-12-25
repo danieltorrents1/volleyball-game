@@ -33,7 +33,7 @@ export class Timeline {
     this.at = -Infinity; // the host's time that is on the screen
     this.newest = 0;
     this.view = {
-      t: 0, time: 0, dt: 0, slow: 1, map: HOME, phase: PHASE.LOBBY, clock: 0, arms: 'all', fogStart: Infinity, me: -1, ground: new Ground(MAPS[HOME]), fighters: [], items: [], shots: [], pads: [], tea: [], birds: [],
+      t: 0, time: 0, dt: 0, slow: 1, map: HOME, phase: PHASE.LOBBY, clock: 0, arms: 'all', fedsStart: Infinity, me: -1, ground: new Ground(MAPS[HOME]), fighters: [], items: [], shots: [], pads: [], doners: [], birds: [],
     };
   }
 
@@ -51,7 +51,7 @@ export class Timeline {
     for (const p of room.players) this.players.set(p.id, p);
     const { view } = this;
     view.arms = room.arms;
-    view.fogStart = room.fogStart ?? Infinity;
+    view.fedsStart = room.fedsStart ?? Infinity;
     if (room.serial === this.serial) return false;
     this.serial = room.serial;
     view.map = room.map;
@@ -219,7 +219,7 @@ export class Timeline {
     v.off = fa.off;
     v.hurt = fa.hurt;
     v.blood = fa.blood + (fb.blood - fa.blood) * k;
-    v.puff = fa.puff + (fb.puff - fa.puff) * k;
+    v.stamina = fa.stamina + (fb.stamina - fa.stamina) * k;
     v.charge = fa.charge + (fb.charge - fa.charge) * k;
     v.w = fa.w;
     const weapon = WEAPON_LIST[fa.w];
@@ -238,7 +238,7 @@ export class Timeline {
     v.protect = has(FLAG.PROTECT);
     v.frozen = has(FLAG.FROZEN);
     v.air = has(FLAG.AIR);
-    v.fog = has(FLAG.FOG);
+    v.wanted = has(FLAG.WANTED);
     const also = (bit) => (fa.also & bit) !== 0;
     v.stepping = also(ALSO.STEP);
     v.duck = also(ALSO.DUCK);
@@ -255,8 +255,8 @@ export class Timeline {
     v.spared = also(ALSO.SPARED);
     v.stoop = also(ALSO.STOOP); // bent over a weapon, back open
     v.aid = v.aiding ? fa.aid + (Math.max(fb.aid, fa.aid) - fa.aid) * k : 0;
-    v.nerve = fa.nerve;
-    v.bottle = fa.bottle;
+    v.hyped = fa.hyped;
+    v.hype = fa.hype;
     v.wounds = fa.wounds;
     v.mended = fa.mended;
     v.gush = fa.gush;
@@ -309,14 +309,14 @@ export class Timeline {
       v.in = next ? next.in : 0;
     });
     view.pads.length = map.pads.length;
-    const { first, period } = PADS.tea;
-    map.tea.forEach((cup, i) => {
-      const v = (view.tea[i] ||= { p: [0, 0, 0], on: false, in: 0 });
-      view.ground.place(cup, v.p);
+    const { first, period } = PADS.doner;
+    map.doners.forEach((stand, i) => {
+      const v = (view.doners[i] ||= { p: [0, 0, 0], on: false, in: 0 });
+      view.ground.place(stand, v.p);
       v.on = (bits & (64 << i)) !== 0;
       v.in = t < first ? first - t : period - ((t - first) % period);
     });
-    view.tea.length = map.tea.length;
+    view.doners.length = map.doners.length;
   }
 }
 
@@ -327,9 +327,9 @@ const CUT = new Float32Array(PART_COUNT * 3);
 export const colorOf = (p) => (!p ? 0 : p.team >= 0 ? p.team : p.color);
 
 const newActor = (f) => ({
-  id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, puff: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1, ammo: 0, fuel: 1,
-  alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, fog: false,
-  stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, face: false, sore: false, aiding: false, floor: false, mercy: false, spared: false, stoop: false, aid: 0, nerve: 0, bottle: 0, wounds: 0, mended: 0, gush: 0, doll: f.doll, kit: f.kit, worn: f.worn,
+  id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, stamina: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1, ammo: 0, fuel: 1,
+  alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, wanted: false,
+  stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, face: false, sore: false, aiding: false, floor: false, mercy: false, spared: false, stoop: false, aid: 0, hyped: 0, hype: 0, wounds: 0, mended: 0, gush: 0, doll: f.doll, kit: f.kit, worn: f.worn,
   vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0,
 });
 

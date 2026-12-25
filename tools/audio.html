@@ -76,7 +76,7 @@ const EVENTS = {
   'headbutt through a guard': { k: 'butt', f: 1, by: 0, s: 1 },
   'two headbutts': { k: 'butt', f: 1, by: 0, s: 2 },
   winded: { k: 'winded', f: 1, by: 0 },
-  hyped: { k: 'nerve', f: 0 },
+  hyped: { k: 'hyped', f: 0 },
   bandaged: { k: 'aid', f: 0, j: 0, r: 3 },
   ...Object.fromEntries(['TENDON_ARM_R', 'BONE_ARM_R', 'RIBS', 'LUNG', 'GUT', 'THROAT'].map((key) => [`injury: ${key.toLowerCase()}`, { k: 'injury', f: 1, by: 0, j: WOUND[key], r: 0, s: 0 }])),
   'armour: padding': { k: 'armour', f: 1, by: 0, r: 1, w: 2 },
@@ -99,7 +99,7 @@ const EVENTS = {
   throw: { k: 'throw', f: 0, w: w('axe') },
   stick: { k: 'stick', w: w('axe') },
   grab: { k: 'grab', f: 0, w: w('sword') },
-  doner: { k: 'tea', f: 0 },
+  doner: { k: 'doner', f: 0 },
   leap: { k: 'leap', f: 0 },
   land: { k: 'land', f: 0, v: 6 },
   step: { k: 'step', f: 1, v: 5 },
@@ -112,8 +112,8 @@ const EVENTS = {
   spawn: { k: 'spawn', f: 0 },
   'side pad': { k: 'pad', w: w('bat'), set: 'side' },
   'power pad': { k: 'pad', w: w('shotgun'), set: 'power' },
-  'doner pad': { k: 'pad', w: -1, set: 'tea' },
-  'the feds': { k: 'fog' },
+  'doner pad': { k: 'pad', w: -1, set: 'doner' },
+  'the feds': { k: 'feds' },
   poop: { k: 'poop' },
   splat: { k: 'splat' },
   ...Object.fromEntries(['train-soon', 'train', 'bridge-soon', 'bridge-up', 'bridge-down', 'hands', 'bong'].map((key) => [key, { k: 'cue', key }])),
@@ -135,7 +135,7 @@ const group = (title, buttons) => {
 
 const place = () => [+$('side').value * +$('far').value, 1.3, Math.sqrt(1 - Math.min(1, $('side').value ** 2)) * +$('far').value];
 const ears = { p: [0, 1.3, 0], right: [1, 0, 0] };
-let view = mockView({ map: 'pub', fighters: [['ready', {}], ['ready', { p: [0, 0, 3] }]] });
+let view = mockView({ map: 'shop', fighters: [['ready', {}], ['ready', { p: [0, 0, 3] }]] });
 
 function playEvent(e) {
   const p = place();

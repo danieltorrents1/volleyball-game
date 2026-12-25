@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BTN, PART } from '../shared/constants.js';
 import { BOX } from '../shared/fighter.js';
-import { BOTTLE } from '../shared/injury.js';
+import { HYPE } from '../shared/injury.js';
 import { SIDE, block, duel, press, release } from './duel.js';
 
 const START = 0.6;
@@ -56,7 +56,7 @@ test('one, two: the left first, then the right, and the second one comes quicker
   assert.ok(hits.length === 2 && hits[1] - hits[0] < 0.45, `${hits}`);
 });
 
-test('hands up keep out straights and hooks at the price of puff, but an uppercut goes through', () => {
+test('hands up keep out straights and hooks at the price of stamina, but an uppercut goes through', () => {
   for (const name of ['straight', 'hookR', 'hookL', 'overhand', 'bodyHook']) {
     const r = box({ A: [[START, punch(name)]], B: [[0, block()]] });
     assert.ok(r.b.blood === 100 && r.saw('block') , name);
@@ -72,7 +72,7 @@ test('a head that moves in time is not there: to the side of straights, under or
   for (const [name, sides] of Object.entries(clear)) for (const side of sides) {
     const r = slip(name, side, 0.16);
     assert.equal(r.b.blood, 100, `${name}, ${side}`);
-    assert.ok(r.saw('shave', r.b) && r.b.bottle >= BOTTLE.shave && r.b.riposte >= 0, `${name}, ${side} opens them up`);
+    assert.ok(r.saw('shave', r.b) && r.b.hype >= HYPE.shave && r.b.riposte >= 0, `${name}, ${side} opens them up`);
   }
 });
 
@@ -96,13 +96,13 @@ test('swaying back and forth does not count more than once every so often, and i
   const r = box({ d: 3, secs: 1.6, B });
   const n = r.log.filter((e) => e.k === 'slip').length;
   assert.ok(n >= 2 && n <= Math.ceil(1.3 / BOX.again) + 1, `${n} slips`);
-  assert.ok(r.b.puff < 95);
+  assert.ok(r.b.stamina < 95);
 });
 
-test('body work takes the puff away', () => {
+test('body work takes the stamina away', () => {
   const r = box({ A: [[START, punch('bodyHook')]], secs: 1.2 });
   const head = box({ A: [[START, punch('hookR')]], secs: 1.2 });
-  assert.ok(r.b.puff < head.b.puff - 6);
+  assert.ok(r.b.stamina < head.b.stamina - 6);
 });
 
 test('held back it becomes a haymaker, with the hand on the side of the finger', () => {

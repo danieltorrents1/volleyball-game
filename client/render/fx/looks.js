@@ -46,7 +46,7 @@ const REDPAINT = [tint('#dc2b2f'), tint('#dccac2')];
 const ENAMEL = [tint('#f4ecd6'), tint('#eee4cc')];
 export const MATTER = {
   estate: { any: ASPHALT, wall: BRICK, table: CONCRETE, cube: CONCRETE, bench: WOOD, bins: STEELWORK },
-  pub: { any: TILE, bar: STEELWORK, table: PLASTER, booth: REDPAINT, barrel: STEELWORK },
+  shop: { any: TILE, bar: STEELWORK, table: PLASTER, booth: REDPAINT, barrel: STEELWORK },
   bridge: { any: ROAD, gate: STONE, kerb: STONE, rail: STEELWORK },
   tube: { any: STONE, wall: TILE, pillar: TILE, bench: WOOD, machine: STEELWORK, pit: ROAD, train: REDPAINT },
   ben: { any: ENAMEL, hub: [tint('#e0b54a'), tint('#eadcb0')] },

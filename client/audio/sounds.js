@@ -632,7 +632,7 @@ Object.assign(SOUNDS, {
   // -------------------------------------------------------------------------------------- hype and first aid
 
   // Hyped: everything rushes upwards, hits the floor, and the whole estate goes "ohhh".
-  nerve: {
+  hyped: {
     n: 1, len: 1.35, db: -13.5,
     make(s) {
       s.noise({ f: [[0, 380], [0.3, 5200]], q: 1.8, env: [[0, 0.02], [0.27, 1], [0.32, 0.003]], g: 0.6 });
@@ -921,7 +921,7 @@ Object.assign(SOUNDS, {
     },
   },
   // Foil off a doner, one proper bite, two chews, and the warm chord of somebody who feels better.
-  tea: {
+  doner: {
     n: 1, len: 2.1, db: -17,
     make(s) {
       const foil = s.filter('peaking', 5200, 0.9);
@@ -966,7 +966,7 @@ Object.assign(SOUNDS, {
     },
   },
   // Tiles that have been mopped, more or less: a hard click, and the sole letting go of them.
-  'step.pub': {
+  'step.shop': {
     n: 4, len: 0.16, db: -28,
     make: footstep((s, k) => {
       slap(s, { type: 'highpass', f: 2600, d: 0.006, g: 0.6 });
@@ -1149,7 +1149,7 @@ Object.assign(SOUNDS, {
     },
   },
   // A wrapped one put down on the counter: foil, and "order up" on the bell.
-  'pad.tea': {
+  'pad.doner': {
     n: 1, len: 0.75, db: -22,
     make(s) {
       s.grains({ len: 0.16, n: 30, f: [2800, 9000], d: [0.002, 0.008], g: 0.5 });
@@ -1690,7 +1690,7 @@ Object.assign(SOUNDS, {
   },
 
   // Late at the kebab shop: two fridges, the grill, a tired fan, and a few people who are not going home yet.
-  'air.pub': {
+  'air.shop': {
     n: 1, loop: 6, db: -33, rate: 11025,
     make(s) {
       for (const [f, g] of [[100, 0.09], [150, 0.04], [200, 0.09], [300, 0.07], [400, 0.045]]) s.tone({ f: s.fit(f), g });

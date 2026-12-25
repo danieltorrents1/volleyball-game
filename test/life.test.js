@@ -298,7 +298,7 @@ test('a backup knife comes out once, with whatever hand is left', () => {
 // ---------------------------------------------------------------- a whole night
 
 const night = (lives) => {
-  const m = new Match({ mode: 'life', target: 1, map: 'pub', seats: lives.map((life, i) => ({ id: i + 1, team: -1, bot: null, life })) });
+  const m = new Match({ mode: 'life', target: 1, map: 'shop', seats: lives.map((life, i) => ({ id: i + 1, team: -1, bot: null, life })) });
   for (let i = 0; i < (TIMES.countdown + 1) / DT && m.phase !== PHASE.FIGHT; i++) m.step();
   assert.equal(m.phase, PHASE.FIGHT);
   return m;
@@ -328,7 +328,7 @@ test('a night: everybody brings what they own, one round, and the lives are sett
 
 test('there is no way out of a night that costs nothing: not before the first blow, and not by calling it off', () => {
   const lives = [rich('bat'), rich('axe', 'vest'), rich('sword')];
-  const m = new Match({ mode: 'life', map: 'pub', seats: lives.map((life, i) => ({ id: i + 1, life })) });
+  const m = new Match({ mode: 'life', map: 'shop', seats: lives.map((life, i) => ({ id: i + 1, life })) });
   m.step();
   assert.equal(m.phase, PHASE.COUNTDOWN);
   m.leave(2);
@@ -342,7 +342,7 @@ test('there is no way out of a night that costs nothing: not before the first bl
 
 test('with only bots left on the street the night is soon over', () => {
   const lives = [rich('bat'), newLife(), newLife()];
-  const m = new Match({ mode: 'life', map: 'pub', seats: lives.map((life, i) => ({ id: i + 1, life, bot: i ? 0 : null })) });
+  const m = new Match({ mode: 'life', map: 'shop', seats: lives.map((life, i) => ({ id: i + 1, life, bot: i ? 0 : null })) });
   for (const s of m.seats) if (s.bot) s.bot.think = () => {};
   steps(m, TIMES.countdown + 0.5, () => false);
   m.sim.kill(m.seat(1).body, 'thames', -1, 0, false, true);

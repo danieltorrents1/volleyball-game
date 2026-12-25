@@ -3,7 +3,7 @@
 // enough to see over, with the light of four patrol cars sweeping round in it. One draw call; the lamps themselves and
 // the searchlight on whoever stays outside are ordinary sprites.
 import { THREE, seeded } from '../kit.js';
-import { clearZone, fogDepth } from '../../../shared/maps.js';
+import { clearZone, pastTape } from '../../../shared/maps.js';
 import { FED, LOOK, WHITE } from './looks.js';
 
 const ARC = 6; // steps round each corner
@@ -30,7 +30,7 @@ const LOOKUPS = 5; // floor heights looked up per frame
 
 const P = [0, 0, 0];
 
-export class Fog {
+export class Feds {
   constructor({ scene, size }) {
     this.size = size;
     // Corner (cx, cz) and outward normal (nx, nz) of every column. The edge is c * (half size - r) + n * r.
@@ -84,7 +84,7 @@ export class Fog {
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
-    this.mesh.name = 'fx-fog';
+    this.mesh.name = 'fx-feds';
     this.warm = 2;
     this.beat = 0; // which flash of the blue lights was the last one to light up the arena
     this.lamp = { p: [0, 0, 0], power: 0, seconds: 0.2 };
@@ -107,7 +107,7 @@ export class Fog {
    * Returns {p, power, seconds} when a blue light should flash over the arena, or null.
    */
   update(view, open, box, me) {
-    const strength = Math.min(1, Math.max(0, view.t - view.fogStart + 1));
+    const strength = Math.min(1, Math.max(0, view.t - view.fedsStart + 1));
     // Drawn empty for the first frames, so that its shader is ready long before it is needed.
     const warm = this.warm > 0;
     if (warm) this.warm--;
@@ -116,10 +116,10 @@ export class Fog {
     if (!strength) return null;
     this.uniforms.time.value = view.time;
     this.uniforms.open.value = open;
-    const zone = clearZone(view.ground.map, view.t, view.fogStart);
+    const zone = clearZone(view.ground.map, view.t, view.fedsStart);
     this.#heights(view.ground, zone);
     this.#place(zone);
-    const out = me?.alive && view.t > view.fogStart ? fogDepth(zone, me.pos[6], me.pos[8]) : -1;
+    const out = me?.alive && view.t > view.fedsStart ? pastTape(zone, me.pos[6], me.pos[8]) : -1;
     this.uniforms.caught.value = Math.min(1, Math.max(0, out * 4));
     this.#search(view, zone, box);
     return this.#cars(view, zone, box, strength, out > 0 ? me : null);
@@ -165,9 +165,9 @@ export class Fog {
 
   /** Whoever stays outside stands in a searchlight with a red ring round it. */
   #search(view, zone, box) {
-    if (view.t <= view.fogStart) return;
+    if (view.t <= view.fedsStart) return;
     for (const f of view.fighters) {
-      if (!f.alive || fogDepth(zone, f.pos[6], f.pos[8]) <= 0) continue;
+      if (!f.alive || pastTape(zone, f.pos[6], f.pos[8]) <= 0) continue;
       P[0] = f.pos[6];
       P[1] = f.pos[7];
       P[2] = f.pos[8];

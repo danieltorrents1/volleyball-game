@@ -17,7 +17,7 @@ export const BTN = {
   LEAP: 4, // Dodge: a tap steps or ducks, holding it leaps
   GRAB: 8, // picks up, headbutts, throws; holding it is first aid
   FLOP: 16,
-  NERVE: 32, // spend a full bottle
+  HYPE: 32, // spend a full meter of it
 };
 
 /** Indexes into every `parts` array. */

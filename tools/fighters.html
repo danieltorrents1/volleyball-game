@@ -15,7 +15,7 @@
 //   ?show=armour          every piece on its own, &worn=1 battered       ?show=kits   full kits on five looks, &from=
 //   ?show=wounds          gushes, bandages, splints, bruises, Hyped; with &kit= over armour
 //   ?show=loose           a piece of every slot in the air, &age=seconds since it came off
-//   &kit=2,3,2,3  &worn=1  &nerve=1  &wounds= &mended= &gush= (bits)     for any of the shows above
+//   &kit=2,3,2,3  &worn=1  &hyped=1  &wounds= &mended= &gush= (bits)     for any of the shows above
 //   &gore=red|confetti|off  &quality=  &map=  &eye= &look= &fov=  &live=1
 import { Stage } from '../client/render/stage.js';
 import { COLORS, HATS, SKINS } from '../shared/constants.js';
@@ -32,7 +32,7 @@ const show = q.get('show') || 'cast';
 await Promise.all(HATS.map((_, i) => loadLook(i, stage.quality === 'low')));
 const turn = (num('turn', 0) * Math.PI) / 180;
 const hat = num('hat', 0);
-const base = { w: q.get('w') || 'fists', color: num('color', hat % COLORS.length), skin: num('skin', hat % SKINS.length), hat, hurt: num('hurt', 0), team: num('team', -1), kit: nums('kit'), worn: Array(4).fill(q.has('worn')), nerve: num('nerve', 0), wounds: num('wounds', 0), mended: num('mended', 0), gush: num('gush', 0) };
+const base = { w: q.get('w') || 'fists', color: num('color', hat % COLORS.length), skin: num('skin', hat % SKINS.length), hat, hurt: num('hurt', 0), team: num('team', -1), kit: nums('kit'), worn: Array(4).fill(q.has('worn')), hyped: num('hyped', 0), wounds: num('wounds', 0), mended: num('mended', 0), gush: num('gush', 0) };
 let list = [];
 let cam;
 const row = (n, gap, make, y = 0) => Array.from({ length: n }, (_, i) => {
@@ -88,7 +88,7 @@ if (show === 'cast') {
   list = row(5, 1.05, (i) => [pose, { kit: kits[i], ...wearing(from + i) }]);
   cam = { p: [0, 1.6, 5.4], look: [0, 1.02, 0], fov: 32 };
 } else if (show === 'wounds') {
-  const each = [{ gush: 1, wounds: 2048 }, { gush: 4, wounds: 1024 }, { gush: 8 + 64 }, { gush: 0, wounds: 0xfff, mended: 0xfff }, { wounds: 16 + 64 + 256, doll: [2, 1, 0, 2, 0, 2, 0] }, { nerve: 1 }];
+  const each = [{ gush: 1, wounds: 2048 }, { gush: 4, wounds: 1024 }, { gush: 8 + 64 }, { gush: 0, wounds: 0xfff, mended: 0xfff }, { wounds: 16 + 64 + 256, doll: [2, 1, 0, 2, 0, 2, 0] }, { hyped: 1 }];
   list = row(6, 0.95, (i) => [pose, { ...wearing(i), ...each[i] }]);
   cam = { p: [0, 1.5, 6.2], look: [0, 1.0, 0], fov: 28 };
 } else if (show === 'loose') {
@@ -101,10 +101,10 @@ if (nums('eye')) cam.p = nums('eye');
 if (nums('look')) cam.look = nums('look');
 if (q.get('fov')) cam.fov = +q.get('fov');
 
-const view = mockView({ map: 'pub', t: 5, fighters: list });
+const view = mockView({ map: 'shop', t: 5, fighters: list });
 view.map = q.get('map') || 'studio';
 view.pads = [];
-view.tea = [];
+view.doners = [];
 if (show === 'portraits' || show === 'cost' || !cam) cam ||= { p: [0, 1.6, 6], look: [0, 1, 0], fov: 40 };
 if (show === 'birds') {
   view.birds = Array.from({ length: 12 }, (_, i) => ({ pid: i, color: i % COLORS.length, hat: i, yaw: turn + ((i % 6) - 2.5) * -0.15, air: i > 5, p: [((i % 6) - 2.5) * 0.5, i > 5 ? 0.72 : 0, i > 5 ? -0.4 : 0], vel: [0, 0, 0] }));
@@ -118,7 +118,7 @@ view.fighters.forEach((f, i) => {
   if (mood === 'fierce') f.charge = 1;
   if (mood === 'guard') f.guard = 1;
   if (mood === 'stun') f.stun = true;
-  if (mood === 'tired') f.puff = 4;
+  if (mood === 'tired') f.stamina = 4;
   if (mood === 'down') f.down = true;
   if (mood === 'dead') Object.assign(f, { alive: false, dead: 3 });
   if (mood === 'protect') f.protect = true;
@@ -128,7 +128,7 @@ view.fighters.forEach((f, i) => {
 /** Eight fighters and six corpses in real poses: milliseconds of JavaScript to build one and to update them all. */
 function cost() {
   const poses = ['ready', 'guard', 'slash', 'run', 'aim', 'leap', 'windup', 'stab', 'down', 'down', 'down', 'down', 'down', 'down'];
-  const crowd = mockView({ map: 'pub', t: 5, fighters: poses.map((p, i) => [p, { id: i, ...wearing(i), w: 'sword', p: [i - 7, 0, 0], off: i > 9 ? ['armR'] : [], kit: nums('kit') }]) });
+  const crowd = mockView({ map: 'shop', t: 5, fighters: poses.map((p, i) => [p, { id: i, ...wearing(i), w: 'sword', p: [i - 7, 0, 0], off: i > 9 ? ['armR'] : [], kit: nums('kit') }]) });
   const built = [];
   const views = crowd.fighters.map((f) => {
     const t = performance.now();

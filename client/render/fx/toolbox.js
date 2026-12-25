@@ -21,7 +21,7 @@ export class Toolbox {
     /** Where the camera is and its right, up and forward axes. */
     this.eye = { p: [0, 1.7, 5], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, -1] };
     this.ground = null;
-    this.map = 'pub';
+    this.map = 'shop';
     this.time = 0;
     /** The last direction that `cone` picked. */
     this.d = [0, 1, 0];

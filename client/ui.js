@@ -24,7 +24,7 @@ const LOST = {
   retrying: ['No signal', 'Trying to get you back in...'],
   away: ['Hold tight', 'No word from the host. Is their phone awake?'],
 };
-const OWN = { fog: handcuffs, spared: openHand }; // pictures drawn here, the others come from the game
+const OWN = { nicked: handcuffs, spared: openHand }; // pictures drawn here, the others come from the game
 const FOCUSABLE = 'button:not([disabled]), input, a[href], [tabindex="0"]';
 
 export class UI {

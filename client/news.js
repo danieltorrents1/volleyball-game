@@ -8,7 +8,7 @@ import { WEAPON_LIST } from '../shared/weapons.js';
 import { colorOf } from './net/timeline.js';
 
 /** Ways to go that have a picture of their own; everything else shows the weapon. */
-const PICTURES = new Set(['thames', 'road', 'fall', 'fog', 'bled', 'train', 'hand', 'sign', 'kick']);
+const PICTURES = new Set(['thames', 'road', 'fall', 'nicked', 'bled', 'train', 'hand', 'sign', 'kick']);
 const WARNINGS = {
   'train-soon': ['Stand clear', 'A train is coming'],
   'bridge-soon': ['Mind the gap', 'The bridge is opening'],
@@ -143,11 +143,11 @@ export class News {
       if (mine(e.f) || mine(e.by)) this.call(`${GEAR[SLOTS[e.r]][e.w].name} gone!`, e.p, mine(e.f) ? 'bad' : 'good');
     } else if (e.k === 'winded') {
       if (mine(e.f) || mine(e.by)) this.call('Winded!', e.p, mine(e.f) ? 'bad' : 'good');
-    } else if (e.k === 'nerve') {
+    } else if (e.k === 'hyped') {
       this.call('Hyped!', [e.p[0], e.p[1] + 0.9, e.p[2]], mine(e.f) ? 'good' : 'plain');
     } else if (e.k === 'aid') {
       if (mine(e.f)) this.call('Patched up', [e.p[0], e.p[1] + 0.5, e.p[2]], 'plain');
-    } else if (e.k === 'fog') {
+    } else if (e.k === 'feds') {
       this.ui.banner('Feds!', { sub: 'Get to the middle', tone: 'small', ms: 2600 });
       this.#say('Feds!');
     } else if (e.k === 'cue' && WARNINGS[e.key] && view.phase === PHASE.FIGHT) {

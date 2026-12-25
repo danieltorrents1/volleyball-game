@@ -15,7 +15,7 @@ export function fight({ map, arms, mode, level, count, kit, seconds }) {
     if (t % 20 !== 0) continue;
     told.push(match.phase, match.clock, match.sim.items.length, match.sim.shots.length);
     for (const f of match.sim.fighters) {
-      told.push(f.id, f.blood, f.puff, f.off, f.w.dmg);
+      told.push(f.id, f.blood, f.stamina, f.off, f.w.dmg);
       for (let i = 0; i < PART_COUNT; i++) {
         const b = f.parts[i];
         told.push(b.x, b.y, b.z, b.qx, b.qy, b.qz, b.qw);

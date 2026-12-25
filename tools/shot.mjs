@@ -1,5 +1,5 @@
 // Dev helper: screenshots any page of the repo through its own little static server.
-//   node tools/shot.mjs 'tools/bench.html?map=pub' out.png [width=1280] [height=720] [dpr=1] [waitMs=300]
+//   node tools/shot.mjs 'tools/bench.html?map=shop' out.png [width=1280] [height=720] [dpr=1] [waitMs=300]
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';

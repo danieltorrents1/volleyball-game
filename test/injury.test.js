@@ -160,7 +160,7 @@ test('losing an arm or a leg replaces its other injuries, and the stump bleeds u
   assert.equal(r.b.inj.state(REGION.ARM_L, r.b.off, r.b.hurt), 3);
 });
 
-test('tea puts everything right', () => {
+test('a doner puts everything right', () => {
   const r = struck([{ part: PART.ARM_R, dmg: worth('cut', FORCE.CUT, need(WOUND.TENDON_ARM_R)) }, { part: PART.PELVIS, dmg: worth('stab', FORCE.DEEP, need(WOUND.GUT)), kind: 'stab' }]);
   assert.ok(r.b.inj.wounds && r.b.inj.gush);
   r.b.inj.heal();
@@ -179,8 +179,8 @@ test('armour: good against one thing, poor against another, and it wears out', (
   const r = struck([stab, stab, stab, stab, stab, stab, stab], { kit: vest });
   assert.ok(r.saw('armour', r.b) && r.saw('gear', r.b) && r.b.kit[1] === 0 && r.b.load === 0, 'gone');
   // What it stops is felt all the same.
-  assert.ok(struck([stab], { kit: vest }).b.puff < struck([stab]).b.puff);
-  // A tea tray covers the front only.
+  assert.ok(struck([stab], { kit: vest }).b.stamina < struck([stab]).b.stamina);
+  // A speed sign covers the front only.
   const tray = [0, 1, 0, 0];
   assert.equal(coveredBy(tray, PART.CHEST, true), 1);
   assert.equal(coveredBy(tray, PART.CHEST, false), -1);

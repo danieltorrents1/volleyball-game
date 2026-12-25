@@ -122,7 +122,7 @@ function clipCurve() {
 // How each arena answers: [seconds to the left ear, to the right, how much goes round again, level, brightness]
 const ECHOES = {
   estate: [0.083, 0.127, 0.34, 0.13, 2100], // brick on two sides, concrete on the others
-  pub: [0.015, 0.023, 0.36, 0.15, 3600], // tiles to the ceiling
+  shop: [0.015, 0.023, 0.36, 0.15, 3600], // tiles to the ceiling
   bridge: [0.17, 0.23, 0.18, 0.1, 1500],
   tube: [0.053, 0.071, 0.52, 0.24, 2600],
   ben: [0.29, 0.37, 0.2, 0.09, 1200],
@@ -204,7 +204,7 @@ export class Desk {
 
   /** Changes the room that everything is heard in. */
   room(map) {
-    const [left, right, back, level, tone] = ECHOES[map] || ECHOES.pub;
+    const [left, right, back, level, tone] = ECHOES[map] || ECHOES.shop;
     this.echo.delays[0].value = left;
     this.echo.delays[1].value = right;
     for (const g of this.echo.back) g.value = back;

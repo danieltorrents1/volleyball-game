@@ -25,11 +25,11 @@ test('arms and legs come off, and the fighter carries on without them', () => {
   assert.ok(legless.b.alive && legless.b.legs === 1);
 });
 
-test('a plain guard stops quick blows from every side but the legs, and costs puff', () => {
+test('a plain guard stops quick blows from every side but the legs, and costs stamina', () => {
   for (const line of ['neckR', 'neckL', 'chop', 'chest', 'head']) {
     const r = duel({ A: [[0.3, attack(line)]], B: [[0, block()]] });
     assert.ok(r.saw('block', r.b) && r.b.blood === 100, line);
-    assert.ok(r.b.puff < 100, `${line} costs puff`);
+    assert.ok(r.b.stamina < 100, `${line} costs stamina`);
   }
   assert.ok(duel({ A: [[0.3, attack('legs')]], B: [[0, block()]] }).b.blood < 97, 'legs are open');
 });
@@ -37,7 +37,7 @@ test('a plain guard stops quick blows from every side but the legs, and costs pu
 test('a guard on the right side is cheap and stops heavy blows; on the wrong side it is no use', () => {
   const plain = duel({ secs: 1, A: [[0.3, attack('neckR')]], B: [[0, block()]] });
   const right = duel({ secs: 1, A: [[0.3, attack('neckR')]], B: [[0, block(SIDE.left)]] });
-  assert.ok(100 - right.b.puff < (100 - plain.b.puff) * 0.5, 'half the puff or less');
+  assert.ok(100 - right.b.stamina < (100 - plain.b.stamina) * 0.5, 'half the stamina or less');
   const strong = duel({ A: heavy(0, 'neckR'), B: [[0, block(SIDE.left)]] });
   assert.ok(strong.saw('block') && strong.b.blood === 100);
   const wrong = duel({ A: heavy(0, 'neckR'), B: [[0, block(SIDE.right)]] });
@@ -51,8 +51,8 @@ test('a heavy blow breaks a plain guard', () => {
   assert.ok(r.saw('guard', r.b) && r.b.alive && r.b.blood < 95);
 });
 
-test('a guard gives way when the puff runs out', () => {
-  const r = duel({ secs: 5, setup: (sim, a, b) => (b.puff = 55), A: [0.3, 1.1, 1.9, 2.7, 3.5, 4.3].map((t) => [t, attack('chop')]), B: [[0, block()]] });
+test('a guard gives way when the stamina runs out', () => {
+  const r = duel({ secs: 5, setup: (sim, a, b) => (b.stamina = 55), A: [0.3, 1.1, 1.9, 2.7, 3.5, 4.3].map((t) => [t, attack('chop')]), B: [[0, block()]] });
   assert.ok(r.log.filter((e) => e.k === 'block').length >= 3);
   assert.ok(r.saw('guard', r.b));
 });
@@ -156,18 +156,18 @@ test('thrown weapons stick, can be blocked, and bare hands can catch them', () =
   assert.equal(catching(0.45), 'fists');
 });
 
-test('tea heals, stops bleeding and puts the last lost limb back on', () => {
+test('a doner heals, stops bleeding and puts the last lost limb back on', () => {
   const r = duel({
     secs: 0.3,
     setup: (sim, a, b) => {
       sim.sever(b, PART.FORE_L, [0, 1, 0], [1, 0, 0], a.id, 2);
       b.blood = 40;
       sim.t = 20.2;
-      const at = sim.ground.place(sim.map.tea[0]);
+      const at = sim.ground.place(sim.map.doners[0]);
       b.shift(at[0] - b.pelvis.x, 0, at[2] - b.pelvis.z);
     },
   });
-  assert.ok(r.saw('tea', r.b) && r.b.blood > 70 && r.b.off === 0 && r.b.bleed === 0);
+  assert.ok(r.saw('doner', r.b) && r.b.blood > 70 && r.b.off === 0 && r.b.bleed === 0);
 });
 
 test('the same inputs always give exactly the same fight', () => {
@@ -186,7 +186,7 @@ test('the same inputs always give exactly the same fight', () => {
       }
     }
     const { sim, log } = duel({ a: w, b: w, secs: 8, A, B, map: 'ben' });
-    return JSON.stringify([log.length, sim.fighters.map((f) => [f.blood, f.puff, f.parts.map((p) => [p.x, p.y, p.z, p.qw])])]);
+    return JSON.stringify([log.length, sim.fighters.map((f) => [f.blood, f.stamina, f.parts.map((p) => [p.x, p.y, p.z, p.qw])])]);
   };
   for (const w of ['sword', 'shotgun']) assert.equal(state(w), state(w));
 });
@@ -195,7 +195,7 @@ test('mashing every button with every weapon never breaks the simulation', () =>
   let seed = 11;
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const w of WEAPON_LIST) {
-    const map = ['pub', 'bridge', 'tube', 'ben', 'bus'][w.id % 5];
+    const map = ['shop', 'bridge', 'tube', 'ben', 'bus'][w.id % 5];
     duel({
       a: w.key, b: w.key, map, secs: 6, d: 2,
       A: Array.from({ length: 60 }, (_, i) => [i / 10, (o) => {

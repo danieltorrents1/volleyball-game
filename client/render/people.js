@@ -157,7 +157,7 @@ export class PersonView {
     if (level < this.level && d > (level === 0 ? near : far) - slack) level = this.level;
     if (level !== this.level) this.#size(level);
     this.#mood();
-    this.mats.glow(f.protect && Math.sin(view.time * 14) > -0.2 ? 0.8 : f.nerve > 0 ? 0.22 : 0);
+    this.mats.glow(f.protect && Math.sin(view.time * 14) > -0.2 ? 0.8 : f.hyped > 0 ? 0.22 : 0);
     this.paint?.run(view.dt);
   }
 

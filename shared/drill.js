@@ -8,14 +8,14 @@
 // Barry himself is steered like any bot, by filling in the input of his seat.
 import { BTN, DT, PART, PART_COUNT, PHASE, wrapAngle } from './constants.js';
 import { CHARGE, COUNTER, DUCK, GUARD, STEP } from './fighter.js';
-import { BLEED, BOTTLE, FORCE, INJURIES, REGION, WOUND, placeName } from './injury.js';
+import { BLEED, HYPE, FORCE, INJURIES, REGION, WOUND, placeName } from './injury.js';
 import { TIMES } from './match.js';
 
 /** What the controls are called on a touch screen, with mouse and keyboard, and on a gamepad: for the tokens in the texts. */
 export const WORDS = {
-  touch: { walk: 'left thumb', slash: 'swipe', stab: 'tap', heavy: 'hold, then swipe', block: 'Block', dodge: 'Dodge', grab: 'Grab', bottle: 'Hype' },
-  mouse: { walk: 'WASD', slash: 'drag', stab: 'click', heavy: 'hold, then drag', block: 'the right button', dodge: 'Space', grab: 'E', bottle: 'C' },
-  pad: { walk: 'left stick', slash: 'right stick', stab: 'press RT', heavy: 'hold RT, then right stick', block: 'LT', dodge: 'A', grab: 'X', bottle: 'B' },
+  touch: { walk: 'left thumb', slash: 'swipe', stab: 'tap', heavy: 'hold, then swipe', block: 'Block', dodge: 'Dodge', grab: 'Grab', hype: 'Hype' },
+  mouse: { walk: 'WASD', slash: 'drag', stab: 'click', heavy: 'hold, then drag', block: 'the right button', dodge: 'Space', grab: 'E', hype: 'C' },
+  pad: { walk: 'left stick', slash: 'right stick', stab: 'press RT', heavy: 'hold RT, then right stick', block: 'LT', dodge: 'A', grab: 'X', hype: 'B' },
 };
 
 const NEAR = 1.9; // metres at which a sword reaches
@@ -33,7 +33,7 @@ const WAITS = { drawn: 4, awake: 12 }; // seconds he waits for it, as long as th
 const IDLE = 10; // seconds without a try that count as a failure
 const EASIER = 0.75; // time runs slower by this for every failure
 const SLOWEST = 0.3; // but never slower than this
-const NEVER = 1e5; // when the fog comes
+const NEVER = 1e5; // when the feds come
 
 const RIGHT = 0; // the pupil's right, as a guard sees it
 const ARMS = (1 << PART.ARM_R) | (1 << PART.FORE_R) | (1 << PART.ARM_L) | (1 << PART.FORE_L);
@@ -284,18 +284,18 @@ const STAGES = [
     },
   },
   {
-    key: 'bottle', lesson: 12,
-    say: 'Your arm is broken, but your bolts are full: press {bottle}.',
-    well: `Stiff upper lip: for ${BOTTLE.lasts} seconds nothing hurts.`,
+    key: 'hype', lesson: 12,
+    say: 'Your arm is broken, but your bolts are full: press {hype}.',
+    well: `Stiff upper lip: for ${HYPE.lasts} seconds nothing hurts.`,
     lend: ({ pupil }) => {
-      pupil.last &= ~BTN.NERVE; // the same here
+      pupil.last &= ~BTN.HYPE; // the same here
     },
     keep: (d) => {
       const { pupil } = d;
-      pupil.bottle = BOTTLE.max;
+      pupil.hype = HYPE.max;
       if ((pupil.inj.wounds & BROKEN.bit) === 0) d.injure(BROKEN.region, BROKEN.force, BROKEN.need);
     },
-    judge: ({ news }) => news.has('nerve'),
+    judge: ({ news }) => news.has('hyped'),
   },
   {
     key: 'fight', lesson: 13,
@@ -305,7 +305,7 @@ const STAGES = [
   },
 ];
 const LESSONS = STAGES[STAGES.length - 1].lesson + 1;
-const BUTTONS = ['block', 'dodge', 'grab', 'bottle'];
+const BUTTONS = ['block', 'dodge', 'grab', 'hype'];
 // The button each of them asks for, if it is about one.
 for (const s of STAGES) s.button = BUTTONS.find((b) => s.say.includes(`{${b}}`)) ?? null;
 
@@ -339,7 +339,7 @@ export class Drill {
     return STAGES[this.at];
   }
 
-  /** The button it takes now: 'block', 'dodge', 'grab', 'bottle' or null. On a touch screen it had better stand out. */
+  /** The button it takes now: 'block', 'dodge', 'grab', 'hype' or null. On a touch screen it had better stand out. */
   get button() {
     return this.passed || this.over ? null : this.stage.button;
   }
@@ -391,14 +391,14 @@ export class Drill {
     this.#mend(this.barry);
   }
 
-  // A new round: a sword each, no deliveries, no fog, and on with the lesson where it was.
+  // A new round: a sword each, no deliveries, no feds, and on with the lesson where it was.
   #enter() {
     const { match, note, noted } = this;
     const { sim } = match;
     this.sim = sim;
     sim.arms = 'fists';
     for (const pad of sim.pads) pad.w = -1;
-    sim.fogStart = NEVER;
+    sim.fedsStart = NEVER;
     for (const seat of match.seats) {
       seat.score = 0;
       seat.body.arm('sword');
@@ -494,7 +494,7 @@ export class Drill {
         if (e.k === 'hit') news.add('hurt');
         else if (e.k === 'guard') news.add('broken');
         else if (e.k === 'throw') news.add('threw');
-        else if (e.k !== 'butt') news.add(e.k); // block, parry, counter, clash, dodge, duck, leap, lean, aid, nerve
+        else if (e.k !== 'butt') news.add(e.k); // block, parry, counter, clash, dodge, duck, leap, lean, aid, hyped
         if (e.k === 'block' && e.s) news.add('strong');
         if (e.k === 'dodge' && e.d[0] * way[0] + e.d[2] * way[2] < -0.6) news.add('closer');
         if (e.k === 'block' || e.k === 'parry' || e.k === 'guard') news.add('stopped');
@@ -698,7 +698,7 @@ export class Drill {
     f.inj.heal();
     f.hurt.fill(0);
     f.refresh();
-    if (short) this.sim.emit({ k: 'tea', p: f.middle(), f: f.id });
+    if (short) this.sim.emit({ k: 'doner', p: f.middle(), f: f.id });
   }
 
   // Keeps both going, with their swords in their hands and the floor clear.
@@ -706,9 +706,9 @@ export class Drill {
     const { pupil, barry, sim, stage } = this;
     if (!pupil.alive || !barry.alive) return;
     pupil.blood = Math.max(pupil.blood, 40);
-    pupil.puff = Math.max(pupil.puff, 60);
+    pupil.stamina = Math.max(pupil.stamina, 60);
     barry.blood = Math.min(100, Math.max(barry.blood, 60) + 15 * DT);
-    barry.puff = 100;
+    barry.stamina = 100;
     // Nothing comes off him while he has something to show, and his head only when it is meant to.
     if (stage.line) barry.hurt.fill(-2);
     barry.hurt[PART.HEAD] = stage.key === 'heavy' && pupil.act?.heavy ? 0.97 : -3;
@@ -741,8 +741,8 @@ export class Drill {
     const { match, sim } = this;
     for (const { body: f } of match.seats) {
       this.#mend(f);
-      f.puff = 100;
-      f.bottle = 0;
+      f.stamina = 100;
+      f.hype = 0;
       f.act = null;
       f.next = null;
       f.guard = 0;
@@ -753,7 +753,7 @@ export class Drill {
     this.him.bot = this.rival;
     this.duel = true;
     sim.held = true;
-    sim.fogStart = sim.t + 60; // in case nobody can make up their mind
+    sim.fedsStart = sim.t + 60; // in case nobody can make up their mind
     match.phase = PHASE.COUNTDOWN;
     match.clock = TIMES.countdown - 3;
     match.version++;

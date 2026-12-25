@@ -139,7 +139,7 @@ const pictures = {
   blockTouch: () => button('Block', '#2a5f9e'),
   leapTouch: () => button('Dodge', GREEN),
   grabTouch: () => button('Grab', '#8a5a1c'),
-  nerveTouch: () => button('Hype', '#6a3f8f'),
+  hypeTouch: () => button('Hype', '#6a3f8f'),
   walkKeys: (up, left, down, right) => `${keycap(60, 42, up)}${keycap(31, 71, left)}${keycap(60, 71, down)}${keycap(89, 71, right)}`,
   key: (s) => keycap(60, 58, s, Math.max(34, 16 + s.length * 11)),
   blockMouse: () => `<g transform="translate(60 40) scale(1.5)">${mouse(0, 0, true)}</g>`,
@@ -150,7 +150,7 @@ const pictures = {
   blockPad: () => keycap(60, 58, 'LT', 50),
   leapPad: () => button('A', '#2f7d3b'),
   grabPad: () => button('X', '#2a5f9e'),
-  nervePad: () => button('B', '#a8242b'),
+  hypePad: () => button('B', '#a8242b'),
   switchPad: () => keycap(60, 58, 'RB', 50),
 
   parry: () => `${sword(26, 104, 32)}${sword(100, 88, -52, '#9db0b8')}${star(62, 48)}${clock(95, 28, 0.2)}`,
@@ -171,5 +171,5 @@ const pictures = {
   crushes: () => `${man(60)}<g transform="translate(83 54) scale(1.7)" fill="none" stroke-linecap="round" stroke-linejoin="round">${SIGN.bone()}</g>${star(36, 26)}`,
   deadly: () => `${man(60)}<path d="M36 40L60 31M36 12L55 18M85 12L65 18" stroke="${INK}" stroke-width="3"/>${pin(34, 41, 1)}${pin(67, 47, 2)}${pin(34, 12, 3)}${pin(86, 12, 4)}`,
 };
-const CLOSE_UP = /(Pad|Keys)$|^key$|^(block|leap|grab|nerve)[TM]/; // buttons and keys fill the frame, the sparring partner needs all of it
+const CLOSE_UP = /(Pad|Keys)$|^key$|^(block|leap|grab|hype)[TM]/; // buttons and keys fill the frame, the sparring partner needs all of it
 export const picture = (name, ...said) => drawing(`<svg class="picture" viewBox="${name === 'deadly' ? '18 -2 84 84' : CLOSE_UP.test(name) ? '16 14 88 88' : '0 0 120 120'}">${pictures[name](...said)}</svg>`);

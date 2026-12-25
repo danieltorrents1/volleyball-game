@@ -1139,7 +1139,7 @@ const DOODLES = {
     [LINE, 'M35 27v26M53 25v27M70 29v22', 4.5],
     ['#ffb27a', 'M14 50q-1-7 8-7h34q12 0 12 10t-12 10H30Q15 63 14 50z'], [LINE, 'M23 43h33q12 0 12 10t-12 10H34', 4.5],
   ],
-  tea: [
+  doner: [
     ['#f4f7fb', 'M22 30q-8-7 0-13t0-13', 6], ['#f4f7fb', 'M38 22q-7-6 0-11t0-9', 6],
     ['#d99a4e', 'M30 48L64 18q14-6 24 6t2 24L60 74z'], ['#f2c37e', 'M36 47L66 21q10-4 17 3L46 58z'],
     ['#8a4a22', 'M58 24l8-13l9 9l9-7l3 13l10 1l-7 14l-14-3z'], ['#5cc04a', 'M55 24l9-9l5 10l-8 6zM80 26l11-3l1 11l-9 3z'], ['#e2262e', 'M69 14l8 3l-1 9l-8-2zM88 32l8 4l-6 8l-6-4z'], ['#fff6e2', 'M61 27q8 6 14 3t15 9', 5],
@@ -1168,7 +1168,7 @@ const DOODLES = {
     ['#8f9ab0', 'M22 50h11v46H22zM67 50h11v46H67z'], ['#0f7a4a', 'M4 14q0-6 6-6h80q6 0 6 6v46q0 6-6 6H10q-6 0-6-6z'],
     ['#ffffff', 'M11 15h78v44H11z', 4], ['#ffffff', 'M29 54V37H19l16-19l16 19H41v17z'], ['#ffd83d', 'M58 24h24v8H58zM58 40h16v8H58z'],
   ],
-  fog: [
+  nicked: [
     ['#5aa9ff', 'M50 2v13M20 12l8 11M80 12l-8 11M4 36l13 4M96 36l-13 4', 7],
     ['#1f4fa3', 'M22 60V46q0-26 28-26t28 26v14z'], ['#3f86f0', 'M28 58V46q0-20 22-20q8 0 13 4q-23 2-23 28z'], ['#ffffff', 'M50 44m-8 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0z'],
     ['#3a3f55', 'M14 58h72v11H14z'], ['#ffffff', 'M2 74h96v20H2z'], ['#1f4fa3', 'M2 74h16l-8 20H2zM34 74h16L42 94H26zM66 74h16l-8 20H58zM98 74v20h-8z'],
@@ -1228,7 +1228,7 @@ function sticker(px, draw) {
 
 /**
  * Pictures for buttons and the kill feed, px pixels square with a clear background: one for every weapon (by key)
- * and for the doner (`tea`) and the other ways to go: fall, train, hand, sign, fog (the feds), thames, road, bled, kick.
+ * and for the doner and the other ways to go: fall, train, hand, sign, nicked (the feds), thames, road, bled, kick.
  * Leaves the renderer as it was, but draws with it once: call it while loading, not during a fight.
  */
 export function weaponIcons(kit, renderer, px) {

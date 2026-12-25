@@ -22,7 +22,7 @@ const play = await import('./fights.js');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FIGHTS = [
-  { name: 'a duel in the pub', map: 'pub', arms: 'all', mode: 'last', level: 3, count: 2, kit: 'none', seconds: 16 },
+  { name: 'a duel in the kebab shop', map: 'shop', arms: 'all', mode: 'last', level: 3, count: 2, kit: 'none', seconds: 16 },
   { name: 'five in the Underground', map: 'tube', arms: 'all', mode: 'last', level: 2, count: 5, kit: 'light', seconds: 9 },
   { name: 'teams on Tower Bridge', map: 'bridge', arms: 'blades', mode: 'teams', level: 4, count: 4, kit: 'full', seconds: 9 },
   { name: 'rush hour on the bus', map: 'bus', arms: 'guns', mode: 'rush', level: 3, count: 4, kit: 'none', seconds: 9 },

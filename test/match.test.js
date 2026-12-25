@@ -13,7 +13,7 @@ const fight = (m) => until(m, () => m.phase === PHASE.FIGHT, TIMES.countdown + 1
 const kill = (m, id, by = -1) => m.sim.kill(m.seat(id).body, 'cut', by < 0 ? -1 : m.seat(by).body.id, 2);
 
 test('last orders: a point for the last one standing, and whoever has enough of them wins', () => {
-  const m = new Match({ mode: 'last', target: 3, map: 'pub', seats: seats(3) });
+  const m = new Match({ mode: 'last', target: 3, map: 'shop', seats: seats(3) });
   assert.equal(m.phase, PHASE.COUNTDOWN);
   for (let r = 1; r <= 3; r++) {
     fight(m);
@@ -35,7 +35,7 @@ test('last orders: a point for the last one standing, and whoever has enough of 
 });
 
 test('both gone in the same moment: nobody gets the point', () => {
-  const m = new Match({ mode: 'last', target: 3, map: 'pub', seats: seats(2) });
+  const m = new Match({ mode: 'last', target: 3, map: 'shop', seats: seats(2) });
   fight(m);
   kill(m, 1, 2);
   kill(m, 2, 1);
@@ -46,7 +46,7 @@ test('both gone in the same moment: nobody gets the point', () => {
 });
 
 test('teams: the whole side gets the point, and friends cannot hurt each other', () => {
-  const m = new Match({ mode: 'teams', target: 3, map: 'pub', seats: seats(4, { teams: true }) });
+  const m = new Match({ mode: 'teams', target: 3, map: 'shop', seats: seats(4, { teams: true }) });
   fight(m);
   const [a, , c] = m.seats.map((s) => s.body);
   assert.equal(a.team, c.team);
@@ -59,7 +59,7 @@ test('teams: the whole side gets the point, and friends cannot hurt each other',
 });
 
 test('rush hour: back after a moment, protected for a moment, and the kills count', () => {
-  const m = new Match({ mode: 'rush', target: 10, map: 'pub', seats: seats(2) });
+  const m = new Match({ mode: 'rush', target: 10, map: 'shop', seats: seats(2) });
   fight(m);
   for (let k = 1; k <= 10; k++) {
     kill(m, 1, 2);
@@ -75,7 +75,7 @@ test('rush hour: back after a moment, protected for a moment, and the kills coun
 });
 
 test('zone dash: every kill is the next stop and its weapon; a careless death is one stop back', () => {
-  const m = new Match({ mode: 'ladder', target: 6, map: 'pub', seats: seats(2) });
+  const m = new Match({ mode: 'ladder', target: 6, map: 'shop', seats: seats(2) });
   const stops = stopsOf(6);
   fight(m);
   assert.equal(m.seat(2).body.w.key, stops[0].weapon);
@@ -88,7 +88,7 @@ test('zone dash: every kill is the next stop and its weapon; a careless death is
 });
 
 test('people come and go in the middle of it', () => {
-  const m = new Match({ mode: 'last', target: 3, map: 'pub', seats: seats(3) });
+  const m = new Match({ mode: 'last', target: 3, map: 'shop', seats: seats(3) });
   fight(m);
   m.leave(3);
   m.step();
@@ -109,7 +109,7 @@ test('people come and go in the middle of it', () => {
 
 test('the same start gives the same match, down to the last bone', () => {
   const play = () => {
-    const m = new Match({ mode: 'last', target: 3, map: 'pub', seats: [{ id: 1, bot: 2 }, { id: 2, bot: 1 }] });
+    const m = new Match({ mode: 'last', target: 3, map: 'shop', seats: [{ id: 1, bot: 2 }, { id: 2, bot: 1 }] });
     let sum = 0;
     for (let i = 0; i < 1500; i++) {
       m.step();

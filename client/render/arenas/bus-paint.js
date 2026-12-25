@@ -62,7 +62,7 @@ function neon(c, text, x, y, w, h, color, o = {}) {
 // Billboards
 
 /** A doner in three colours of neon, steaming. */
-function cuppa(c, w, h) {
+function doner(c, w, h) {
   fade(c, w, h, '#2d2044', '#333b46');
   c.save();
   c.translate(w * 0.2, h * 0.56);
@@ -300,7 +300,7 @@ const glimpse = (kind) => (c, w, h) => {
 export const SIGNS = {
   nowt: [2.4, 3.6, nowt, 62],
   beam: [2.7, 1.7, beam, 110],
-  cuppa: [4.2, 2.6, cuppa, 70],
+  doner: [4.2, 2.6, doner, 70],
   oi: [3.6, 2.2, oi, 68],
   radio: [4.2, 2.5, radio, 70],
   mizzle: [5.4, 1.5, marquee('LES MIZZLE', 'IT RAINS. THEY SING. YOU LEAVE.', '#314168', YELLOW), 75],

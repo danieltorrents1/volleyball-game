@@ -16,14 +16,14 @@ import { WEAPON_LIST } from '../../shared/weapons.js';
 const REACH = 1.35; // how far Grab reaches: the same rule as reachable() in shared/sim.js
 
 /**
- * The three kinds of pad. `tea` is the old name of the doner: the view and the maps still call it that.
+ * The three kinds of pad.
  *   r      radius of the ring round it          glow   how bright that is
  *   lies   height of what is on offer           turn   how it lies across the thing underneath
  */
 const KINDS = {
   side: { r: 0.62, lies: 0.018, turn: 0.35, glow: 0.42, color: new THREE.Color('#cfe6ef'), period: PADS.side.period },
   power: { r: 0.74, lies: 0.03, turn: -0.5, glow: 0.62, color: new THREE.Color('#ffc04a'), period: PADS.power.period },
-  tea: { r: 0.34, lies: 0.215, turn: 0, glow: 0.42, color: new THREE.Color('#a9e2b0'), period: PADS.tea.period },
+  doner: { r: 0.34, lies: 0.215, turn: 0, glow: 0.42, color: new THREE.Color('#a9e2b0'), period: PADS.doner.period },
 };
 const NEXT = 0.3; // how clear the shape of the next weapon is, and
 const SOON = 1.5; // seconds before it arrives that it starts to get clearer
@@ -117,7 +117,7 @@ const shapes = new Map();
 function shape(kit, name) {
   let s = shapes.get(name);
   if (!s) {
-    const draw = { side: sidePlinth, power: powerPlinth, tea: dinnerStand, cup: doner }[name];
+    const draw = { side: sidePlinth, power: powerPlinth, stand: dinnerStand, doner }[name];
     if (draw) {
       const b = new Batch();
       draw(b);
@@ -362,7 +362,7 @@ export class Pads {
     this.lights = new Lights(scene);
     this.mark = { on: 0, id: null, look: 0, gap: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), r: 0.5 };
     // Made now, while something is loading anyway, and not in the middle of a fight.
-    for (const name of ['side', 'power', 'tea', 'cup', ...WEAPON_LIST.slice(1).map((w) => w.key)]) shape(kit, name);
+    for (const name of ['side', 'power', 'stand', 'doner', ...WEAPON_LIST.slice(1).map((w) => w.key)]) shape(kit, name);
   }
 
   update(view) {
@@ -377,16 +377,16 @@ export class Pads {
 
   /** One slot for each pad and each doner, made afresh for every arena. */
   #settle(view) {
-    const { pads, tea } = view;
-    let same = this.ground === view.ground && this.slots.length === pads.length + tea.length;
+    const { pads, doners } = view;
+    let same = this.ground === view.ground && this.slots.length === pads.length + doners.length;
     for (let i = 0; same && i < pads.length; i++) same = this.slots[i].kind === KINDS[pads[i].set];
     if (same) return;
     this.ground = view.ground;
-    const n = pads.length + tea.length;
+    const n = pads.length + doners.length;
     this.slots = Array.from({ length: n }, (_, i) => {
-      const kind = i < pads.length ? KINDS[pads[i].set] : KINDS.tea;
-      const src = i < pads.length ? pads[i] : tea[i - pads.length];
-      return { i, tea: i - pads.length, kind, src, now: -2, next: -2, since: 9, used: false, ...footing(view.ground, src.p, kind.r) };
+      const kind = i < pads.length ? KINDS[pads[i].set] : KINDS.doner;
+      const src = i < pads.length ? pads[i] : doners[i - pads.length];
+      return { i, doner: i - pads.length, kind, src, now: -2, next: -2, since: 9, used: false, ...footing(view.ground, src.p, kind.r) };
     });
     if (this.solids?.bones.length !== n * 2) this.#build(n);
   }
@@ -403,10 +403,10 @@ export class Pads {
 
   /** Notices deliveries and thefts. `now` and `next` are weapon numbers, -1 for nothing; for food, 1 for a doner. */
   #news(s, view) {
-    const src = s.tea < 0 ? view.pads[s.i] : view.tea[s.tea];
+    const src = s.doner < 0 ? view.pads[s.i] : view.doners[s.doner];
     s.src = src;
-    const now = s.tea < 0 ? src.w : src.on ? 1 : -1;
-    const next = s.tea < 0 ? src.next : src.on ? -1 : 1;
+    const now = s.doner < 0 ? src.w : src.on ? 1 : -1;
+    const next = s.doner < 0 ? src.next : src.on ? -1 : 1;
     s.since += view.dt;
     if (now === s.now && next === s.next) return false;
     if (now !== s.now && now >= 0 && s.now !== -2) s.since = 0; // what lay there from the start does not drop
@@ -420,10 +420,10 @@ export class Pads {
     const { kit } = this;
     const solid = [];
     const ghost = [];
-    const what = (s, w) => shape(kit, s.kind === KINDS.tea ? 'cup' : WEAPON_LIST[w].key);
+    const what = (s, w) => shape(kit, s.kind === KINDS.doner ? 'doner' : WEAPON_LIST[w].key);
     for (const s of this.slots) {
       if (!s.used) continue;
-      solid.push([shape(kit, s.kind === KINDS.tea ? 'tea' : s.src.set), s.i * 2]);
+      solid.push([shape(kit, s.kind === KINDS.doner ? 'doner' : s.src.set), s.i * 2]);
       if (s.now > 0) solid.push([what(s, s.now), s.i * 2 + 1]);
       else if (s.next > 0) ghost.push([what(s, s.next), s.i * 2 + 1]);
     }
@@ -443,7 +443,7 @@ export class Pads {
     this.solids.place(i * 2, base, lean, s.fit);
     const waiting = s.now > 0;
     if (waiting || s.next > 0) {
-      const thing = shape(this.kit, kind === KINDS.tea ? 'cup' : WEAPON_LIST[waiting ? s.now : s.next].key);
+      const thing = shape(this.kit, kind === KINDS.doner ? 'doner' : WEAPON_LIST[waiting ? s.now : s.next].key);
       // Dropped from knee height when it arrives; what is still to come is a flat shape on the ground.
       const fall = waiting ? Math.max(0, 0.5 - 4.9 * s.since * s.since) : 0;
       at.copy(base).addScaledVector(normal, (waiting ? kind.lies + thing.half : kind.lies) * s.fit + fall);
@@ -452,7 +452,7 @@ export class Pads {
       else {
         this.ghosts.place(i * 2 + 1, at, spin, 1);
         const { matrixWorld } = this.ghosts.bones[i * 2 + 1];
-        if (kind !== KINDS.tea) for (let k = 4; k < 7; k++) matrixWorld.elements[k] *= 0.02; // pressed flat
+        if (kind !== KINDS.doner) for (let k = 4; k < 7; k++) matrixWorld.elements[k] *= 0.02; // pressed flat
         const soon = 1 - smooth(clamp(src.in / SOON, 0, 1));
         kind.color.toArray(this.ghost, (i * 2 + 1) * 4);
         this.ghost[(i * 2 + 1) * 4 + 3] = NEXT * (1 + soon);
@@ -512,7 +512,7 @@ export class Pads {
     let near = REACH;
     const k = PART.PELVIS * 3;
     for (const s of this.slots) {
-      if (s.kind === KINDS.tea || s.now <= 0) continue;
+      if (s.kind === KINDS.doner || s.now <= 0) continue;
       const { p } = s.src;
       const d = Math.hypot(p[0] - me.pos[k], p[2] - me.pos[k + 2]);
       if (d >= near || Math.abs(p[1] + 0.6 - me.pos[k + 1]) >= 1.3) continue;

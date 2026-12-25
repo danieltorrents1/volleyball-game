@@ -1,7 +1,7 @@
 // The game in the browser: opens the right door (server, room code, practice), and once a frame carries the player's
 // wishes to the room and the room's picture to the screen.
 import { PHASE } from '../shared/constants.js';
-import { BOTTLE } from '../shared/injury.js';
+import { HYPE } from '../shared/injury.js';
 import { HOME } from '../shared/maps.js';
 import { Room } from '../shared/room.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
@@ -432,7 +432,7 @@ class Game {
     const wish = controls.on ? controls.poll(now) : IDLE;
     const target = this.lock.update(view, me, wish, camera, size);
     const alive = me?.alive ? me : null;
-    controls.brave = !!alive && alive.bottle >= BOTTLE.max && alive.nerve <= 0;
+    controls.brave = !!alive && alive.hype >= HYPE.max && alive.hyped <= 0;
     controls.boxing = !!alive && alive.w === 0;
     const input = pilot(wish, { me: alive, target, cam: camera, size });
     session.steer(input);
@@ -462,7 +462,7 @@ class Game {
         this.hudAt = now;
         this.#hud(view, me, target, room, grab);
       }
-      if (view.phase === PHASE.FIGHT) this.sound.music(view.t > view.fogStart ? 'sudden' : 'fight');
+      if (view.phase === PHASE.FIGHT) this.sound.music(view.t > view.fedsStart ? 'sudden' : 'fight');
     } else this.overlay.clear();
   }
 
@@ -489,13 +489,13 @@ class Game {
 
   #hud(view, me, target, room, grab) {
     const w = WEAPON_LIST[me?.w || 0];
-    const timed = view.fogStart === Infinity;
+    const timed = view.fedsStart === Infinity;
     const { device } = this.controls;
     const hints = this.options.help && !touch && view.phase === PHASE.FIGHT;
     this.ui.hud({
       clock: view.phase === PHASE.FIGHT ? (timed ? Math.max(0, 360 - view.clock) : view.t) : '',
-      fogIn: timed || view.phase !== PHASE.FIGHT ? null : view.fogStart - view.t,
-      me: me && { blood: me.blood, puff: me.puff, weapon: w.key, ammo: me.ammo, maxAmmo: w.ammo || 0, hurt: me.hurt, off: me.off, alive: me.alive, doll: me.doll, wounds: me.wounds, mended: me.mended, gush: me.gush, bottle: me.bottle, nerve: me.nerve, aid: me.aid, slack: me.slack, kit: me.kit, worn: me.worn, toss: hints && grab.act === 'throw' && capOn(device, 'grab'), spend: hints && this.controls.brave && capOn(device, 'bottle') },
+      fedsIn: timed || view.phase !== PHASE.FIGHT ? null : view.fedsStart - view.t,
+      me: me && { blood: me.blood, stamina: me.stamina, weapon: w.key, ammo: me.ammo, maxAmmo: w.ammo || 0, hurt: me.hurt, off: me.off, alive: me.alive, doll: me.doll, wounds: me.wounds, mended: me.mended, gush: me.gush, hype: me.hype, hyped: me.hyped, aid: me.aid, slack: me.slack, kit: me.kit, worn: me.worn, toss: hints && grab.act === 'throw' && capOn(device, 'grab'), spend: hints && this.controls.brave && capOn(device, 'hype') },
       device,
       fps: this.options.fps ? this.governor.fps : 0,
       prompt: hints && grab.act ? { act: grab.act, name: grab.p ? weaponName(grab.w) : '', cap: capOn(device, 'grab') } : null,
@@ -505,7 +505,7 @@ class Game {
         return { id: p.id, blood: f ? f.blood : 0, alive: !!f };
       }),
       watching: null,
-      target: target && { name: target.name, color: target.color, blood: target.blood, puff: target.puff, guardless: target.stun, off: target.off, doll: target.doll, gush: target.gush, bottle: target.bottle, nerve: target.nerve, kit: target.kit },
+      target: target && { name: target.name, color: target.color, blood: target.blood, stamina: target.stamina, guardless: target.stun, off: target.off, doll: target.doll, gush: target.gush, hype: target.hype, hyped: target.hyped, kit: target.kit },
     });
   }
 

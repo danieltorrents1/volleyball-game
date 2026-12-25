@@ -5,7 +5,7 @@
 // are down, and every gesture the host has not confirmed yet.
 import { HAND, PART, PART_COUNT, TAU, clamp, wrapAngle } from './constants.js';
 import { GEAR, SLOTS } from './gear.js';
-import { BOTTLE, REGION_COUNT } from './injury.js';
+import { HYPE, REGION_COUNT } from './injury.js';
 import { qRot } from './math3.js';
 import { fk, turn } from './rig.js';
 import { Reader, Writer } from './bytes.js';
@@ -114,10 +114,10 @@ export function readQuat(n, out, o = 0) {
 
 /** Bits of a fighter's flags. */
 export const FLAG = {
-  ALIVE: 1, DOWN: 2, STUN: 4, GUARD: 8, PARRY: 16, STRIKE: 32, HEAVY: 64, DASH: 128, RUNNING: 256, PROTECT: 512, FROZEN: 1024, LEFT: 2048, AIR: 4096, FOG: 8192, WINDUP: 16384,
+  ALIVE: 1, DOWN: 2, STUN: 4, GUARD: 8, PARRY: 16, STRIKE: 32, HEAVY: 64, DASH: 128, RUNNING: 256, PROTECT: 512, FROZEN: 1024, LEFT: 2048, AIR: 4096, WANTED: 8192, WINDUP: 16384,
 };
 /** More of them. LOW: about to strike low; FACE: close enough for a headbutt; SORE: first aid would find something to do. */
-export const ALSO = { STEP: 1, DUCK: 2, BUTT: 4, AID: 8, NERVE: 16, SLACK: 32, RIPOSTE: 64, LOW: 128, FACE: 256, SORE: 512, KICK: 1024, FLOOR: 2048, MERCY: 4096, SPARED: 8192, STOOP: 16384 };
+export const ALSO = { STEP: 1, DUCK: 2, BUTT: 4, AID: 8, HYPED: 16, SLACK: 32, RIPOSTE: 64, LOW: 128, FACE: 256, SORE: 512, KICK: 1024, FLOOR: 2048, MERCY: 4096, SPARED: 8192, STOOP: 16384 };
 const ITEM = { FLYING: 1, STUCK: 2, FIST: 4 };
 
 const MAX_FIGHTERS = 24;
@@ -155,8 +155,8 @@ export function packSnapshot(sim, { tick, round, phase, clock, birds }) {
   sim.pads.forEach((pad, i) => {
     if (pad.w >= 0) stock |= 1 << i;
   });
-  sim.tea.forEach((cup, i) => {
-    if (cup.on) stock |= 64 << i;
+  sim.doners.forEach((stand, i) => {
+    if (stand.on) stock |= 64 << i;
   });
   w.u8(stock);
   w.u8(0); // for one player: the newest gesture their fighter has taken in,
@@ -209,7 +209,7 @@ function flagsOf(f) {
   if (f.frozen) flags |= FLAG.FROZEN;
   if (f.hand < 0) flags |= FLAG.LEFT;
   if (!f.grounded) flags |= FLAG.AIR;
-  if (f.fog) flags |= FLAG.FOG;
+  if (f.wanted) flags |= FLAG.WANTED;
   if (act) {
     if (act.phase === 'strike') flags |= FLAG.STRIKE;
     if (act.phase === 'windup' || act.kind === 'cock') flags |= FLAG.WINDUP;
@@ -226,7 +226,7 @@ function alsoOf(f) {
   if (f.duck > 0) also |= ALSO.DUCK;
   if (act && act.kind === 'butt') also |= ALSO.BUTT;
   if (f.job) also |= ALSO.AID;
-  if (f.nerve > 0) also |= ALSO.NERVE;
+  if (f.hyped > 0) also |= ALSO.HYPED;
   if (f.cond.slack) also |= ALSO.SLACK;
   if (f.riposte > 0) also |= ALSO.RIPOSTE;
   if (f.aimsLow) also |= ALSO.LOW;
@@ -248,7 +248,7 @@ function packFighter(w, f) {
   w.u16(f.off);
   w.u8(f.w.id);
   w.u8(clamp(Math.ceil(f.blood * 2), 0, 200));
-  w.u8(clamp(Math.round(f.puff * 2), 0, 200));
+  w.u8(clamp(Math.round(f.stamina * 2), 0, 200));
   w.u8(Math.round(f.charge * 100));
   w.u8(f.w.fuel ? Math.round((f.weapon.fuel / f.w.fuel) * 255) : f.weapon ? f.weapon.ammo : 0);
   w.i8(packYaw(f.yaw));
@@ -261,7 +261,7 @@ function packFighter(w, f) {
   let doll = 0;
   for (let i = 0; i < REGION_COUNT; i++) doll |= f.inj.state(i, f.off, f.hurt) << (i * 2);
   w.u16(doll);
-  w.u8(f.nerve > 0 ? 100 + clamp(Math.ceil((f.nerve / BOTTLE.lasts) * 100), 1, 100) : Math.round(f.bottle * 2));
+  w.u8(f.hyped > 0 ? 100 + clamp(Math.ceil((f.hyped / HYPE.lasts) * 100), 1, 100) : Math.round(f.hype * 2));
   w.u8(clamp(Math.round(f.aid * 200), 0, 200));
   // Three bits say which piece of armour is in each slot, the fourth that it will not last much longer.
   let kit = 0;
@@ -316,8 +316,8 @@ export function readSnapshot(bytes) {
 
 function readFighter(r) {
   const f = {
-    id: r.u16(), pid: r.u8(), flags: r.u16(), also: r.u16(), off: r.u16(), w: r.u8(), blood: r.u8() / 2, puff: r.u8() / 2, charge: r.u8() / 100, ammo: r.u8(), yaw: readYaw(r), target: r.u8(),
-    hurt: new Float32Array(PART_COUNT), wounds: 0, mended: 0, gush: 0, doll: [], bottle: 0, nerve: 0, aid: 0, kit: [], worn: [], root: null, rot: new Float32Array(PART_COUNT * 4), wq: [0, 0, 0, 1], slide: 0, cut: null,
+    id: r.u16(), pid: r.u8(), flags: r.u16(), also: r.u16(), off: r.u16(), w: r.u8(), blood: r.u8() / 2, stamina: r.u8() / 2, charge: r.u8() / 100, ammo: r.u8(), yaw: readYaw(r), target: r.u8(),
+    hurt: new Float32Array(PART_COUNT), wounds: 0, mended: 0, gush: 0, doll: [], hype: 0, hyped: 0, aid: 0, kit: [], worn: [], root: null, rot: new Float32Array(PART_COUNT * 4), wq: [0, 0, 0, 1], slide: 0, cut: null,
   };
   for (let i = 0; i < PART_COUNT; i += 2) {
     const n = r.u8();
@@ -329,9 +329,9 @@ function readFighter(r) {
   f.gush = r.u8();
   const doll = r.u16();
   for (let i = 0; i < REGION_COUNT; i++) f.doll.push((doll >> (i * 2)) & 3);
-  const nerve = r.u8();
-  if (nerve > 100) f.nerve = (nerve - 100) / 100;
-  else f.bottle = nerve / 2;
+  const hype = r.u8();
+  if (hype > 100) f.hyped = (hype - 100) / 100;
+  else f.hype = hype / 2;
   f.aid = r.u8() / 200;
   const kit = r.u16();
   for (let i = 0; i < SLOTS.length; i++) {

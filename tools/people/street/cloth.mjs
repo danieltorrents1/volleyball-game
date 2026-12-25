@@ -338,18 +338,18 @@ export class Cloth {
 
   /**
    * Down quilting: a tube round a Form whose surface swells between seams. seams: heights from bottom to top.
-   *   puff   [lift at a seam, lift between two], or (y) => such a pair     pucker   how much the cloth gathers at the seams
+   *   stamina   [lift at a seam, lift between two], or (y) => such a pair     pucker   how much the cloth gathers at the seams
    *   arc    [from, to] or (y) => such a pair leaves the tube open; its two edges bend in by `tuck`
    *   rolls  rows inside a roll as [place, how full]
    */
-  quilt(form, seams, puff, color, o = {}) {
+  quilt(form, seams, stamina, color, o = {}) {
     const closed = !o.arc;
     const arc = typeof o.arc === 'function' ? o.arc : () => o.arc || [-Math.PI, Math.PI];
     const n = Math.round(this.sides(o.seg || 20) / 2) * 2; // even, because every other column is gathered
     const angles = (y) => { const [a0, a1] = arc(y); return Array.from({ length: closed ? n : n + 1 }, (_, i) => a0 + (i / n) * (a1 - a0)); };
     const rows = [];
     const hard = [];
-    const swell = typeof puff === 'function' ? puff : () => puff;
+    const swell = typeof stamina === 'function' ? stamina : () => stamina;
     const add = (y, k) => {
       const [lo, hi] = swell(y);
       const [, w, f, b, q, z, x] = form.at(y);

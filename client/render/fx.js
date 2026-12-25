@@ -5,7 +5,7 @@ import { INJURIES } from '../../shared/injury.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
 import { Blood } from './blood/index.js';
 import * as bangs from './fx/bangs.js';
-import { Fog } from './fx/fog.js';
+import { Feds } from './fx/feds.js';
 import * as moves from './fx/moves.js';
 import { Shake } from './fx/shake.js';
 import { Tells } from './fx/tells.js';
@@ -28,7 +28,7 @@ export class Fx {
     box.stains = this.gore.marks;
     this.trails = new Trails(box);
     this.tells = new Tells(box);
-    this.fog = new Fog({ scene, size: stage?.quality === 'low' ? 128 : 256 });
+    this.feds = new Feds({ scene, size: stage?.quality === 'low' ? 128 : 256 });
     /** Where the camera has been knocked to, in metres and radians. The stage adds it to the camera. */
     this.shake = new Shake();
     this.healing = new Map(); // fighter id -> seconds left
@@ -40,10 +40,10 @@ export class Fx {
   reset() {
     const { box } = this;
     box.paint();
-    this.fog.paint();
+    this.feds.paint();
     box.clear();
     box.sprites.light = this.#arenaLight();
-    this.fog.reset(box.sprites.light);
+    this.feds.reset(box.sprites.light);
     this.gore.reset();
     this.trails.reset();
     this.tells.reset();
@@ -147,8 +147,8 @@ export class Fx {
       case 'spark':
         bangs.spark(box, e);
         break;
-      case 'tea':
-        moves.tea(box, e.p);
+      case 'doner':
+        moves.doner(box, e.p);
         this.healing.set(e.f, HEALING);
         break;
       case 'charged':
@@ -183,7 +183,7 @@ export class Fx {
     else if (e.k === 'lean') {
       if (f) moves.lean(box, f);
     } else if (e.k === 'winded') moves.winded(box, e.p);
-    else if (e.k === 'nerve') moves.nerve(box, e.p);
+    else if (e.k === 'hyped') moves.hyped(box, e.p);
     else if (e.k === 'aid') moves.aid(box, e.p);
     else if (e.k === 'step') {
       moves.step(box, e.p, e.v ?? 0);
@@ -253,7 +253,7 @@ export class Fx {
       this.air.set(b.pid, b.air);
     }
     const me = view.me >= 0 ? view.fighters.find((f) => f.id === view.me) : null;
-    const lamp = this.fog.update(view, me ? Math.hypot(me.pos[3] - box.eye.p[0], me.pos[4] - box.eye.p[1], me.pos[5] - box.eye.p[2]) : 2.5, box, me);
+    const lamp = this.feds.update(view, me ? Math.hypot(me.pos[3] - box.eye.p[0], me.pos[4] - box.eye.p[1], me.pos[5] - box.eye.p[2]) : 2.5, box, me);
     if (lamp) this.#flash(lamp.p, '#2f7dff', lamp.power, lamp.seconds);
     box.update(dt);
     this.shake.update(dt);

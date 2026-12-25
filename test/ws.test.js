@@ -208,8 +208,8 @@ test('messages of every length arrive whole, both ways', async (t) => {
     assert.equal(reply.data.toString(), text);
     assert.equal(seen.pop(), text);
   }
-  c.write(frame(TEXT, 'Fancy a £5 pint? 🍺'));
-  assert.equal((await c.next()).data.toString(), 'Fancy a £5 pint? 🍺');
+  c.write(frame(TEXT, 'Fancy a £5 doner? 🥙'));
+  assert.equal((await c.next()).data.toString(), 'Fancy a £5 doner? 🥙');
 });
 
 test('it does not matter how TCP cuts the bytes up', async (t) => {
@@ -505,11 +505,11 @@ test('a real browser style client can talk to it', { skip: typeof WebSocket === 
   await once(ws, 'open');
   const inbox = [];
   ws.onmessage = (e) => inbox.push(e.data);
-  ws.send('cuppa?');
+  ws.send('safe?');
   ws.send(new Uint8Array([1, 2, 3]));
   ws.send(new Uint8Array(65536).fill(5));
   await until(() => inbox.length === 3);
-  assert.equal(inbox[0], 'cuppa?');
+  assert.equal(inbox[0], 'safe?');
   assert.deepEqual([...new Uint8Array(inbox[1])], [1, 2, 3]);
   assert.ok(inbox[2].byteLength === 65536 && new Uint8Array(inbox[2]).every((b) => b === 5));
   await until(() => opened[0].rtt !== null, 'it answers pings');

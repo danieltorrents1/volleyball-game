@@ -574,7 +574,7 @@ export class Blood {
         if (this.is === 'real' && (!f.alive || (f.down && f.gush))) this.#still(f, b, 2, dt);
         if (f.alive) {
           this.#drip(f, b, dt);
-          if (f.gush && this.is === 'real' && !(f.nerve > 0)) this.#beat(f, b, dt);
+          if (f.gush && this.is === 'real' && !(f.hyped > 0)) this.#beat(f, b, dt);
         }
         if (b.drips > 0) this.#blades(f, b, dt);
       }

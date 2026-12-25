@@ -2,7 +2,7 @@
 // screens or what time it is: whoever runs it fills in everybody's inputs and calls step() 60 times a second.
 import { BTN, DT, MODES, PHASE, clamp, wrapAngle } from './constants.js';
 import { ARMOURY, LADDER, WEAPON_LIST } from './weapons.js';
-import { FOG, MAPS, MAP_LIST } from './maps.js';
+import { FEDS, MAPS, MAP_LIST } from './maps.js';
 import { Sim } from './sim.js';
 import { noInput } from './fighter.js';
 import { Bot } from './bots.js';
@@ -16,7 +16,7 @@ export const TIMES = {
   respawn: 2.2,
   protect: 1.3, // seconds a new arrival cannot be hurt, or until they attack
   limit: 360, // the longest a match with respawns can take
-  fogEach: 6, // the fog waits this much longer for every player beyond the third
+  fedsEach: 6, // the feds wait this much longer for every player beyond the third
   body: 9, // seconds a corpse lies about when people respawn
   alone: 3, // One Life, with only bots left: so much longer, and nobody has to watch how they sort it out
 };
@@ -26,7 +26,7 @@ const BIRD = { fly: 6, walk: 1.3, climb: 5, fall: 7, roof: 5, every: 0.7 };
 
 /** What is counted for everybody. arms: kills by the key of the weapon. */
 const newStats = () => ({
-  kills: 0, deaths: 0, limbs: 0, lost: 0, heads: 0, parries: 0, damage: 0, kicks: 0, falls: 0, teas: 0, shots: 0, throws: 0,
+  kills: 0, deaths: 0, limbs: 0, lost: 0, heads: 0, parries: 0, damage: 0, kicks: 0, falls: 0, doners: 0, shots: 0, throws: 0,
   streak: 0, spots: 0, counters: 0, shaves: 0, butts: 0, aids: 0, injuries: 0, beaten: 0, spared: 0, arms: {},
 });
 
@@ -108,10 +108,10 @@ export class Match {
     this.next = this.tour[(this.round + 1) % this.tour.length];
     this.round++;
     const n = this.seats.length;
-    const fogStart = this.respawns ? Infinity : FOG.start + Math.max(0, n - 3) * TIMES.fogEach;
+    const fedsStart = this.respawns ? Infinity : FEDS.start + Math.max(0, n - 3) * TIMES.fedsEach;
     const life = this.mode === 'life';
     // One Life: no weapons lie about. What you hold is yours, or you have taken it off somebody.
-    this.sim = new Sim({ map: this.map, arms: life || this.mode === 'ladder' ? 'fists' : this.arms, fogStart, mercy: life ? LIFE.floor : 0, ease: life ? LIFE.ease : 1 });
+    this.sim = new Sim({ map: this.map, arms: life || this.mode === 'ladder' ? 'fists' : this.arms, fedsStart, mercy: life ? LIFE.floor : 0, ease: life ? LIFE.ease : 1 });
     this.outs = 0; // how many are out of this round
     this.alone = 0; // seconds without anybody who plays
     this.sim.held = true;
@@ -255,7 +255,7 @@ export class Match {
         } else if (e.k === 'counter') seat.stats.counters++;
         else if (e.k === 'shave') seat.stats.shaves++;
         else if (e.k === 'aid') seat.stats.aids++;
-        else if (e.k === 'tea') seat.stats.teas++;
+        else if (e.k === 'doner') seat.stats.doners++;
         else if (e.k === 'shot') seat.stats.shots++;
         else if (e.k === 'throw') seat.stats.throws++;
       }

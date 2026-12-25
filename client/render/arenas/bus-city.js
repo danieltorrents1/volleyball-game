@@ -191,7 +191,7 @@ function screens(s, b) {
     s.lamp(x, y, 0.8, wide * 0.72, color, 0.34, { wide: 1.2 });
     s.wet(x, wide * 0.45, color, 0.62);
   };
-  board('cuppa', 4.1, 8.4, 1.45, 6.1, 3.8, '#df7fa7');
+  board('doner', 4.1, 8.4, 1.45, 6.1, 3.8, '#df7fa7');
   board('oi', 10.8, 8.4, 1.5, 5.4, 3.3, '#e0bf52');
   board('radio', 17.4, 8.4, 1.42, 6, 3.55, '#9596e4');
 }
@@ -383,7 +383,7 @@ const BLOCKS = [
       house(s, b, 7.6, 7, 'stucco', { sign: 'mithai', light: '#ebb0cd', lit: [10, 21], look: ['danceInWindow', 1] });
       house(s, b, 14.8, 7, 'teal', { sign: 'kebabylon', light: '#e6aa73', lit: [2, 12, 30] });
       hanging(s, b, 'radio', 7.4, 7.9, 2.4, 1.45, 0.57, '#e29d59');
-      hanging(s, b, 'cuppa', 14.7, 7.4, 2.4, 1.5, 0.57, '#df7fa7');
+      hanging(s, b, 'doner', 14.7, 7.4, 2.4, 1.5, 0.57, '#df7fa7');
     },
     south: (s, b) => {
       house(s, b, 0.2, 10.6, 'stone', { sign: 'saris', lit: [3, 11, 22], look: ['catInWindow', 1] });
@@ -417,7 +417,7 @@ const BLOCKS = [
       house(s, b, 0.2, 7, 'ink', { sign: 'mithai', light: '#ebb0cd', lit: [1, 12] });
       house(s, b, 7.4, 7.2, 'stucco', { sign: 'saris', lit: [0, 11, 22], high: 11.4, look: ['danceInWindow', 2] });
       house(s, b, 14.8, 7, 'teal', { sign: 'pies', light: '#d3b0eb', lit: [2, 10] });
-      hanging(s, b, 'cuppa', 7.3, 7.4, 2.4, 1.5, 0.57, '#df7fa7');
+      hanging(s, b, 'doner', 7.3, 7.4, 2.4, 1.5, 0.57, '#df7fa7');
       hanging(s, b, 'radio', 14.7, 8, 2.4, 1.45, 0.57, '#e29d59');
     },
     over: ['doner', '#92d8ec'],

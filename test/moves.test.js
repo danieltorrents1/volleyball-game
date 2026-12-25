@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BTN } from '../shared/constants.js';
-import { BOTTLE, WOUND } from '../shared/injury.js';
+import { HYPE, WOUND } from '../shared/injury.js';
 import { SIDE, attack, block, dodge, duel, heavy, hop, press, release, tap } from './duel.js';
 
 const START = 0.3;
@@ -10,12 +10,12 @@ const START = 0.3;
 const lands = (line, o = {}) => duel({ secs: 2, ...o, A: o.heavy ? heavy(START, line) : [[START, attack(line)]] }).first('hit').t;
 const against = (line, B, o = {}) => duel({ secs: 2, ...o, A: o.heavy ? heavy(START, line) : [[START, attack(line)]], B });
 
-test('a tap on Dodge with the stick pushed is a quick step that way, and it costs puff', () => {
+test('a tap on Dodge with the stick pushed is a quick step that way, and it costs stamina', () => {
   for (const [mx, mz] of [[1, 0], [0, 1], [0, -1]]) {
     const r = duel({ d: 5, secs: 0.45, B: dodge(0.02, mx, mz) });
     const moved = [r.b.pelvis.x - 2.5, r.b.pelvis.z];
     assert.ok(moved[0] * mx + moved[1] * mz > 1, `${mx},${mz} moved ${moved}`);
-    assert.ok(r.saw('dodge', r.b) && !r.saw('leap') && r.b.puff < 95);
+    assert.ok(r.saw('dodge', r.b) && !r.saw('leap') && r.b.stamina < 95);
   }
 });
 
@@ -48,26 +48,26 @@ test('nobody can guard and dodge at the same time', () => {
   assert.ok(!r.saw('block') && !r.saw('parry') && r.b.blood < 100);
 });
 
-test('a blow that misses by a whisker is a close shave: a quicker answer, and Bottle', () => {
+test('a blow that misses by a whisker is a close shave: a quicker answer, and Hype', () => {
   const t = lands('neckR');
   const r = against('neckR', dodge(t - 0.2));
-  assert.ok(r.saw('shave', r.b) && r.b.bottle === BOTTLE.shave);
+  assert.ok(r.saw('shave', r.b) && r.b.hype === HYPE.shave);
   // Being far away when somebody swings is not skill.
   const far = duel({ d: 4, A: [[START, attack('neckR')]], B: dodge(START + 0.1) });
-  assert.ok(!far.saw('shave') && far.b.bottle === 0);
+  assert.ok(!far.saw('shave') && far.b.hype === 0);
   // Standing still while somebody misses is not either.
   const idle = duel({ d: 2.6, A: [[START, attack('neckR')]] });
   assert.ok(!idle.saw('shave'));
 });
 
-test('a parry at the very last moment is spot on: the attacker reels for longer and it fills the Bottle faster', () => {
+test('a parry at the very last moment is spot on: the attacker reels for longer and it fills the Hype faster', () => {
   const t = lands('neckR');
   const early = against('neckR', [[t - 0.16, block()]]);
   const late = against('neckR', [[t - 0.05, block()]]);
   assert.equal(early.first('parry').s, 0);
   assert.equal(late.first('parry').s, 1);
-  assert.equal(early.b.bottle, BOTTLE.parry);
-  assert.equal(late.b.bottle, BOTTLE.spotOn);
+  assert.equal(early.b.hype, HYPE.parry);
+  assert.equal(late.b.hype, HYPE.spotOn);
   const reels = (r) => {
     let n = 0;
     while (!r.a.controlled || r.a.stun > 0) {
@@ -89,7 +89,7 @@ test('the counter-cut: swung at the incoming side at the last moment it beats a 
   const right = towards.saw('counter') ? towards : away;
   const wrong = towards.saw('counter') ? away : towards;
   assert.ok(right.saw('counter', right.b), 'one of the two sides counters');
-  assert.ok(right.b.blood === 100 && right.a.blood < 95 && right.b.bottle >= BOTTLE.counter, 'and goes on to hit');
+  assert.ok(right.b.blood === 100 && right.a.blood < 95 && right.b.hype >= HYPE.counter, 'and goes on to hit');
   assert.ok(!wrong.saw('counter') && wrong.b.blood < 100, 'the other side is only a cut that comes too late');
 });
 
@@ -105,7 +105,7 @@ test('a headbutt goes through a guard and even a parry, but not at somebody who 
   const near = { d: 0.9, secs: 1.4 };
   const guard = duel({ ...near, A: tap(0.3, BTN.GRAB), B: [[0, block()]] });
   assert.equal(guard.first('butt').s, 1);
-  assert.ok(guard.b.puff < 90 && guard.a.bottle === BOTTLE.butt);
+  assert.ok(guard.b.stamina < 90 && guard.a.hype === HYPE.butt);
   const parry = duel({ ...near, A: tap(0.3, BTN.GRAB), B: [[0.55, block()]] });
   assert.ok(parry.saw('butt', parry.b) && !parry.saw('parry'));
   const away = duel({ ...near, A: tap(0.3, BTN.GRAB), B: dodge(0.4, 1, 0) });
@@ -144,25 +144,25 @@ test('first aid stops what bleeds, worst first, and any blow interrupts it', () 
   assert.ok(!hit.saw('aid'));
 });
 
-test('a full Bottle gives a few seconds in which no injury counts and nothing bleeds', () => {
+test('a full Hype gives a few seconds in which no injury counts and nothing bleeds', () => {
   const broken = (sim, a, b) => {
     b.inj.add(3, false, 20, 0, 30);
     b.inj.add(2, false, 0, 20, 0);
     b.refresh();
-    b.earn(BOTTLE.max);
+    b.earn(HYPE.max);
     b.stagger(1.5);
   };
-  const r = duel({ d: 6, secs: 0.5, setup: broken, B: tap(0.05, BTN.NERVE) });
-  assert.ok(r.saw('nerve', r.b) && r.b.nerve > 3 && r.b.bottle === 0);
+  const r = duel({ d: 6, secs: 0.5, setup: broken, B: tap(0.05, BTN.HYPE) });
+  assert.ok(r.saw('hyped', r.b) && r.b.hyped > 3 && r.b.hype === 0);
   assert.equal(r.b.cond.force, 1);
   assert.ok(r.b.stun <= 0 && !r.b.cond.slack, 'and it ends a stagger');
   const blood = r.b.blood;
   for (let i = 0; i < 120; i++) r.sim.step();
   assert.equal(r.b.blood, blood);
   for (let i = 0; i < 240; i++) r.sim.step();
-  assert.ok(r.b.nerve <= 0 && r.b.cond.force < 1 && r.b.blood < blood, 'it does not last');
-  const empty = duel({ d: 6, secs: 0.4, B: tap(0.05, BTN.NERVE) });
-  assert.ok(!empty.saw('nerve'));
+  assert.ok(r.b.hyped <= 0 && r.b.cond.force < 1 && r.b.blood < blood, 'it does not last');
+  const empty = duel({ d: 6, secs: 0.4, B: tap(0.05, BTN.HYPE) });
+  assert.ok(!empty.saw('hyped'));
 });
 
 test('nobody can be kept staggering', () => {

@@ -2,7 +2,7 @@
 // left, the enemy at the top, and what a key would do right now below the fight. Only written to when it changes.
 import { COLORS, MODES, PART_COUNT, TEAMS } from '../../shared/constants.js';
 import { GEAR, SLOTS } from '../../shared/gear.js';
-import { BOTTLE, FORCE, INJURIES, REGION_COUNT, REGION_OF } from '../../shared/injury.js';
+import { HYPE, FORCE, INJURIES, REGION_COUNT, REGION_OF } from '../../shared/injury.js';
 import { WEAPONS } from '../../shared/weapons.js';
 import { capOn } from './keys.js';
 import { el, List, replay, setClass, setText, setVar, show } from './dom.js';
@@ -91,14 +91,14 @@ class Body {
 /** Three bolts of Hype. While it is being spent they go out together with the time that is left. */
 class Hype {
   constructor() {
-    this.all = Array.from({ length: BOTTLE.max }, bolt);
+    this.all = Array.from({ length: HYPE.max }, bolt);
     this.node = el('div.bolts', null, this.all);
   }
 
-  set(full = 0, nerve = 0) {
-    const n = nerve > 0 ? Math.ceil(nerve * BOTTLE.max * 8) / 8 : full;
+  set(full = 0, hyped = 0) {
+    const n = hyped > 0 ? Math.ceil(hyped * HYPE.max * 8) / 8 : full;
     this.all.forEach((b, i) => setVar(b, '--v', Math.max(0, Math.min(1, n - i))));
-    setClass(this.node, 'full', full >= BOTTLE.max || nerve > 0);
+    setClass(this.node, 'full', full >= HYPE.max || hyped > 0);
   }
 }
 
@@ -126,11 +126,11 @@ class Vitals {
     show(this.node, !!me && me.alive !== false);
     if (!me) return;
     setVar(this.blood, '--v', part(me.blood));
-    setVar(this.stamina, '--v', part(me.puff));
+    setVar(this.stamina, '--v', part(me.stamina));
     setClass(this.blood, 'low', me.blood < LOW);
-    setClass(this.stamina, 'low', me.puff < LOW);
-    setClass(this.node, 'brave', me.nerve > 0);
-    this.hype.set(me.bottle, me.nerve);
+    setClass(this.stamina, 'low', me.stamina < LOW);
+    setClass(this.node, 'brave', me.hyped > 0);
+    this.hype.set(me.hype, me.hyped);
     show(this.hypeCap, !!me.spend);
     if (me.spend) setText(this.hypeCap, me.spend);
     if (this.weapon !== me.weapon) {
@@ -145,7 +145,7 @@ class Vitals {
     setText(this.ammo, me.ammo ?? 0);
     setClass(this.ammo, 'low', !me.ammo);
     const aid = me.aid > 0;
-    const hyped = !aid && me.nerve > 0;
+    const hyped = !aid && me.hyped > 0;
     const bleeds = !aid && !hyped && me.gush > 0;
     show(this.note, aid || hyped || bleeds || !!me.slack);
     setText(this.noteText, aid ? 'Bandaging' : hyped ? 'Hyped!' : bleeds ? 'Bleeding' : 'Weak grip');
@@ -338,19 +338,19 @@ export class Hud {
     this.chips.life(h.players);
     setText(this.clock, clockText(h.clock));
     show(this.clock, h.clock !== null && h.clock !== undefined);
-    const feds = h.fogIn !== null && h.fogIn !== undefined && h.fogIn <= FEDS_WARNING;
+    const feds = h.fedsIn !== null && h.fedsIn !== undefined && h.fedsIn <= FEDS_WARNING;
     show(this.feds, feds);
-    if (feds) setText(this.feds, h.fogIn > 0 ? `Feds in ${Math.ceil(h.fogIn)}` : 'Feds!');
+    if (feds) setText(this.feds, h.fedsIn > 0 ? `Feds in ${Math.ceil(h.fedsIn)}` : 'Feds!');
     const t = h.target;
     show(this.foe.node, !!t);
     if (t) {
       setText(this.foe.name, t.name);
       setVar(this.foe.node, '--c', COLORS[t.color]?.hex || '#f4f1e8');
       setVar(this.foe.blood, '--v', part(t.blood));
-      setVar(this.foe.stamina, '--v', part(t.puff));
+      setVar(this.foe.stamina, '--v', part(t.stamina));
       setClass(this.foe.node, 'open', t.guardless);
-      setClass(this.foe.node, 'brave', t.nerve > 0);
-      this.foe.hype.set(t.bottle, t.nerve);
+      setClass(this.foe.node, 'brave', t.hyped > 0);
+      this.foe.hype.set(t.hype, t.hyped);
       this.foe.body.set(t);
     }
     show(this.watching, !!h.watching);

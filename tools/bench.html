@@ -6,7 +6,7 @@
 <canvas id="c"></canvas>
 <script type="module">
 // Shows game art without running a match. Everything is set in the address:
-//   ?map=estate|pub|bridge|tube|ben|bus|studio  &t=12 (round clock)
+//   ?map=estate|shop|bridge|tube|ben|bus|studio  &t=12 (round clock)
 //   &f=ready:sword,guard:axe             fighters as pose:weapon[:off1+off2]  (poses are in tools/mock.js)
 //   &d=2.2 distance between them   &eye=x,y,z &look=x,y,z &fov=50   (default: the duel camera)
 //   &items=[{"w":"axe","p":[1,0.05,1]}]  loose weapons   &birds=2  pigeons   &shots=[{"w":8,"p":[..],"d":[..],"v":46}]
@@ -27,7 +27,7 @@ const canvas = document.getElementById('c');
 await Promise.all(['600 20px Cabin', '700 20px Cabin', '600 20px "Archivo Narrow"', '700 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
 const stage = new Stage(canvas, { quality: q.get('quality') || 'high', gore: q.get('gore') || 'red', dpr: devicePixelRatio });
 const show = q.get('show');
-const map = show ? 'studio' : q.get('map') || 'pub';
+const map = show ? 'studio' : q.get('map') || 'shop';
 const t = +(q.get('t') || 5);
 let fighters;
 let cam;
@@ -58,13 +58,13 @@ if (nums('eye')) cam.p = nums('eye');
 if (nums('look')) cam.look = nums('look');
 if (q.get('fov')) cam.fov = +q.get('fov');
 
-const view = mockView({ map: map === 'studio' ? 'pub' : map, t, fighters, items: JSON.parse(q.get('items') || '[]') });
+const view = mockView({ map: map === 'studio' ? 'shop' : map, t, fighters, items: JSON.parse(q.get('items') || '[]') });
 view.shots = JSON.parse(q.get('shots') || '[]').map((s, id) => ({ id, age: 0.1, ...s }));
 view.birds = Array.from({ length: +(q.get('birds') || 0) }, (_, i) => ({ pid: i, color: i, hat: i, p: [0.6 - i * 0.5, i % 2 ? 1.2 : 0.1, 1 + i * 0.2], yaw: i, air: i % 2 === 1, vel: [0, 0, 0] }));
 view.map = map;
 if (map === 'studio') {
   view.pads = [];
-  view.tea = [];
+  view.doners = [];
 }
 if (show === 'weapons') {
   WEAPON_LIST.slice(1).forEach((w, i) => {
