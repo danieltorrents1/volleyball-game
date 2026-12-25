@@ -60,11 +60,13 @@ Simulation: under 2 ms per step with eight fighters. Network: under 25 kB/s per 
 ```
 node server.js                     play it: the page and its address appear in the terminal
 node --test test/*.test.js         all tests (split them up and run the parts side by side, it is quicker)
+node tools/smoke.mjs [folder]      does it really run? The real server, two people join and fight, one plays alone (before every push of the page)
 node tools/roblox/check.mjs        the game logic in Luau against the same in JavaScript
 node tools/tourney.mjs             bots fight bots: is it fair, does skill win?
 node tools/balance.mjs             every weapon against every other one
 node tools/shot.mjs <page> out.png picture of a page or test bench
 ```
+Whatever takes pictures needs Playwright (`npm install -g playwright`, then `npx playwright install chromium`); the game itself needs only Node.
 
 ## Where things are
 
