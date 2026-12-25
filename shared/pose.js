@@ -36,8 +36,10 @@ const T2 = [0, 0, 0];
 /** Relaxed but ready: weapon up in front. `aim` is the direction to the target. */
 export function readyHold(w, fr, aim, side, out) {
   if (w.kind === 'fists') {
-    local(fr, side, 0.3, -0.06, -0.02, out.h);
-    return orient(out, local(fr, side, 0.75, -0.15, 0.6, T), local(fr, side, -0.5, 0, 0.8, T2));
+    // The left in front to find the distance, the right by the chin.
+    if (side > 0) local(fr, side, 0.24, -0.12, 0.08, out.h);
+    else local(fr, side, 0.36, -0.08, 0.09, out.h);
+    return orient(out, local(fr, side, 0.45, -0.15, 0.9, T), local(fr, side, -0.9, 0, 0.45, T2));
   }
   if (w.kind === 'gun') {
     if (w.grip2 === null) {
@@ -74,8 +76,8 @@ export function readyHold(w, fr, aim, side, out) {
  */
 export function guardHold(w, fr, aim, g, side, out) {
   if (w.kind === 'fists') {
-    const lift = g === null ? 0 : Math.sin(g) * 0.16;
-    local(fr, side, 0.27, -0.13, 0.12 + lift, out.h);
+    // Both beside the face. Whoever moves the head as well (g) takes them along.
+    local(fr, side, 0.25, -0.13, 0.15, out.h);
     return orient(out, local(fr, side, 0.25, -0.12, 1, T), local(fr, side, -1, 0, 0.2, T2));
   }
   if (w.key === 'umbrella') {
@@ -174,6 +176,29 @@ export function stabHold(w, fr, a, u, side, out) {
   // Point from the hand to the target, not from the shoulder, so the tip lands on the spot.
   sub(a, out.h, T);
   return orient(out, T, fr.u);
+}
+
+/**
+ * A straight punch or an uppercut at the point `goal` (relative to the shoulder), at progress u: 0 = drawn back,
+ * 1 = landed. Straights go from the chin to the goal by the shortest way. An uppercut drops to the ribs, comes forward
+ * underneath whatever guard there is, and then goes up. Hooks and overhands are swings: see slashHold.
+ */
+export function punchHold(punch, fr, goal, u, side, out) {
+  norm(goal, MID, fr.f);
+  const far = Math.min(len(goal) - 0.06, 0.57);
+  if (punch !== 'uppercut') {
+    if (punch === 'jab') local(fr, side, 0.24, -0.07, 0.06, out.h);
+    else local(fr, side, 0.1, -0.02, 0.04, out.h);
+    mix(out.h, scale(MID, far, T), u, out.h);
+    return orient(out, MID, local(fr, side, -0.3, 0, 1, T2));
+  }
+  const ahead = Math.max(0.2, dot(goal, fr.f) - 0.04);
+  const across = dot(goal, fr.r) * side;
+  const up = dot(goal, fr.u);
+  const k = clamp(u / 0.5, 0, 1);
+  const r = clamp((u - 0.35) / 0.65, 0, 1);
+  local(fr, side, lerp(0.06, Math.min(ahead, 0.46), k), lerp(0.02, across, k), lerp(-0.36, up - 0.02, r * r), out.h);
+  return orient(out, local(fr, side, 0.35, 0, 1, T), local(fr, side, 1, 0, -0.35, T2));
 }
 
 /** Gun raised and pointing along unit direction `aim`. `kick` 0..1 is recoil. */

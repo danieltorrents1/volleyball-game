@@ -137,6 +137,13 @@ export const PHASE = {
 };
 
 export const MODES = {
+  life: {
+    name: 'One Life',
+    blurb: 'Start with a knife. Beat people, then finish them or let them go. Get finished and you lose everything you own.',
+    targets: [1],
+    target: 1,
+    unit: 'nights',
+  },
   last: {
     name: 'Last One Standing',
     blurb: 'Everybody for themselves. Whoever is still up wins the round.',

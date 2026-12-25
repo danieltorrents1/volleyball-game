@@ -310,8 +310,8 @@ test('mistakes in the room are logged once and do not stop the game', async (t) 
   room.broken = true;
   const before = room.ticks.length;
   await until(() => room.ticks.length > before + 15, 'ticks go on');
-  assert.equal(lines.length, 1);
-  assert.match(lines[0], /^A tick failed: Error: bad tick\n/);
+  // On a busy machine there may be a word about slow ticks as well.
+  assert.equal(lines.filter((line) => /^A tick failed: Error: bad tick\n/.test(line)).length, 1);
   room.connect = () => {
     throw new Error('no room');
   };

@@ -13,11 +13,11 @@ import { MODULES, everything } from './translate.mjs';
 // Only a sine or cosine may differ in its very last digit, and the length of a vector, for which V8 takes a longer way
 // round. In a fall that digit can decide whether a joint is just at its limit. So here JavaScript borrows Luau's.
 const luau = await Lua.create();
-for (const name of ['sin', 'cos', 'tan', 'atan2', 'acos', 'exp']) {
+for (const name of ['sin', 'cos', 'tan', 'atan2', 'acos', 'asin', 'exp']) {
   const f = luau.execute(`return math.${name}`)[0];
   Math[name] = (...x) => f.call(...x)[0];
 }
-Math.hypot = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z);
+Math.hypot = (x, y, z = 0, w = 0) => Math.sqrt(x * x + y * y + z * z + w * w);
 const play = await import('./fights.js');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

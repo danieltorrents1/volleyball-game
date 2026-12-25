@@ -89,7 +89,7 @@ test('the counter-cut: swung at the incoming side at the last moment it beats a 
   const right = towards.saw('counter') ? towards : away;
   const wrong = towards.saw('counter') ? away : towards;
   assert.ok(right.saw('counter', right.b), 'one of the two sides counters');
-  assert.ok(right.b.blood === 100 && right.a.blood < 90 && right.b.bottle >= BOTTLE.counter, 'and goes on to hit');
+  assert.ok(right.b.blood === 100 && right.a.blood < 95 && right.b.bottle >= BOTTLE.counter, 'and goes on to hit');
   assert.ok(!wrong.saw('counter') && wrong.b.blood < 100, 'the other side is only a cut that comes too late');
 });
 
@@ -137,8 +137,9 @@ test('first aid stops what bleeds, worst first, and any blow interrupts it', () 
   assert.equal(r.b.inj.gush, 0);
   assert.equal(r.b.inj.mended, WOUND.TENDON_ARM_R);
   assert.ok(r.b.cond.draw > 1 && !r.b.cond.slack, 'a bound tendon is half as bad');
-  const left = duel({ d: 6, secs: 3, setup: cut });
-  assert.ok(left.b.blood < r.b.blood - 3, 'who does nothing bleeds on');
+  const seen = duel({ d: 6, secs: 6, setup: cut, B: [[0.1, press(BTN.GRAB)]] });
+  const left = duel({ d: 6, secs: 6, setup: cut });
+  assert.ok(left.b.blood < seen.b.blood - 5, 'who does nothing bleeds on');
   const hit = duel({ secs: 1.25, setup: cut, B: [[0.1, press(BTN.GRAB)]], A: [[0.6, attack('chest')]] });
   assert.ok(!hit.saw('aid'));
 });

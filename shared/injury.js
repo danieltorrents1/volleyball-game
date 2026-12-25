@@ -15,19 +15,24 @@ export const REGION_OF = [0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 0];
 
 export const FORCE = { CUT: 0, DEEP: 1, CRUSH: 2 };
 /**
- * How much of each kind of blow cuts, goes deep and crushes: points of that force for every point of damage. Whatever
- * is not listed only crushes. Well below 1 for everything held in a hand: a quick blow is felt at once, but it takes
- * about three of them in the same place, or a heavy one, to do what cannot be mended.
+ * How much of each kind of blow cuts, goes deep and crushes: points of that force for every point of damage. Weapons
+ * do well below 1: a quick blow is felt at once, but it takes about four of them in the same place, or one heavy one,
+ * to do what cannot be mended. Whatever is not listed (falls, clock hands, road signs) only crushes, and with all its
+ * weight, as fists do.
  */
 export const MADE_OF = {
-  cut: [0.6, 0, 0.06],
-  saw: [0.6, 0.1, 0],
-  stab: [0.2, 0.6, 0],
-  shot: [0.2, 0.6, 0.25],
-  blast: [0.6, 0.4, 1],
+  cut: [0.45, 0, 0.05],
+  saw: [0.45, 0.1, 0],
+  stab: [0.15, 0.5, 0],
+  blunt: [0, 0, 0.6],
+  punch: [0, 0, 1.1],
+  kick: [0, 0, 0.7],
+  butt: [0, 0, 0.6],
+  shot: [0.1, 0.62, 0.2],
+  blast: [0.8, 0.5, 1.2],
   train: [1, 1, 1],
 };
-const CRUSHES = [0, 0, 0.6];
+const CRUSHES = [0, 0, 1.2];
 export const madeOf = (kind) => MADE_OF[kind] || CRUSHES;
 
 /** Bits of `wounds` and of `mended`. */
@@ -80,14 +85,14 @@ export const FATAL = {
 };
 
 /** Blood lost at once for each point of a force, before the wound even bleeds. */
-export const SHOCK = [0.5, 0.62, 0.5];
+export const SHOCK = [0.5, 0.52, 0.46];
 
 export const BLEED = {
-  cut: 0.075, // blood per second for each point of a cut
-  deep: 0.045, // and of a stab
+  cut: 0.06, // blood per second for each point of a cut
+  deep: 0.035, // and of a stab
   clot: 0.24, // share of that which dries up every second
   artery: 16, // deep points in an arm or leg that open an artery
-  gush: 1.8, // blood per second from an open artery, gut, throat or stump, until it is tied off
+  gush: 1.3, // blood per second from an open artery, gut, throat or stump, until it is tied off
   most: 5, // however many holes there are
 };
 

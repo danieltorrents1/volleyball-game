@@ -21,8 +21,8 @@ export const LINES = {
 export const SIDE = { right: 0, up: Math.PI / 2, left: Math.PI, low: -Math.PI / 2 };
 
 /** A runs plan A, B runs plan B: lists of [seconds, action, ...]. Returns {sim, a, b, log} with every event timed. */
-export function duel({ a = 'sword', b = 'sword', d = 1.7, map = 'pub', secs = 1.6, A = [], B = [], setup } = {}) {
-  const sim = new Sim({ map });
+export function duel({ a = 'sword', b = 'sword', d = 1.7, map = 'pub', secs = 1.6, A = [], B = [], setup, mercy = 0 } = {}) {
+  const sim = new Sim({ map, mercy });
   const fa = sim.spawn({ pid: 0, p: [-d / 2, 0, 0], yaw: Math.PI / 2, weapon: a });
   const fb = sim.spawn({ pid: 1, p: [d / 2, 0, 0], yaw: -Math.PI / 2, weapon: b });
   fa.input.target = fb.id;

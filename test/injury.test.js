@@ -2,9 +2,9 @@
 // good blow is the end.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BTN, PART } from '../shared/constants.js';
+import { BTN, PART, PARTS } from '../shared/constants.js';
 import { GEAR, KITS, NO_KIT, SLOTS, coveredBy, fitKit, letsThrough, weightOf } from '../shared/gear.js';
-import { AID, ARTERY, BLEED, FATAL, INJURIES, Injuries, MADE_OF, REGION, WOUND, condition, madeOf, placeName } from '../shared/injury.js';
+import { AID, ARTERY, BLEED, FATAL, FORCE, INJURIES, Injuries, MADE_OF, REGION, WOUND, condition, madeOf, placeName } from '../shared/injury.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { attack, duel, heavy, press, release, walk } from './duel.js';
 
@@ -19,17 +19,21 @@ function struck(blows, { kit, secs = 0.02, b = 'sword' } = {}) {
   });
 }
 
+/** Points of damage with a blow of this kind that make so many points of that force: the numbers may change, the rules not. */
+const worth = (kind, force, points) => Math.ceil(points / madeOf(kind)[force]) + 1;
+const need = (bit) => INJURIES.find((j) => j.bit === bit).need;
+
 test('three kinds of force do three kinds of harm', () => {
-  const cut = struck([{ part: PART.ARM_R, dmg: 16 }]);
+  const cut = struck([{ part: PART.ARM_R, dmg: worth('cut', FORCE.CUT, need(WOUND.TENDON_ARM_R)) }]);
   assert.equal(cut.b.inj.wounds, WOUND.TENDON_ARM_R);
-  const stab = struck([{ part: PART.THIGH_L, dmg: 17, kind: 'stab' }]);
+  const stab = struck([{ part: PART.THIGH_L, dmg: worth('stab', FORCE.DEEP, BLEED.artery), kind: 'stab' }]);
   assert.equal(stab.b.inj.wounds, 0);
   assert.equal(stab.b.inj.gush, 1 << REGION.LEG_L, 'an artery');
-  const bat = struck([{ part: PART.THIGH_L, dmg: 31, kind: 'blunt' }]);
+  const bat = struck([{ part: PART.THIGH_L, dmg: worth('blunt', FORCE.CRUSH, need(WOUND.BONE_LEG_L)), kind: 'blunt' }]);
   assert.equal(bat.b.inj.wounds, WOUND.BONE_LEG_L);
   assert.equal(bat.b.inj.flow(bat.b.bleed), 0, 'broken bones do not bleed');
   assert.ok(cut.b.inj.flow(cut.b.bleed) > 0.5);
-  assert.deepEqual(madeOf('punch'), madeOf('fall'), 'whatever is not listed only crushes');
+  assert.deepEqual(madeOf('fall').slice(0, 2), [0, 0], 'whatever is not listed only crushes');
   assert.ok(MADE_OF.stab[1] > MADE_OF.stab[0] && MADE_OF.cut[0] > MADE_OF.cut[1]);
 });
 
@@ -129,9 +133,9 @@ test('the heart: a charged stab at the right spot is the end, beside it is not',
 test('the head: a point goes to the brain, a bat knocks it for six, and knocks add up until it is lights out', () => {
   const pike = duel({ a: 'pike', d: 2.2, secs: 2, A: heavy(0, 'head') });
   assert.ok(!pike.b.alive && pike.first('die').how === 'brain' && !(pike.b.off & 1));
-  const six = struck([{ part: PART.HEAD, dmg: FATAL.cold, kind: 'blunt', heavy: true, w: WEAPONS.bat.id }]);
+  const six = struck([{ part: PART.HEAD, dmg: worth('blunt', FORCE.CRUSH, FATAL.cold), kind: 'blunt', heavy: true, w: WEAPONS.bat.id }]);
   assert.ok(!six.b.alive && six.b.off & 1 && six.first('die').head === 1);
-  const cold = struck([1, 2, 3, 4].map(() => ({ part: PART.HEAD, dmg: 11, kind: 'punch', w: 0 })));
+  const cold = struck([1, 2, 3, 4].map(() => ({ part: PART.HEAD, dmg: worth('punch', FORCE.CRUSH, FATAL.cold / 4), kind: 'punch', w: 0 })));
   assert.ok(!cold.b.alive && cold.first('die').how === 'cold' && !(cold.b.off & 1));
   // The head clears again.
   const r = struck([{ part: PART.HEAD, dmg: 30, kind: 'punch', w: 0 }]);
@@ -140,15 +144,16 @@ test('the head: a point goes to the brain, a bat knocks it for six, and knocks a
 });
 
 test('blood runs out if nobody does anything about it, and the news says what it was', () => {
-  const r = struck([{ part: PART.PELVIS, dmg: 20, kind: 'stab' }, { part: PART.THIGH_R, dmg: 20, kind: 'stab' }], { secs: 25 });
+  const open = [{ part: PART.PELVIS, dmg: worth('stab', FORCE.DEEP, need(WOUND.GUT)), kind: 'stab' }, { part: PART.THIGH_R, dmg: worth('stab', FORCE.DEEP, BLEED.artery), kind: 'stab' }];
+  const r = struck(open, { secs: 45 });
   const end = r.first('die');
   assert.ok(end && end.how === 'bled' && end.by === r.a.id);
   assert.ok(end.r === REGION.BELLY || end.r === REGION.LEG_R);
-  assert.ok(end.t > 8, `after ${end.t} seconds`);
+  assert.ok(end.t > 15, `after ${end.t} seconds: time enough to do something about it`);
 });
 
 test('losing an arm or a leg replaces its other injuries, and the stump bleeds until it is tied off', () => {
-  const r = struck([{ part: PART.ARM_L, dmg: 20 }, { part: PART.ARM_L, dmg: 30 }]);
+  const r = struck([{ part: PART.ARM_L, dmg: worth('cut', FORCE.CUT, need(WOUND.TENDON_ARM_L)) }, { part: PART.ARM_L, dmg: worth('cut', FORCE.CUT, PARTS[PART.ARM_L].hp) }]);
   assert.ok(r.b.off & (1 << PART.ARM_L));
   assert.equal(r.b.inj.wounds & WOUND.TENDON_ARM_L, 0);
   assert.ok(r.b.inj.gush & (1 << REGION.ARM_L));
@@ -156,7 +161,7 @@ test('losing an arm or a leg replaces its other injuries, and the stump bleeds u
 });
 
 test('tea puts everything right', () => {
-  const r = struck([{ part: PART.ARM_R, dmg: 16 }, { part: PART.PELVIS, dmg: 18, kind: 'stab' }]);
+  const r = struck([{ part: PART.ARM_R, dmg: worth('cut', FORCE.CUT, need(WOUND.TENDON_ARM_R)) }, { part: PART.PELVIS, dmg: worth('stab', FORCE.DEEP, need(WOUND.GUT)), kind: 'stab' }]);
   assert.ok(r.b.inj.wounds && r.b.inj.gush);
   r.b.inj.heal();
   r.b.refresh();

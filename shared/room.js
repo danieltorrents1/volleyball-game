@@ -3,11 +3,12 @@
 //
 // Players and host talk in two ways. Bytes: inputs in, snapshots out (see protocol.js). Text: JSON objects with the
 // kind of message in `m`.
-//   to the host   hello { protocol, look, token }, look { ... }, settings { ... }, bot { level }, unbot { id },
-//                 kick { id }, team { id, team }, start, stop, bye
+//   to the host   hello { protocol, look, token, life }, look { ... }, settings { ... }, bot { level }, unbot { id },
+//                 kick { id }, team { id, team }, start, stop, bye; for One Life also pick { c } and wear { kit, weapon }
 //   to a player   welcome { id }, room { ... }, join { join }, ev { n: tick, e: [events] }, no { why }
 import { BOT_LEVELS, COLORS, DT, HATS, MAX_PLAYERS, MODES, PHASE, PROTOCOL, SKINS } from './constants.js';
 import { KITS, NO_KIT, fitKit } from './gear.js';
+import { botLife, choose, fitLife, newLife, streetOf, wear } from './life.js';
 import { HOME, MAPS } from './maps.js';
 import { RANKS } from './progress.js';
 import { Match, firstMap } from './match.js';
@@ -26,9 +27,13 @@ const NAME_LENGTH = 14;
 const BOT_NAMES = ['Big Kev', 'Lil Dave', 'Shaz', 'Tiny', 'Auntie Pat', 'Smiley', 'Spudz', 'Dizzy', 'Biscuits', 'Moped Mike'];
 
 export class Room {
-  /** log: gets a line of text when somebody comes or goes. clock: the time in ms, running steadily. */
-  constructor({ log = () => {}, clock = () => performance.now() } = {}) {
+  /**
+   * log: gets a line of text when somebody comes or goes. clock: the time in ms, running steadily.
+   * street: for somebody who plays One Life alone: the bots are those who wait on the street that night (see life.js).
+   */
+  constructor({ log = () => {}, clock = () => performance.now(), street = false } = {}) {
     this.log = log;
+    this.street = street;
     this.clock = clock;
     this.clients = new Set();
     this.players = []; // people and bots, in the order in which they came
@@ -81,7 +86,7 @@ export class Room {
     this.log(`${p.name} has dropped out`);
   }
 
-  #hello(client, { protocol, token, look }) {
+  #hello(client, { protocol, token, look, life }) {
     if (client.player) return;
     if (protocol !== PROTOCOL) return refuse(client, 'old');
     token = typeof token === 'string' ? token.slice(0, 64) : '';
@@ -96,7 +101,7 @@ export class Room {
     if (!p) {
       if (this.players.length >= MAX_PLAYERS) this.#remove(this.players.findLast((o) => o.bot !== null));
       if (this.players.length >= MAX_PLAYERS) return refuse(client, 'full');
-      p = this.#enrol({ token, bot: null });
+      p = this.#enrol({ token, bot: null, life: fitLife(life) });
       this.log(`${this.#cleanName(look?.name, p)} has joined`);
     }
     Object.assign(p, { client, gone: 0, packet: null, heard: 0, pressed: 0, gesture: 0, queue: [] });
@@ -108,7 +113,7 @@ export class Room {
     this.dirty = true;
   }
 
-  #enrol({ token, bot }) {
+  #enrol({ token, bot, life = newLife() }) {
     do this.lastId = (this.lastId % 250) + 1;
     while (this.players.some((p) => p.id === this.lastId));
     const id = this.lastId;
@@ -116,9 +121,10 @@ export class Room {
     const p = {
       id, token, bot, name: '', color: this.#freeColor(0), hat: (id * 7) % HATS.length, skin: (id * 5) % SKINS.length, kit: NO_KIT, rank: 0, team: north * 2 > this.players.length ? 1 : 0,
       client: null, gone: 0, ping: 0, packet: null, heard: 0, pressed: 0, gesture: 0, queue: [],
+      life, // what they own in One Life: a match changes it when a night is over
     };
     this.players.push(p);
-    this.match?.join({ id, team: this.#teamOf(p), bot, kit: p.kit });
+    this.match?.join({ id, team: this.#teamOf(p), bot, kit: p.kit, life });
     this.dirty = true;
     return p;
   }
@@ -146,9 +152,9 @@ export class Room {
     this.dirty = true;
   }
 
-  #addBot(level) {
+  #addBot(level, life = botLife(level)) {
     if (this.players.length >= MAX_PLAYERS) return;
-    const p = this.#enrol({ token: '', bot: level });
+    const p = this.#enrol({ token: '', bot: level, life });
     const taken = new Set(this.players.map((o) => o.name));
     p.name = BOT_NAMES.map((_, i) => BOT_NAMES[(p.id + i) % BOT_NAMES.length]).find((n) => !taken.has(n)) || 'Some Geezer';
   }
@@ -216,6 +222,7 @@ export class Room {
       this.log(`${p.name} has left`);
       this.#remove(p);
     } else if (msg.m === 'team') this.#changeTeam(p, msg);
+    else if (msg.m === 'pick' || msg.m === 'wear') this.#wardrobe(p, msg);
     else if (p.id === this.hostId) this.#hostSays(msg);
   }
 
@@ -258,6 +265,14 @@ export class Room {
     this.dirty = true;
   }
 
+  // Between two nights: take one of the three things on offer, or put on something else of what you own.
+  #wardrobe(p, { m, c, kit, weapon }) {
+    if (this.playing) return;
+    if (m === 'pick') choose(p.life, c);
+    else wear(p.life, kit, weapon);
+    this.dirty = true;
+  }
+
   #changeTeam(p, { id, team }) {
     const who = this.players.find((o) => o.id === (id ?? p.id));
     if (this.playing || !who || (who !== p && p.id !== this.hostId) || (team !== 0 && team !== 1)) return;
@@ -269,13 +284,27 @@ export class Room {
     if (this.playing) return;
     for (const p of [...this.players]) if (p.bot === null && !p.client) this.#remove(p);
     this.match = null;
+    const life = this.settings.mode === 'life';
+    let { map } = this.settings;
+    if (life && this.street) map = this.#goOut();
+    // A bot starts every night with what it always has.
+    else if (life) for (const p of this.players) if (p.bot !== null) p.life = botLife(p.bot);
     if (this.players.length < 2) this.#addBot(1);
     const { players } = this;
     // A river needs two banks.
     if (this.settings.mode === 'teams' && players.every((p) => p.team === players[0].team)) players.forEach((p, i) => (p.team = i % 2));
-    this.match = new Match({ ...this.settings, first: this.played, seats: players.map((p) => ({ id: p.id, team: this.#teamOf(p), bot: p.bot, kit: p.kit })) });
+    this.match = new Match({ ...this.settings, map, first: this.played, seats: players.map((p) => ({ id: p.id, team: this.#teamOf(p), bot: p.bot, kit: p.kit, life: p.life })) });
     this.played++;
     this.dirty = true;
+  }
+
+  // Out onto the street: whoever waits there tonight depends on how many nights have been won. Returns where that is.
+  #goOut() {
+    const me = this.players.find((p) => p.bot === null);
+    const night = streetOf(me ? me.life.wins : 0);
+    for (const p of [...this.players]) if (p.bot !== null) this.#remove(p);
+    for (const { level, life } of night.who) this.#addBot(level, life);
+    return night.map;
   }
 
   // ---------------------------------------------------------------- inputs
@@ -378,6 +407,7 @@ export class Room {
     const { match, settings } = this;
     const phase = match ? match.phase : PHASE.LOBBY;
     const over = phase === PHASE.MATCH_OVER;
+    const life = settings.mode === 'life';
     const first = firstMap(settings.map, this.played);
     this.#broadcast(JSON.stringify({
       m: 'room',
@@ -387,7 +417,7 @@ export class Room {
       players: this.players.map((p) => {
         const seat = match?.seat(p.id);
         return {
-          id: p.id, name: p.name, color: p.color, hat: p.hat, skin: p.skin, kit: p.kit, rank: p.rank, team: this.#teamOf(p), bot: p.bot, ping: p.ping, connected: p.bot !== null || p.client !== null,
+          id: p.id, name: p.name, color: p.color, hat: p.hat, skin: p.skin, kit: life ? p.life.kit : p.kit, life: life ? p.life : null, rank: p.rank, team: this.#teamOf(p), bot: p.bot, ping: p.ping, connected: p.bot !== null || p.client !== null,
           score: seat ? seat.score : 0, kills: seat ? seat.stats.kills : 0, deaths: seat ? seat.stats.deaths : 0, alive: !!seat?.body?.alive,
         };
       }),
@@ -398,6 +428,7 @@ export class Room {
       arms: match ? match.sim.arms : settings.arms,
       fogStart: match && match.sim.fogStart < 1e6 ? match.sim.fogStart : null,
       winner: match ? match.winner : null,
+      news: match ? match.news : null,
       stats: over ? Object.fromEntries(match.seats.map((s) => [s.id, tidy(s.stats)])) : null,
       awards: over ? match.awards : null,
     }));

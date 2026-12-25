@@ -1,15 +1,17 @@
 // The fight itself: who hits whom, what a guard or armour stops, what comes off, bullets, thrown weapons,
 // explosions, weapon pads, hazards and fog. Runs at 60 steps a second on whichever device hosts.
 // There is no randomness in here: the same inputs always give the same fight.
-import { DT, PART, PARTS, PART_COUNT, SUBSTEPS, clamp, wrapAngle } from './constants.js';
+import { DT, HAND, PART, PARTS, PART_COUNT, SUBSTEPS, clamp, wrapAngle } from './constants.js';
 import { WEAPONS, WEAPON_LIST } from './weapons.js';
 import { FOG, Ground, HOME, MAPS, PADS, clearZone, fogDepth, hazardVelocity, inHazard, padDelivery } from './maps.js';
-import { Body, World, segments } from './physics.js';
-import { BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE } from './fighter.js';
+import { Body, Joint, World, segments } from './physics.js';
+import { BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE, STOOP } from './fighter.js';
+import { insideAt } from './anatomy.js';
 import { BLEED, BOTTLE, FATAL, FORCE, REGION, REGION_OF, SHOCK, madeOf } from './injury.js';
 import { GEAR, SLOTS, WINDED, coveredBy, letsThrough } from './gear.js';
+import { LIFE, isAccident } from './life.js';
 import {
-  add, cross, dist, dot, len, mad, mix, norm, qConj, qMix, qMul, qRot, qZY, scale, set, sub,
+  add, cross, dist, dot, len, mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, qZY, scale, set, sub,
 } from './math3.js';
 
 /** A blow does its listed damage at the usual speed of its weapon, less when slow, a little more when fast. */
@@ -21,13 +23,20 @@ const CLASH = 0.06; // blows due to land within this many seconds of each other 
 const CREDIT = 8; // seconds during which a fall or bleeding out still counts for the last attacker
 const REACH = 1.35; // how far Grab reaches
 const MAX_ITEMS = 16;
+const PINS = [[0, 0, 0], [0, 0.12, 0], [0, 0, 0.12]]; // where a weapon is fastened to a fist that has been cut off
 const WIND = 18; // crushing points in chest or belly that knock the wind out of somebody
 
 export class Sim {
-  constructor({ map = HOME, arms = 'all', fogStart = Infinity, friendly = false } = {}) {
+  /**
+   * mercy: seconds a beaten fighter lies there until whoever beat them decides, 0 = beaten is dead (One Life, see life.js).
+   * ease: share of its weight that armour costs.
+   */
+  constructor({ map = HOME, arms = 'all', fogStart = Infinity, friendly = false, mercy = 0, ease = 1 } = {}) {
     this.map = MAPS[map];
     this.arms = arms;
     this.fogStart = fogStart;
+    this.mercy = mercy;
+    this.ease = ease;
     this.friendly = friendly;
     this.ground = new Ground(this.map);
     this.world = new World(this.ground);
@@ -72,7 +81,10 @@ export class Sim {
   drop(f) {
     f.remove();
     this.fighters = this.fighters.filter((o) => o !== f);
-    for (const it of this.items) if (it.host?.f === f) this.#unhost(it);
+    for (const it of this.items) {
+      if (it.host?.f === f) this.#unhost(it);
+      if (it.fist?.f === f) this.unclutch(it);
+    }
   }
 
   /** One step of simulated time. Slow motion simply takes smaller steps. */
@@ -92,6 +104,7 @@ export class Sim {
     this.#bullets(h);
     this.#hazards();
     this.#drain(h);
+    if (this.mercy > 0) this.#verdicts(h);
     for (const f of this.fighters) f.settle();
     if (!this.held) for (const c of this.map.cues(t0, this.t)) this.emit({ ...c, k: 'cue' });
     if (!this.fogged && this.t > this.fogStart) {
@@ -198,7 +211,7 @@ export class Sim {
   // Follows the edge between two substeps and hits whatever it passes through.
   #sweep(f, act, h) {
     const { w } = f;
-    const half = act.kind === 'stab' || f.weapon ? w.w : 0.1;
+    const half = f.weapon ? w.w : 0.07;
     const steps = Math.min(4, Math.max(1, Math.ceil(dist(f.tip0, f.tip1) / 0.07)));
     for (const foe of this.fighters) {
       if (foe === f || act.done) continue;
@@ -206,8 +219,7 @@ export class Sim {
       const reach = w.tip + 1.9;
       const m = foe.pelvis;
       if ((m.x - f.pelvis.x) ** 2 + (m.z - f.pelvis.z) ** 2 > reach * reach && !foe.off && foe.alive) continue;
-      // A thrust goes past arms that are only in the way.
-      let mask = act.seen.get(foe.id) || (act.kind === 'stab' && act.aimedAt === foe.id && !(ARMS & (1 << act.aimed)) ? ARMS : 0);
+      let mask = act.seen.get(foe.id) || this.#ignores(act, foe);
       let close = 9;
       for (let s = 1; s <= steps && !act.done; s++) {
         mix(f.grip0, f.grip1, s / steps, E0);
@@ -247,6 +259,14 @@ export class Sim {
     }
   }
 
+  // What a blow goes past, as bits of the parts. A thrust passes arms that are only in the way; a punch lands on what
+  // it was meant for or on nothing, so that a head that has moved in time has got away.
+  #ignores(act, foe) {
+    if (act.aimedAt !== foe.id || act.aimed < 0) return 0;
+    if (act.punch) return act.aimed === 0 || act.aimed === PART_COUNT ? ~NECK_AND_HEAD : act.aimed <= PART.PELVIS ? ~((1 << PART.CHEST) | (1 << PART.PELVIS)) : 0;
+    return act.kind === 'stab' && !(ARMS & (1 << act.aimed)) ? ARMS : 0;
+  }
+
   /** A blow has gone by. Somebody who dodged it by a whisker has the attacker where they want them. */
   passed(f, act) {
     const foe = this.byId(act.aimedAt);
@@ -273,7 +293,7 @@ export class Sim {
     const stab = act.kind === 'stab';
     // The far end of a blade moves fastest: the usual speed is that of a point 70% of the way along it.
     // Biting into one part slows the swing down, but it still carries the force it began with.
-    const usual = stab ? 1.9 / m.strike : (7.5 / m.strike) * (f.weapon ? 0.39 + w.tip * 0.7 : 0.35);
+    const usual = m.speed || (stab ? 1.85 / m.strike : (7.15 / m.strike) * (f.weapon ? 0.39 + w.tip * 0.7 : 0.35));
     act.force = Math.max(act.force, stab ? Math.max(speed, act.peak) / usual : speed / usual);
     const power = clamp(act.force, BLOW.slow, BLOW.best);
     const p = [c.p[0] - d[0] * half * 0.5, c.p[1] - d[1] * half * 0.5, c.p[2] - d[2] * half * 0.5];
@@ -369,25 +389,28 @@ export class Sim {
       centre = Math.hypot(up, right) < 0.17; // straight at the chest: no side to speak of
     } else side = Math.atan2(-d[1], -(d[0] * foe.fr.r[0] + d[2] * foe.fr.r[2]));
     const angle = foe.guardAngle;
+    const bare = foe.w.kind === 'fists';
     let quality;
-    if (blow.low) quality = angle !== null && Math.abs(wrapAngle(angle + Math.PI / 2)) < 1 ? 'strong' : 'open';
+    // Fists beside the face keep out what comes from the front and the sides. An uppercut goes up between them, and
+    // whoever moves the head as well has to have moved it far enough.
+    if (bare) quality = angle !== null || blow.low || blow.act.punch === 'uppercut' ? 'open' : 'plain';
+    else if (blow.low) quality = angle !== null && Math.abs(wrapAngle(angle + Math.PI / 2)) < 1 ? 'strong' : 'open';
     else if (angle === null || centre) quality = 'plain';
     else {
       const off = Math.abs(wrapAngle(angle - side));
       quality = off < GUARD.side ? 'strong' : off > GUARD.wrong ? 'open' : 'plain';
     }
     if (quality === 'open') return 'hit';
-    const bare = foe.w.kind === 'fists';
     if (bare && w.sharp) return 'arms';
     if (quality === 'plain' && heavy && !bare) return this.#breakGuard(f, foe, p);
-    const cost = blow.dmg * foe.w.guard * (quality === 'strong' ? 0.32 : 0.85) * (heavy && bare ? 1.6 : 1) * foe.cond.guard;
+    const cost = blow.dmg * foe.w.guard * (quality === 'strong' ? 0.28 : 0.62) * (heavy && bare ? 1.6 : 1) * (f.weapon ? 1 : 0.5) * foe.cond.guard;
     foe.spend(cost);
     if (foe.puff <= 0) return this.#breakGuard(f, foe, p);
     if (heavy && foe.cond.slack && foe.weapon) this.#knockAway(foe, p, f); // stopped, but what a grip
     this.emit({ k: 'block', p, d, f: foe.id, by: f.id, w: w.id, h: heavy ? 1 : 0, s: quality === 'strong' ? 1 : 0 });
     foe.shunt(d[0] * 1.2, 0, d[2] * 1.2);
     foe.shove = Math.max(foe.shove, 0.1);
-    f.recoil(quality === 'strong' ? 0.46 : 0.3);
+    f.recoil(quality === 'strong' ? 0.6 : 0.4);
     return 'stop';
   }
 
@@ -601,15 +624,26 @@ export class Sim {
    * remembers what has been done to it.
    */
   wound(v, o) {
-    const { part, neck = false, dmg, p, d, by, w, kind, heavy = false, knock = 0 } = o;
+    const { part, neck = false, p, d, by, w, kind, heavy = false, knock = 0 } = o;
     if (v.protect > 0 || (v.controlled && v.frozen)) return;
+    if (v.floor > 0) {
+      if (by === v.mercy && v.floor < this.mercy - LIFE.grace) this.#end(v, o); // that was the answer
+      return;
+    }
     const def = PARTS[part];
     const place = neck ? PART_COUNT : part;
     const region = REGION_OF[place];
     const from = this.byId(by);
     if (v.alive && from && from !== v) v.foe = { f: by, w, t: this.time };
 
+    // Bent over a weapon on the ground, with the back up and open: that is what they were waiting for.
+    let { dmg } = o;
+    if (v.bent && from && from !== v && this.#onBack(v, part, p)) {
+      dmg *= STOOP.back;
+      this.emit({ k: 'back', p, f: v.id, by });
+    }
     const force = madeOf(kind).map((k) => k * dmg);
+    force[FORCE.CRUSH] *= region === REGION.HEAD ? v.perks.skull : v.perks.bones;
     const felt = dmg * this.#armoured(v, place, force, from, o);
     const [cut, deep, crush] = force;
 
@@ -635,11 +669,12 @@ export class Sim {
     this.emit({ k: 'hit', p, d, f: v.id, part, by, w, kind, dmg: Math.round(lost || felt), h: heavy ? 1 : 0, neck: neck ? 1 : 0 });
     if (news.length) {
       v.refresh();
-      if (!off && !end) for (const n of news) this.emit({ k: 'injury', p, f: v.id, by, j: n.bit, r: n.region, s: n.again ? 1 : 0 });
+      if (!off && !end) for (const n of news) this.emit({ k: 'injury', p, f: v.id, by, j: n.bit, r: n.region, s: n.again ? 1 : 0, o: this.#ruined(v, part, n, p) });
     }
 
     v.jolt(part, [d[0], d[1] + 0.15, d[2]], Math.min(felt, 45) * (part < 3 ? 0.5 : 0.22), p);
-    if (off) this.sever(v, part, p, d, by, w);
+    // Where mercy is allowed, a beaten head stays on until somebody means it.
+    if (off && !(part === 0 && v.alive && this.#merciful(v, by))) this.sever(v, part, p, d, by, w);
     if (!v.alive) {
       for (const o2 of v.parts) o2.wake();
       return;
@@ -664,10 +699,12 @@ export class Sim {
       v.aid = 0; // so much for that bandage
       v.job = null;
     }
-    if (crush >= WIND && (region === REGION.CHEST || region === REGION.BELLY)) {
-      v.spend(Math.min(30, crush * 0.8));
-      v.puffWait = 1;
-      this.emit({ k: 'winded', p, f: v.id, by });
+    if (region === REGION.CHEST || region === REGION.BELLY) {
+      if (crush >= WIND) {
+        v.spend(Math.min(30, crush * 0.8));
+        v.puffWait = 1;
+        this.emit({ k: 'winded', p, f: v.id, by });
+      } else if (kind === 'punch') v.spend(crush * 0.8); // body work: it does not look like much, but it takes the legs away
     }
     const { act } = v;
     if (felt >= 7 && !act?.sure) {
@@ -722,6 +759,20 @@ export class Sim {
     return Math.hypot(to[0] - d[0] * k, to[1] - d[1] * k, to[2] - d[2] * k) <= r;
   }
 
+  // Did it land on their back, not on the chest or the belly?
+  #onBack(v, part, p) {
+    if (part !== PART.CHEST && part !== PART.PELVIS) return false;
+    const b = v.parts[part];
+    return qRotInv([b.qx, b.qy, b.qz, b.qw], [p[0] - b.x, p[1] - b.y, p[2] - b.z], V1)[2] < 0;
+  }
+
+  /** Which bone, tendon, organ or artery that injury was: an index into INSIDES, for the news and the pictures. */
+  #ruined(v, part, { bit, region }, p) {
+    const b = v.parts[part];
+    qRotInv([b.qx, b.qy, b.qz, b.qw], [p[0] - b.x, p[1] - b.y, p[2] - b.z], V1);
+    return insideAt(bit, region, part, V1[0], V1[1], V1[2]);
+  }
+
   #fling(v, d, knock) {
     const k = Math.min(9, knock + 1.5);
     for (const b of v.parts) {
@@ -744,10 +795,49 @@ export class Sim {
     b.wz -= d[0] * 9;
     if (!v.alive) return;
     v.blood -= part === 0 ? 100 : 6;
-    if (v.weapon && v.hand !== had) this.#letGo(v, [d[0] * 1.5, 2.4, d[2] * 1.5], 6);
+    if (v.weapon && v.hand !== had) this.#clutch(v, had > 0 ? PART.FORE_R : PART.FORE_L);
   }
 
-  kill(v, how, by, w, head = false) {
+  // The fist stays closed: the weapon falls with the arm that held it, and both lie where they land.
+  #clutch(v, part) {
+    const { w, ammo, fuel } = v.weapon;
+    const arm = v.parts[part];
+    const grip = arm.point(HAND);
+    const it = this.#item(w, grip, qMul([arm.qx, arm.qy, arm.qz, arm.qw], v.rel), ammo, fuel);
+    const { body } = it;
+    arm.velocityAt(grip, V1);
+    body.vx = V1[0];
+    body.vy = V1[1];
+    body.vz = V1[2];
+    body.wx = arm.wx;
+    body.wy = arm.wy;
+    body.wz = arm.wz;
+    // Three pins make one thing of two.
+    for (const at of PINS) this.world.join(new Joint(arm, body, add(HAND, qRot(v.rel, at), [0, 0, 0]), at));
+    it.fist = { f: v, part };
+    v.arm('fists');
+    v.empty = this.time;
+  }
+
+  /** An arm is back on. If its fist never let go of the weapon, that comes with it. */
+  returned(f) {
+    for (const it of [...this.items]) {
+      if (it.fist?.f !== f || f.isOff(it.fist.part)) continue;
+      this.unclutch(it);
+      if (!f.weapon) this.pickUp(f, { item: it });
+    }
+  }
+
+  /** The fingers let go of it at last. */
+  unclutch(it) {
+    if (!it.fist) return;
+    it.fist = null;
+    this.world.joints = this.world.joints.filter((j) => j.b !== it.body);
+    it.body.wake();
+  }
+
+  /** meant: the last blow at somebody who is already beaten. In One Life that is the only one that kills. */
+  kill(v, how, by, w, head = false, meant = false) {
     if (!v.alive) return;
     // A fall or the fog belongs to whoever hurt them last, if that was not long ago; a wound to whoever made it.
     if (by < 0 || by === v.id) {
@@ -756,9 +846,74 @@ export class Sim {
       if (by >= 0) w = c.w;
     }
     if (v.weapon) this.#letGo(v, [v.vel[0] * 0.5, 2, v.vel[2] * 0.5], 5);
+    if (this.mercy > 0 && !meant && !isAccident(how)) {
+      if (!this.#merciful(v, by)) return this.spare(null, v);
+      v.yield(by, this.mercy);
+      this.emit({ k: 'beat', p: v.middle(), f: v.id, by, w, how, s: this.mercy });
+      return;
+    }
     const open = v.inj.next(v.bleed); // for the coroner
+    v.floor = 0;
     v.die();
     this.emit({ k: 'die', p: v.middle(), f: v.id, by, w, how, head: head ? 1 : 0, part: v.struck, r: open && v.inj.gush !== 0 ? open.region : -1 });
+  }
+
+  // ---------------------------------------------------------------- One Life: finished or spared
+
+  /** Is it up to somebody whether v lives? Only if they are still on their feet themselves. */
+  #merciful(v, by) {
+    if (this.mercy <= 0 || v.floor > 0 || by < 0 || by === v.id) return false;
+    const judge = this.byId(by);
+    return judge !== null && judge.alive && judge.floor <= 0;
+  }
+
+  /** Whoever lies beaten within reach of f and waits for their word, or null. */
+  beatenBy(f) {
+    if (this.mercy <= 0) return null;
+    let best = null;
+    let near = LIFE.reach;
+    for (const v of this.fighters) {
+      if (v.floor <= 0 || v.mercy !== f.id) continue;
+      const m = v.middle(V1);
+      const d = Math.hypot(m[0] - f.pelvis.x, m[2] - f.pelvis.z);
+      if (d < near && Math.abs(m[1] - f.pelvis.y) < 1.6) {
+        near = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  /** v may go. by: whoever says so, or null if nobody has made up their mind. */
+  spare(by, v) {
+    if (!v.alive) return;
+    v.floor = 0;
+    v.spared = true;
+    v.die();
+    this.emit({ k: 'spare', p: v.middle(), f: v.id, by: by ? by.id : -1, n: v.begs });
+  }
+
+  // The last blow. It takes off what it hits if it has an edge, and nothing stops it.
+  #end(v, { part, neck = false, dmg, p, d, by, w, kind, heavy = false, knock = 0 }) {
+    v.floor = 0;
+    this.emit({ k: 'hit', p, d, f: v.id, part, by, w, kind, dmg: Math.round(dmg), h: 1, neck: neck ? 1 : 0 });
+    const edge = kind === 'cut' || kind === 'saw' || kind === 'blast' || (part === 0 && heavy && kind === 'blunt');
+    if (edge && PARTS[part].hp > 0 && !v.isOff(part)) this.sever(v, part, p, d, by, w);
+    const point = kind === 'stab' || kind === 'shot';
+    const how = part === 0 && point ? 'brain' : part === PART.CHEST && point ? 'heart' : part === 0 && !edge ? 'cold' : kind;
+    v.struck = neck ? PART_COUNT : part;
+    this.kill(v, how, by, w, part === 0 && edge, true);
+    this.#fling(v, d, knock);
+  }
+
+  // Time runs out, and mercy too: if nobody can decide any more, they get away with it.
+  #verdicts(h) {
+    for (const v of this.fighters) {
+      if (v.floor <= 0) continue;
+      v.floor = Math.max(1e-6, v.floor - h);
+      const judge = this.byId(v.mercy);
+      if (v.floor <= 1e-6 || !judge || !judge.alive || judge.floor > 0) this.spare(null, v);
+    }
   }
 
   // Bleeding, fog, falling out of the arena, and corpses that have settled.
@@ -776,8 +931,8 @@ export class Sim {
         this.kill(f, this.map.killKind, -1, 0);
         continue;
       }
-      if (this.held) continue;
-      if (f.nerve <= 0) f.blood -= f.inj.flow(f.bleed) * h;
+      if (this.held || f.floor > 0) continue;
+      if (f.nerve <= 0) f.blood -= f.inj.flow(f.bleed) * f.perks.bleed * h;
       f.bleed *= Math.exp(-BLEED.clot * h);
       if (f.bleed < 0.05) f.bleed = 0;
       if (f.blood <= 0) {
@@ -840,7 +995,7 @@ export class Sim {
     body.spinDrag = 2.2;
     body.drag = 0.1;
     this.world.add(body);
-    const it = { id: this.nextItem++, w, body, ammo, fuel, flying: false, owner: -1, fuse: 0, host: null, shy: 0, born: this.time, seen: null, prev: [...p] };
+    const it = { id: this.nextItem++, w, body, ammo, fuel, flying: false, owner: -1, fuse: 0, host: null, fist: null, shy: 0, born: this.time, seen: null, prev: [...p] };
     this.items.push(it);
     return it;
   }
@@ -852,10 +1007,13 @@ export class Sim {
     this.items = this.items.filter((o) => o !== it);
   }
 
-  /** Grab: the nearest weapon in reach goes into the hand, and the old one onto the floor. */
-  pickUp(f, auto = false) {
-    const best = this.reachable(f, auto);
-    if (!best) return false;
+  /** Is this weapon still lying about, where a hand could find it? */
+  lies(it) {
+    return this.items.includes(it) && !it.flying && !it.fuse;
+  }
+
+  /** The weapon in `best` (see `reachable`) goes into the hand, and the old one onto the floor. */
+  pickUp(f, best) {
     const old = f.weapon;
     if (old) {
       const it = this.#letGo(f, [f.fr.r[0] * 1.5, 1, f.fr.r[2] * 1.5], 3);
@@ -872,10 +1030,9 @@ export class Sim {
       this.discard(best.item);
     }
     this.emit({ k: 'grab', p: [...f.wp], f: f.id, w: w.id });
-    return true;
   }
 
-  /** What Grab would take right now: {item} or {pad}, or null. */
+  /** What Grab would take right now: {item} or {pad}, or null. auto: only what a pad holds out to bare hands that walk over it. */
   reachable(f, auto = false) {
     let best = null;
     let near = auto ? 0.8 : REACH;
@@ -887,10 +1044,11 @@ export class Sim {
         best = got;
       }
     };
-    for (const it of this.items) {
-      if (it.flying || it.fuse || (it.owner === f.id && it.shy > this.time) || (it.host?.f && it.host.f.alive)) continue;
-      if (auto && it.w.kind === 'gun' && it.ammo <= 0) continue;
-      try_(it.body.x, it.body.y, it.body.z, { item: it });
+    if (!auto) {
+      for (const it of this.items) {
+        if (it.flying || it.fuse || (it.owner === f.id && it.shy > this.time) || (it.host?.f && it.host.f.alive)) continue;
+        try_(it.body.x, it.body.y, it.body.z, { item: it });
+      }
     }
     this.pads.forEach((pad, i) => {
       if (pad.w < 0) return;
@@ -1005,15 +1163,17 @@ export class Sim {
         }
       }
       if (it.flying) this.#flight(it, h);
+      else if (it.fist) b.asleep = it.fist.f.parts[it.fist.part].asleep;
       else if (!it.host && !b.asleep && b.still > 0.4) b.asleep = true;
       else if (b.asleep && !it.host && !it.stuck && this.#undermined(b)) b.wake();
       if (b.y < this.map.killY - 3) this.discard(it);
       else set(it.prev, b.x, b.y, b.z);
     }
-    // Bare hands pick up what they walk over.
+    // Bare hands take what a pad holds out as they walk past. For what lies on the ground they have to bend down.
     for (const f of this.fighters) {
-      if (!f.controlled || f.weapon || f.act || f.busy || !f.hand || this.held) continue;
-      if (this.time - (f.empty ?? -9) > 0.9) this.pickUp(f, true);
+      if (!f.controlled || f.weapon || f.act || f.busy || !f.hand || this.held || this.time - f.empty < 0.9) continue;
+      const got = this.reachable(f, true);
+      if (got) this.pickUp(f, got);
     }
   }
 

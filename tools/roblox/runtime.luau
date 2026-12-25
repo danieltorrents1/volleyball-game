@@ -54,8 +54,8 @@ function JS.sar(x, n)
 	return x // 2 ^ n
 end
 
-function JS.hypot(x, y, z)
-	return if z then sqrt(x * x + y * y + z * z) else sqrt(x * x + y * y)
+function JS.hypot(x, y, z, w)
+	return sqrt(x * x + y * y + (if z then z * z else 0) + (if w then w * w else 0))
 end
 
 function JS.isInteger(x)

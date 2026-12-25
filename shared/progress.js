@@ -18,6 +18,7 @@ export const RANKS = [
 
 /** What earns Rep: the number it goes by, Rep for each, how many count in one match. Timing is worth more than killing. */
 export const DEEDS = [
+  { by: 'spared', name: 'Let them go', rep: 6, most: 5 },
   { by: 'counters', name: 'Counter-cuts', rep: 5, most: 5 },
   { by: 'spots', name: 'Parries spot on', rep: 4, most: 5 },
   { by: 'shaves', name: 'Close shaves', rep: 3, most: 5 },

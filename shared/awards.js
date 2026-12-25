@@ -6,6 +6,7 @@
  */
 const AWARDS = [
   { by: 'heads', least: 2, title: 'Head Hunter', text: (n) => `Took ${n} heads clean off` },
+  { by: 'spared', least: 1, title: 'Soft Touch', text: (n) => (n === 1 ? 'Had somebody on the floor and let them go' : `Had ${n} people on the floor and let them go`) },
   { by: 'counters', least: 2, title: 'Right of Reply', text: (n) => `${n} counter-cuts, each in the nick of time` },
   { by: 'spots', least: 2, title: 'Dead on Time', text: (n) => `${n} parries at the very last moment. Not a train driver, then` },
   { by: 'shaves', least: 3, title: 'Close Shave', text: (n) => `Slipped ${n} blows by a whisker` },

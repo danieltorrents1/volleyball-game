@@ -10,7 +10,7 @@ const lands = (o = {}) => duel({ ...o, A: [[0, attack(o.line || 'neckR')]] }).fi
 
 test('a quick cut hurts, a fully charged one to the neck takes the head off', () => {
   const light = duel({ A: [[0, attack('neckR')]] });
-  assert.ok(light.b.alive && light.b.blood < 85 && light.b.blood > 60, `blood ${light.b.blood}`);
+  assert.ok(light.b.alive && light.b.blood < 95 && light.b.blood > 75, `blood ${light.b.blood}`);
   const big = duel({ A: heavy(0, 'neckR') });
   assert.ok(!big.b.alive && big.b.off & 1, 'head is off');
   assert.equal(big.first('die').head, 1);
@@ -31,7 +31,7 @@ test('a plain guard stops quick blows from every side but the legs, and costs pu
     assert.ok(r.saw('block', r.b) && r.b.blood === 100, line);
     assert.ok(r.b.puff < 100, `${line} costs puff`);
   }
-  assert.ok(duel({ A: [[0.3, attack('legs')]], B: [[0, block()]] }).b.blood < 90, 'legs are open');
+  assert.ok(duel({ A: [[0.3, attack('legs')]], B: [[0, block()]] }).b.blood < 97, 'legs are open');
 });
 
 test('a guard on the right side is cheap and stops heavy blows; on the wrong side it is no use', () => {
@@ -43,16 +43,16 @@ test('a guard on the right side is cheap and stops heavy blows; on the wrong sid
   const wrong = duel({ A: heavy(0, 'neckR'), B: [[0, block(SIDE.right)]] });
   assert.ok(!wrong.b.alive);
   assert.ok(duel({ A: [[0.3, attack('legs')]], B: [[0, block(SIDE.low)]] }).b.blood === 100, 'low guard saves the legs');
-  assert.ok(duel({ A: [[0.3, attack('head')]], B: [[0, block(SIDE.low)]] }).b.blood < 80, 'but not the head');
+  assert.ok(duel({ A: [[0.3, attack('head')]], B: [[0, block(SIDE.low)]] }).b.blood < 95, 'but not the head');
 });
 
 test('a heavy blow breaks a plain guard', () => {
   const r = duel({ A: heavy(0, 'neckR'), B: [[0, block()]] });
-  assert.ok(r.saw('guard', r.b) && r.b.alive && r.b.blood < 90);
+  assert.ok(r.saw('guard', r.b) && r.b.alive && r.b.blood < 95);
 });
 
 test('a guard gives way when the puff runs out', () => {
-  const r = duel({ secs: 5, A: [0.3, 1.1, 1.9, 2.7, 3.5, 4.3].map((t) => [t, attack('chop')]), B: [[0, block()]] });
+  const r = duel({ secs: 5, setup: (sim, a, b) => (b.puff = 55), A: [0.3, 1.1, 1.9, 2.7, 3.5, 4.3].map((t) => [t, attack('chop')]), B: [[0, block()]] });
   assert.ok(r.log.filter((e) => e.k === 'block').length >= 3);
   assert.ok(r.saw('guard', r.b));
 });
@@ -71,7 +71,7 @@ test('Block pressed just before the blow lands parries it; too early is only a b
 test('a parry staggers the attacker long enough to be punished; parrying a heavy blow disarms', () => {
   const t = 0.4 + lands();
   const r = duel({ secs: 1.8, A: [[0.4, attack('neckR')], [t + 0.05, block()]], B: [[t - 0.1, block()], [t + 0.1, unblock], [t + 0.2, attack('neckR')]] });
-  assert.ok(r.saw('parry', r.b) && r.saw('hit', r.a) && r.a.blood < 85);
+  assert.ok(r.saw('parry', r.b) && r.saw('hit', r.a) && r.a.blood < 95);
   const big = duel({ A: heavy(0, 'neckR'), B: [[1, block()]] });
   assert.ok(big.saw('disarm', big.a) && !big.a.weapon);
   const bare = duel({ b: 'fists', d: 1.5, A: [[0.4, attack('neckR')]], B: [[t - 0.1, block()]] });
@@ -97,26 +97,27 @@ test('a feint baits out the parry', () => {
 
 test('a dropkick floors people and breaks a guard, but loses to a parry, a step aside and a cut in time', () => {
   const hit = duel({ d: 2.3, A: kick(0.3) });
-  assert.ok(hit.saw('down', hit.b) && hit.b.blood < 95);
+  assert.ok(hit.saw('down', hit.b) && hit.b.blood < 98);
   assert.ok(duel({ d: 2.3, A: kick(0.4), B: [[0, block()]] }).saw('guard'));
-  const parried = duel({ d: 2.3, A: kick(0.4), B: [[0.6, block()]] });
+  const t = hit.first('hit').t;
+  const parried = duel({ d: 2.3, A: kick(0.3), B: [[t - 0.12, block()]] });
   assert.ok(parried.saw('parry', parried.b) && parried.saw('down', parried.a) && parried.b.blood === 100);
-  const dodged = duel({ d: 2.3, A: kick(0.3), B: dodge(0.42, 0, 1) });
+  const dodged = duel({ d: 2.3, A: kick(0.3), B: dodge(t - 0.26, 0, 1) });
   assert.ok(dodged.b.blood === 100 && dodged.saw('down', dodged.a), 'a kick that misses ends on the floor');
   const cut = duel({ d: 2.3, A: kick(0.3), B: [[0.2, attack('chestR')]] });
-  assert.ok(cut.b.blood === 100 && cut.a.blood < 95);
+  assert.ok(cut.b.blood === 100 && cut.a.blood < 98);
 });
 
 test('blades that meet clash: equals bounce, a heavy blow goes through a light one', () => {
   const even = duel({ d: 1.9, A: [[0, attack('neckR')]], B: [[0, attack('neckR')]] });
   assert.ok(even.saw('clash') && even.a.blood === 100 && even.b.blood === 100);
   const uneven = duel({ d: 1.9, A: heavy(0, 'neckR'), B: [[0.78, attack('neckL')]] });
-  assert.ok(uneven.saw('clash') && uneven.a.blood === 100 && uneven.b.blood < 80);
+  assert.ok(uneven.saw('clash') && uneven.a.blood === 100 && uneven.b.blood < 90);
 });
 
 test('whoever lands first wins the exchange', () => {
   const r = duel({ A: [[0, attack('neckR')]], B: [[0.1, attack('neckR')]] });
-  assert.ok(r.a.blood === 100 && r.b.blood < 85);
+  assert.ok(r.a.blood === 100 && r.b.blood < 95);
 });
 
 test('distance matters: a swing from too far away hits nothing', () => {
@@ -126,27 +127,30 @@ test('distance matters: a swing from too far away hits nothing', () => {
 
 test('a hit interrupts somebody who is still winding up', () => {
   const r = duel({ secs: 2, A: [[0.25, attack('chestR')]], B: heavy(0, 'neckR') });
-  assert.ok(r.b.blood < 85);
+  assert.ok(r.b.blood < 95);
   assert.ok(!r.log.some((e) => e.k === 'hit' && e.by === r.b.id && e.h), 'the heavy blow never comes');
 });
 
 test('bullets: blocked at a price, parried straight back', () => {
   const open = duel({ a: 'pistol', d: 4, secs: 0.8, A: [[0.3, attack('chest')]] });
-  assert.ok(open.b.blood < 85);
+  assert.ok(open.b.blood < 95);
   const shut = duel({ a: 'pistol', d: 4, secs: 0.8, A: [[0.3, attack('chest')]], B: [[0, block()]] });
   assert.ok(shut.b.blood === 100 && shut.saw('block'));
   const back = duel({ a: 'pistol', d: 4, secs: 1.2, A: [[0.3, attack('chest')]], B: [[0.42, block()]] });
-  assert.ok(back.saw('parry') && back.b.blood === 100 && back.a.blood < 85);
-  const rocket = duel({ a: 'rocket', d: 5, secs: 2.2, A: [[0.1, attack('chest')]], B: [[0.42, block()]] });
-  assert.ok(!rocket.a.alive && rocket.b.blood === 100, 'return to sender');
+  assert.ok(back.saw('parry') && back.b.blood === 100 && back.a.blood < 95);
+  const rocket = duel({ a: 'rocket', d: 5, secs: 2.2, A: [[0.1, attack('chest')]], B: [[0.65, block()]] });
+  assert.ok(rocket.a.blood < 60 && rocket.b.blood === 100, 'return to sender');
 });
 
 test('thrown weapons stick, can be blocked, and bare hands can catch them', () => {
   const toss = [[0.3, press(BTN.GRAB, { ax: 0, ay: 0.32 })], [0.4, release(BTN.GRAB)]];
   const hit = duel({ a: 'knife', d: 4, secs: 1.2, A: toss });
-  assert.ok(hit.b.blood < 80 && !hit.a.weapon && hit.sim.items[0].host?.f === hit.b);
+  assert.ok(hit.b.blood < 90 && !hit.a.weapon && hit.sim.items[0].host?.f === hit.b);
   assert.equal(duel({ a: 'knife', d: 4, secs: 1.2, A: toss, B: [[0, block()]] }).b.blood, 100);
-  assert.equal(duel({ a: 'knife', b: 'fists', d: 4, secs: 1.2, A: toss, B: [[0.6, block()]] }).b.w.key, 'knife');
+  // Out of the air, if the hands come up at the right moment; too early and it only bounces off them.
+  const catching = (t) => duel({ a: 'knife', b: 'fists', d: 4, secs: 1.6, A: toss, B: [[t, block()]] }).b.w.key;
+  assert.equal(catching(0.76), 'knife');
+  assert.equal(catching(0.45), 'fists');
 });
 
 test('tea heals, stops bleeding and puts the last lost limb back on', () => {

@@ -8,6 +8,7 @@ import { noInput } from './fighter.js';
 import { Bot } from './bots.js';
 import { awardsFor } from './awards.js';
 import { KITS, NO_KIT, fitKit } from './gear.js';
+import { LIFE, isAccident, newLife, settle } from './life.js';
 
 export const TIMES = {
   countdown: 3.4, // seconds before a round begins; the last three are counted out loud
@@ -25,7 +26,7 @@ const BIRD = { fly: 6, walk: 1.3, climb: 5, fall: 7, roof: 5, every: 0.7 };
 /** What is counted for everybody. arms: kills by the key of the weapon. */
 const newStats = () => ({
   kills: 0, deaths: 0, limbs: 0, lost: 0, heads: 0, parries: 0, damage: 0, kicks: 0, falls: 0, teas: 0, shots: 0, throws: 0,
-  streak: 0, spots: 0, counters: 0, shaves: 0, butts: 0, aids: 0, injuries: 0, arms: {},
+  streak: 0, spots: 0, counters: 0, shaves: 0, butts: 0, aids: 0, injuries: 0, beaten: 0, spared: 0, arms: {},
 });
 
 /** Which stops a match of `n` stops calls at: evenly spread along the line, the last one always included. */
@@ -33,8 +34,9 @@ export const stopsOf = (n) => Array.from({ length: n }, (_, i) => LADDER[Math.ro
 
 export class Match {
   /**
-   * seats: [{ id, team (-1, 0, 1), bot (null or a level), kit (armour, see gear.js) }]. map: an arena's key, or
-   * 'rotate' to change it every round, starting with number `first`. kit: how much armour is allowed.
+   * seats: [{ id, team (-1, 0, 1), bot (null or a level), kit (armour, see gear.js), life (for One Life, see life.js) }].
+   * map: an arena's key, or 'rotate' to change it every round, starting with number `first`. kit: how much armour is allowed.
+   * One Life is a single round. When it is over the lives in the seats have been settled, and `news` says how.
    */
   constructor({ mode = 'last', target = MODES[mode].target, map = 'rotate', arms = 'all', kit = 'none', seats = [], first = 0 }) {
     this.mode = mode;
@@ -49,6 +51,8 @@ export class Match {
     this.events = []; // what happened during the last step
     this.winner = null; // { id, team, kind: 'round' | 'match' }
     this.awards = null;
+    this.news = null; // One Life: what the night has cost and brought everybody
+    this.left = []; // and those who walked out of it
     this.version = 0; // goes up whenever scores or the phase have changed
     for (const s of seats) this.join(s);
     this.#begin();
@@ -56,9 +60,9 @@ export class Match {
 
   // ---------------------------------------------------------------- who is in it
 
-  join({ id, team = -1, bot = null, kit = NO_KIT }) {
+  join({ id, team = -1, bot = null, kit = NO_KIT, life = null }) {
     const seat = {
-      id, team, kit, bot: null, input: noInput(), body: null, score: 0, stats: newStats(), run: 0,
+      id, team, kit, life: life || newLife(), fate: null, bot: null, input: noInput(), body: null, score: 0, stats: newStats(), run: 0,
       wait: this.round && this.respawns ? 0.5 : -1, // seconds until they are back, or -1 = not before the next round
       bird: null, sent: 0,
     };
@@ -71,6 +75,12 @@ export class Match {
   leave(id) {
     const seat = this.seat(id);
     if (!seat) return;
+    if (this.mode === 'life' && this.phase === PHASE.FIGHT && seat.body) {
+      // Walking out costs something, and walking out while you lie beaten on the floor costs everything.
+      const judge = seat.body.floor > 0 ? this.owner(seat.body.mercy) : null;
+      this.#out(seat, judge ? 'dead' : 'lost', judge);
+      this.left.push(seat);
+    }
     this.seats = this.seats.filter((s) => s !== seat);
     if (seat.body?.alive) this.sim.kill(seat.body, 'left', -1, 0);
     this.version++;
@@ -98,7 +108,10 @@ export class Match {
     this.round++;
     const n = this.seats.length;
     const fogStart = this.respawns ? Infinity : FOG.start + Math.max(0, n - 3) * TIMES.fogEach;
-    this.sim = new Sim({ map: this.map, arms: this.mode === 'ladder' ? 'fists' : this.arms, fogStart });
+    const life = this.mode === 'life';
+    // One Life: no weapons lie about. What you hold is yours, or you have taken it off somebody.
+    this.sim = new Sim({ map: this.map, arms: life || this.mode === 'ladder' ? 'fists' : this.arms, fogStart, mercy: life ? LIFE.floor : 0, ease: life ? LIFE.ease : 1 });
+    this.outs = 0; // how many are out of this round
     this.sim.held = true;
     this.bodies = new Map(); // body id -> player id
     this.dead = new Set(); // bodies that had died before this step
@@ -124,16 +137,22 @@ export class Match {
 
   #weaponFor(seat) {
     if (this.mode === 'ladder') return this.stops[Math.min(seat.score, this.stops.length - 1)].weapon;
+    if (this.mode === 'life') return WEAPON_LIST[seat.life.weapon].key;
     return ARMOURY[this.arms].start;
   }
 
   #spawn(seat, p) {
-    const f = this.sim.spawn({ pid: seat.id, team: seat.team, p, yaw: Math.atan2(-p[0], -p[2]), weapon: this.#weaponFor(seat), kit: fitKit(seat.kit, this.budget) });
+    const life = this.mode === 'life';
+    const f = this.sim.spawn({
+      pid: seat.id, team: seat.team, p, yaw: Math.atan2(-p[0], -p[2]), weapon: this.#weaponFor(seat),
+      kit: life ? fitKit(seat.life.kit, Infinity) : fitKit(seat.kit, this.budget), upgrades: life ? seat.life.upgrades : 0,
+    });
     f.input = seat.input;
     seat.body = f;
     seat.bird = null;
     seat.wait = -1;
     seat.run = 0;
+    seat.fate = null;
     this.bodies.set(f.id, seat.id);
     return f;
   }
@@ -206,6 +225,15 @@ export class Match {
       if (e.k === 'die') {
         fallen.push(e.f);
         if (counts) this.#death(seat, by, e);
+        if (counts && seat) this.#out(seat, isAccident(e.how) || !by ? 'lost' : 'dead', isAccident(e.how) ? null : by);
+      } else if (e.k === 'spare') {
+        fallen.push(e.f);
+        if (counts && seat) this.#out(seat, by ? 'spared' : 'away', by);
+        if (counts && by) by.stats.spared++;
+      } else if (e.k === 'beat' && counts) {
+        this.version++;
+        if (by) by.stats.beaten++;
+        if (this.seats.length === 2) this.slow = SLOW.head;
       }
       if (!counts || this.dead.has(e.f)) continue;
       if (e.k === 'hit' && by) {
@@ -231,6 +259,12 @@ export class Match {
       }
     }
     for (const id of fallen) this.dead.add(id);
+  }
+
+  // Out for tonight: how, and thanks to whom.
+  #out(seat, how, by) {
+    this.version++;
+    if (seat.fate === null) seat.fate = { n: this.outs++, how, by: by ? by.id : -1 };
   }
 
   #death(seat, by, e) {
@@ -263,6 +297,7 @@ export class Match {
       return;
     }
     const left = this.seats.filter((s) => s.body?.alive);
+    if (left.some((s) => s.body.floor > 0)) return; // somebody still has to make up their mind
     const sides = new Set(left.map((s) => this.#side(s)));
     if (sides.size > 1) return;
     // Both gone in the same instant: nobody gets the point.
@@ -278,21 +313,30 @@ export class Match {
     this.slow = SLOW.last;
     if (seat && !this.respawns) for (const s of this.seats) if (this.#side(s) === this.#side(seat)) s.score++;
     this.winner = seat && { id: seat.id, team: this.mode === 'teams' ? seat.team : -1, kind: 'round' };
+    if (this.mode === 'life') this.#settle();
     this.#enter(PHASE.ROUND_OVER);
   }
 
   /** Has somebody won the whole thing? */
   #champion() {
     if (this.seats.length < 2) return true;
-    if (this.respawns) return true;
+    if (this.respawns || this.mode === 'life') return true;
     return this.seats.some((s) => s.score >= this.target);
   }
 
   #finish() {
-    const best = this.#leader() || [...this.seats].sort((a, b) => b.score - a.score)[0];
+    const best = this.#leader() || (this.mode === 'life' ? null : [...this.seats].sort((a, b) => b.score - a.score)[0]);
     this.winner = best ? { id: best.id, team: this.mode === 'teams' ? best.team : -1, kind: 'match' } : null;
     this.awards = awardsFor(this.seats);
     this.#enter(PHASE.MATCH_OVER);
+  }
+
+  // Everybody's life takes what the night has done to it. Whoever came too late was not part of it.
+  #settle() {
+    const there = [...this.seats.filter((s) => s.body !== null), ...this.left];
+    for (const s of there) if (s.fate === null) s.fate = { n: this.outs++, how: s.score > 0 ? 'won' : 'away', by: -1 };
+    there.sort((a, b) => a.fate.n - b.fate.n);
+    this.news = settle(there.map((s) => ({ id: s.id, life: s.life, how: s.fate.how, by: s.fate.by })));
   }
 
   // ---------------------------------------------------------------- respawns
