@@ -292,7 +292,7 @@ function roadway(b) {
   for (const s of [1, -1]) {
     b.box(LONG, 0.17, 0.26, '#aaafb6', { p: [0, ROAD + 0.08, s * KERB], bevel: 0 });
     for (let i = 0; i < 4; i++) {
-      paint(-h + 1.6 + i * 5.5, s * 1.65, 3.1, 0.13, '#d7d9ee');
+      paint(-h + 1.6 + i * 5.5, s * 1.365, 3.1, 0.13, '#d7d9ee');
       paint(-h + 4.3 + i * 5.5, s * 4.98, 3.1, 0.13, '#cfd0da');
     }
     for (const z of [7.72, 7.94]) paint(0, s * z, LONG, 0.09, '#c7a155');

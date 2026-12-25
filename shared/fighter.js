@@ -24,7 +24,7 @@ export const MOVE = {
   run: 4.8, strafe: 3.9, back: 3.2, // m/s
   accel: 44, airAccel: 9,
   hip: 0.92, // height of the pelvis when standing ready
-  leapUp: 5.8, leapOut: 6.6, leapCool: 0.65, leapStamina: 12, // on top of the step it begins with
+  leapUp: 5.8, leapOut: 6.6, leapFar: 3.3, leapTime: 0.46, leapCool: 0.65, leapStamina: 12, // on top of the step it begins with
   turn: 10, // rad/s
 };
 export const STAMINA = { max: 100, regen: 25, wait: 0.45, guardRegen: 7, hold: 7, feint: 6 };
@@ -41,6 +41,13 @@ export const GUARD = { parry: 0.2, spotOn: 0.09, again: 0.45, side: 1.13, wrong:
 export const CHARGE = { start: 0.14, full: 0.62, max: 2.2, heave: 0.11, cocked: 0.35, cost: 1, after: 0.6, pace: 0.5 };
 /** A tap on Dodge with the stick pushed: a quick step that way. Held longer than `hold`, it becomes a leap. No magic: the body has to be gone. */
 export const STEP = { hold: 0.12, time: 0.19, speed: 6.2, grip: 120, cool: 0.36, stamina: 12 };
+/**
+ * Where there is nothing below, the feet find the edge: nobody walks or steps over it, or is nudged over it. It takes a leap, or a
+ * shove faster than `holds` m/s, or being knocked off one's feet. look: metres ahead, and more per m/s; grip: how hard they brake.
+ */
+export const EDGE = { look: 0.3, ahead: 0.07, holds: 3.4, grip: 80 };
+/** Out of a pit (its floor at least `deep` below that of the arena) by walking at its side for `push` seconds, `lame` with one leg. */
+export const CLIMB = { deep: 0.5, high: 1.35, push: 0.14, lame: 0.5, lasts: 0.75, out: 2.4 };
 /** With the stick at rest: a duck. */
 export const DUCK = { time: 0.42, down: 0.38, bend: 0.95, stamina: 7, cool: 0.24 };
 /**
@@ -200,6 +207,11 @@ export class Fighter {
     this.grounded = true;
     this.ground = { y: p[1], vx: 0, vy: 0, vz: 0, tag: '' };
     this.shove = 0; // seconds of reduced grip after a knock
+    this.brink = false; // is there nothing to stand on where we are going?
+    this.against = 0; // seconds of walking against the side of a pit
+    this.climb = 0; // seconds left of getting out of it, and which way
+    this.climbTo = [0, 0, 0];
+    this.touchdown = null; // [x, z] where a leap over an edge is to end
     this.fist = 1; // bare hands: which of them is throwing the punch, 1 = right
     this.punched = -9; // when the last one was thrown
     this.slip = null; // where the head is being moved to: {x: to the right, y: up and back, or down}
@@ -1041,6 +1053,7 @@ export class Fighter {
       peak: 0,
       seen: new Map(), // victim id -> bit mask of parts already hit
       verdict: new Map(), // victim id -> share of the damage their guard lets through
+      pushed: new Map(), // victim id -> how hard this blow has pushed them so far
       hit: false,
       born: this.sim.time,
       low: (slash ? (g.ay + g.by) / 2 : g.ay) < LOW_CUT,
@@ -1420,6 +1433,7 @@ export class Fighter {
     this.guard = 0;
     this.charge = 0;
     const m = Math.hypot(input.mx, input.mz);
+    if (m > 0.25 && this.#climbOut(input.mx / m, input.mz / m, 1)) return;
     // Leaping straight at somebody close is a dropkick. It starts with a crouch that can be read.
     if (this.target && m > 0.25) {
       const to = sub(this.target.middle(V1), this.middle(V2), V3);
@@ -1441,7 +1455,16 @@ export class Fighter {
     this.leapCool = MOVE.leapCool;
     this.dodged = this.sim.time;
     const k = (tired ? 0.7 : 1) * (this.legs === 1 ? 0.75 : 1) * this.cond.leap;
-    const out = MOVE.leapOut * k;
+    let out = MOVE.leapOut * k;
+    this.touchdown = null;
+    if (dx !== 0 || dz !== 0) {
+      const far = MOVE.leapFar * k;
+      const d = this.#landing(dx, dz, far);
+      if (d !== far) {
+        out *= d / far;
+        this.touchdown = [this.pelvis.x + dx * d, this.pelvis.z + dz * d];
+      }
+    }
     // From a crouch the legs have further to push, so that the top of the jump is always the same.
     const low = clamp(MOVE.hip - (this.pelvis.y - this.ground.y), 0, 0.5);
     const up = flat ? KICK.up * (k + 1) * 0.5 : Math.sqrt((MOVE.leapUp * (k + 1) * 0.5) ** 2 + 2 * GRAVITY * low);
@@ -1451,6 +1474,27 @@ export class Fighter {
     this.dash = 0.5;
     this.kicking = false;
     this.sim.emit({ k: 'leap', f: this.id, p: [this.pelvis.x, this.ground.y, this.pelvis.z] });
+  }
+
+  // How far a leap in this direction goes. If it would end in thin air or in a pit, a little further or shorter, so that a leap to the
+  // next roof ends on that roof. With no floor anywhere on the way it is the leaper's own fault.
+  #landing(dx, dz, far) {
+    const { x, z } = this.pelvis;
+    const { y } = this.ground;
+    const { ground } = this.sim;
+    const on = (d) => {
+      const hit = ground.floor(x + dx * d, z + dz * d, y + 0.9);
+      return hit !== null && hit.y > y - 0.6;
+    };
+    const room = 0.45; // of floor before and behind the spot
+    if (on(far) && on(far + room)) return far;
+    const pit = !ground.nothing(x + dx * far, z + dz * far, y + 0.9);
+    for (let i = 0; i <= 14; i++) {
+      const d = far * (1.3 - i * 0.075);
+      if (pit && d < far * 0.7) break;
+      if (on(d) && on(d + room) && on(d - room)) return d;
+    }
+    return far;
   }
 
   #dropkick(act) {
@@ -1779,8 +1823,93 @@ export class Fighter {
       this.want[0] = this.step.x + this.ground.vx;
       this.want[2] = this.step.z + this.ground.vz;
     }
+    if (this.touchdown) {
+      // On the way to the next roof, unless the stick says otherwise or somebody has got in the way.
+      const gx = this.touchdown[0] - this.pelvis.x;
+      const gz = this.touchdown[1] - this.pelvis.z;
+      const left = MOVE.leapTime - this.air;
+      if (this.grounded || left < 0.05 || this.shove > 0 || this.stun > 0 || mx * gx + mz * gz < -0.2) this.touchdown = null;
+      else {
+        this.want[0] = gx / left;
+        this.want[2] = gz / left;
+      }
+    }
+    this.#mind(dt);
     this.speed = Math.hypot(this.vel[0] - this.ground.vx, this.vel[2] - this.ground.vz);
     if (!this.grounded) this.air += dt;
+  }
+
+  // The feet know where the ground ends, and how to get out of a pit.
+  #mind(dt) {
+    const { ground, want, vel, climbTo: to } = this;
+    const { x, z } = this.pelvis;
+    this.brink = false;
+    if (this.climb > 0) {
+      // On the way up: over the side, whatever the stick does meanwhile.
+      this.climb = this.grounded && this.climb < CLIMB.lasts - 0.2 ? 0 : this.climb - dt;
+      want[0] = to[0] * CLIMB.out;
+      want[2] = to[2] * CLIMB.out;
+      return;
+    }
+    if (!this.grounded || this.kicking) return;
+    const vx = vel[0] - ground.vx;
+    const vz = vel[2] - ground.vz;
+    const speed = Math.hypot(vx, vz);
+    if (this.shove <= 0 || speed < EDGE.holds) {
+      // Which way is there nothing? Not a step further in that direction; along the edge one can walk on.
+      const far = EDGE.look + EDGE.ahead * speed;
+      let nx = 0;
+      let nz = 0;
+      for (let i = 0; i < 8; i++) {
+        const c = Math.cos((i * Math.PI) / 4);
+        const s = Math.sin((i * Math.PI) / 4);
+        if (this.sim.ground.nothing(x + c * far, z + s * far, ground.y + 0.5)) {
+          nx += c;
+          nz += s;
+        }
+      }
+      const l = Math.hypot(nx, nz);
+      if (l > 0.1) {
+        nx /= l;
+        nz /= l;
+        const out = (want[0] - ground.vx) * nx + (want[2] - ground.vz) * nz;
+        if (out > 0) {
+          want[0] -= out * nx;
+          want[2] -= out * nz;
+        }
+        this.brink = vx * nx + vz * nz > 0.05;
+      }
+    }
+    // Walking against the side of a pit?
+    const dx = want[0] - ground.vx;
+    const dz = want[2] - ground.vz;
+    const v = Math.hypot(dx, dz);
+    if (ground.y > -CLIMB.deep || v < 0.4 || speed > 1 || this.act || this.step || this.stun > 0 || this.legs === 0) {
+      this.against = 0;
+      return;
+    }
+    this.against += dt;
+    if (this.against > (this.legs === 2 ? CLIMB.push : CLIMB.lame)) this.#climbOut(dx / v, dz / v, 0.6);
+  }
+
+  // Up and over the side of a pit, if there is one in this direction within `near` metres.
+  #climbOut(dx, dz, near) {
+    const { ground, vel } = this;
+    const { x, z } = this.pelvis;
+    if (ground.y > -CLIMB.deep) return false;
+    const top = this.sim.ground.floor(x + dx * near, z + dz * near, ground.y + CLIMB.high);
+    if (top === null || top.y < ground.y + CLIMB.deep) return false;
+    this.against = 0;
+    this.climb = CLIMB.lasts;
+    set(this.climbTo, dx, 0, dz);
+    this.spend(MOVE.leapStamina);
+    this.leapCool = MOVE.leapCool;
+    this.guard = 0;
+    this.shunt(ground.vx - vel[0], Math.sqrt(2 * GRAVITY * (top.y - ground.y - 0.12)) + ground.vy - vel[1], ground.vz - vel[2]);
+    this.air = 0.001;
+    this.grounded = false;
+    this.sim.emit({ k: 'leap', f: this.id, p: [x, ground.y, z] });
+    return true;
   }
 
   /** Whole-body forces, every substep: legs hold us up and push us along. */
@@ -1804,10 +1933,21 @@ export class Fighter {
     } else {
       ay = -GRAVITY;
     }
-    const grip = this.grounded ? (this.step ? STEP.grip : this.shove > 0 ? 9 : MOVE.accel) : this.want[0] || this.want[2] ? MOVE.airAccel : 0;
+    const grip = this.grounded ? (this.brink ? EDGE.grip : this.step ? STEP.grip : this.shove > 0 ? 9 : MOVE.accel) : this.want[0] || this.want[2] ? MOVE.airAccel : 0;
     const keen = this.step ? 60 : 24;
-    let ax = (this.want[0] - this.vel[0]) * keen;
-    let az = (this.want[2] - this.vel[2]) * keen;
+    let wx = this.want[0];
+    let wz = this.want[2];
+    const l = Math.hypot(wx, wz);
+    if (!this.grounded && !this.touchdown && l > 0.1) {
+      // In the air the stick steers. Pushing it the way one is flying is no brake.
+      const along = (this.vel[0] * wx + this.vel[2] * wz) / l;
+      if (along > l) {
+        wx *= along / l;
+        wz *= along / l;
+      }
+    }
+    let ax = (wx - this.vel[0]) * keen;
+    let az = (wz - this.vel[2]) * keen;
     const a = Math.hypot(ax, az);
     if (a > grip) {
       ax *= grip / a;

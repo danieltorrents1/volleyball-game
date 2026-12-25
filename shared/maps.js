@@ -378,13 +378,13 @@ const ben = {
 // ------------------------------------------------------------------------------------------------
 // Night Bus N29: three buses side by side at speed. Watch for the low bridge.
 
-const BUS = { half: [5.8, 1.28], lane: 3.3, first: 12, period: 10.5, speed: 17, from: 44, warn: 2.6 };
+const BUS = { half: [5.8, 1.37], lane: 2.73, first: 12, period: 10.5, speed: 17, from: 44, warn: 2.6 };
 
 /** Where the roof of bus `i` (0 = north, 1 = middle, 2 = south) is at time t: [x, z]. */
 export function busAt(i, t) {
   if (i === 1) return [1.5 * Math.sin(t * 0.37), 0];
   const s = i === 0 ? 1 : -1;
-  return [s * -1.7 * Math.sin(t * 0.29), s * (-BUS.lane - 0.4 * Math.sin(t * 0.47))];
+  return [s * -1.7 * Math.sin(t * 0.29), s * -BUS.lane]; // so close together that nobody falls in between
 }
 
 /** The low bridge in play at time t: {x, lanes, k} with x its position, or null. It sweeps towards -x. */
@@ -428,7 +428,7 @@ const bus = {
       },
     ]),
   ),
-  spawns: [[-3.6, 0, 0], [3.6, 0, 0], [-3.6, 0, -3.3], [3.6, 0, 3.3], [3.6, 0, -3.3], [-3.6, 0, 3.3], [0, 0, -3.3], [0, 0, 3.3]],
+  spawns: [[-3.6, 0, 0], [3.6, 0, 0], [-3.6, 0, -2.73], [3.6, 0, 2.73], [3.6, 0, -2.73], [-3.6, 0, 2.73], [0, 0, -2.73], [0, 0, 2.73]],
   pads: [
     { p: [-4.4, 0, 0], mover: 'busN', set: 'side', offset: 0 },
     { p: [4.4, 0, 0], mover: 'busS', set: 'side', offset: 0 },
@@ -446,13 +446,14 @@ const bus = {
     return s.lanes.map((lane) => ({
       kind: 'sign',
       c: [s.x, 1.2, busAt(lane, t)[1]],
-      h: [0.18, 0.85, 1.35],
+      h: [0.18, 0.85, 1.25],
       q: [0, 0, 0, 1],
       v: [-BUS.speed, 0, 0],
       w: 0,
       deadly: false,
       dmg: 30,
-      up: 5,
+      up: 3, // it floors you where you stand; it does not sweep you off the bus
+      push: 4,
     }));
   },
   cues: (t0, t1) => [
@@ -656,6 +657,11 @@ export class Ground {
   floor(x, z, y = 30) {
     const hit = this.ray([x, y, z], [0, -1, 0], y + 60);
     return hit ? { y: y - hit.t, n: hit.n, b: hit.b } : null;
+  }
+
+  /** Is there nothing at all to stand on from height y down? (Inside a wall the way down finds nothing either, so look from the top as well.) */
+  nothing(x, z, y) {
+    return this.floor(x, z, y) === null && this.floor(x, z) === null;
   }
 
   /** True when the straight line between two points is free of scenery. */

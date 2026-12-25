@@ -22,7 +22,7 @@ export const WORDS = {
 };
 
 const NEAR = 1.9; // metres at which a sword reaches
-const STAND = { from: 1.15, to: 1.8 }; // how far away Kev likes to be when it is his turn
+const STAND = { from: 1.15, to: 1.8 }; // how far away Kev likes to be when he is about to strike
 const AWAY = 3.2; // and before the fight at the end
 const PACE = 0.5; // how far he pushes his stick: a stroll
 const MIDDLE = 0.48; // share of a cut after which the blade arrives
@@ -59,7 +59,7 @@ const LATE = 'Too late. Go as soon as you see the red ring.';
 const WHEN = 'Watch the red ring: it closes as the blow lands.';
 const SHORT = 'He cannot reach you over there. Stay close.';
 const DODGED = 'Nicely dodged, but this time use your sword.';
-const NOT_NOW = 'Leave him be for a moment. It is his turn.';
+const NOT_NOW = 'Leave him be for a moment. This is about his blow.';
 const HE_WAITS = 'No hurry. This time he waits for you.';
 const COME = 'Come closer. He only wants to help.';
 const BORED = 'Take your time. Big Kev is paid by the hour.';
@@ -101,7 +101,7 @@ const parry = (say, well, more) => ({
  * because of this; anything else = nothing has happened yet. keep: sees to it that things are as the lesson needs them.
  * lend: a hand on the pupil's elbow, before every step. steer: what Kev does while he waits.
  *
- * With `line` it is Kev's turn, and the pupil has to answer. heavy: a blow with all his weight; pace: how fast time runs
+ * With `line` it is Kev who strikes, and the pupil has to answer. heavy: a blow with all his weight; pace: how fast time runs
  * while it comes; begun: is the pupil making the right move? fit: how many seconds after it began the blow then lands; help:
  * how long before the blow it may come for that; window: how long before the blow it would have been right anyway; later: how
  * much longer the blow has to wait for a move that is slow to begin, or -1.
@@ -150,7 +150,7 @@ const STAGES = [
   },
   {
     key: 'block', lesson: 3, line: CUT.fromLeft, pace: 0.7, fit: 0.3,
-    say: 'His turn. Hold {block} until he has swung.',
+    say: 'Now he hits back. Hold {block} until he has swung.',
     well: 'Not a scratch. A heavy one breaks that, though.',
     begun: ({ pupil }) => pupil.guard > 0,
     lend: (d, input) => {
@@ -578,7 +578,7 @@ export class Drill {
     if (this.fails >= PATIENT && this.mood === 'swing' && this.pupil.guard > 0) input.buttons |= BTN.BLOCK;
   }
 
-  // His turn. He comes within reach, draws his sword, shows it for a while, and lets go.
+  // He strikes. He comes within reach, draws his sword, shows it for a while, and lets go.
   #spar(input) {
     const { kev, pupil, stage, sim, gap } = this;
     const fit = (f) => f.controlled && f.rise >= 1 && f.stun <= 0 && f.weapon !== null;

@@ -350,7 +350,11 @@ export class Sim {
     act.drag = Math.max(act.drag, act.heavy ? 0.05 : 0.028); // the blade bites for a moment
     // The way the point takes through the body: from the hand to where it was sent, even if the blade is still swinging in.
     const thrust = stab ? { from: [...act.a], along: norm(sub(act.a, f.grip1), [0, 0, 0], d) } : null;
-    this.wound(foe, { part, neck, dmg, p, d, thrust, by: f.id, w: w.id, kind, heavy: act.heavy, knock: m.knock * (act.heavy ? 1.5 : 1) * power });
+    // One blow pushes somebody once, however much of them it goes through.
+    const push = m.knock * (act.heavy ? 1.5 : 1) * power;
+    const already = act.pushed.get(foe.id) ?? 0;
+    if (push > already) act.pushed.set(foe.id, push);
+    this.wound(foe, { part, neck, dmg, p, d, thrust, by: f.id, w: w.id, kind, heavy: act.heavy, knock: Math.max(0, push - already) });
     if (act.energy <= 0) act.done = true;
     // Blunt things stop at the first solid thump; only blades carry on through.
     else if (!sharp && act.landed === foe.id) act.seen.set(foe.id, ~0);
@@ -532,7 +536,7 @@ export class Sim {
           }
           const guarded = foe.controlled && foe.guard && foe.faces(f.middle());
           if (guarded) this.#breakGuard(f, foe, p);
-          this.wound(foe, { part: i, dmg: guarded ? 6 : 13, p, d, by: f.id, w: 0, kind: 'kick', heavy: true, knock: guarded ? 5 : 7.5 });
+          this.wound(foe, { part: i, dmg: guarded ? 6 : 13, p, d, by: f.id, w: 0, kind: 'kick', heavy: true, knock: guarded ? 3.5 : 5.5 });
           if (foe.alive && !guarded) foe.knockDown(0.55);
           // The kicker bounces back onto their feet.
           f.shunt(-d[0] * 5 - f.vel[0] * 0.4, 1.5, -d[2] * 5 - f.vel[2] * 0.4);
@@ -786,7 +790,7 @@ export class Sim {
   }
 
   #fling(v, d, knock) {
-    const k = Math.min(9, knock + 1.5);
+    const k = Math.min(4.2, knock * 0.6 + 0.9); // the dead drop, they do not fly
     for (const b of v.parts) {
       const lift = b.part < 7 ? 1.25 : 0.5;
       b.vx += d[0] * k * lift;
@@ -1430,7 +1434,7 @@ export class Sim {
           if (f.alive) f.knockDown(0.5);
           else if (wasAlive) f.foe = f.foe || null;
         }
-        const k = Math.min(speed * 0.75, 15);
+        const k = z.push || Math.min(speed * 0.75, 15);
         for (const o of f.parts) {
           if (f.isOff(o.part)) continue;
           o.vx = d[0] * k + o.vx * 0.2;

@@ -6,7 +6,7 @@ import { PUNCHES, WEAPON_LIST, blowOf, isMelee } from './weapons.js';
 import { busAt, clearZone, pastTape, handAngles, nextSign, nextTrain, trainAt } from './maps.js';
 import { AID, HYPE, REGION, REGION_OF, WOUND, madeOf } from './injury.js';
 import { GEAR, SLOTS, coveredBy, fitKit, letsThrough } from './gear.js';
-import { BUTT, CHARGE, STEP } from './fighter.js';
+import { BUTT, CHARGE, CLIMB, STEP } from './fighter.js';
 import { letsGo } from './life.js';
 
 /**
@@ -114,6 +114,9 @@ class Dice {
     return a + (b - a) * this.roll();
   }
 }
+
+/** Which of the three buses is this: 0 north, 1 middle, 2 south? */
+const laneAt = (z) => (z < -1.365 ? 0 : z > 1.365 ? 2 : 1);
 
 export class Bot {
   /** seat: whose input it fills in. level: index into LEVELS. */
@@ -751,7 +754,7 @@ export class Bot {
     // Something for the ranges at which no blade reaches.
     if (this.dist > reach + 0.4) {
       const guarded = this.known.guard ? 3 : 1;
-      if (this.dist < 3 && this.dist > 1.9 && f.stamina > 45 && this.#nimble(f) && !this.known.busy && this.dice.chance(L.kick * guarded * DT * 1.6) && this.#footing(dx, dz, this.dist)) {
+      if (this.dist < 3 && this.dist > 1.9 && f.stamina > 45 && this.#nimble(f) && !this.known.busy && this.dice.chance(L.kick * guarded * DT * 1.6) && this.#footing(dx, dz, this.dist) && this.#floorAt(dx, dz, 3.4)) {
         this.#leap(want, dx, dz);
         this.ready = this.now + 0.6;
         return;
@@ -946,6 +949,13 @@ export class Bot {
     return true;
   }
 
+  /** Is there something to land on this far away? */
+  #floorAt(x, z, d) {
+    const { sim, body: f } = this;
+    const hit = sim.ground.floor(f.pelvis.x + x * d, f.pelvis.z + z * d, f.ground.y + 0.6);
+    return hit !== null && hit.y > f.ground.y - 0.6;
+  }
+
   /** Is there floor all the way along a step in this direction, and nothing about to come past? */
   #footing(x, z, far = 1.5) {
     const { sim, body: f } = this;
@@ -1120,7 +1130,7 @@ export class Bot {
       }
     } else if (key === 'bus') {
       const s = nextSign(t);
-      const lane = z < -1.65 ? 0 : z > 1.65 ? 2 : 1;
+      const lane = laneAt(z);
       const mine = s.lanes.includes(lane) && s.in < 1.7 && s.in > -0.4;
       if (mine !== this.warned) {
         this.warned = mine;
@@ -1180,6 +1190,12 @@ export class Bot {
     const { x, y, z } = f.pelvis;
     const feet = f.ground.y;
     const { ground, map } = this.sim;
+    if (map.key === 'bus' && laneAt(z) !== laneAt(z + want[1] * 0.6)) {
+      // Not onto a roof that is about to pass under a low bridge.
+      const s = nextSign(this.sim.t);
+      if (s.in < 1.9 && s.in > -0.4 && s.lanes.includes(laneAt(z + want[1] * 0.6))) want[1] = 0;
+      if (Math.hypot(want[0], want[1]) < 0.05) return;
+    }
     const ux = want[0] / Math.min(l, 1);
     const uz = want[1] / Math.min(l, 1);
     const calm = map.key !== 'tube' || this.#train() > 3;
@@ -1187,10 +1203,10 @@ export class Bot {
       const hit = ground.floor(x + vx * d, z + vz * d, y + 0.3);
       return hit !== null && hit.y > feet - (calm ? 1.4 : 0.6);
     };
-    // Out of a pit: up against its wall, then a leap.
     const step = ground.floor(x + ux * 0.6, z + uz * 0.6, y + 1.2);
     if (step && step.y > feet + 0.6 && step.y < feet + 1.3) {
-      if (f.stamina > 20 && f.leapCool <= 0) this.#leap(want, ux, uz);
+      // Out of a pit one climbs by walking on; onto anything else it takes a leap.
+      if (feet > -CLIMB.deep && f.stamina > 20 && f.leapCool <= 0) this.#leap(want, ux, uz);
       return;
     }
     const speed = Math.hypot(f.vel[0] - f.ground.vx, f.vel[2] - f.ground.vz);

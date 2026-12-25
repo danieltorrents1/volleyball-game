@@ -12,7 +12,8 @@ Check every change against this list. If two points clash, the higher one wins.
 2. **Efficient.** It must run well on an ordinary PC, not only on a high-end one. Optimisation is a feature: keep to the budgets
    below, measure before and after, and never ship something slower without saying so.
 3. **PC first**: mouse and keyboard, big screen. Phones must stay playable (touch, joining by QR code).
-4. **Skill, never luck.** Timing, aim, distance, reading the other player. No random damage, no random loot, no random crits.
+4. **Skill, never luck, and in real time.** Everybody moves, strikes, blocks and dodges at the same moment; never anything turn based, no waiting
+   for one's go. Timing, aim, distance, reading the other player. No random damage, no random loot, no random crits.
    Movements are slow enough to react to and fast enough not to bore.
 5. **Simple people, real fighting.** The characters keep the look of the first version: big heads, plain colours, street clothes
    (tracksuits, puffers). It ports to Roblox and runs fast, so no realistic faces or photo skins. What they do is realistic: how they
@@ -24,8 +25,9 @@ Check every change against this list. If two points clash, the higher one wins.
    One Life mode: lose and you lose your things, unless the winner spares you.
 8. **A long grind that gives an edge, never the win.** Everybody can train their body, get better with a weapon and look after their gear, for
    hundreds of hours. Nothing one can earn makes a blow harder, quicker to come or longer: it only changes what fighting costs.
-   Measured: everything maxed out wins about 6 in 10 against an equal newcomer, and loses to somebody one level better. Weapons win 42 to
-   58% against each other. Only what one could really meet on a London street, nothing ridiculous.
+   Measured: everything maxed out wins about 6 in 10 against an equal newcomer, and loses to somebody one level better. Every weapon is a
+   way of fighting of its own (`style` in `shared/weapons.js`), and none is better: on average each wins 45 to 55% against all others.
+   Only what one could really meet on a London street, nothing ridiculous.
 9. **Cheap to pick up again.** Docs are short, true and up to date, so that a new session can go on where the last one stopped.
 
 ## Roblox rules
@@ -54,6 +56,7 @@ node server.js                     play it: the page and its address appear in t
 node --test test/*.test.js         all tests (split them up and run the parts side by side, it is quicker)
 node tools/roblox/check.mjs        the game logic in Luau against the same in JavaScript
 node tools/tourney.mjs             bots fight bots: is it fair, does skill win?
+node tools/balance.mjs             every weapon against every other one
 node tools/shot.mjs <page> out.png picture of a page or test bench
 ```
 
