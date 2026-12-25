@@ -15,7 +15,8 @@ measure against the table below, keep or undo. Bots of the same level fight each
 | full armour against another full set | 45 to 55% | `--suite kits` |
 | the place itself kills | under 1 in 10 deaths | `--suite arenas` |
 | everything earned maxed out against an equal newcomer | 57 to 64% | `--suite grind` |
-| everything maxed out against somebody one level better | under 48% | the same |
+| the same with the best armour on top | at most 72% | `--suite grind --part armour` |
+| everything maxed out against somebody one level better, two levels | under 48%, under 30% | `--suite grind --part better` |
 
 `--try WEAPONS.pike.stab=37,CHARGE.max=2` tries other numbers without touching a file; `--only pike` measures one weapon; `--rounds`, `--seed`, `--cores`.
 Measure in a copy of `shared/` and `tools/` if somebody else is working on the files meanwhile: every process reads them when it starts.
@@ -56,6 +57,8 @@ Levels, rounds won: Final Boss against Roadman 60%, against Local 63%, against T
 A match to five makes that 73 to 100%. First blood wins 50 to 65% of the rounds between equals. Something happens 87% of the time, about 69 blows a minute, the middle pause 0.4 s.
 Arenas: 4 of 36 deaths by the bus road, hardly any elsewhere. Armour sets (full kit against another full kit, 48 rounds a pair): tank 51%, knight 44, butcher 54, guard 46, batsman 44, allround 47.
 What decided it was the snood: a whole life saved for one point of weight. It now lasts for one cut only, and the mask lasts longer.
+The grind (400 to 800 rounds each): everything earned against nothing 61% (57 to 65 by weapon and level), with the best armour as well 65%, against one level better 41%, against two 18%.
+No single thing is worth more than 55%, four ways of spending the same points lie within 48 to 53%. What brings bots nothing: lungs and hands, because they strike as soon as they have breath.
 
 ## What was tried and what came of it
 - **Holding a blow back** made everything too strong until it cost something: it now takes 0.62 s to the full, twice the stamina, and half the pace on the feet.
@@ -64,4 +67,6 @@ What decided it was the snood: a whole life saved for one point of weight. It no
 - **The brolly** lost four of five fights until its guard cost a third of everybody else's.
 - **Long weapons** lose to short ones as soon as somebody is past the point: slower steps while striking did more than more damage.
 - **Being pushed off the edge** decided 40% of the fights on Tower Bridge until one blow could only push once and feet learned to look for the edge.
+- **The best armour in One Life** won 76 to 83% with everything earned: there it wears out 2.5 times as fast now (`LIFE.tear`); more weight had not helped.
+- **Learning a weapon** took ten times as long with a crossbow as with a knife; points now go by how long a blow takes and how many shots there are (`countsWith`).
 - Bots at the lowest level hardly block, so numbers from there say little. Balance at Final Boss and Roadman, then look at the others.

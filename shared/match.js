@@ -8,7 +8,7 @@ import { noInput } from './fighter.js';
 import { Bot } from './bots.js';
 import { awardsFor } from './awards.js';
 import { KITS, NO_KIT, fitKit } from './gear.js';
-import { POINTS, again, countsFor, learned, meeting, stepsAt } from './grind.js';
+import { POINTS, again, countsFor, countsWith, learned, meeting, stepsAt } from './grind.js';
 import { LIFE, isAccident, newLife, perksOf, settle } from './life.js';
 
 export const TIMES = {
@@ -289,7 +289,7 @@ export class Match {
         const glancing = e.dmg < POINTS.clean && e.kind !== 'shot' && e.kind !== 'saw'; // those come in small bites
         if (glancing || this.sim.time - by.struck < POINTS.apart) continue;
         by.struck = this.sim.time;
-        this.#practise(by, t, e.w, POINTS.hit);
+        this.#practise(by, t, e.w, POINTS.hit, e.kind === 'shot');
       } else if (e.k === 'block') {
         this.#met(by, seat);
         const t = this.#met(seat, by);
@@ -328,8 +328,8 @@ export class Match {
   }
 
   // A step further in the middle of a fight counts from the next blow on.
-  #practise(seat, t, w, points) {
-    t.craft[w] += points;
+  #practise(seat, t, w, points, shot = false) {
+    t.craft[w] += points * countsWith(w, shot);
     const f = seat.body;
     if (!f || !f.alive) return;
     const step = Math.floor(stepsAt(seat.life.skill[w] + learned(seat.tally)[w]));

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BTN, DT, PART, PHASE, PROTOCOL } from '../shared/constants.js';
 import {
-  BODY, CARE, GOOD, GRIP, KNOWING, KNOWN, MOST, NIGHT, POINTS, STEPS, TOP, again, bestKnown, bodySum, countsFor, craftOf, doesAt, earnings, knowing, learned, lineName, meeting,
+  BODY, CARE, GOOD, GRIP, KNOWING, KNOWN, MOST, NIGHT, POINTS, STEPS, TOP, again, bestKnown, bodySum, countsFor, countsWith, craftOf, doesAt, earnings, knowing, learned, lineName, meeting,
   noPerks, pointsAt, pointsFor, polishPrice, remembered, share, standing, stepPrice, stepsAt, takeHome, train, trained, whyNotTrain,
 } from '../shared/grind.js';
 import {
@@ -13,7 +13,7 @@ import {
 import { Match, TIMES } from '../shared/match.js';
 import { PLAYED } from '../shared/progress.js';
 import { Room } from '../shared/room.js';
-import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
+import { WEAPONS, WEAPON_LIST, blowOf } from '../shared/weapons.js';
 import { SIDE, attack, block, dodge, duel, heavy, press, release } from './duel.js';
 
 const thing = (key) => THINGS.find((t) => t.key === key).id;
@@ -333,6 +333,23 @@ test('knowing a weapon: points to steps and back, and half of it is remembered',
   assert.deepEqual([bestKnown(over), bestKnown(newLife())], [{ w: 2, step: 10, name: 'Surgeon' }, null]);
 });
 
+test('every weapon takes about as long to learn: a slow blow counts for more, and so does one of few shots', () => {
+  const id = (key) => WEAPONS[key].id;
+  const slow = (w) => blowOf(w).windup + blowOf(w).strike + blowOf(w).recover;
+  for (const w of WEAPON_LIST) {
+    const k = countsWith(w.id);
+    assert.ok(k > 0.5 && k < 3, `${w.key}: ${k}`);
+    if (w.kind !== 'gun') continue;
+    // Whatever the magazine holds: all of it, and all of it on target, is worth the same.
+    const most = w.auto ? (w.ammo * w.cool) / POINTS.apart : w.ammo;
+    near(countsWith(w.id, true) * most, POINTS.load, 1e-9, w.key);
+  }
+  assert.ok(countsWith(id('axe')) > countsWith(id('sword')) && countsWith(id('sword')) > countsWith(id('knife')));
+  // In the same time everybody gets as far, whatever they swing.
+  near(countsWith(id('axe')) / slow(WEAPONS.axe), countsWith(id('knife')) / slow(WEAPONS.knife), 1e-9, 'a minute with an axe, and one with a knife');
+  assert.equal(countsWith(id('fists')), 1);
+});
+
 // ---------------------------------------------------------------- lives out of storage
 
 test('old lives are carried over: three steps for what they had learned, the two perks, and Graft for their nights', () => {
@@ -469,7 +486,9 @@ test('a night in a real match: Graft for the deeds, points for the weapon in han
     match.sim.spare(body(1), body(2));
   });
   const [mine, theirs] = [m.news.find((n) => n.id === 1), m.news.find((n) => n.id === 2)];
-  assert.deepEqual(mine.earned.skill, [{ w: 2, from: pointsFor(1) - 2, to: pointsFor(1) + 1 }], 'three blows, three points');
+  const points = Math.round(3 * POINTS.hit * countsWith(2));
+  assert.ok(points > 2);
+  assert.deepEqual(mine.earned.skill, [{ w: 2, from: pointsFor(1) - 2, to: pointsFor(1) - 2 + points }], 'three blows, and no more');
   assert.equal(m.seat(1).body.perks.skill[2], 1, 'a step counts from the next blow on');
   assert.deepEqual(mine.earned.lines.map((l) => l.by).filter((k) => k !== 'injuries'), ['played', 'won', 'spared']);
   assert.ok(mine.earned.counts === 1 && lives[0].graft === mine.earned.graft && lives[0].career === 1 && lives[0].met[0] === 101);

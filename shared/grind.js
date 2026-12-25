@@ -18,7 +18,7 @@
 //   a sword from Rough to Mint: 4.2, everything one can own: 62.3
 //   a career that ends with every weapon known inside out: 858
 import { DEEDS, MASTERY, PLAYED, WON, stepOf } from './progress.js';
-import { WEAPON_LIST } from './weapons.js';
+import { WEAPON_LIST, blowOf } from './weapons.js';
 
 const none = (n) => Array.from({ length: n }, () => 0);
 const sumOf = (list) => list.reduce((sum, n) => sum + n, 0);
@@ -111,9 +111,22 @@ export const GRIP = { stop: 1, counter: 2, parry: 3, bare: 4 };
 
 /**
  * Points for what is done with a weapon in hand; block: on the right side. apart: seconds between two hits that count, for a
- * blow is one blow, whatever it goes through; clean: the damage a blow has to do to count as a hit.
+ * blow is one blow, whatever it goes through; clean: the damage a blow has to do to count as a hit; swing, load: see countsWith.
  */
-export const POINTS = { hit: 1, block: 1, parry: 2, spot: 3, counter: 3, apart: 0.25, clean: 3 };
+export const POINTS = { hit: 1, block: 1, parry: 2, spot: 3, counter: 3, apart: 0.25, clean: 3, swing: 0.7, load: 40 };
+
+/**
+ * How many times over it counts what is done with weapon number w, so that all of them take about equally long to learn. An
+ * axe gets in half as many blows in a night as a knife: these points are for a weapon whose blow takes `swing` seconds. And
+ * a gun is soon empty: all its shots together are worth `load`, and about every third one hits. shot: was this one?
+ */
+export function countsWith(w, shot = false) {
+  const weapon = WEAPON_LIST[w];
+  if (shot) return POINTS.load / (weapon.auto ? (weapon.ammo * weapon.cool) / POINTS.apart : weapon.ammo);
+  if (weapon.kind === 'fists' || weapon.kind === 'saw') return 1;
+  const { windup, strike, recover } = blowOf(weapon);
+  return (windup + strike + recover) / POINTS.swing;
+}
 
 /** Points it takes to reach step n. */
 export const pointsFor = (n) => 12 * n * (n + 1);
