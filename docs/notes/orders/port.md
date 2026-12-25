@@ -5,3 +5,9 @@ server and client can be run here with the `luau` in `tools/roblox/node_modules`
 Facts found out today (official pages, 18 December 2026; notes in `scratchpad/tasks11/notes/{client,command,meshes-at-runtime}.md`, short): scripts at most 200,000 characters; client scripts are interpreted on a PC (no `--!native` there), the server has it; `Bone.Transform`/`Motor6D.Transform` on `PreSimulation`, plain parts with `workspace:BulkMoveTo`; put every person into a `Model` of its own with a `Humanoid`-less cheap set-up; hand-written .rbxlx without
 `Lighting.Technology` gets "Future"; `CharacterAutoLoads = false` works, chat bubbles then need `TextChatService` settings; decals do not batch.
 The server must be the only one who decides; the client sends inputs only.
+
+## News from the check of the plan (25 December, 20:40); it wins over the text above
+`docs/ROBLOX-BUILD.md` was checked claim by claim against the official pages and is now right: read "Try first", "Models", "People" there again.
+- `place.mjs`: `PrioritizeLightingQuality` belongs into the file beside `LightingStyle`. When the town comes: `StreamingEnabled` true, `StreamingMinRadius` 64, `StreamingTargetRadius` 1024, `ModelStreamingBehavior`, `StreamOutBehavior` (scripts cannot set them).
+- `server.luau`: every player gets a small `Model` with one invisible anchored part `HumanoidRootPart` (its `PrimaryPart`), set as `Player.Character` and moved along with the fighter: chat bubbles, voice and streaming hang on it. If `people.luau` makes a model of its own for drawing, that one stays on the player's machine.
+- Native code also runs on players' Android phones, not on a PC client.

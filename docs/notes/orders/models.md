@@ -11,3 +11,13 @@ Facts, already read out of the official pages (saved as text): `scratchpad/tasks
 4. **`publish.luau`**: runs in Studio (`RobloxStudioBeta.exe --task RunScript`), publishes each packed model once with `CreatePlatformContentAsync`, survives being stopped and started again (notes what is done), prints one line of JSON with all numbers for `tools/roblox/assets.json`, and `place.mjs` then refers to the numbers. At the head: exactly what the owner types.
 5. **Proof without Studio**: a stand-in for these classes (your own file beside `mock.luau`) that is as strict as the reference (unknown names, wrong types, too many triangles, more than 4 weights are errors); packed and unpacked again all numbers are the same within rounding; a picture out of the unpacked data, posed by `figure` in Luau, drawn with three.js in a browser beside the page's own person: they must look alike. That picture is the best proof we can have here; look at it as a harsh critic.
 6. Measure: size of the place file with 6 people and all weapons, with all 18; time to unpack in plain Luau; time of `pose`. Native and plain Luau can be measured with `scratchpad/tasks12/bench/host2 <file.luau> <1 or 0>` (says whether native code was really made).
+
+## News from the check of the plan (25 December, 20:40); it wins over the text above
+`docs/ROBLOX-BUILD.md` was checked claim by claim against the official pages and is now right: read "Try first", "Models", "People" there again.
+- Bones lie only in the body's `MeshPart`. Every other piece hangs in the same `Model`, carries the same bone names and a `WeldConstraint` to the body; only the body is anchored. (Official: one skeleton drives several meshes that way.)
+- All pieces and all cuts are in the model from the start and are shown or hidden with `Transparency` only: adding or removing a skinned mesh builds the whole person anew.
+- `Humanoid` asleep: `EvaluateStateMachine`, `RequiresNeck`, `BreakJointsOnDeath` false, `DisplayDistanceType` None, `HealthDisplayType` AlwaysOff.
+- Weapons: `RigidConstraint` to the hand bone (welds do not hold on bones); setting the `CFrame` from the pose as the way out.
+- Packed numbers go into `ServerStorage`; the server makes the meshes once and puts templates into `ReplicatedStorage`; players only copy.
+- Packed pictures: `MeshPart.TextureContent` works everywhere. In a `SurfaceAppearance` they need a Studio beta, or an `EditableImage` made on the player's machine.
+- `publish.luau`: one call per mesh (`AssetType.Mesh`, with `Name`) and per picture (`AssetType.Image`), each number noted at once, on `RateLimited` wait for `RetryAfter`. Cuts and stumps are never published (nothing uploaded may show blood).

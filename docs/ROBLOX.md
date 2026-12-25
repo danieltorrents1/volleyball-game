@@ -30,7 +30,7 @@ This was tried with the Luau of Roblox outside of Roblox. **Nobody has run it in
    `shared/room.js` does: collects inputs, calls `match:step()` 60 times a second, sends `packSnapshot(...)` to everybody. Draw the eleven parts of a fighter as plain
    blocks first (sizes: `PARTS`), arenas and town as their boxes (`MAPS.town.boxes`: middle `c`, half sizes `h`, turn `q`).
 2. **Measure on a real server** (`MicroProfiler`, `debug.profilebegin`). Native Luau on one core here: 0.5 ms a step with 2 fighters, 1.7 with 8, 3.6 with 16 (plain Luau twice that); 16 ms is all there is.
-   Every module starts with `--!native`; it holds for server scripts, with at most 64,000 instructions a block and a million a script [1]. If it is too slow: fights
+   Every module starts with `--!native`; it holds for server scripts and players on Android, with at most 64,000 instructions a block and a million a script [1]. If it is too slow: fights
    far apart can run in Actors of their own [2], or fewer people.
 3. **Controls.** PC first: `UserInputService` with the mouse locked, as in `client/input/`. On phones follow each finger with `TouchStarted`, `TouchMoved`, `TouchEnded`:
    `TouchSwipe` comes too late and only knows four directions.
@@ -60,8 +60,8 @@ are recoloured; wounds are painted by `client/render/blood/paint.js` from a tabl
 
 ## Blood, limbs and the age label
 Roblox gives every game a label from a questionnaire, and the label decides who may play [7]: unrealistic blood can be "Mild", light realistic blood "Moderate", heavy realistic
-blood "Restricted" (18 and over, with ID). Extreme gore is not allowed at all. **How lost limbs are rated is not clear from the documentation: fill in the questionnaire before
-promising an age group.** The game has three levels, and the rules are the same in all of them: `real` (cuts, blood, anatomy), `mild` (blood, no insides) and `off` (limbs come
+blood "Restricted" (18 and over, with ID). Restricted allows violence and heavy blood that look real, never "extreme violence", and the owner and everybody who tests it must be 18 and age-checked too.
+**How lost limbs are rated is written nowhere: name them (and bones and organs) in the questionnaire before promising an age group.** The game has three levels, and the rules are the same in all of them: `real` (cuts, blood, anatomy), `mild` (blood, no insides) and `off` (limbs come
 off like those of a shop window dummy, plain cut faces). Start on Roblox with `off` or `mild`; `real` only as a second game for adults, because one label holds for a whole game.
 
 ## Knives, tracksuits and the rules of Roblox
