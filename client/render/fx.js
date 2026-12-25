@@ -20,13 +20,13 @@ const soundOf = (slot, piece) => STUFF[GEAR[SLOTS[slot]]?.[piece]?.stuff || 'pad
 const STILL = [0, 0, 0];
 
 export class Fx {
-  constructor({ kit, scene, stage, gore = 'red' }) {
+  constructor({ kit, scene, stage, gore = 'real' }) {
     this.stage = stage;
     const box = new Toolbox({ kit, scene, quality: stage?.quality });
     this.box = box;
     this.gore = new Blood({ stage, scene, box, quality: stage?.quality, level: gore });
     box.stains = this.gore.marks;
-    this.trails = new Trails({ box, kit, scene });
+    this.trails = new Trails(box);
     this.tells = new Tells(box);
     this.fog = new Fog({ scene, size: stage?.quality === 'low' ? 128 : 256 });
     /** Where the camera has been knocked to, in metres and radians. The stage adds it to the camera. */
@@ -194,6 +194,7 @@ export class Fx {
     else if (e.k === 'grab') moves.grab(box, e.p);
     else if (e.k === 'stick') moves.stick(box, e.p);
     else if (e.k === 'dry') moves.dry(box, e.p);
+    else if (e.k === 'click' && f) moves.click(box, bangs.tipOf(f));
     else if (e.k === 'splat') moves.splat(box, e.p);
   }
 

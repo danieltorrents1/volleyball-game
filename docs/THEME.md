@@ -40,11 +40,10 @@ emoji, no em dashes, no exclamation marks in instructions.
 | bots | Tourist, Local, Roadman, Final Boss |
 
 Weapons (keys and numbers stay): fists **Bare Hands**, knife **Kitchen Knife**, sword **Samurai Sword**, axe **Fire Axe**, pike **Park Railing**
-(an iron railing with a spear point, pulled out of a fence), bat **Baseball Bat** (aluminium), umbrella **Nan's Brolly** (stays an umbrella:
-it stops bullets when blocking and floats you down), trimmer **Disc Cutter** (a bike thief's petrol saw), pistol **Dodgy Revolver**, shotgun
-**Sawn-Off**, smg **Machine Pistol**, musket **Crossbow** (no smoke, no bang: a twang), rocket **Firework Rocket** (out of a drainpipe), kettle
-**Boiling Kettle**. New, key `machete`: **Zombie Knife**: a big one-handed blade, saw teeth on its back, holes in the blade, a loud green
-handle; geometry butt -0.14, tip 0.56, edge 0.06 to 0.56.
+(an iron railing with a spear point, pulled out of a fence), bat **Baseball Bat** (aluminium), umbrella **Nan's Brolly** (a stick with a point:
+swipes bruise, the point goes in), trimmer **Disc Cutter** (a bike thief's petrol saw), pistol **Dodgy Revolver**, shotgun **Sawn-Off**, smg
+**Machine Pistol**, musket **Crossbow** (no smoke, no bang: a twang), machete **Zombie Knife** (a big one-handed blade, saw teeth on its back,
+holes in the blade, a loud green handle). Only things one could really meet on a London street: no rockets, no gadgets, nothing ridiculous.
 
 Armour (keys and numbers stay): collar **Cut-Proof Snood**, grille **Hockey Mask**, tray **Speed Sign** (a stolen round 20 sign on the chest),
 vest **Stab Vest**, cuirass **Nicked Riot Gear**, mitts **Goalie Gloves**, sleeves **Cut-Proof Sleeves**, wellies **Shin Pads** (football socks over

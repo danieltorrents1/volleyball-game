@@ -2,7 +2,6 @@
 // thrown weapons, the disc cutter's fumes and sparks.
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qMix, qRot } from '../../../shared/math3.js';
-import { Batch, THREE } from '../kit.js';
 import { GOLD, LOOK, RIBBON, STEEL, WHITE, tint } from './looks.js';
 
 const STEP = 0.13; // radians between two joints of a swing: fine enough to look round
@@ -16,8 +15,6 @@ const TRACER = {
   smg: [0.13, 0.95, 0.055],
 };
 const HOT = tint('#ffb52e');
-const INCOMING = tint('#ff4a2a');
-const LINEN = tint('#efeae2');
 const SMEAR = tint('#c9ccd0');
 
 const A = [0, 0, 0];
@@ -25,12 +22,6 @@ const B = [0, 0, 0];
 const P = [0, 0, 0];
 const Q = [0, 0, 0, 1];
 const AXIS = [0, 0, 1];
-const M = new THREE.Matrix4();
-const ROT = new THREE.Quaternion();
-const POS = new THREE.Vector3();
-const ONE = new THREE.Vector3(1, 1, 1);
-const FORWARD = new THREE.Vector3(0, 0, 1);
-const AIM = new THREE.Vector3();
 
 const local = (z, y, p, q, out) => {
   out[0] = 0;
@@ -44,7 +35,7 @@ const local = (z, y, p, q, out) => {
 };
 
 export class Trails {
-  constructor({ box, kit, scene }) {
+  constructor(box) {
     this.box = box;
     this.hands = new Map(); // fighter id -> where the weapon was last frame
     this.flying = new Map(); // item id -> the same for thrown weapons
@@ -157,29 +148,22 @@ export class Trails {
 
   #shots(view) {
     const { box } = this;
-    const me = view.me >= 0 ? view.fighters.find((f) => f.id === view.me && f.alive) : null;
     for (const s of view.shots) {
       const w = WEAPON_LIST[s.w];
       const [head, long, wide] = TRACER[w.key] || TRACER.pistol;
       const [x, y, z] = s.p;
       const [dx, dy, dz] = s.d;
-      const threat = me ? aimedAt(me, s) : 0;
-      const color = threat ? INCOMING.screen : HOT.screen;
       const length = Math.min(long, 0.1 + s.v * s.age * 0.9);
       if (w.key === 'musket') {
         // A crossbow bolt: no light of its own, only itself and a thin line through the air.
         const long = Math.min(BOLT, 0.16 + s.v * s.age);
         box.sprites.add(LOOK.quarrel, x - dx * long * 0.4, y - dy * long * 0.4, z - dz * long * 0.4, 0, 0, 0, 1, WHITE.screen).aim(dx, dy, dz).shape(0.15, long, 1);
-        box.ribbons.feed(SHOT + s.id, RIBBON.musket, x - dx * long, y - dy * long, z - dz * long, x - dx * long, y - dy * long, z - dz * long, threat ? INCOMING.screen : WHITE.screen, 1);
+        box.ribbons.feed(SHOT + s.id, RIBBON.musket, x - dx * long, y - dy * long, z - dz * long, x - dx * long, y - dy * long, z - dz * long, WHITE.screen, 1);
       } else {
-        box.sprites.add(LOOK.tracer, x - dx * length * 0.5, y - dy * length * 0.5, z - dz * length * 0.5, 0, 0, 0, 1, color).aim(dx, dy, dz).shape(wide * 1.7, length, 0.95);
+        box.sprites.add(LOOK.tracer, x - dx * length * 0.5, y - dy * length * 0.5, z - dz * length * 0.5, 0, 0, 0, 1, HOT.screen).aim(dx, dy, dz).shape(wide * 1.7, length, 0.95);
         box.sprites.add(LOOK.tracer, x - dx * length * 0.3, y - dy * length * 0.3, z - dz * length * 0.3, 0, 0, 0, 1, WHITE.screen).aim(dx, dy, dz).shape(wide * 0.8, length * 0.6, 1);
-        box.sprites.add(LOOK.slug, x, y, z, 0, 0, 0, 1, color).shape(head * 2.4, head * 2.4, 0.9);
+        box.sprites.add(LOOK.slug, x, y, z, 0, 0, 0, 1, HOT.screen).shape(head * 2.4, head * 2.4, 0.9);
         box.sprites.add(LOOK.slug, x, y, z, 0, 0, 0, 1, WHITE.screen).shape(head, head, 1);
-      }
-      if (threat && w.key !== 'smg' && w.key !== 'shotgun') {
-        const size = 0.3 + Math.min(0.5, threat * 0.9);
-        box.sprites.add(LOOK.warning, x, y, z, 0, 0, 0, 1).shape(size, size, 0.85);
       }
     }
   }
@@ -212,14 +196,3 @@ export class Trails {
 
 const OFF_DISC = [0, 0.8, 0.5]; // which way a disc cutter throws its sparks
 const BOLT = 0.62; // metres
-const TURN = new THREE.Quaternion();
-
-/** How far away (in seconds) a shot is from the fighter it is going to hit or nearly hit, or 0 if it will miss. */
-function aimedAt(f, s) {
-  const x = f.pos[3] - s.p[0];
-  const y = f.pos[4] - s.p[1];
-  const z = f.pos[5] - s.p[2];
-  const along = x * s.d[0] + y * s.d[1] + z * s.d[2];
-  if (along < 0.3) return 0;
-  return x * x + y * y + z * z - along * along < 0.8 ? along / s.v : 0;
-}

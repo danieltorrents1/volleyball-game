@@ -37,6 +37,7 @@ const cradle = (y, z, r) => slot([0, y, z], r, [0, 0, 1], [-0.94, -0.34, 0], [8 
 export const GRIPS = {
   fists: [null, null],
   knife: [haft(-0.042, 0.018), null],
+  machete: [haft(-0.045, 0.02), null],
   sword: [haft(0, 0.0195), second(-0.127, 0.0195, [0.025, 0.02])],
   axe: [haft(0, 0.023, 0.6), second(-0.3, 0.023, [0.05, 0.5])],
   pike: [haft(0, 0.026, 0.8), second(0.42, 0.026, [0.46, 0.25])],

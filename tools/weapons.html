@@ -8,7 +8,7 @@
 // A close look at the weapons, their moving parts and their icons. Everything is set in the address:
 //   ?k=sword            one weapon from six sides       ?k=all  the whole rack, all at one scale
 //   &f={"ammo":0}       state of the fighter holding it: guard, charge, running, ammo, fuel, vel...
-//   &item={"fuse":0.5}  state of a loose one: fuse, flying, stuck, near (instead of f)
+//   &item={"near":true}  state of a loose one: flying, stuck, near (instead of f)
 //   &at=0.4             seconds of animation to run first, from a fresh weapon held at ease
 //   &bg=%23223          background    &zoom=1.5    &from=-0.3,0.2,1  one view only, from this direction
 //   ?icons=96           every icon, drawn at that many pixels, then shown at several sizes on light and dark
@@ -17,13 +17,11 @@
 //                       +z to the tip, colours on the vertices, one node for each moving part, hung at its pivot
 import { Stage } from '../client/render/stage.js';
 import { THREE } from '../client/render/kit.js';
-import { WEAPONS as REAL, WEAPON_LIST } from '../shared/weapons.js';
+import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
 import { animateWeapon, weaponIcons, weaponMesh } from '../client/render/weapons.js';
 import { mockView } from './mock.js';
 
-// A model may be here before its numbers are.
-const WEAPONS = { machete: { key: 'machete', butt: -0.14, tip: 0.56, edge: [0.06, 0.56] }, ...REAL };
-const RACK = ['machete', ...WEAPON_LIST.slice(1).map((w) => w.key).filter((k) => k !== 'machete')].map((k) => WEAPONS[k]);
+const RACK = WEAPON_LIST.slice(1);
 const q = new URLSearchParams(location.search);
 await Promise.all(['700 20px Cabin', '700 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
 const canvas = document.getElementById('c');
@@ -69,14 +67,13 @@ if (key === 'all') {
   const w = WEAPONS[key];
   place(key, 0, 0);
   const mid = (w.tip + w.butt) / 2;
-  const low = key === 'kettle' ? -0.1 : 0; // the hand is at its handle
   const l = Math.max(0.4, w.tip - w.butt);
   const fov = (l * 11.5) / zoom;
   const far = 9.5;
-  const look = [0, low, mid];
+  const look = [0, 0, mid];
   const from = (x, y, z) => {
     const s = far / Math.hypot(x, y, z);
-    return [x * s, low + y * s, mid + z * s];
+    return [x * s, y * s, mid + z * s];
   };
   const only = q.get('from')?.split(',').map(Number);
   if (only) looks.push([0, 0, 1, 1, from(...only), look, fov]);
@@ -157,11 +154,10 @@ if (q.get('export')) {
 }
 
 const fighter = { ammo: WEAPONS[key]?.ammo || 0, fuel: 1, guard: 0, charge: 0, running: false, strike: false, vel: [0, 0, 0], me: false, hand: 1 };
-const item = q.get('item') ? { id: 0, w: WEAPONS[key]?.id, p: [0, 0, 0], q: [0, 0, 0, 1], flying: false, stuck: false, fuse: 0, near: false, ...JSON.parse(q.get('item')) } : null;
+const item = q.get('item') ? { id: 0, w: WEAPONS[key]?.id, p: [0, 0, 0], q: [0, 0, 0, 1], flying: false, stuck: false, near: false, ...JSON.parse(q.get('item')) } : null;
 const step = (dt) => {
   view.time += dt;
   view.dt = dt;
-  if (item?.fuse) item.fuse = Math.max(0.01, item.fuse - dt);
   for (const [o, k] of objs) {
     if (key === 'all') fighter.ammo = WEAPONS[k].ammo || 0;
     animateWeapon(o, item ? { key: k, held: false, item, view } : { key: k, held: true, f: fighter, view });
@@ -185,7 +181,6 @@ const render = () => {
 step(1 / 60);
 if (q.get('f')) Object.assign(fighter, JSON.parse(q.get('f')));
 const at = +(q.get('at') || 0);
-if (item && item.fuse) item.fuse += at;
 for (let t = 0; t < at; t += 1 / 60) step(1 / 60);
 if (q.get('icons')) {
   const px = +q.get('icons');

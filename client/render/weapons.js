@@ -4,7 +4,6 @@
 // an animated weapon costs no more draw calls than a plain one. All copies of a weapon share their geometry; each
 // copy only has its own bones, which is what lets two fighters hold the same weapon in different states.
 import { Batch, INK, THREE } from './kit.js';
-import { WEAPONS } from '../../shared/weapons.js';
 import { TAU, clamp } from '../../shared/constants.js';
 
 // ------------------------------------------------------------------------------------------------
@@ -695,14 +694,8 @@ const MODELS = {
         b.pipe([[s * NOCK.x, NOCK.y, NOCK.z], [0, NOCK.y, NOCK.nut]], 0.0052, '#fbf7ee', { seg: 1, sides: 4, bone: s > 0 ? 1 : 2, glow: 0.3 });
       }
       drawBolt(b, { p: [0, NOCK.y + 0.004, NOCK.nut], bone: 3 });
-      // A foot stirrup, and because bolts run out, a kitchen knife on the end.
+      // The stirrup: a foot goes in there to draw the string.
       b.pipe([[0.03, -0.006, 0.735], [0.044, -0.006, 0.77], [0.02, -0.006, 0.795], [-0.02, -0.006, 0.795], [-0.044, -0.006, 0.77], [-0.03, -0.006, 0.735]], 0.006, DULL, { seg: 10, sides: 5, to: STEEL });
-      const blade = [[0.7, 0.0, -0.034, -0.036], [0.84, 0.0, -0.034, -0.038], [0.9, -0.002, -0.026, -0.03], [0.95, -0.008, -0.0095, -0.01]];
-      loft(b, blade.map(([z, top, low, edge], i) => {
-        const t = i === 3 ? 0.0004 : 0.0075;
-        return [[t, top, z], [-t, top, z], [-t * 0.9, low + 0.009, z], [0, edge, z], [t * 0.9, low + 0.009, z]];
-      }), STEEL, { crease: 0.2, tone: (i, j) => (j === 2 || j === 3 ? ['#ffffff', 0.3] : j === 0 ? DULL : BRIGHT) });
-      for (const [z, tilt] of [[0.7, 0.1], [0.745, -0.12]]) b.box(0.046, 0.054, 0.028, '#bcbfc4', { p: [0, -0.006, z], r: [tilt, 0, 0], bevel: 0.008, to: '#eef1f6' });
     },
   },
 };
@@ -873,7 +866,6 @@ const RECOIL = { pistol: [0.03, 0.2, 0.22], shotgun: [0.07, 0.16, 0.34], smg: [0
 
 const ease = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : 1 - (1 - k) ** 3);
 const show = (bone, yes) => bone.scale.setScalar(yes ? 1 : GONE);
-const wrap = (a) => a - Math.floor(a);
 const smoothstep = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 const MOVES = {

@@ -36,8 +36,8 @@ const flying = (w, t, t0, from, d, n = 0) => {
   const gun = WEAPONS[w];
   const age = t - t0;
   if (age < 0 || age > gun.life) return null;
-  const run = gun.speed * age + ((gun.accel || 0) * age * age) / 2;
-  return { id: 50 + n, w: gun.id, p: [from[0] + d[0] * run, from[1] + d[1] * run, from[2] + d[2] * run], d, v: gun.speed + (gun.accel || 0) * age, age };
+  const run = gun.speed * age;
+  return { id: 50 + n, w: gun.id, p: [from[0] + d[0] * run, from[1] + d[1] * run, from[2] + d[2] * run], d, v: gun.speed, age };
 };
 
 /**
@@ -75,21 +75,7 @@ export const SCENES = {
   musket: { f: () => [me('aim', { w: 'musket' }), foe('ready', { p: [5, 0, -0.6] })], ev: [shot('musket', 0.1)], shots: (t) => [flying('musket', t, 0.1, [0.2, 1.45, 0.05], [0.995, -0.02, -0.08])], length: 1.6 },
   incoming: { f: () => [me('guard'), foe('aim', { w: 'pistol', p: [5, 0, -1] })], ev: [], shots: (t) => [flying('pistol', t, 0.05, [4.2, 1.45, -0.9], [-0.985, -0.02, 0.17])] },
   incomingball: { f: () => [me('guard'), foe('aim', { w: 'musket', p: [6, 0, -1] })], ev: [], shots: (t) => [flying('musket', t, 0.05, [5, 1.45, -0.9], [-0.985, -0.02, 0.15])] },
-  rocket: {
-    f: () => [me('aim', { w: 'rocket' }), foe('ready', { p: [6, 0, -1.4], yaw: -1.4 })],
-    ev: [shot('rocket', 0.1), [0.5, { k: 'boom', p: [5.6, 1, -1.3], r: 2.6, w: id('rocket') }]],
-    shots: (t) => (t < 0.5 ? [flying('rocket', t, 0.1, [0.1, 1.45, 0], [0.97, -0.06, -0.21])] : []),
-    length: 2.4,
-  },
-  incomingrocket: { f: () => [me('guard'), foe('aim', { w: 'rocket', p: [7, 0, -1] })], ev: [], shots: (t) => [flying('rocket', t, 0.05, [6, 1.5, -0.9], [-0.985, -0.03, 0.13])], length: 1.2 },
-  boom: { f: () => [me('ready'), foe('ready', { p: [3.4, 0, -0.6] })], ev: [[0.1, { k: 'boom', p: [3, 0.6, -0.5], r: 2.6, w: id('rocket') }]], length: 2 },
-  boomfar: { f: () => [me('ready'), foe('ready', { p: [7, 0, -2] })], ev: [[0.1, { k: 'boom', p: [7, 0.3, -2], r: 2.6, w: id('rocket') }]], length: 2 },
-  kettle: {
-    f: () => [me('ready'), foe('ready', { p: [4.4, 0, -1] })],
-    items: (t) => (t < 1.9 ? [{ id: 9, w: id('kettle'), p: [3.4, 0.14, -0.7], q: [0, 0.4, 0, 0.92], flying: false, fuse: 1.9 - t }] : []),
-    ev: [[1.9, { k: 'boom', p: [3.4, 0.2, -0.7], r: 2.9, w: id('kettle') }]],
-    length: 3.6,
-  },
+  click: { f: () => [me('ready'), foe('aim', { w: 'pistol', p: [3, 0, -0.6] })], ev: [[0.1, { k: 'click', p: [2.6, 1.4, -0.5], f: 2, w: id('pistol') }]], length: 1 },
   sparks: { f: () => [me('ready'), foe('ready')], ev: [[0.1, { k: 'spark', p: [0.2, 0, 0.5], n: [0, 1, 0], w: 8, kind: 'shot' }], [0.3, { k: 'spark', p: [0.9, 0, 0.9], n: [0, 1, 0], w: 2, kind: 'blade' }], [0.5, { k: 'spark', p: [-0.3, 0, -0.5], n: [0, 1, 0], w: 5, kind: 'blunt' }]] },
   throw: {
     f: () => [me('throw', { w: 'fists' }), foe('ready', { p: [4.6, 0, -0.7] })],
@@ -97,7 +83,7 @@ export const SCENES = {
     items: (t) => {
       const s = Math.min(Math.max(0, t - 0.05), 0.37);
       const a = s * WEAPONS.axe.throw.spin;
-      return [{ id: 7, w: id('axe'), p: [-0.5 + s * 13.8, 1.6 - s, -s * 1.9], q: qYX(Math.PI / 2, a), flying: t > 0.05 && t < 0.42, fuse: 0 }];
+      return [{ id: 7, w: id('axe'), p: [-0.5 + s * 13.8, 1.6 - s, -s * 1.9], q: qYX(Math.PI / 2, a), flying: t > 0.05 && t < 0.42 }];
     },
   },
 
@@ -140,7 +126,7 @@ export const SCENES = {
   bolt: { f: () => [me('aim', { w: 'musket' }), foe('ready', { p: [1.2, 0, -1.4] })], ev: [shot('musket', 0.05), [0.1, { k: 'spark', p: [1.2, 0, 0.6], n: [0, 1, 0], w: id('musket'), kind: 'shot' }]], length: 3 },
 };
 
-/** Three explosions, two limbs off and four guns going at once. */
+/** Two limbs off and four guns going at once. */
 export const WORST = {
   f: (t) => [
     strike(t % 0.5, { heavy: true, p: [-1.1, 0, 0] }),
@@ -156,9 +142,6 @@ export const WORST = {
     [0.1, hit('cut', 60, { h: 1 })],
     [0.1, sever(0, [1.1, 1.54, 0])],
     [0.1, sever(3, [1.1, 1.43, -0.23])],
-    [0.1, { k: 'boom', p: [2, 0.4, -1], r: 2.6, w: id('rocket') }],
-    [0.12, { k: 'boom', p: [-1, 0.4, 2], r: 2.9, w: id('kettle') }],
-    [0.14, { k: 'boom', p: [0, 0.4, -3], r: 2.6, w: id('rocket') }],
     ...Array.from({ length: 14 }, (_, i) => [0.05 + i * 0.085, { k: 'shot', p: [-1.4, 1.4, -2], d: [0.93, 0, 0.36], f: 3, w: id('smg') }]),
     ...Array.from({ length: 14 }, (_, i) => [0.08 + i * 0.085, { k: 'shot', p: [2.5, 1.4, 1.8], d: [-0.9, 0, -0.42], f: 4, w: id('smg') }]),
     ...Array.from({ length: 14 }, (_, i) => [0.12 + i * 0.085, { k: 'spark', p: [i * 0.2 - 1, 0, 1], n: [0, 1, 0], w: id('smg'), kind: 'shot' }]),
@@ -166,10 +149,9 @@ export const WORST = {
     [0.2, { k: 'shot', p: [2.9, 1.4, -2.3], d: [-0.84, 0, 0.54], f: 5, w: id('shotgun') }],
     ...Array.from({ length: 10 }, () => [0.22, { k: 'spark', p: [1, 0, -1], n: [0, 1, 0], w: id('shotgun'), kind: 'shot' }]),
   ],
-  shots: (t) => Array.from({ length: 16 }, (_, i) => flying(i % 5 ? 'smg' : 'rocket', (t + i * 0.05) % 0.6, 0, [-2, 1.4, i * 0.2 - 2], [0.95, 0, 0.3], i)),
+  shots: (t) => Array.from({ length: 16 }, (_, i) => flying(i % 5 ? 'smg' : 'musket', (t + i * 0.05) % 0.6, 0, [-2, 1.4, i * 0.2 - 2], [0.95, 0, 0.3], i)),
   items: (t) => [
-    { id: 7, w: id('axe'), p: [t * 3, 1.6, 0.5], q: qYX(Math.PI / 2, t * 11), flying: true, fuse: 0 },
-    { id: 8, w: id('kettle'), p: [2, 0.14, 1], q: [0, 0, 0, 1], flying: false, fuse: 0.9 },
+    { id: 7, w: id('axe'), p: [t * 3, 1.6, 0.5], q: qYX(Math.PI / 2, t * 11), flying: true },
   ],
   length: 2,
 };

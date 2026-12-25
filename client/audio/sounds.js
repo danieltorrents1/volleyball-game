@@ -746,6 +746,17 @@ Object.assign(SOUNDS, {
       s.noise({ at: 0.012, f: [[0, 5200], [0.16, 1500]], q: 2.2, env: [[0, 0.1], [0.015, 1], [0.17, 0.004]], g: 0.45 }); // off it goes
     },
   },
+  // The hammer goes back: the last moment to step aside. Two hard clicks, and a little spring in the second.
+  'gun.click': {
+    n: 1, len: 0.2, db: -14,
+    make(s) {
+      slap(s, { type: 'highpass', f: 2600, d: 0.003, g: 0.9 });
+      s.ring(2900, STEEL.slice(0, 4), { d: 0.018, g: 0.55 });
+      slap(s, { at: 0.052, f: 1700, d: 0.008, g: 1 });
+      s.ring(1980, STEEL.slice(0, 5), { at: 0.052, d: 0.05, g: 0.8 });
+      thump(s, { at: 0.052, from: 420, to: 190, fall: 0.02, d: 0.05, g: 0.35 });
+    },
+  },
   dry: {
     n: 1, len: 0.12, db: -23,
     make(s) {

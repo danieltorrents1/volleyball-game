@@ -4,7 +4,6 @@ import { CHIP, DROP, FED, GOLD, LIME, LOOK, PAPER, BANDAGE, PLAYER, SOOT, STEEL,
 const UP = [0, 1, 0];
 const D = [0, 0, 0];
 const P = [0, 0, 0];
-const MINT = tint('#a8ffd0');
 const FOAM = tint('#f4fcff');
 const LETTUCE = tint('#7ccf3f');
 const PLUM = tint('#cfc6d6');
@@ -207,6 +206,11 @@ export function whoosh() {} // a blow that misses only moves air: the smear of t
 /** The wind-up is full: the light catches the steel once. */
 export function charged(box, p) {
   box.sprites.add(LOOK.shimmer, p[0], p[1], p[2], 0, 0, 0, 1, WHITE.screen).shape(0.3, 0.3, 0.8);
+}
+
+/** A gun is about to go off: the light catches the end of the barrel. Seen together with the click, it is the moment to step aside. */
+export function click(box, p) {
+  box.sprites.add(LOOK.shimmer, p[0], p[1], p[2], 0, 0, 0, 1, WHITE.screen).shape(0.22, 0.22, 0.9);
 }
 
 export function dry(box, p) {

@@ -122,6 +122,12 @@ export const WEAPON_LIST = [
     ammo: 2, cool: 1.6, raise: 0.3, sure: 0.3, dmg: 56, speed: 70, life: 0.8, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.6, muzzle: [0.96, 0.02],
     knock: 4.5, cut: 1.5, throw: { dmg: 26, speed: 13, spin: 8, stick: false },
   },
+  {
+    key: 'machete', name: 'Zombie Knife', kind: 'blade', sharp: true,
+    butt: -0.14, tip: 0.56, mass: 0.6, grip2: null, reach: [0.6, 1.8], guard: 1.2,
+    edge: [0.06, 0.56], w: 0.05, dmg: 24, stab: 21, hew: 0.85, heavy: 3.6, windup: 0.33, strike: 0.22, recover: 0.29,
+    knock: 1.6, lunge: 0.5, cut: 1.1, puff: 15, throw: { dmg: 58, speed: 17, spin: 15, stick: true },
+  },
 ];
 
 /** How far the end of a weapon is from the main hand when a swing lands. */
@@ -169,13 +175,13 @@ export const ARMOURY = {
   all: {
     name: 'Everything',
     start: 'knife',
-    side: ['sword', 'pistol', 'bat', 'umbrella', 'smg', 'pike'],
+    side: ['sword', 'machete', 'bat', 'pistol', 'umbrella', 'smg', 'pike'],
     power: ['axe', 'shotgun', 'trimmer', 'musket'],
   },
   blades: {
     name: 'Blades only',
     start: 'sword',
-    side: ['knife', 'umbrella', 'pike', 'bat', 'sword'],
+    side: ['machete', 'umbrella', 'pike', 'bat', 'sword'],
     power: ['axe', 'trimmer', 'pike'],
   },
   guns: {

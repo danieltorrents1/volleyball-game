@@ -1,6 +1,6 @@
 // Mind the Gap: Charging Cross station, N1. Two platforms under one tiled vault, a pit between them, and a train
 // that does not stop.
-import { Batch, INK, THREE, blend, shade } from '../kit.js';
+import { Batch, INK, THREE, shade } from '../kit.js';
 import { smooth } from '../../../shared/constants.js';
 import { nextTrain } from '../../../shared/maps.js';
 import { Boards } from './tube-board.js';

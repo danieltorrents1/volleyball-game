@@ -1,6 +1,6 @@
 // The West End going past: six lengths of street that take turns to come round again. Each is one mesh, so the whole
 // city costs a couple of dozen draw calls and moving it costs six additions.
-import { Batch, INK, THREE, blend, seeded, shade } from '../kit.js';
+import { Batch, INK, THREE, seeded, shade } from '../kit.js';
 import { Halos, face } from './tube-tools.js';
 
 export const ROAD = -4.2; // height of the tarmac: the buses' roofs are at 0

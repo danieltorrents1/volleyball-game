@@ -12,7 +12,6 @@ const YELLOW = '#e1bb58';
 const PINK = '#dc729f';
 const MINT = '#51c7a5';
 const NARROW = '"Archivo Narrow", "Arial Narrow", sans-serif';
-const CABIN = 'Cabin, "Trebuchet MS", sans-serif';
 
 // ------------------------------------------------------------------------------------------------
 // Brushes

@@ -144,7 +144,7 @@ window.bench = (s) => {
       players: room.players.map((p) => ({ id: p.id, blood: 100 - p.id * 11, alive: p.alive })),
       target: { name: NAMES[2], color: 1, blood: 60, puff: 22, guardless: !!s.hurt, doll: s.hurt ? [2, 0, 1, 0, 1, 2, 0] : [0, 0, 1, 0, 0, 0, 0], gush: s.hurt ? 1 : 0, bottle: 2.5, nerve: 0, kit: [1, 0, 0, 2] },
     });
-    for (let i = 0; i < +(s.feed ?? 3); i++) ui.feed({ killer: i === 1 ? null : { name: NAMES[2 + i], color: 2 + i }, victim: { name: NAMES[4 + i], color: 4 + i }, icon: ['sword', 'fog', 'rocket', 'thames'][i], head: i === 2, how: ['Bled out: throat', undefined, 'Heart'][i] });
+    for (let i = 0; i < +(s.feed ?? 3); i++) ui.feed({ killer: i === 1 ? null : { name: NAMES[2 + i], color: 2 + i }, victim: { name: NAMES[4 + i], color: 4 + i }, icon: ['sword', 'fog', 'shotgun', 'thames'][i], head: i === 2, how: ['Bled out: throat', undefined, 'Heart'][i] });
   }
   if (s.banner) ui.banner(...((b) => [b[0], { sub: b[1], ms: 60000, tone: s.small ? 'small' : 'big', color: 2 }])(s.banner.split('|')));
   if (s.chart) ui.chart([

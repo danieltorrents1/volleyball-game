@@ -6,7 +6,7 @@ import { MAPS, Ground, padDelivery, padNext } from '../shared/maps.js';
 import { FOREARM, SHIN, THIGH, UPPER_ARM, fk, limb, onPart } from '../shared/rig.js';
 import { add, dist, mad, norm, qMul, qRot, qX, qY, qYZ, qZ, qZY, sub, yawDir } from '../shared/math3.js';
 import {
-  blendHold, elbowPole, freeHand, guardHold, gunHold, limitHold, makeFrame, makeHold, readyHold, slashHold, stabHold, throwHold, trunk,
+  elbowPole, freeHand, guardHold, gunHold, limitHold, makeFrame, makeHold, readyHold, slashHold, stabHold, throwHold, trunk,
 } from '../shared/pose.js';
 
 const put = (arr, i, v) => arr.set(v, i * v.length);

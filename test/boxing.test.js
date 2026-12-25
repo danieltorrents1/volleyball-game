@@ -1,10 +1,10 @@
 // Bare hands: five punches, two fists, a guard, and a head that does not stay where it was.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BTN, DT, PART } from '../shared/constants.js';
+import { BTN, PART } from '../shared/constants.js';
 import { BOX } from '../shared/fighter.js';
 import { BOTTLE } from '../shared/injury.js';
-import { SIDE, block, dodge, duel, press, release, walk } from './duel.js';
+import { SIDE, block, duel, press, release } from './duel.js';
 
 const START = 0.6;
 const LINE = {

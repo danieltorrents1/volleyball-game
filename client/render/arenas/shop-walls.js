@@ -10,7 +10,6 @@ const TILED = 2.56; // top of the tiles
 const BAND = 1.28; // middle of the proud stripe
 const TOP = 3.6;
 const HALF_PI = Math.PI / 2;
-const NIGHT = ['#22242e', '#424757'];
 
 /** Where each wall stands, and the outward normal the camera test needs. */
 export const WALLS = {

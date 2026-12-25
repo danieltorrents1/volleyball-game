@@ -1,7 +1,7 @@
 # London Simulator
 
 A 3D ragdoll fighting game for phones on the same Wi-Fi or hotspot. Tracksuits, puffer jackets, estates, and whatever was
-lying about: kitchen knives, a samurai sword, Nan's brolly, a firework in a drainpipe. Two to eight players, bots included.
+lying about: kitchen knives, a samurai sword, a fire axe, Nan's brolly. Two to eight players, bots included.
 Limbs come off. Nothing is left to luck.
 
 ![Fight on the estate](docs/fight.jpg)

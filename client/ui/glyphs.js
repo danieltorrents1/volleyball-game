@@ -159,6 +159,7 @@ const pictures = {
   duck: () => `${side(34, 62, 'M30 78L22 94L38 98L30 108')}${cut('M8 34H60')}${side(86, 34, 'M86 50V68L78 82M86 68L98 80')}${cut('M64 100H112')}`,
   butt: () => `${head(38, 52, '#8f98a6', 1)}${head(84, 58, '#5d6675', -1)}${star(61, 30)}`,
   kick: () => `${side(22, 44, 'M36 50L56 56L82 52M56 58L80 62')}${side(98, 38, 'M98 54V78L88 106M98 78L108 104', '#5d6675')}${star(82, 57)}`,
+  gun: () => `${side(92, 34, 'M92 50V72L80 102M92 72L106 100')}<path d="M6 50h32v9H22l-3 17H8l3-17H6z" fill="#5d6675" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/><path d="M46 54h20M46 54h2" stroke="#d8232a" stroke-width="4" stroke-dasharray="6 5"/><path d="M66 88H48M48 88l8-7M48 88l8 7" fill="none" stroke="#d8232a" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   bend: () => `${side(34, 50, 'M44 56L68 50L72 78L64 104M50 58L44 88')}<path d="M26 100L58 94" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="M26 100L58 94" stroke="#dfe6e8" stroke-width="4" stroke-linecap="round"/><path d="M98 22L74 42M74 42l12-1M74 42l3-12" fill="none" stroke="#d8232a" stroke-width="4.5" stroke-linecap="round"/>`,
   mercy: () => `${side(24, 84, 'M38 90L66 94L90 92L108 98')}${side(74, 22, 'M74 38L72 62L62 84M72 62L82 84M74 44L52 56', '#5d6675')}`,
   weave: () => `${side(60, 34, 'M60 52V74L50 104M60 74L70 104')}<path d="M36 34H18M18 34l8-7M18 34l8 7M84 34h18M102 34l-8-7M102 34l-8 7" fill="none" stroke="#d8232a" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,

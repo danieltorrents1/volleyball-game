@@ -3,7 +3,7 @@ import { BOX, BUTT, COUNTER, DUCK, GUARD, KICK, PUFF, SHAVE, STEP, STOOP } from 
 import { GEAR, KITS, SLOTS, STUFF, WEIGHT } from '../../shared/gear.js';
 import { AID, BOTTLE } from '../../shared/injury.js';
 import { LIFE } from '../../shared/life.js';
-import { PUNCHES } from '../../shared/weapons.js';
+import { PUNCHES, WEAPONS } from '../../shared/weapons.js';
 import { BodyChart } from './anatomy.js';
 import { WORST } from './anatomy-words.js';
 import { stops } from './armour.js';
@@ -64,6 +64,7 @@ const TRICKS = (b) => [
   ['counter', 'Counter-cut', `Slash quickly at most ${COUNTER.window} s before their blow lands, towards the side it comes from. Theirs is knocked aside, yours carries on.`],
   ['shave', 'Close shave', `Dodge late, so that the blow only just misses. For ${SHAVE.lasts} s your answer comes quicker.`],
   ['duck', 'Duck and hop', `Standing still, tap ${b.dodge} to duck high cuts for ${DUCK.time} s. Hold it to hop over low ones.`],
+  ['gun', 'Guns', `Nothing you hold stops a bullet. The gun comes up, then it clicks: from there to the shot, ${WEAPONS.pistol.sure} s, it points where it points. ${b.dodge} sideways at the click and it misses. Too early, and it follows you.`],
   ['bend', 'Bend down', `A weapon on the ground: ${b.grab} bends you down, ${s2(STOOP.down)} there and ${s2(STOOP.up)} back up. You cannot guard, and a blow in the back counts ${STOOP.back === 2 ? 'double' : `${STOOP.back} times`}. Make room first. Theirs lies there? Wait for it.`],
   ['butt', 'Headbutt', `${b.grab} when you are nose to nose, about ${m1(BUTT.range)}. Beats any guard, but takes ${BUTT.windup} s: step back if you see it coming.`],
   ['kick', 'Dropkick', `Walk at them and hold ${b.dodge}, from within ${m1(KICK.range)}. It beats a guard. Miss, and you are on the floor.`],

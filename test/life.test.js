@@ -6,7 +6,7 @@ import { MAPS } from '../shared/maps.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { Match, TIMES } from '../shared/match.js';
 import {
-  FIRST, LEARN, LIFE, THINGS, UPGRADES, bestOf, botLife, bury, choose, comeHome, copyOf, due, fitBook, fitLife, gain, isFresh, isKind, letsGo, lose,
+  FIRST, LEARN, LIFE, THINGS, UPGRADES, botLife, bury, choose, comeHome, copyOf, due, fitBook, fitLife, gain, isFresh, isKind, letsGo, lose,
   newBook, newLife, offerOf, owns, perksOf, settle, streetOf, thingsOf, wear, worthOf,
 } from '../shared/life.js';
 import { attack, duel, heavy, tap, walk } from './duel.js';

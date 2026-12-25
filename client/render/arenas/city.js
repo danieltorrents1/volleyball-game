@@ -1,7 +1,7 @@
 // The town in the distance: blocks of flats, offices and brick terraces with people at home in them. All arenas take
 // their background from here. A few painted fronts on one picture, boxes to put them on, one mesh: the haze of the
 // arena (scene.fog) does the rest.
-import { THREE, seeded } from '../kit.js';
+import { seeded } from '../kit.js';
 import { Atlas, Flat } from './estate-flat.js';
 
 const TAU = Math.PI * 2;

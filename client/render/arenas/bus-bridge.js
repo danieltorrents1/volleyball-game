@@ -1,6 +1,6 @@
 // The low bridge. One railway bridge with a board for every lane, let down over the lanes it means to sweep and drawn
 // up out of the way over the others. It is bolted to the street, so it arrives exactly as fast as the houses do.
-import { Batch, INK, THREE, shade } from '../kit.js';
+import { Batch, INK, shade } from '../kit.js';
 import { nextSign, signAt } from '../../../shared/maps.js';
 import { ROAD, SPEED } from './bus-city.js';
 import { Puppet } from './bus-fleet.js';

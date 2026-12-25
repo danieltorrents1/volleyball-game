@@ -1699,14 +1699,16 @@ export class Fighter {
   }
 
   // The hammer is back and the finger is on the trigger: from here on the line stays where it is. Somebody who is moving
-  // is led, as if they went on like that. Whoever steps aside now is not where the bullet goes.
+  // is led, as if they went on like that; a quick step only as far as it still goes, so that stepping too soon does not
+  // help. Whoever steps aside now is not where the bullet goes.
   #click(act) {
     const foe = this.target;
     act.sure = true;
     if (foe && act.aimed >= 0) {
       const t = this.w.sure + Math.min(0.4, dist(this.wp, act.a) / this.w.speed);
-      act.a[0] += foe.vel[0] * t;
-      act.a[2] += foe.vel[2] * t;
+      const on = foe.step ? Math.min(t, STEP.time - foe.step.t) : t;
+      act.a[0] += foe.vel[0] * on;
+      act.a[2] += foe.vel[2] * on;
       if (!foe.grounded) act.a[1] += foe.vel[1] * t - 9 * t * t;
     }
     this.sim.emit({ k: 'click', p: [...this.wp], f: this.id, w: this.w.id });
@@ -2216,7 +2218,8 @@ export class Fighter {
     } else if (act.kind === 'gun') {
       norm(sub(act.a, S, V6), V6, fr.f);
       gunHold(w, fr, V6, this.kick, side || 1, HOLD_A);
-      if (act.phase !== 'recover' && act.t < act.T.windup) blendHold(act.from, HOLD_A, smooth(act.t / act.T.windup), hold);
+      const raise = act.T.windup - (act.phase === 'aim' ? 0 : w.sure); // levelled by then, and quite still from the click to the shot
+      if (act.phase !== 'recover' && act.t < raise) blendHold(act.from, HOLD_A, smooth(act.t / raise), hold);
       else copyHold(HOLD_A, hold);
       omega = 44;
     } else if (act.kind === 'saw') {

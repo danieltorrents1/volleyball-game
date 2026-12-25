@@ -3,7 +3,7 @@
 // the sparks, threads, dust and blood it throws, and felt in the camera.
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qRot } from '../../../shared/math3.js';
-import { BONE, BRASS, CARTRIDGE, CHIP, DROP, FIREWORKS, GOLD, HAIR, LOOK, PAPER, SOOT, STEEL, TIN, WATER, WHITE } from './looks.js';
+import { BONE, BRASS, CARTRIDGE, CHIP, HAIR, LOOK, PAPER, SOOT, STEEL, TIN } from './looks.js';
 import { look } from './sprites.js';
 
 const UP = [0, 1, 0];
@@ -14,8 +14,6 @@ const HOT = [1, 0.72, 0.36];
 /** Burning flakes of steel: a hair wide, long only because they are fast. */
 const SPARK = look({ pic: 'streak', way: 'along', life: [0.14, 0.55], size: [0.018, 0.008], long: [0.02, 0.01], stretch: 0.028, fall: 13, drag: 2.4, fade: 0.5, heat: 0.7, lift: 0.1, color: HOT });
 const FLECK = look({ pic: 'streak', way: 'along', life: [0.1, 0.26], size: [0.02, 0.008], long: [0.016, 0.008], stretch: 0.02, fall: 13, drag: 4, fade: 0.5, heat: 0.5, lift: 0.1, color: [1, 0.55, 0.22] });
-/** Burning stars of a firework, falling and dying. */
-const EMBER = look({ pic: 'speck', life: [0.6, 1.3], size: [0.15, 0.05], fall: 5, drag: 4.8, fade: 0.4, heat: 0.7, twinkle: 7, lift: 0.2 });
 /** Burning powder at the muzzle, for three or four frames: narrow from a barrel, wide from a sawn-off one. */
 const FLAME = look({ pic: 'muzzleA', way: 'along', life: 0.055, size: [0.8, 1], grow: 3, fade: 0.3, lift: 0.4, heat: 0.6, layer: 'front' });
 const WIDE = look({ pic: 'muzzleB', way: 'along', life: 0.07, size: [0.8, 1], grow: 3, fade: 0.3, lift: 0.4, heat: 0.6, layer: 'front' });

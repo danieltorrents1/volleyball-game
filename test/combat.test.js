@@ -139,10 +139,10 @@ test('a bullet goes where the gun pointed when it clicked: a step aside gets out
   assert.ok(Math.abs(click - 0.3 - raise) < 0.03 && Math.abs(shot - click - sure) < 0.03, `click ${click}, shot ${shot}`);
   assert.ok(open.b.blood < 95);
   assert.ok(shoot([[0, block()]]).b.blood === open.b.blood, 'nobody stops a bullet with a sword');
-  const aside = [[click + 0.1, press(BTN.LEAP, { mx: 1 })], [click + 0.16, release(BTN.LEAP)]];
-  assert.equal(shoot(aside).b.blood, 100, 'aside after the click');
-  const early = [[0.32, press(BTN.LEAP, { mx: 1 })], [0.38, release(BTN.LEAP)]];
-  assert.ok(shoot(early).b.blood < 95, 'too soon: the gun comes along');
+  for (const t of [0.02, 0.1, 0.16]) assert.equal(shoot(dodge(click + t, 0, 1)).b.blood, 100, `aside ${t} s after the click`);
+  const aimed = (B) => duel({ a: 'pistol', d: 4, secs: 1.8, A: heavy(0.25, 'chest'), B });
+  assert.ok(aimed(dodge(0.45, 0, 1)).b.blood < 95, 'too soon: the gun comes along');
+  assert.ok(shoot(dodge(shot - 0.03, 0, 1)).b.blood < 95, 'too late');
 });
 
 test('thrown weapons stick, can be blocked, and bare hands can catch them', () => {

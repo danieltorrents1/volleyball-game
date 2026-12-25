@@ -2,11 +2,11 @@
 //
 // North is 12 o'clock (-z), east is 3 (+x). The fight looks nearly level, so from the middle of the dial
 // only the far city shows between the edge and the sky; the streets come into view as you near the drop.
-import { Batch, INK, Sheet, THREE, blend, seeded, shade } from '../kit.js';
+import { Batch, Sheet, THREE, seeded, shade } from '../kit.js';
 import { handAngles } from '../../../shared/maps.js';
 import {
   Halos, acorn, archBridge, band, block, cathedral, crane, farMesh, fixed, flats, inward, mirrorMap, office, pane, patch,
-  powerStation, pyramidTower, ribbon, river, splinter, steeple, terrace, topHeavy, wedge, wheel,
+  powerStation, pyramidTower, ribbon, river, splinter, steeple, topHeavy, wedge, wheel,
 } from './skyline.js';
 
 const TAU = Math.PI * 2;

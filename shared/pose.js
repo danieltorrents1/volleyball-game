@@ -47,6 +47,8 @@ export const CARRY = {
   fists: carry([0.24, -0.12, 0.08], [0.45, -0.15, 0.9], [-0.9, 0, 0.45], 0.2, 0.3, [0.36, -0.08, 0.09]),
   // The blade in front and the free hand behind it, up before chest and neck.
   knife: carry([0.3, -0.05, -0.24], [0.9, -0.2, 0.25], [-0.25, 0, 0.95], -0.11, -0.1, [0.16, -0.14, -0.02]),
+  // Longer and heavier than that: lower, and the point further up.
+  machete: carry([0.29, -0.09, -0.22], [0.85, 0.02, 0.35], [-0.35, 0, 0.92], -0.11, -0.1, [0.17, -0.13, -0.02]),
   // The left fist a hand's breadth in front of the navel, the point at the height of the other one's throat, the right foot in front.
   sword: carry([0.36, -0.2, -0.27], [0.9, 0, 0.42], [-0.42, 0, 0.9], -0.14, -0.08),
   // The head beside our own, the left hand at the foot of the haft.

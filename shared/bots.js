@@ -92,7 +92,7 @@ const DODGE_SHOT = 0.17; // and out of the way of a shot
 const WAY = { back: [0.12, 0.17], into: [0.17, 0.22], across: [0.24, 0.29], duck: [0.12, 0.2], hop: [0.27, 0.32] };
 
 /** How much they want each weapon. */
-const VALUE = { fists: 0, knife: 4, umbrella: 5, bat: 5.5, pistol: 5.5, smg: 6, trimmer: 6, musket: 6.5, shotgun: 7, pike: 7, sword: 7.2, axe: 8 };
+const VALUE = { fists: 0, knife: 4, machete: 5, umbrella: 5, bat: 5.5, pistol: 5.5, smg: 6, trimmer: 6, musket: 6.5, shotgun: 7, pike: 7, sword: 7.2, axe: 8 };
 
 /** Numbers that look random but always come in the same order. */
 class Dice {
@@ -578,8 +578,8 @@ export class Bot {
   #landing(foe, act) {
     if (foe.kicking) return Math.max(0.05, (this.dist - 0.8) / 6.6);
     if (act.kind === 'crouch') return act.T.windup - act.t + Math.max(0.12, (this.dist - 0.8) / 6.6);
-    const at = act.T.strike * (act.kind === 'stab' ? 0.4 : 0.55); // when it touches: a point gets there sooner than an edge
     if (act.kind === 'gun') return act.phase === 'windup' ? Math.max(act.T.windup - act.t, foe.shotCool) + this.dist / foe.w.speed : -1;
+    const at = act.T.strike * (act.kind === 'stab' ? 0.4 : 0.55); // when it touches: a point gets there sooner than an edge
     if (act.phase === 'windup') return act.T.windup - act.t + at;
     if (act.phase === 'strike') return at - act.t;
     return -1;

@@ -32,7 +32,6 @@ const point = (out, name) => [out[AT[name] + 9], out[AT[name] + 10], out[AT[name
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const size = (a) => Math.sqrt(dot(a, a));
-const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / size(a) / size(b)))) * DEG;
 /** v seen from the weapon. */
 function seen(q, v) {
   const [x, y, z, w] = [-q[0], -q[1], -q[2], q[3]];

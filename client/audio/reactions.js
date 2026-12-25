@@ -39,7 +39,7 @@ const GRAB = byWeapon({
 });
 const WOODEN = byWeapon({ umbrella: true, musket: true });
 const EDGED = byWeapon({ knife: true, machete: true, sword: true, axe: true, pike: true });
-const DART = byWeapon({ pike: true, umbrella: true, musket: true }); // thrown point first
+const DART = byWeapon({ pike: true, umbrella: true }); // thrown point first
 
 // What an arena is made of, and the boxes in it that are made of something else (see the tags in maps.js).
 const FABRIC = { estate: 'stone', pub: 'stone', bridge: 'stone', tube: 'stone', ben: 'glass', bus: 'metal' };
@@ -187,6 +187,7 @@ const REACTIONS = {
     if (SHOT[e.w]) s.at(SHOT[e.w], e.p, 0.9, about(1, 0.02), 2);
   },
   dry: (s, e) => s.at('dry', e.p, 1.2, about(1), 1),
+  click: (s, e) => s.at('gun.click', e.p, 1, about(e.w === CROSSBOW ? 0.8 : 1, 0.01), 2.4), // everybody has to hear this one
   spark(s, e, view) {
     const kind = fabric(view, e.p, e.n);
     if (e.kind === 'shot' && e.w === CROSSBOW) s.at('stick.bolt', e.p, 1, about(1, 0.05), 1.5);

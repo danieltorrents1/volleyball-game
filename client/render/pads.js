@@ -9,7 +9,7 @@
 //   lights   rings and marks: flat panels in one small mesh, with the drawing done in the shader
 import { Batch, THREE } from './kit.js';
 import { showpiece } from './weapons.js';
-import { PART, TAU, clamp, smooth } from '../../shared/constants.js';
+import { PART, clamp, smooth } from '../../shared/constants.js';
 import { PADS } from '../../shared/maps.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
 

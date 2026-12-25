@@ -1,6 +1,6 @@
 // Everything with a picture or a word on it in the Underground station: adverts for things nobody should buy,
 // enamel signs, the machine that eats your money and the faces at the train windows.
-import { INK, blend, shade } from '../kit.js';
+import { INK, blend } from '../kit.js';
 import { pill, shape, words } from './tube-tools.js';
 
 const CREAM = '#eee4ce';

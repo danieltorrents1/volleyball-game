@@ -213,7 +213,7 @@ function flagsOf(f) {
   if (act) {
     if (act.phase === 'strike') flags |= FLAG.STRIKE;
     if (act.phase === 'windup' || act.kind === 'cock') flags |= FLAG.WINDUP;
-    if (act.heavy || act.sure) flags |= FLAG.HEAVY; // for a gun: it has clicked, and the line is fixed
+    if (act.heavy) flags |= FLAG.HEAVY;
     if ((act.kind === 'saw' && act.phase === 'strike') || (act.kind === 'gun' && f.w.auto && f.burst > 0)) flags |= FLAG.RUNNING;
   }
   return flags;

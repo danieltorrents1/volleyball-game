@@ -32,14 +32,6 @@ export const BONE = tint('#f6efdc');
 export const BANDAGE = tint('#ffc94d');
 export const LIME = tint('#fbfaf2');
 
-/** Firework colours, three to a burst. */
-export const FIREWORKS = [
-  ['#ff4358', '#ffd23c', '#ff8a1c'],
-  ['#3fa9ff', '#7ff0ff', '#ff5fa2'],
-  ['#62dc42', '#ffd23c', '#3fd9c4'],
-  ['#b36bff', '#ff6fd0', '#ffe066'],
-].map((set) => set.map(on));
-
 /** What each arena is made of: [chips, dust] by the box that was struck, or for everything else. */
 const WOOD = [tint('#a9703c'), tint('#dcc09a')];
 const PLASTER = [tint('#ece0c8'), tint('#f1e8d6')];
@@ -67,7 +59,6 @@ const TURN = [-0.5, 0.5]; // smoke is never upside down: its shadow stays undern
 
 export const LOOK = {
   // Blows ---------------------------------------------------------------------------------------
-  flare: look({ pic: 'glow', life: 0.14, size: [1, 0.7], heat: 0.8, fade: 0.8, lift: -1, layer: 'back' }),
   spark: look({ pic: 'streak', way: 'along', life: [0.12, 0.42], size: [0.045, 0.01], long: [0.05, 0.03], stretch: 0.032, fall: 15, drag: 2.6, fade: 0.35, heat: 0.1, lift: 0.15, color: on('#ffd15a') }),
   splash: look({ pic: ['splashA', 'splashB'], way: 'along', life: [0.16, 0.22], size: [0.34, 0.5], long: [0.4, 0.82], grow: 3, k: [0, 1], fade: 0.1, lift: 0.35, layer: 'front' }),
   proud: look({ pic: 'ring', way: 'flat', size: 1, k: 0.12, lift: 0.1, layer: 'now', color: on('#fff02a') }),
@@ -85,14 +76,11 @@ export const LOOK = {
   tracer: look({ pic: 'streak', way: 'along', size: 1, long: 1, lift: 0.1, layer: 'now' }),
   quarrel: look({ pic: 'quarrel', way: 'along', size: 1, long: 1, lift: 0.12, layer: 'now' }),
   slug: look({ pic: 'glow', size: 1, heat: 0.4, lift: 0.12, layer: 'now' }),
-  warning: look({ pic: 'ring', size: 1, k: 0.16, lift: 0.5, layer: 'now', color: on('#ff3b2f') }),
 
   // Air and ground ------------------------------------------------------------------------------
   dust: look({ pic: PUFFS, life: [0.3, 0.6], size: [0.1, 0.34], grow: 2.6, turn: TURN, spin: [-0.7, 0.7], k: [0.3, 1], drag: 5, fall: -0.4, fade: 0.15, alpha: 0.32, matte: 1, layer: 'back', lift: 0.35 }),
   smoke: look({ pic: PUFFS, life: [0.6, 1.05], size: [0.4, 1], grow: 2.6, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], drag: 3.4, fall: -1.3, fade: 0.2, alpha: 0.42, matte: 1, layer: 'back', lift: -1 }),
   steam: look({ pic: PUFFS, life: [0.45, 0.85], size: [0.35, 1], grow: 3, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], drag: 5, fall: -1.6, fade: 0.2, alpha: 0.4, matte: 1, layer: 'back', color: on('#ffffff'), lift: -1 }),
-  fire: look({ pic: PUFFS, life: [0.3, 0.5], size: [0.4, 1], grow: 4, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], heat: 1, drag: 6, fall: -2, fade: 0.05, layer: 'mid', color: on('#ff5a1f'), lift: -1 }),
-  ember: look({ pic: 'streak', way: 'along', life: [0.5, 1], size: [0.12, 0.03], long: [0.16, 0.05], stretch: 0.05, fall: 4.5, drag: 5.2, fade: 0.3, lift: 0.2 }),
   shock: look({ pic: 'ring', way: 'flat', life: 0.42, size: [0.3, 2], grow: 5, k: [0.3, 0.035], fade: 0.45, lift: 0.12, layer: 'back' }),
   ripple: look({ pic: 'ring', way: 'flat', life: 0.9, size: [0.3, 1], grow: 2.4, k: [0.24, 0.03], fade: 0.7, lift: 0.05, layer: 'back', color: on('#eefaff') }),
   jet: look({ pic: 'jet', way: 'along', life: [0.5, 0.75], size: [0.08, 0.3], long: [0.2, 1], grow: 0, fade: 0.08, lift: 0.05, layer: 'mid', matte: 1 }),
