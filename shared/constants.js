@@ -2,7 +2,7 @@
 // Units: metres, seconds, kilograms, radians. Right-handed axes with y UP.
 // In the bind pose a fighter stands at the origin facing +z, so their right hand is at -x.
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
@@ -14,9 +14,10 @@ export const MAX_PLAYERS = 8;
 export const BTN = {
   HOLD: 1, // a finger (or the mouse button) is down on the fight: wind up, or keep firing
   BLOCK: 2,
-  LEAP: 4,
-  GRAB: 8,
+  LEAP: 4, // Dodge: a tap steps or ducks, holding it leaps
+  GRAB: 8, // picks up, headbutts, throws; holding it is first aid
   FLOP: 16,
+  NERVE: 32, // spend a full bottle
 };
 
 /** Indexes into every `parts` array. */
@@ -41,22 +42,21 @@ export const PART_COUNT = 11;
  *   pos    centre in the bind pose              joint  where it is pinned to its parent (bind pose)
  *   hl, r  half length of the capsule's core, and its radius
  *   hp     punishment the joint takes before the part comes off (0 = cannot be severed)
- *   shock  how much of a hit here is taken from the fighter's blood at once
- *   bleed  blood lost per second for each point of damage, until it clots
+ *   shock  how much a hit here takes out of the fighter at once, compared with one on the chest
  *   soak   how much of a blade's cutting energy this part uses up
  */
 export const PARTS = [
-  { key: 'head', parent: 1, pos: [0, 1.7, 0.01], joint: [0, 1.53, 0], hl: 0, r: 0.175, mass: 5, hp: 40, shock: 1.35, bleed: 0.1, soak: 0.6 },
-  { key: 'chest', parent: 2, pos: [0, 1.3, 0], joint: [0, 1.1, 0], hl: 0.09, r: 0.17, mass: 20, hp: 0, shock: 1, bleed: 0.06, soak: 1 },
-  { key: 'pelvis', parent: -1, pos: [0, 0.99, 0], joint: [0, 0.99, 0], hl: 0.03, r: 0.15, mass: 13, hp: 0, shock: 0.9, bleed: 0.07, soak: 1 },
-  { key: 'armR', parent: 1, pos: [-0.235, 1.285, 0], joint: [-0.235, 1.43, 0], hl: 0.1, r: 0.066, mass: 2.4, hp: 34, shock: 0.5, bleed: 0.09, soak: 0.35 },
-  { key: 'foreR', parent: 3, pos: [-0.235, 1.005, 0], joint: [-0.235, 1.14, 0], hl: 0.1, r: 0.056, mass: 1.7, hp: 28, shock: 0.42, bleed: 0.07, soak: 0.3 },
-  { key: 'armL', parent: 1, pos: [0.235, 1.285, 0], joint: [0.235, 1.43, 0], hl: 0.1, r: 0.066, mass: 2.4, hp: 34, shock: 0.5, bleed: 0.09, soak: 0.35 },
-  { key: 'foreL', parent: 5, pos: [0.235, 1.005, 0], joint: [0.235, 1.14, 0], hl: 0.1, r: 0.056, mass: 1.7, hp: 28, shock: 0.42, bleed: 0.07, soak: 0.3 },
-  { key: 'thighR', parent: 2, pos: [-0.1, 0.715, 0], joint: [-0.1, 0.93, 0], hl: 0.145, r: 0.088, mass: 7, hp: 44, shock: 0.55, bleed: 0.12, soak: 0.45 },
-  { key: 'shinR', parent: 7, pos: [-0.1, 0.285, 0], joint: [-0.1, 0.5, 0], hl: 0.15, r: 0.068, mass: 4, hp: 34, shock: 0.42, bleed: 0.07, soak: 0.35 },
-  { key: 'thighL', parent: 2, pos: [0.1, 0.715, 0], joint: [0.1, 0.93, 0], hl: 0.145, r: 0.088, mass: 7, hp: 44, shock: 0.55, bleed: 0.12, soak: 0.45 },
-  { key: 'shinL', parent: 9, pos: [0.1, 0.285, 0], joint: [0.1, 0.5, 0], hl: 0.15, r: 0.068, mass: 4, hp: 34, shock: 0.42, bleed: 0.07, soak: 0.35 },
+  { key: 'head', parent: 1, pos: [0, 1.7, 0.01], joint: [0, 1.53, 0], hl: 0, r: 0.175, mass: 5, hp: 40, shock: 1.35, soak: 0.6 },
+  { key: 'chest', parent: 2, pos: [0, 1.3, 0], joint: [0, 1.1, 0], hl: 0.09, r: 0.17, mass: 20, hp: 0, shock: 1, soak: 1 },
+  { key: 'pelvis', parent: -1, pos: [0, 0.99, 0], joint: [0, 0.99, 0], hl: 0.03, r: 0.15, mass: 13, hp: 0, shock: 0.9, soak: 1 },
+  { key: 'armR', parent: 1, pos: [-0.235, 1.285, 0], joint: [-0.235, 1.43, 0], hl: 0.1, r: 0.066, mass: 2.4, hp: 34, shock: 0.5, soak: 0.35 },
+  { key: 'foreR', parent: 3, pos: [-0.235, 1.005, 0], joint: [-0.235, 1.14, 0], hl: 0.1, r: 0.056, mass: 1.7, hp: 28, shock: 0.42, soak: 0.3 },
+  { key: 'armL', parent: 1, pos: [0.235, 1.285, 0], joint: [0.235, 1.43, 0], hl: 0.1, r: 0.066, mass: 2.4, hp: 34, shock: 0.5, soak: 0.35 },
+  { key: 'foreL', parent: 5, pos: [0.235, 1.005, 0], joint: [0.235, 1.14, 0], hl: 0.1, r: 0.056, mass: 1.7, hp: 28, shock: 0.42, soak: 0.3 },
+  { key: 'thighR', parent: 2, pos: [-0.1, 0.715, 0], joint: [-0.1, 0.93, 0], hl: 0.145, r: 0.088, mass: 7, hp: 44, shock: 0.55, soak: 0.45 },
+  { key: 'shinR', parent: 7, pos: [-0.1, 0.285, 0], joint: [-0.1, 0.5, 0], hl: 0.15, r: 0.068, mass: 4, hp: 34, shock: 0.42, soak: 0.35 },
+  { key: 'thighL', parent: 2, pos: [0.1, 0.715, 0], joint: [0.1, 0.93, 0], hl: 0.145, r: 0.088, mass: 7, hp: 44, shock: 0.55, soak: 0.45 },
+  { key: 'shinL', parent: 9, pos: [0.1, 0.285, 0], joint: [0.1, 0.5, 0], hl: 0.15, r: 0.068, mass: 4, hp: 34, shock: 0.42, soak: 0.35 },
 ];
 
 /** Vector from a part's centre to the joint with its parent, and from the parent's centre to that same joint. */

@@ -22,6 +22,8 @@
 //   glide          fastest fall (m/s) while Leap is held (the umbrella is also a parachute)
 //   lunge          how far (m) the attacker steps in by themselves to reach the target
 //   cut            cutting energy: how much body it can pass through (see PARTS[].soak)
+//   hew            how well its cuts take things off, 1 = as well as a sword
+//   swat           a swipe with it only bruises; the point still goes in
 //   puff           puff (stamina, out of 100) used by a quick attack
 //
 // Gun fields
@@ -42,13 +44,13 @@ export const WEAPON_LIST = [
   {
     key: 'fists', name: 'Bare Knuckles', kind: 'fists', sharp: false,
     butt: 0, tip: 0.1, mass: 0, grip2: null, reach: [0.6, 1.35], guard: 1.9,
-    edge: [0, 0.06], w: 0.1, dmg: 8, stab: 7, heavy: 2, windup: 0.12, strike: 0.15, recover: 0.18,
+    edge: [0, 0.06], w: 0.1, dmg: 12, stab: 11, heavy: 2, windup: 0.12, strike: 0.15, recover: 0.18,
     knock: 2.6, lunge: 0.5, cut: 1, puff: 9, throw: null,
   },
   {
     key: 'knife', name: 'Kitchen Knife', kind: 'blade', sharp: true,
     butt: -0.12, tip: 0.34, mass: 0.35, grip2: null, reach: [0.6, 1.7], guard: 1.4,
-    edge: [0.04, 0.34], w: 0.045, dmg: 17, stab: 17, heavy: 1.7, windup: 0.15, strike: 0.16, recover: 0.18,
+    edge: [0.04, 0.34], w: 0.045, dmg: 17, stab: 19, hew: 0.6, heavy: 1.7, windup: 0.15, strike: 0.16, recover: 0.18,
     knock: 1.2, lunge: 0.6, cut: 1, puff: 10, throw: { dmg: 34, speed: 19, spin: 18, stick: true },
   },
   {
@@ -60,13 +62,13 @@ export const WEAPON_LIST = [
   {
     key: 'axe', name: 'Tower Axe', kind: 'blade', sharp: true,
     butt: -0.42, tip: 0.86, mass: 2.4, grip2: -0.3, reach: [0.8, 2.1], guard: 1.1,
-    edge: [0.58, 0.86], w: 0.12, dmg: 38, stab: 16, heavy: 1.75, windup: 0.34, strike: 0.26, recover: 0.42,
+    edge: [0.58, 0.86], w: 0.12, dmg: 38, stab: 16, hew: 1.2, heavy: 1.75, windup: 0.34, strike: 0.26, recover: 0.42,
     knock: 3.8, lunge: 0.35, cut: 1.6, puff: 24, throw: { dmg: 50, speed: 14, spin: 11, stick: true },
   },
   {
     key: 'pike', name: 'Beefeater\'s Pike', kind: 'blade', sharp: true,
     butt: -0.72, tip: 1.55, mass: 1.7, grip2: 0.44, reach: [1.6, 2.7], guard: 1.1,
-    edge: [1.14, 1.55], w: 0.06, dmg: 24, stab: 26, heavy: 1.7, windup: 0.25, strike: 0.22, recover: 0.34,
+    edge: [1.14, 1.55], w: 0.06, dmg: 24, stab: 26, hew: 0.8, heavy: 1.7, windup: 0.25, strike: 0.22, recover: 0.34,
     knock: 3, lunge: 0.35, cut: 1.2, puff: 18, throw: { dmg: 48, speed: 21, spin: 0, stick: true },
   },
   {
@@ -78,7 +80,7 @@ export const WEAPON_LIST = [
   {
     key: 'umbrella', name: 'City Umbrella', kind: 'blade', sharp: true,
     butt: -0.14, tip: 0.86, mass: 0.6, grip2: null, reach: [0.8, 2.1], guard: 0.34,
-    edge: [0.5, 0.86], w: 0.05, dmg: 15, stab: 20, heavy: 1.7, windup: 0.17, strike: 0.18, recover: 0.2,
+    edge: [0.5, 0.86], w: 0.05, dmg: 15, stab: 20, swat: true, heavy: 1.7, windup: 0.17, strike: 0.18, recover: 0.2,
     knock: 2.2, lunge: 0.5, cut: 1, glide: 2.2, puff: 11, throw: { dmg: 28, speed: 19, spin: 0, stick: true },
   },
   {
@@ -117,7 +119,7 @@ export const WEAPON_LIST = [
   {
     key: 'rocket', name: 'Guy Fawkes Rocket', kind: 'gun', auto: false,
     butt: -0.42, tip: 0.62, mass: 2.4, grip2: 0.22, reach: [0.7, 1.9], guard: 1.6,
-    ammo: 2, cool: 1.1, dmg: 78, speed: 13, accel: 16, life: 2.4, blast: 2.6, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.8, muzzle: [0.66, 0.05],
+    ammo: 2, cool: 1.1, dmg: 84, speed: 13, accel: 16, life: 2.4, blast: 2.6, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.8, muzzle: [0.66, 0.05],
     knock: 8.5, cut: 1, throw: { dmg: 16, speed: 13, spin: 8, stick: false },
   },
   {
@@ -133,6 +135,7 @@ export const BASH = { dmg: 15, stab: 13, heavy: 1.7, windup: 0.18, strike: 0.2, 
 
 WEAPON_LIST.forEach((w, i) => {
   w.id = i;
+  w.hew ||= 1;
   if (!w.edge) {
     w.edge = [0.02, w.tip];
     w.w = 0.07;

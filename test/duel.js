@@ -7,10 +7,14 @@ export const LINES = {
   neckR: { kind: 'slash', ax: 0.5, ay: 0.55, bx: -0.5, by: 0.55 },
   neckL: { kind: 'slash', ax: -0.5, ay: 0.55, bx: 0.5, by: 0.55 },
   chestR: { kind: 'slash', ax: 0.5, ay: 0.32, bx: -0.5, by: 0.32 },
+  arm: { kind: 'slash', ax: -0.55, ay: 0.12, bx: 0.1, by: 0.12 },
   legs: { kind: 'slash', ax: 0.5, ay: -0.35, bx: -0.5, by: -0.35 },
   chop: { kind: 'slash', ax: 0, ay: 0.95, bx: 0, by: 0 },
   head: { kind: 'tap', ax: 0, ay: 0.72 },
   chest: { kind: 'tap', ax: 0, ay: 0.32 },
+  heart: { kind: 'tap', ax: 0.08, ay: 0.35 },
+  belly: { kind: 'tap', ax: 0, ay: 0 },
+  thigh: { kind: 'tap', ax: 0.1, ay: -0.28 },
 };
 
 /** Guard angles: which side of the defender is covered. */
@@ -67,10 +71,26 @@ export const heavy = (t, name) => [
   [t + 0.65, release(BTN.HOLD)],
   [t + 0.65, attack(name)],
 ];
-/** Leap with both boots at an enemy who stands at +x. */
+/** Leap with both boots at an enemy who stands at +x: Dodge towards them, and hold it. */
 export const kick = (t) => [
   [t, walk(1, 0)],
   [t, press(BTN.LEAP)],
-  [t + 0.08, release(BTN.LEAP)],
+  [t + 0.2, release(BTN.LEAP)],
   [t + 0.35, walk(0, 0)],
+];
+/** A tap on Dodge: a step that way, or a duck when both are 0. */
+export const dodge = (t, mx = 0, mz = 0) => [
+  [t, walk(mx, mz)],
+  [t, press(BTN.LEAP)],
+  [t + 0.05, release(BTN.LEAP)],
+  [t + 0.24, walk(0, 0)],
+];
+/** Straight up: Dodge held with the stick at rest. */
+export const hop = (t) => [
+  [t, press(BTN.LEAP)],
+  [t + 0.25, release(BTN.LEAP)],
+];
+export const tap = (t, bit) => [
+  [t, press(bit)],
+  [t + 0.05, release(bit)],
 ];
