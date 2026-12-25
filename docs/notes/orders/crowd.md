@@ -18,3 +18,14 @@ Costs: all of it under 25 draw calls and 40,000 triangles in view on `high`, und
 7. **The Cage draws a crowd**: when a bout is called (`town.cage`), up to ten passers-by leave their round in time, walk to the fence and the steps, lean on it, hold up phones that film (a small light), jump at a good blow, go "ohhh", turn away when it gets nasty, clap for whoever won, and go home. Still a function of the clock and of what the message says, so that everybody sees the same. **Lollipop Pat** stands at the gate with her round STOP sign,
    puts it between the two before the whistle, swings the gates shut, and waves the sign when it is over. Sounds: the crowd by how good the fight is, whistle, gates, drum.
 8. Keepers of the new places `vintage` and `bally` like all others. Passers-by may wear outfits from `shared/wear.js` as soon as `client/render/people.js` can show them.
+
+`COMMON.md` for you is `scratchpad/tasks12/COMMON.md`: about 90 steps, then hand over.
+
+**News 22:27.**
+- The owner: "The game should get good frame rate." Measure with `node tools/cost.mjs medium,high town,road <folder>` before and after (work of the card, no matter how busy the machine is) and `node tools/cost.mjs --page 8 town` (our own scripts). The town alone is now at 51 calls / 105,000 triangles on `high`, 50 / 76,000 on `medium`. Everything of yours in view together: at most 25 calls and 40,000 triangles on `high`, 14 and 18,000 on `medium`, 8 and 8,000 on `low`; passers-by and keepers
+  cast no real shadow on `medium` and `low` (a soft dark spot will do), and nobody of them is drawn finer than the second coarseness beyond 8 m. No simulation per person, no new material that looks a texture up twice, nothing see-through over large parts of the picture.
+- The walk to record from is finished: `shared/gait.js`, `scratchpad/town/feet/API.md` (saved as `b389ea5`).
+- **The Cage is drawn** (`client/render/arenas/town-cage*.js`, `shared/scoreboard.js`, saved as `168344d`): boards, floodlights, gates that shut by themselves when `town.cage.shut` turns true, Pat's chair, first aid box, bucket and her STOP sign leaning there. You bring Pat herself (she takes the sign from there), the onlookers and the sounds: a bang at both gates when `shut` turns true, at about (-26, 1.2, 10.5) and (-38, 1.2, 20.5); a clunk at each mast when a bout begins,
+  0.26 s apart; whistle; the crowd by how good the fight is. A bench with every state of it: `scratchpad/town/cage/look.mjs` (scenes in `scenes.mjs`).
+- The market, the lock, the flats and the bandos: `homes:2` has just finished them; whatever is left to do there stands in `scratchpad/handover/homes-next.md`, "for crowd".
+- `wear` on people: `new PersonView` takes `f.wear` (ten numbers, `packOutfit` in `shared/wear.js`); passers-by should show the clothes one can buy, that is the best advertisement.
