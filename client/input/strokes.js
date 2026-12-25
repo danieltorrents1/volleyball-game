@@ -7,8 +7,13 @@ const RULES = {
   early: 26, // px travelled when lifted that still make a cut
   wander: 14, // px a resting finger may move
   again: 0.4, // cosine of the turn after which a new cut begins without lifting the finger
-  rest: 170, // ms the finger must lie still after a cut before it winds up again
+  rest: 220, // ms the finger must lie still after a cut before it winds up again
+  linger: 300, // ms of that winding up which are taken for a finger that simply was not lifted yet
   recent: 110, // ms of movement that decide which way a cut goes
+  longest: 700, // ms: whatever lies further back is not part of this movement
+  look: 70, // ms over which its speed is measured
+  silence: 50, // ms without news from the finger
+  creep: 0.09, // px per ms: slower than this it is resting
 };
 
 export class Strokes {
@@ -26,10 +31,14 @@ export class Strokes {
     this.holding = true;
     this.cut = null;
     this.path = [[x, y, t]];
+    this.idle = 0; // until when lifting the finger means nothing
   }
 
   move(x, y, t) {
     if (!this.down) return;
+    // Nothing is reported while a finger lies still, so silence means that it did until just now.
+    const last = this.path[this.path.length - 1];
+    if (t - last[2] > RULES.silence) this.path.push([last[0], last[1], t - 16]);
     this.path.push([x, y, t]);
     if (this.cut) this.#after(t);
     if (!this.cut && this.#far() >= RULES.swipe * this.scale) this.#slash(t);
@@ -41,7 +50,7 @@ export class Strokes {
     if (last[0] !== x || last[1] !== y) this.move(x, y, t);
     this.down = false;
     this.holding = false;
-    if (this.cut) return;
+    if (this.cut || t < this.idle) return;
     const quick = t - this.path[0][2] < 350;
     if (quick && this.#far() >= RULES.early * this.scale) this.#slash(t);
     else this.done.push({ kind: 'tap', a: [x, y] });
@@ -74,15 +83,19 @@ export class Strokes {
     return Math.hypot(x - x0, y - y0);
   }
 
-  // The start of the movement: for a finger that has been resting, the last point before it set off.
+  // The start of the movement. For a finger that has been resting, the last point before it set off, however slowly.
   #anchor() {
     const { path } = this;
     const end = path[path.length - 1];
-    const small = RULES.wander * this.scale;
     let i = path.length - 1;
-    while (i > 0 && end[2] - path[i - 1][2] < 260) i--;
-    // Skip what was still rest.
-    while (i < path.length - 1 && Math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1]) < small * 0.08) i++;
+    while (i > 0 && end[2] - path[i - 1][2] < RULES.longest) {
+      // Was it moving when it got to this point?
+      let j = i;
+      while (j > 0 && path[i][2] - path[j][2] < RULES.look) j--;
+      const time = Math.max(path[i][2] - path[j][2], 1);
+      if (Math.hypot(path[i][0] - path[j][0], path[i][1] - path[j][1]) / time < RULES.creep * this.scale) break;
+      i--;
+    }
     return path[i];
   }
 
@@ -110,7 +123,9 @@ export class Strokes {
     const dy = now[1] - then[1];
     const l = Math.hypot(dx, dy);
     const turned = l > 10 * this.scale && (dx * this.cut[0] + dy * this.cut[1]) / l < RULES.again - 0.8;
-    const still = t - now[2] > RULES.rest || (path.length > 1 && t - path[0][2] > RULES.rest && path.every((p) => t - p[2] > RULES.rest || Math.hypot(p[0] - now[0], p[1] - now[1]) < RULES.wander * this.scale));
+    // Where it was `rest` ago, and everywhere since: all the same place?
+    const since = path.findLastIndex((p) => t - p[2] >= RULES.rest);
+    const still = since >= 0 && path.every((p, i) => i < since || Math.hypot(p[0] - now[0], p[1] - now[1]) < RULES.wander * this.scale);
     if (turned) {
       // From the furthest point on, it is a new movement.
       let far = 0;
@@ -128,6 +143,7 @@ export class Strokes {
       this.path = [[now[0], now[1], t]];
       this.cut = null;
       this.holding = true;
+      this.idle = t + RULES.linger;
     }
   }
 }

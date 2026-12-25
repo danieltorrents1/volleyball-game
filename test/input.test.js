@@ -71,6 +71,25 @@ test('a curved swipe goes the way it ended up going, and a finger that rests aft
   assert.ok(s.holding);
 });
 
+test('a slow swipe with few samples is one cut, and lifting a finger that merely lingered is nothing', () => {
+  const s = new Strokes();
+  s.start(394, 106, 1);
+  for (const [x, t] of [[382, 135], [370, 197], [357, 255], [345, 304], [333, 351], [321, 403], [309, 479]]) {
+    s.move(x, 106, t);
+    for (let i = 0; i < 4; i++) s.tick(t + i * 12);
+  }
+  s.end(309, 106, 542);
+  assert.deepEqual(s.take().map((g) => g.kind), ['slash']);
+  assert.deepEqual(trace(new Strokes(), [[600, 200, 0], [480, 200, 90], [480, 200, 420]]).map((g) => g.kind), ['slash'], 'lingering');
+  assert.deepEqual(trace(new Strokes(), [[600, 200, 0], [480, 200, 90], [480, 200, 900]]).map((g) => g.kind), ['slash', 'tap'], 'but a real second wind-up counts');
+});
+
+test('a slow but deliberate swipe out of a wind-up is a cut, not a stab; the creep of a resting thumb is nothing', () => {
+  assert.deepEqual(trace(new Strokes(), [[500, 200, 0], [503, 201, 700], [410, 200, 1150]]).map((g) => g.kind), ['slash']);
+  const got = trace(new Strokes(), [[500, 200, 0], [512, 206, 900]]);
+  assert.deepEqual(got.map((g) => g.kind), ['tap']);
+});
+
 const cam = (() => {
   // Looking level along +z from 3 m away.
   return { p: [0, 1, -3], right: [-1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], tan: Math.tan((25 * Math.PI) / 180) };

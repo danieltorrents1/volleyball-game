@@ -15,6 +15,9 @@ const QUALITY = {
 };
 
 const NO_SHIFT = [0, 0];
+const LENS = 0.85; // metres: whatever is nearer to the camera than this would only be in the way
+
+const near = (p, q, k) => Math.hypot(p[0] - q[k], p[1] - q[k + 1], p[2] - q[k + 2]) < LENS;
 
 export class Stage {
   constructor(canvas, { quality = 'high', gore = 'red', dpr = null } = {}) {
@@ -187,7 +190,8 @@ export class Stage {
       }
       v.update(f, view);
       const obj = this.#weapon(this.held, f.id, f.w);
-      obj.visible = f.w > 0 && f.alive;
+      v.group.visible = f.me || !near(cam.p, f.pos, 6) && !near(cam.p, f.pos, 0);
+      obj.visible = f.w > 0 && f.alive && v.group.visible;
       if (obj.visible) {
         obj.position.set(f.wp[0], f.wp[1], f.wp[2]);
         obj.quaternion.set(f.wq[0], f.wq[1], f.wq[2], f.wq[3]);
@@ -210,6 +214,7 @@ export class Stage {
       const obj = this.#weapon(this.loose, it.id, it.w);
       obj.position.set(it.p[0], it.p[1], it.p[2]);
       obj.quaternion.set(it.q[0], it.q[1], it.q[2], it.q[3]);
+      obj.visible = !near(cam.p, it.p, 0);
       animateWeapon(obj, { key: WEAPON_LIST[it.w].key, held: false, item: it, view });
     }
     for (const [id, slot] of this.loose) {

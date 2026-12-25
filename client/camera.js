@@ -3,9 +3,9 @@
 // Works on a `view` and plain numbers only.
 import { PHASE, clamp, lerp, smooth, wrapAngle } from '../shared/constants.js';
 
-const HEAD = 0.62; // the camera is this far above the player's hips
-const SIDE = [[0.9, 0.66], [2, 0.5], [4, 0.36], [8, 0.22]]; // distance to the enemy -> how far round to the side
-const BACK = [[0.9, 2.5], [3, 2.55], [8, 3.1]]; // and how far behind the player
+const HEAD = 0.8; // the camera is this far above the player's hips
+const SIDE = [[0.9, 0.9], [1.6, 0.74], [2.6, 0.55], [4.5, 0.38], [8, 0.22]]; // distance to the enemy -> how far round to the side
+const BACK = [[0.9, 2.65], [3, 2.7], [8, 3.2]]; // and how far behind the player
 const ENEMY_AT = 0.17; // where the enemy is on the screen: 0 = middle, 1 = right edge
 const FOV = 48;
 const TURN = 7; // how eagerly it follows round, per second

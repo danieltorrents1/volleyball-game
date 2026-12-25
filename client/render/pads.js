@@ -33,6 +33,7 @@ const KINDS = {
 const COMING = { size: 0.19, high: 0.27, aside: [0.2, 1.5], solid: [0.5, 0.45], soon: 1.5, swell: 0.6 };
 /** With somebody standing on the pad the weapon ducks to their knees, or it would seem to be in their hands. */
 const DUCK = { near: 0.3, hover: 0.34, size: 0.62, glow: 0.45 }; // near: metres beyond the edge of the plinth
+const LENS = [0.8, 1.7]; // metres from the camera: nearer than the first nothing hangs in the way, beyond the second all of it
 const CUP = 0.2; // half the width of a cup of tea
 const GOLD = new THREE.Color('#ffd23c');
 const WHITE = new THREE.Color('#ffffff');
@@ -542,6 +543,7 @@ export class Pads {
     normal.copy(UP).applyQuaternion(lean);
     eye.copy(camera.position).sub(base).applyQuaternion(spin.copy(lean).invert());
     s.yaw = Math.atan2(eye.x, eye.z);
+    s.clear = smooth(clamp((Math.hypot(eye.x, eye.z) - LENS[0]) / (LENS[1] - LENS[0]), 0, 1));
     right.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)).applyQuaternion(lean);
     away.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).applyQuaternion(lean);
     this.solids.place(s.i * 3, base, lean, s.fit);
@@ -562,7 +564,7 @@ export class Pads {
     const turn = t * 1.15 - 0.42 * Math.sin(t * 2.3);
     s.duck += ((this.#crowded(s, view.fighters) ? 1 : 0) - s.duck) * Math.min(1, view.dt * 10);
     if (waiting) {
-      const size = Math.min(1.75, kind.show / shape(this.kit, WEAPON_LIST[s.now].key).reach) * mix(1, DUCK.size, s.duck);
+      const size = Math.min(1.75, kind.show / shape(this.kit, WEAPON_LIST[s.now].key).reach) * mix(1, DUCK.size, s.duck) * s.clear;
       this.#hang(this.solids, i * 3 + 1, mix(kind.hover, DUCK.hover, s.duck) + Math.sin(t * 2.2) * 0.035, s.yaw + turn, size * pop(s.since / 0.4));
       this.#shine(s, view.time);
     }
@@ -597,13 +599,13 @@ export class Pads {
     const { kind, i } = s;
     const t = view.time + i * 1.7;
     if (s.now > 0) {
-      const size = 1.15 * pop(s.since / 0.4);
+      const size = 1.15 * pop(s.since / 0.4) * s.clear;
       // The heart on the mug stays in sight, with the handle to the right.
       this.#hang(this.solids, i * 3 + 1, kind.hover, s.yaw + Math.sin(t * 0.9) * 0.3, size);
       this.#hang(this.solids, i * 3 + 2, 0.98 + Math.sin(t * 2.4) * 0.04, s.yaw + Math.sin(t * 1.3) * 0.55, size * (1 + 0.09 * Math.max(0, Math.sin(t * 5)) ** 3));
       this.#shine(s, view.time);
       at.copy(base).addScaledVector(normal, 0.63);
-      this.lights.add(FIGURE.steam, t * 3.2, WHITE, 0.92, at, X.copy(right).multiplyScalar(0.14), Y.copy(normal).multiplyScalar(0.21));
+      this.lights.add(FIGURE.steam, t * 3.2, WHITE, 0.92 * s.clear, at, X.copy(right).multiplyScalar(0.14), Y.copy(normal).multiplyScalar(0.21));
     } else this.#coming(s, i * 3 + 1, CUP);
     this.#countdown(s);
   }
@@ -613,7 +615,7 @@ export class Pads {
     const { kind } = s;
     const [w, h] = kind.beam;
     at.copy(base).addScaledVector(normal, h / 2 + 0.03);
-    this.lights.add(FIGURE.beam, time * 0.12 + s.i * 0.4, kind.color, kind.glow * mix(1, DUCK.glow, s.duck), at, X.copy(right).multiplyScalar(w), Y.copy(normal).multiplyScalar(h / 2));
+    this.lights.add(FIGURE.beam, time * 0.12 + s.i * 0.4, kind.color, kind.glow * mix(1, DUCK.glow, s.duck) * s.clear, at, X.copy(right).multiplyScalar(w), Y.copy(normal).multiplyScalar(h / 2));
     at.copy(base).addScaledVector(normal, 0.05 * s.fit);
     this.lights.add(FIGURE.pool, 0, kind.color, 0.75, at, X.copy(right).multiplyScalar(kind.r * s.fit), Y.copy(away).multiplyScalar(kind.r * s.fit));
     if (kind !== KINDS.power) return;
