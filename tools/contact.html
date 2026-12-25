@@ -1,0 +1,1047 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The moment of contact</title>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>
+body { margin: 0; background: #26262b; color: #ddd; font: 16px Cabin, sans-serif }
+#stage { position: fixed; left: -99999px }
+canvas { display: block; margin: 8px; max-width: calc(100vw - 16px) }
+</style>
+<canvas id="stage"></canvas>
+<main></main>
+<script type="module">
+// Draws the scenes of tools/contact.mjs as players see them, and measures what is drawn. `node tools/contact.mjs` drives this
+// page and writes its strips, films and numbers to files. By hand, with the game's server running:
+//   tools/contact.html?scene=knife-belly,bat-ribs&side=side,close&gore=real
+import { packSnapshot, readSnapshot } from '../shared/protocol.js';
+import { HATS } from '../shared/constants.js';
+import { SKELETON } from '../shared/skeleton.js';
+import { THREE, seeded } from '../client/render/kit.js';
+import { loadLook } from '../client/render/people.js';
+import { Stage } from '../client/render/stage.js';
+import { Timeline } from '../client/net/timeline.js';
+import { DT, PLACES, SCENES, WEAPON_LIST, outcome, perform, rehearse, sceneOf } from './contact.mjs';
+
+const STEP = DT * 1000;
+const LAG = STEP + 3; // what the timeline settles on when a packet arrives with every step, see client/net/timeline.js
+/** Who they are: plain street clothes, and pale ones on whoever is hit, so that every mark shows. */
+const CAST = [
+  { id: 1, name: 'A', color: 1, hat: 0, skin: 3, team: -1 },
+  { id: 2, name: 'B', color: 8, hat: 1, skin: 1, team: -1 },
+];
+const MOMENTS = [-60, -30, 0, 16, 33, 50, 83, 133, 200, 333, 600, 1200];
+const COLUMNS = 6;
+const FONT = '"Archivo Narrow", sans-serif';
+
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a) => add([0, 0, 0], a, 1 / (len(a) || 1));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const turn = ([x, y, z, w], v) => {
+  const t = cross([x, y, z], v).map((n) => n * 2);
+  return add(add(v, t, w), cross([x, y, z], t));
+};
+const round = (v, k = 10) => Math.round(v * k) / k;
+
+// ------------------------------------------------------------------------------------------------
+// The fight, on tape: what the host sends, and where everybody is, for the cameras
+
+/** Numbers in events are cut like this before they travel: see `tidy` in shared/room.js. */
+const wire = (e) => JSON.parse(JSON.stringify(e, (k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : ArrayBuffer.isView(v) ? [...v] : v)));
+
+function record(scene) {
+  const told = rehearse(scene);
+  const steps = [];
+  perform(scene, ({ i, sim, A, B, events }) => {
+    const bytes = packSnapshot(sim, { tick: i + 1, round: 0, phase: 2, clock: 0, birds: [] });
+    steps.push({
+      bytes, events: events.map(wire),
+      at: [A, B].map((f) => ({
+        parts: f.parts.map((b) => ({ p: [b.x, b.y, b.z], q: [b.qx, b.qy, b.qz, b.qw] })), off: f.off,
+        tip: f.weapon ? add(f.wp, turn(f.wq, [0, 0, f.w.tip])) : null,
+      })),
+    });
+    return i >= (told.zero < 0 ? 200 : told.zero + 84);
+  });
+  const zero = told.zero < 0 ? 100 : told.zero;
+  // A little before the first blow, so that everybody has found their feet and all the blood is there.
+  const first = steps.findIndex((s) => s.events.some((e) => e.k === 'hit' || e.k === 'block' || e.k === 'parry'));
+  return { scene, told, steps, zero, from: Math.max(20, Math.min(first < 0 ? zero : first, zero) - 40), says: outcome(told) };
+}
+
+/** The tape seen through the network: the same Timeline as in the game, so exactly what a player's machine would draw. */
+class Reel {
+  constructor(tape) {
+    this.tape = tape;
+    this.next = tape.from;
+    this.line = new Timeline();
+    this.line.setRoom({ players: CAST, serial: 0, map: 'shop', arms: 'fists', fedsStart: null }, -1);
+    this.line.view.map = 'studio';
+    this.shown = null;
+  }
+
+  /** ms: since the contact. Returns the view; what has happened since the last one is in `news`. */
+  at(ms) {
+    const { line, tape } = this;
+    const now = (tape.zero + 1) * STEP + ms + LAG;
+    while (this.next < tape.steps.length && (this.next + 1) * STEP <= now + 0.01) {
+      const s = tape.steps[this.next++];
+      line.add(readSnapshot(s.bytes), this.next * STEP);
+      line.tell(this.next, s.events);
+    }
+    line.delay = LAG;
+    const view = line.frame(now, this.shown === null ? DT : (ms - this.shown) / 1000);
+    this.shown = ms;
+    this.news = line.news;
+    view.pads.length = view.doners.length = 0;
+    view.me = -1; // nobody plays here, so the camera is not knocked about
+    return view;
+  }
+}
+
+// ------------------------------------------------------------------------------------------------
+// The cameras. They stand still for as long as they can, so that one sees how far somebody is moved, and only follow
+// whoever leaves the picture.
+
+const VIEWS = {
+  side: { from: [0, 0.1, 1], away: 3.8, scale: 215, both: true },
+  close: { from: [-0.75, 0.22, 1], away: 2.6, scale: 340 },
+  front: { from: [-1, 0.3, -0.55], away: 3.4, scale: 210 },
+  back: { from: [1, 0.3, 0.75], away: 3.4, scale: 210 },
+};
+
+class Eye {
+  constructor(name, tape, w, h, scale = null) {
+    const v = VIEWS[name];
+    const { eye } = tape.scene;
+    const dir = norm(name === 'close' && eye ? [-eye[0], eye[1], eye[2]] : v.from);
+    const shift = name === 'close' ? tape.scene.shift ?? 0.1 : 0; // room for what comes in from the attacker's side
+    const right = norm(cross([0, 1, 0], dir));
+    Object.assign(this, { name, w, h, dir, right, up: cross(dir, right), away: v.away, scale: scale || v.scale });
+    const { told, steps, zero } = tape;
+    const list = [];
+    if (v.both) {
+      // Everybody from hand to foot, and the weapon as long as somebody has it: [from, to, top].
+      const box = (list) => {
+        const r = [];
+        let top = 0;
+        for (const f of list) {
+          f.parts.forEach((b, i) => {
+            if (f.off & (1 << i)) return;
+            const [x, y] = [dot(b.p, right), dot(b.p, this.up)];
+            r.push(x - 0.18, x + 0.18);
+            top = Math.max(top, y + (i ? 0.15 : 0.3));
+          });
+          if (f.tip) {
+            r.push(dot(f.tip, right));
+            top = Math.max(top, dot(f.tip, this.up) + 0.03);
+          }
+        }
+        return [Math.min(...r), Math.max(...r), top];
+      };
+      const all = steps.map((s) => [box(s.at), box([s.at[1]])]);
+      // As large as they fit into it from just before the blow until what it does to them shows.
+      const near = [];
+      for (let i = -4; i <= 20; i++) if (all[zero + i]) near.push(all[zero + i][0]);
+      const [a0, b0, top] = [Math.min(...near.map((b) => b[0])), Math.max(...near.map((b) => b[1])), Math.max(...near.map((b) => b[2]))];
+      const k = w / 330;
+      if (!scale) this.scale = clamp(Math.min((w - 10) / (b0 - a0), (h - 16) / (top + 0.14)), 150 * k, v.scale * k);
+      const half = w / 2 / this.scale;
+      let x = (a0 + b0) / 2;
+      const walk = (i) => {
+        const [[a, b], [va, vb]] = all[i];
+        if (b - a <= half * 2) x = clamp(x, b - half, a + half);
+        // If both do not fit in, whoever has been hit does.
+        else if (vb - va <= half * 2) x = clamp((a + b) / 2, vb - half, va + half);
+        else x = dot(steps[i].at[1].parts[1].p, right);
+        list[i] = [x, h / 2 / this.scale - 0.14];
+      };
+      const still = x;
+      for (let i = zero; i < steps.length; i++) walk(i);
+      x = still;
+      for (let i = zero - 1; i >= 0; i--) walk(i);
+      this.middle = 0;
+    } else {
+      // The place that is hit, wherever it goes; if it comes off, where it was.
+      const { hit } = told;
+      const p = hit?.p || add(steps[zero].at[1].parts[1].p, [0, 0, 0]);
+      let part = hit?.part ?? 1;
+      const b = steps[zero].at[1];
+      if (steps.some((s) => s.at[1].off & (1 << part))) part = [1, 2, 2, 1, 3, 1, 5, 2, 7, 2, 9][part];
+      const o = b.parts[part];
+      const inside = turn([-o.q[0], -o.q[1], -o.q[2], o.q[3]], sub(p, o.p));
+      const spot = steps.map((s) => add(s.at[1].parts[part].p, turn(s.at[1].parts[part].q, inside)));
+      const [mx, my] = [(w / this.scale) * 0.17, (h / this.scale) * 0.17];
+      const low = h / 2 / this.scale - 0.1;
+      const start = [dot(spot[zero], right) - shift * Math.sign(right[0] || 1), dot(spot[zero], this.up)];
+      const floor = dot([spot[zero][0], 0, 0], this.up) + low;
+      const walk = (at) => (i) => {
+        const s = spot[i];
+        at[0] = clamp(at[0], dot(s, right) - mx, dot(s, right) + mx);
+        at[1] = Math.max(clamp(at[1], dot(s, this.up) - my, dot(s, this.up) + my), floor);
+        list[i] = [...at];
+      };
+      const on = walk([...start]);
+      for (let i = zero; i < steps.length; i++) on(i);
+      const back = walk([...start]);
+      for (let i = zero - 1; i >= 0; i--) back(i);
+      this.middle = dot(spot[zero], dir);
+    }
+    this.list = list;
+    this.zero = zero;
+    this.fov = (2 * Math.atan(h / 2 / this.scale / this.away) * 180) / Math.PI;
+  }
+
+  /** Where it stands ms after the contact; smooth: for films, where a jump would show. */
+  at(ms, smooth = 0) {
+    const get = (k) => this.list[clamp(k, 0, this.list.length - 1)];
+    const i = this.zero + ms / STEP;
+    const one = (x) => {
+      const k = Math.floor(x + 1e-6);
+      const [a, b] = [get(k), get(k + 1)];
+      return [a[0] + (b[0] - a[0]) * (x - k), a[1] + (b[1] - a[1]) * (x - k)];
+    };
+    let c = one(i);
+    if (smooth) {
+      c = [0, 0];
+      for (let k = -smooth; k <= smooth; k++) { const o = one(i + k); c[0] += o[0]; c[1] += o[1]; }
+      c = c.map((v) => v / (smooth * 2 + 1));
+    }
+    const look = add(add(add([0, 0, 0], this.right, c[0]), this.up, c[1]), this.dir, this.middle);
+    return { p: add(look, this.dir, this.away), look, fov: this.fov };
+  }
+}
+
+// ------------------------------------------------------------------------------------------------
+// The room: the plain floor of the bench, a finer grid on it and one behind them, a hand's breadth (10 cm) apart, so that a
+// movement can be read off the picture.
+
+class Room {
+  constructor(stage) {
+    this.stage = stage;
+    const grid = (w, h, step, color, strong) => {
+      const p = [];
+      const c = [];
+      const [a, b] = [new THREE.Color(color), new THREE.Color(strong)];
+      const line = (x0, y0, x1, y1, bold) => { p.push(x0, y0, 0, x1, y1, 0); for (let i = 0; i < 2; i++) c.push(...(bold ? b : a).toArray()); };
+      for (let i = 0; i <= Math.round(w / step); i++) line(i * step - w / 2, 0, i * step - w / 2, h, i % 5 === 0);
+      for (let i = 0; i <= Math.round(h / step); i++) line(-w / 2, i * step, w / 2, i * step, i % 5 === 0);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+      return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }));
+    };
+    this.wall = new THREE.Group();
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(14, 5), new THREE.MeshBasicMaterial({ color: '#a3a8aa', toneMapped: false, fog: false }));
+    sheet.position.set(0, 2.5, -0.01);
+    this.wall.add(sheet, grid(14, 5, 0.1, '#959a9c', '#7e8386'));
+    this.floor = grid(8, 8, 0.1, '#a9a295', '#8f887b');
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.position.set(0, 0.0045, 4);
+    stage.scene.add(this.wall, this.floor);
+  }
+
+  /** The wall goes behind them, seen from this camera; the light stays where the camera is, a little to one side. */
+  face(eye) {
+    const d = norm([eye.dir[0], 0, eye.dir[2]]);
+    this.wall.position.set(-d[0] * 1.5, 0, -d[2] * 1.5);
+    this.wall.rotation.y = Math.atan2(d[0], d[2]);
+    const r = [d[2], 0, -d[0]];
+    this.stage.sunFrom.set(d[0] * 0.75 + r[0] * 0.45, 0.95, d[2] * 0.75 + r[2] * 0.45).normalize();
+  }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Measuring what is drawn: the mesh as the graphics card moves it, worked out once more on this side
+
+/** Somebody's skin at this moment: where every corner of the mesh is, and at rest. */
+class Skin {
+  constructor(person) {
+    this.person = person;
+    this.now = null;
+  }
+
+  update() {
+    const { person } = this;
+    const g = person.body.geometry;
+    const at = g.attributes.position.array;
+    const bones = g.attributes.skinIndex.array;
+    const weights = g.attributes.skinWeight.array;
+    const m = person.rig.boneMatrices;
+    const n = g.attributes.position.count;
+    this.now ??= new Float32Array(n * 3);
+    this.rest = person.look.attributes.position.array;
+    this.segments = person.look.segments;
+    this.index = g.index.array;
+    this.range = [g.drawRange.start, g.drawRange.start + g.drawRange.count];
+    for (let v = 0; v < n; v++) {
+      const o = v * 4;
+      const [x, y, z] = [at[o] / 32767, at[o + 1] / 32767, at[o + 2] / 32767];
+      let [px, py, pz] = [0, 0, 0];
+      for (let i = o; i < o + 4; i++) {
+        const w = weights[i] / 255;
+        if (!w) continue;
+        const b = bones[i] * 16;
+        px += w * (m[b] * x + m[b + 4] * y + m[b + 8] * z + m[b + 12]);
+        py += w * (m[b + 1] * x + m[b + 5] * y + m[b + 9] * z + m[b + 13]);
+        pz += w * (m[b + 2] * x + m[b + 6] * y + m[b + 10] * z + m[b + 14]);
+      }
+      this.now[v * 3] = px;
+      this.now[v * 3 + 1] = py;
+      this.now[v * 3 + 2] = pz;
+    }
+    return this;
+  }
+
+  restOf(v) {
+    return [0, 1, 2].map((k) => (this.rest[v * 4 + k] / 32767) * 2);
+  }
+
+  point(v) {
+    return [this.now[v * 3], this.now[v * 3 + 1], this.now[v * 3 + 2]];
+  }
+
+  /** Corners that belong to these bones' segments. */
+  of(segments) {
+    const key = segments.join();
+    this.lists ??= new Map();
+    let l = this.lists.get(key);
+    if (!l) {
+      l = [];
+      for (let v = 0; v < this.segments.length; v++) if (segments.includes(this.segments[v])) l.push(v);
+      this.lists.set(key, l);
+    }
+    return l;
+  }
+
+  /**
+   * How much of the view from p is filled with the inside of the skin: 1 = in the middle of it, 0 = outside. Clothes are open
+   * shells that lie over one another, so that neither counting crossings nor asking the nearest one would do.
+   */
+  around(p, at = this.now) {
+    const { index, range } = this;
+    let sum = 0;
+    for (let i = range[0]; i < range[1]; i += 3) {
+      const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3];
+      const ax = at[a] - p[0];
+      const ay = at[a + 1] - p[1];
+      const az = at[a + 2] - p[2];
+      const bx = at[b] - p[0];
+      const by = at[b + 1] - p[1];
+      const bz = at[b + 2] - p[2];
+      const cx = at[c] - p[0];
+      const cy = at[c + 1] - p[1];
+      const cz = at[c + 2] - p[2];
+      const la = Math.sqrt(ax * ax + ay * ay + az * az);
+      const lb = Math.sqrt(bx * bx + by * by + bz * bz);
+      const lc = Math.sqrt(cx * cx + cy * cy + cz * cz);
+      const volume = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+      sum += Math.atan2(volume, la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb);
+    }
+    return sum / (2 * Math.PI);
+  }
+
+  /** Does triangle i lie under something else that is worn over it? Then nobody sees it, and it is not the skin that counts. */
+  under(i) {
+    this.covered ??= new Map();
+    let is = this.covered.get(i);
+    if (is === undefined) {
+      if (!this.metres) {
+        this.metres = new Float32Array(this.segments.length * 3);
+        for (let v = 0; v < this.segments.length; v++) this.metres.set(this.restOf(v), v * 3);
+      }
+      const [a, b, c] = [0, 1, 2].map((k) => this.restOf(this.index[i + k]));
+      const n = norm(cross(sub(b, a), sub(c, a)));
+      const mid = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
+      is = this.around(add(mid, n, 0.003), this.metres) > 0.5;
+      this.covered.set(i, is);
+    }
+    return is;
+  }
+
+  /** The triangles within `reach` of a box that can be seen, laid out for quick looking: corners, normal, middle and size of each. */
+  near(lo, hi, reach) {
+    const { now, index, range } = this;
+    const out = [];
+    for (let i = range[0]; i < range[1]; i += 3) {
+      const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3];
+      let far = false;
+      for (let k = 0; k < 3 && !far; k++) far = Math.min(now[a + k], now[b + k], now[c + k]) > hi[k] + reach || Math.max(now[a + k], now[b + k], now[c + k]) < lo[k] - reach;
+      if (far || this.under(i)) continue;
+      const A = [now[a], now[a + 1], now[a + 2]];
+      const B = [now[b], now[b + 1], now[b + 2]];
+      const C = [now[c], now[c + 1], now[c + 2]];
+      const n = cross(sub(B, A), sub(C, A));
+      const l = len(n);
+      if (l < 1e-10) continue;
+      const mid = [0, 1, 2].map((k) => (A[k] + B[k] + C[k]) / 3);
+      out.push({ i, A, B, C, n: n.map((v) => v / l), mid, r: Math.max(len(sub(A, mid)), len(sub(B, mid)), len(sub(C, mid))), segment: this.segments[index[i]] });
+    }
+    return out;
+  }
+
+  /** A place on triangle t, on the resting body. */
+  atRest(t, u, v) {
+    const [a, b, c] = [0, 1, 2].map((k) => this.restOf(this.index[t.i + k]));
+    return [0, 1, 2].map((k) => a[k] * (1 - u - v) + b[k] * u + c[k] * v);
+  }
+}
+
+/** The nearest point of a triangle to p, as [distance, u, v]. */
+function toTriangle(p, { A, B, C }) {
+  const ab = sub(B, A);
+  const ac = sub(C, A);
+  const ap = sub(p, A);
+  const d1 = dot(ab, ap);
+  const d2 = dot(ac, ap);
+  let u = 0;
+  let v = 0;
+  if (!(d1 <= 0 && d2 <= 0)) {
+    const bp = sub(p, B);
+    const d3 = dot(ab, bp);
+    const d4 = dot(ac, bp);
+    const cp = sub(p, C);
+    const d5 = dot(ab, cp);
+    const d6 = dot(ac, cp);
+    const vc = d1 * d4 - d3 * d2;
+    const vb = d5 * d2 - d1 * d6;
+    const va = d3 * d6 - d5 * d4;
+    if (d3 >= 0 && d4 <= d3) u = 1;
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) u = d1 / (d1 - d3);
+    else if (d6 >= 0 && d5 <= d6) v = 1;
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) v = d2 / (d2 - d6);
+    else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+      v = (d4 - d3) / (d4 - d3 + (d5 - d6));
+      u = 1 - v;
+    } else {
+      const k = 1 / (va + vb + vc);
+      u = vb * k;
+      v = vc * k;
+    }
+  }
+  const x = A[0] + ab[0] * u + ac[0] * v - p[0];
+  const y = A[1] + ab[1] * u + ac[1] * v - p[1];
+  const z = A[2] + ab[2] * u + ac[2] * v - p[2];
+  return [Math.hypot(x, y, z), u, v, x, y, z];
+}
+
+/** How far p is outside (+) or inside (-) the skin; `less`: whoever is not further inside than that is of no interest. */
+function depthOf(p, skin, triangles, less) {
+  let best = 1e9;
+  let hit = null;
+  let n = [0, 0, 0];
+  for (const t of triangles) {
+    const dx = p[0] - t.mid[0];
+    const dy = p[1] - t.mid[1];
+    const dz = p[2] - t.mid[2];
+    const most = best + t.r;
+    if (dx * dx + dy * dy + dz * dz > most * most) continue;
+    const c = toTriangle(p, t);
+    if (c[0] < best - 1e-5) {
+      best = c[0];
+      if (best < less) return null;
+      hit = { t, u: c[1], v: c[2], to: [c[3], c[4], c[5]] };
+      n = [...t.n];
+    } else if (c[0] < best + 1e-5) n = add(n, t.n);
+  }
+  if (!hit) return null;
+  // From inside, the way to the skin is the way it faces; near a hem only the whole of it can tell.
+  const behind = best > 1e-6 && dot(hit.to, n) > 0 && skin.around(p) > 0.5;
+  return { d: behind ? -best : best, ...hit };
+}
+
+/** Where the line from a to b goes through the skin: [{ k: 0..1 along it, into: true | false, t, u, v }], in order. */
+function through(a, b, triangles) {
+  const d = sub(b, a);
+  const out = [];
+  for (const t of triangles) {
+    const e1 = sub(t.B, t.A);
+    const e2 = sub(t.C, t.A);
+    const p = cross(d, e2);
+    const det = dot(e1, p);
+    if (Math.abs(det) < 1e-12) continue;
+    const s = sub(a, t.A);
+    const u = dot(s, p) / det;
+    if (u < 0 || u > 1) continue;
+    const q = cross(s, e1);
+    const v = dot(d, q) / det;
+    if (v < 0 || u + v > 1) continue;
+    const k = dot(e2, q) / det;
+    if (k < 0 || k > 1) continue;
+    out.push({ k, into: dot(d, t.n) < 0, t, u, v });
+  }
+  return out.sort((x, y) => x.k - y.k);
+}
+
+/** The turn that carries `from` best onto `to`, two lists of points: a matrix of nine, by rows. */
+function fit(from, to) {
+  const n = from.length;
+  const mean = (l) => [0, 1, 2].map((k) => l.reduce((s, p) => s + p[k], 0) / n);
+  const [a, b] = [mean(from), mean(to)];
+  let m = Array(9).fill(0);
+  for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) m[r * 3 + c] += (to[i][r] - b[r]) * (from[i][c] - a[c]);
+  // Its rotation alone, by going again and again half way towards the inverse of the transpose.
+  const size = Math.cbrt(Math.abs(det3(m))) || 1;
+  m = m.map((v) => v / size);
+  for (let k = 0; k < 24; k++) {
+    const d = det3(m);
+    if (Math.abs(d) < 1e-12) break;
+    const co = [m[4] * m[8] - m[5] * m[7], m[5] * m[6] - m[3] * m[8], m[3] * m[7] - m[4] * m[6], m[2] * m[7] - m[1] * m[8], m[0] * m[8] - m[2] * m[6], m[1] * m[6] - m[0] * m[7], m[1] * m[5] - m[2] * m[4], m[2] * m[3] - m[0] * m[5], m[0] * m[4] - m[1] * m[3]];
+    m = m.map((v, i) => (v + co[i] / d) / 2);
+  }
+  return m;
+}
+const det3 = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+/** Degrees between two turns. */
+const between = (a, b) => (Math.acos(clamp((a.reduce((s, v, i) => s + v * b[i], 0) - 1) / 2, -1, 1)) * 180) / Math.PI;
+const times = (a, b) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c]));
+const flip = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+
+/** The segments of the mesh that each physical part covers. */
+const SEGMENTS = [[4], [2, 0], [0, 2], [6], [7, 8], [28], [29, 30], [24], [25, 26], [46], [47, 48]];
+const BONE_OF = [4, 2, 0, 6, 7, 28, 29, 24, 25, 46, 47];
+const PARENT = [1, 2, -1, 1, 3, 1, 5, 2, 7, 2, 9];
+const FEET = [26, 48];
+
+/**
+ * What is written down for every step. All lengths in cm, angles in degrees, since the contact if nothing else is said.
+ *   ms      since the contact
+ *   deep    how far the drawn weapon (fist, forehead, boot) is under the drawn skin at its deepest; minus: how far away it is
+ *   along   blades: how much of the blade, from its point, is inside
+ *   out     blades: how far the point comes out on the other side
+ *   slide   how far the place where it goes in has crept along the skin since it went in (a cut is meant to, a stab is not)
+ *   tip     speed of the end of the weapon, m/s
+ *   part, chest, head, pelvis: how far each has moved, and (…°) turned
+ *   joint°  the part that is hit against the one it hangs on; fold° the chest against the pelvis; nod° the head against the chest
+ *   bend°   the two halves of the struck bone against each other: 0 = as straight as at rest
+ *   feetA, feetB   how far the soles of the attacker and of the other one have slipped over the ground in this step
+ *   meet    blocks and parries: how far apart the two weapons are drawn, middle to middle; minus: one has gone through the other
+ */
+const COLUMNS_OF = ['ms', 'deep', 'along', 'out', 'slide', 'tip', 'part', 'part°', 'chest', 'chest°', 'head', 'head°', 'pelvis', 'pelvis°', 'joint°', 'fold°', 'nod°', 'bend°', 'feetA', 'feetB', 'meet'];
+
+class Meter {
+  constructor(stage, tape) {
+    this.stage = stage;
+    this.tape = tape;
+    this.rows = new Map(); // ms -> row
+    this.over = new Map(); // other segments that the blade goes through -> longest way inside
+    const { hit } = tape.told;
+    this.part = hit?.part ?? 1;
+    this.kind = hit?.kind || 'cut';
+    this.clash = hit?.k === 'block' || hit?.k === 'parry';
+    this.before = null;
+    this.entry = null;
+  }
+
+  #frame(person, part) {
+    const m = person.rig.boneMatrices;
+    const o = BONE_OF[part] * 16;
+    const r = SKELETON[BONE_OF[part]];
+    // The middle of the part on the resting body.
+    const p = part < 3 ? [[0, 1.7, 0.01], [0, 1.3, 0], [0, 0.99, 0]][part] : add(r.rest, turn(r.q, [0, -r.long / 2, 0]));
+    const x = [m[o], m[o + 1], m[o + 2]].map((v) => v / 2);
+    const y = [m[o + 4], m[o + 5], m[o + 6]].map((v) => v / 2);
+    const z = [m[o + 8], m[o + 9], m[o + 10]].map((v) => v / 2);
+    return { p: [0, 1, 2].map((k) => x[k] * p[0] + y[k] * p[1] + z[k] * p[2] + m[o + 12 + k]), r: [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]] };
+  }
+
+  /** What strikes: points in the world, and for a blade the line from the hand to its point. */
+  #striker(view, a) {
+    const f = view.fighters.find((o) => o.id === CAST[0].id);
+    const skin = this.skins[0];
+    const flesh = (segments) => ({ points: skin.of(segments).filter((v, i) => i % 3 === 0).map((v) => skin.point(v)) });
+    if (this.kind === 'butt') return flesh([4]);
+    if (this.kind === 'kick') return flesh([25, 26, 47, 48]);
+    if (this.kind === 'shot') return null;
+    if (this.kind === 'punch') {
+      // The fist that is further out.
+      const [l, r] = [this.#hand(a, 30), this.#hand(a, 8)];
+      const to = this.#frame(this.people[1], this.part).p;
+      return flesh([len(sub(l, to)) < len(sub(r, to)) ? 30 : 8]);
+    }
+    const w = WEAPON_LIST[f.w];
+    if (!w || w.kind === 'fists') return null;
+    const obj = this.stage.held.get(f.id)?.obj;
+    const mesh = obj?.userData.rig?.body;
+    if (!mesh) return null;
+    if (this.mesh !== mesh) {
+      this.mesh = mesh;
+      const p = mesh.geometry.attributes.position;
+      const seen = new Map();
+      let top = [0, 0, 0];
+      for (let i = 0; i < p.count; i++) {
+        const v = [p.getX(i), p.getY(i), p.getZ(i)];
+        if (v[2] > top[2]) top = v;
+        // Blades: only what cuts. Everything else: all of it beyond the hands.
+        if (v[2] < (w.kind === 'blunt' ? 0.02 : w.edge[0] - 0.02)) continue;
+        seen.set(v.map((n) => Math.round(n * 250)).join(), i); // 4 mm are close enough
+      }
+      this.own = [...seen.values()];
+      this.line = [[0, 0, Math.max(0.05, w.grip2 || 0)], top];
+      this.sharp = w.sharp && this.kind === 'stab';
+    }
+    obj.updateMatrixWorld(true);
+    const V = new THREE.Vector3();
+    const world = (v) => V.set(...v).applyMatrix4(mesh.matrixWorld).toArray();
+    // A brolly folds and a disc turns: getVertexPosition knows about their bones.
+    return { points: this.own.map((i) => mesh.getVertexPosition(i, V).applyMatrix4(mesh.matrixWorld).toArray()), line: this.line.map(world), blade: this.sharp };
+  }
+
+  /**
+   * How far apart the two weapons are drawn, middle to middle, where they come closest. Minus: the one has gone through
+   * the other. Only a real crossing has two sides; past the ends of either there is nothing to go through.
+   */
+  #meet(view) {
+    const [a, b] = CAST.map((c) => {
+      const f = view.fighters.find((o) => o.id === c.id);
+      const w = WEAPON_LIST[f.w];
+      const mesh = this.stage.held.get(f.id)?.obj.userData.rig?.body;
+      if (!w || !mesh) return null;
+      mesh.updateWorldMatrix(true, false);
+      return [w.butt, w.tip].map((z) => new THREE.Vector3(0, 0, z).applyMatrix4(mesh.matrixWorld).toArray());
+    });
+    if (!a || !b) return null;
+    const [d1, d2, r] = [sub(a[1], a[0]), sub(b[1], b[0]), sub(a[0], b[0])];
+    const [A, B, C, D, E] = [dot(d1, d1), dot(d1, d2), dot(d2, d2), dot(d1, r), dot(d2, r)];
+    const den = A * C - B * B;
+    let s = den > 1e-9 ? clamp((B * E - C * D) / den, 0, 1) : 0;
+    const t = clamp((B * s + E) / C, 0, 1);
+    s = clamp((B * t - D) / A, 0, 1);
+    const apart = sub(add(a[0], d1, s), add(b[0], d2, t));
+    const cm = len(apart) * 100;
+    if (Math.min(s, t) < 0.02 || Math.max(s, t) > 0.98) return round(cm);
+    const side = Math.sign(dot(cross(d1, d2), apart)) || 1;
+    this.side ??= side;
+    return round(cm * side * this.side);
+  }
+
+  #hand(person, bone) {
+    const m = person.rig.boneMatrices;
+    const { rest } = SKELETON[bone];
+    return [0, 1, 2].map((k) => (m[bone * 16 + k] * rest[0] + m[bone * 16 + 4 + k] * rest[1] + m[bone * 16 + 8 + k] * rest[2]) / 2 + m[bone * 16 + 12 + k]);
+  }
+
+  /** The soles that stand on the ground: how far do they slip? What turns on the ball of the foot does not. */
+  #soles(skin, was, f) {
+    if (!was || !f.alive || f.down) return 0;
+    let sum = 0;
+    for (const bone of FEET) {
+      let least = 1e9;
+      for (const v of skin.of([bone])) {
+        const o = v * 3;
+        if (skin.now[o + 1] > 0.012 || was[o + 1] > 0.012) continue;
+        least = Math.min(least, Math.hypot(skin.now[o] - was[o], skin.now[o + 2] - was[o + 2]));
+      }
+      if (least < 1e8) sum += least;
+    }
+    return sum * 100;
+  }
+
+  /** The two halves of the bone that is struck, against each other. */
+  #bend(skin) {
+    const bone = BONE_OF[this.part];
+    const { rest, q, long } = SKELETON[bone];
+    if (this.part < 3 || !long) return null;
+    if (!this.halves) {
+      const axis = turn(q, [0, -1, 0]);
+      const along = (v) => dot(sub(skin.restOf(v), rest), axis) / long;
+      const list = skin.of([bone]);
+      const pick = (a, b) => list.filter((v) => along(v) > a && along(v) < b);
+      this.halves = [pick(0.12, 0.42), pick(0.58, 0.88)].map((l) => ({ l, at: l.map((v) => skin.restOf(v)) }));
+    }
+    if (this.halves.some((h) => h.l.length < 6)) return null;
+    const [a, b] = this.halves.map((h) => fit(h.at, h.l.map((v) => skin.point(v))));
+    return between(a, b);
+  }
+
+  /** Call after the stage has worked out the picture for this moment. */
+  read(ms, view) {
+    const people = CAST.map((c) => this.stage.views.get(c.id));
+    if (people.some((p) => !p?.body)) return;
+    if (!this.skins || people[1] !== this.people?.[1]) this.skins = people.map((p) => new Skin(p));
+    this.people = people;
+    const was = this.skins.map((s) => s.now?.slice());
+    for (const s of this.skins) s.update();
+    const row = { ms: round(ms, 1) };
+    const victim = this.skins[1];
+    const what = this.#striker(view, people[0]);
+    if (what) this.#deep(row, what, victim, ms);
+    if (this.clash) row.meet = this.#meet(view);
+    if (what && Math.abs(ms) < 1 && this.before?.points?.length === what.points.length) {
+      const way = this.#crossing(what.points, this.before.points, victim);
+      this.struck ??= way?.at;
+      this.passed = way?.deep;
+    }
+    const tip = what?.line ? what.line[1] : what ? what.points.reduce((s, p) => add(s, p, 1 / what.points.length), [0, 0, 0]) : null;
+    if (tip && this.before?.tip) row.tip = round(len(sub(tip, this.before.tip)) / ((ms - this.before.ms) / 1000));
+    this.before = { ms, tip, points: what?.points };
+
+    const frames = [this.part, 1, 0, 2].map((p) => this.#frame(people[1], p));
+    row.frames = frames;
+    row.up = PARENT[this.part] < 0 ? null : this.#frame(people[1], PARENT[this.part]);
+    row.bend = this.#bend(victim);
+    const [a, b] = CAST.map((c) => view.fighters.find((f) => f.id === c.id));
+    row.feetA = round(this.#soles(this.skins[0], was[0], a), 100);
+    row.feetB = round(this.#soles(victim, was[1], b), 100);
+    this.rows.set(round(ms, 1), row);
+  }
+
+  #deep(row, { points, line, blade }, skin, ms) {
+    const lo = [0, 1, 2].map((k) => Math.min(...points.map((p) => p[k])));
+    const hi = [0, 1, 2].map((k) => Math.max(...points.map((p) => p[k])));
+    if (line) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], line[0][k], line[1][k]); hi[k] = Math.max(hi[k], line[0][k], line[1][k]); }
+    const triangles = skin.near(lo, hi, 0.3);
+    if (!triangles.length) return;
+    // Only the segments that belong to what is hit count as the place; what else is in the way is told apart.
+    let deepest = null;
+    let gap = null;
+    for (const p of points) {
+      const r = depthOf(p, skin, triangles, deepest ? -deepest.d : 0);
+      if (!r) continue;
+      if (r.d < 0) deepest = r;
+      else if (!deepest && (!gap || r.d < gap.d)) gap = r;
+    }
+    row.deep = round(-(deepest || gap).d * 100);
+    row.where = (deepest || gap).t.segment;
+    let place = deepest;
+    if (line) {
+      const own = blade ? SEGMENTS[this.part] : [];
+      const cuts = through(line[0], line[1], triangles);
+      const long = len(sub(line[1], line[0])) * 100;
+      const inside = (list) => {
+        let sum = 0;
+        let open = null;
+        for (const c of list) {
+          if (c.into) open ??= c;
+          else if (open) { sum += c.k - open.k; open = null; }
+        }
+        return [sum + (open ? 1 - open.k : 0), open];
+      };
+      if (blade) {
+        const mine = cuts.filter((c) => own.includes(c.t.segment));
+        const [k, open] = inside(mine);
+        row.along = round(k * long);
+        row.out = !open && mine.length ? round((1 - mine[mine.length - 1].k) * long) : 0;
+        place = mine.find((c) => c.into) || null;
+      }
+      const others = new Set(cuts.map((c) => c.t.segment).filter((s) => !own.includes(s)));
+      for (const s of others) {
+        const cm = inside(cuts.filter((c) => c.t.segment === s))[0] * long;
+        if (cm > 1 && ms > -20) this.over.set(s, Math.max(this.over.get(s) || 0, cm));
+      }
+    }
+    if (this.kind !== 'stab' && this.kind !== 'cut') return; // only a blade goes in at one place
+    if (!place) { this.entry = null; return; }
+    const at = skin.atRest(place.t, place.u, place.v);
+    if (!this.entry && ms > -40) this.entry = at;
+    if (this.entry) row.slide = round(len(sub(at, this.entry)) * 100);
+    if (blade && ms > -1) this.struck ??= at;
+  }
+
+  /**
+   * Where on the resting body the weapon met the part. What swings may be through it from one step to the next, so its way
+   * in between is looked at as well: { at, deep: how far under the skin it was on that way }.
+   */
+  #crossing(points, before, skin) {
+    const own = SEGMENTS[this.part];
+    const lo = [0, 1, 2].map((k) => Math.min(...points.map((p) => p[k]), ...before.map((p) => p[k])));
+    const hi = [0, 1, 2].map((k) => Math.max(...points.map((p) => p[k]), ...before.map((p) => p[k])));
+    const triangles = skin.near(lo, hi, 0.05).filter((t) => own.includes(t.segment));
+    let best = null;
+    for (let n = 1; n <= 10 && triangles.length; n++) for (let i = 0; i < points.length; i++) {
+      const r = depthOf([0, 1, 2].map((k) => before[i][k] + ((points[i][k] - before[i][k]) * n) / 10), skin, triangles, best?.d < 0 ? -best.d : 0);
+      if (r && (!best || r.d < best.d)) best = r;
+    }
+    return best && best.d < 0.03 ? { at: skin.atRest(best.t, best.u, best.v), deep: round(-best.d * 100) } : null;
+  }
+
+  /** What can be seen on them by now, read out of the picture of their wounds (client/render/blood/paint.js). */
+  marks(ms) {
+    const { paint } = this.people?.[1] || {};
+    if (!paint) return;
+    const skin = this.skins[1];
+    const { px } = paint;
+    const uv = this.people[1].look.attributes.uv;
+    const pic = new Uint8Array(px * px * 4);
+    this.stage.renderer.readRenderTargetPixels(paint.target, 0, 0, px, px, pic);
+    let [open, blood, nearest] = [0, 0, 1e9];
+    for (let i = skin.range[0]; i < skin.range[1]; i += 3) {
+      const corner = [0, 1, 2].map((k) => skin.index[i + k]);
+      const [a, b, c] = corner.map((v) => skin.restOf(v));
+      const area = len(cross(sub(b, a), sub(c, a))) * 5000; // cm²
+      const n = Math.max(1, Math.ceil(Math.sqrt(area) / 0.5));
+      let [cut, red] = [0, 0];
+      for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+        let [u, v] = [(j + 0.5) / n, (k + 0.5) / n];
+        if (u + v > 1) [u, v] = [1 - u, 1 - v];
+        const mix = (of) => of(corner[0]) * (1 - u - v) + of(corner[1]) * u + of(corner[2]) * v;
+        const [x, y] = [mix((o) => uv.getX(o)), mix((o) => uv.getY(o))].map((t) => clamp(Math.floor(t * px), 0, px - 1));
+        const o = (y * px + x) * 4;
+        if (pic[o] > 77) red++;
+        if (pic[o + 2] < 190) continue;
+        cut++;
+        if (this.struck) nearest = Math.min(nearest, len(sub([0, 1, 2].map((m) => a[m] * (1 - u - v) + b[m] * u + c[m] * v), this.struck)));
+      }
+      if (!cut && !red || skin.under(i)) continue;
+      open += (area * cut) / (n * n);
+      blood += (area * red) / (n * n);
+    }
+    this.left = { ms: Math.round(ms), open: round(open), blood: round(blood), away: open && nearest < 1e8 ? round(nearest * 100) : null };
+  }
+
+  /** Everything since the contact, as a table. */
+  table() {
+    const zero = this.rows.get(0);
+    if (!zero) return null;
+    const rows = [];
+    for (const r of [...this.rows.values()].sort((a, b) => a.ms - b.ms)) {
+      if (r.ms < -101 || r.ms > 601) continue;
+      const moved = r.frames.flatMap((f, i) => [round(len(sub(f.p, zero.frames[i].p)) * 100), round(between(f.r, zero.frames[i].r))]);
+      const against = (a, b, a0, b0) => round(between(times(flip(b.r), a.r), times(flip(b0.r), a0.r)));
+      const [, chest, head, pelvis] = r.frames;
+      const [, chest0, head0, pelvis0] = zero.frames;
+      rows.push([
+        r.ms, r.deep ?? null, r.along ?? null, r.out ?? null, r.slide ?? null, r.tip ?? null, ...moved,
+        r.up ? against(r.frames[0], r.up, zero.frames[0], zero.up) : null, against(chest, pelvis, chest0, pelvis0), against(head, chest, head0, chest0),
+        r.bend === null ? null : round(r.bend), r.feetA, r.feetB, r.meet ?? null,
+      ]);
+    }
+    return rows;
+  }
+
+  /** The table in a few numbers. */
+  sum(rows) {
+    const col = (name) => COLUMNS_OF.indexOf(name);
+    const since = rows.filter((r) => r[0] >= 0);
+    const top = (name, list = since) => list.reduce((m, r) => (r[col(name)] !== null && (m === null || r[col(name)] > m[0]) ? [r[col(name)], r[0]] : m), null);
+    const inside = rows.filter((r) => r[col('along')] > 0 || r[col('deep')] > 0.5);
+    const at = (name, ms) => rows.reduce((b, r) => (Math.abs(r[0] - ms) < Math.abs(b[0] - ms) ? r : b))[col(name)];
+    const says = (m, unit = 'cm') => (m ? `${m[0]} ${unit} at ${m[1]} ms` : null);
+    const total = (name) => round(rows.reduce((s, r) => s + (r[col(name)] || 0), 0));
+    const deepest = top('deep');
+    const place = deepest && SKELETON[this.rows.get(deepest[1])?.where]?.name;
+    return {
+      'at the contact the weapon is': at('deep', 0) === null ? null : `${Math.abs(at('deep', 0))} cm ${at('deep', 0) > 0 ? 'under the skin' : 'away from the skin'}`,
+      ...(this.passed > 0 ? { 'on its way there it was': `${this.passed} cm under the skin of what it hit` } : {}),
+      'deepest under the skin': deepest && `${says(deepest)}, ${place}`,
+      'blade inside': says(top('along')),
+      'point out on the other side': says(top('out')?.[0] ? top('out') : null),
+      'inside from, to (ms)': inside.length ? [inside[0][0], inside[inside.length - 1][0]] : null,
+      'entry has crept': says(top('slide')),
+      [this.sharp ? 'also goes through' : 'the line of it goes through']: Object.fromEntries([...this.over].map(([s, cm]) => [SKELETON[s].name, `${round(cm)} cm`])),
+      'speed of the end at the contact': at('tip', 0) === null ? null : `${at('tip', 0)} m/s`,
+      'speed 50 ms later': at('tip', 50) === null ? null : `${at('tip', 50)} m/s`,
+      'the part, 50 and 200 ms later': ['50', '200'].map((ms) => `${at('part', +ms)} cm ${at('part°', +ms)}°`),
+      'chest': ['50', '200'].map((ms) => `${at('chest', +ms)} cm ${at('chest°', +ms)}°`),
+      'head': ['50', '200'].map((ms) => `${at('head', +ms)} cm ${at('head°', +ms)}°`),
+      'pelvis': ['50', '200'].map((ms) => `${at('pelvis', +ms)} cm ${at('pelvis°', +ms)}°`),
+      'most the struck joint gives': says(top('joint°'), 'degrees'),
+      'most the chest folds against the pelvis': says(top('fold°'), 'degrees'),
+      'most the head gives against the chest': says(top('nod°'), 'degrees'),
+      'most the bone bends': says(top('bend°'), 'degrees'),
+      ...(this.clash ? { 'the two weapons': ['0', '50'].map((ms) => `${at('meet', +ms)} cm apart`) } : {}),
+      ...(this.left ? {
+        'the wound that can be seen': this.left.open ? `${this.left.open} cm² of open skin${this.left.away === null ? '' : `, ${this.left.away} cm from where the weapon went in`}` : 'none',
+        'blood to be seen on them': `${this.left.blood} cm² after ${this.left.ms} ms`,
+      } : {}),
+      'soles slip, attacker': `${total('feetA')} cm`,
+      'soles slip, the other': `${total('feetB')} cm`,
+    };
+  }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Filming
+
+const canvas = document.getElementById('stage');
+let stage = null;
+let room = null;
+let blind = false; // the steps in between only have to happen
+const spent = {};
+const clock = (name, t) => { spent[name] = (spent[name] || 0) + performance.now() - t; };
+
+/** Makes the stage once: building it and its shaders takes longer than a scene. */
+async function open({ quality = 'medium', gore = 'real' } = {}) {
+  await Promise.all(CAST.map((c) => loadLook(c.hat, quality === 'low')));
+  if (stage) {
+    stage.setGore(gore);
+    return;
+  }
+  await Promise.all(['700 20px Cabin', '700 20px "Archivo Narrow"', '400 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
+  stage = new Stage(canvas, { quality, gore, dpr: 1 });
+  stage.resize(330, 420);
+  stage.setXray(false);
+  stage.setMap('studio');
+  room = new Room(stage);
+  const { renderer, post, scene } = stage;
+  const draw = renderer.render.bind(renderer);
+  renderer.render = (s, c) => { if (!blind || s !== scene) draw(s, c); };
+  if (post) {
+    const develop = post.render.bind(post);
+    post.render = (s, c) => { if (!blind) develop(s, c); };
+  }
+}
+
+const EMPTY = { t: 0, time: 0, dt: 0, slow: 1, map: 'studio', me: -1, fighters: [], items: [], shots: [], pads: [], doners: [], birds: [] };
+
+/** Plays the tape for one camera. moments: ms since the contact, in order; picture(k, ms, view) comes after each is drawn. */
+async function play(tape, eye, moments, picture, meter = null, smooth = 0) {
+  const { zero, from, steps } = tape;
+  // Whoever was here before has gone, with everything they have spilt.
+  blind = true;
+  stage.draw({ ...EMPTY, ground: stage.fx.box.ground || { at() {} } }, eye.at(0));
+  stage.fx.reset();
+  room.face(eye);
+  const rnd = seeded(7);
+  const { random } = Math;
+  Math.random = rnd; // the same blood every time
+  const reel = new Reel(tape);
+  const wanted = new Map(moments.map((ms, k) => [round(ms, 1000), k]));
+  const every = new Set([...wanted.keys()]);
+  for (let i = from + 1; i <= steps.length - 1; i++) every.add(round((i - zero) * STEP, 1000));
+  const last = Math.max(moments[moments.length - 1] ?? 0, meter ? 600 : -1e9);
+  const list = [...every].filter((ms) => ms <= last + 0.01).sort((a, b) => a - b);
+  try {
+    for (const ms of list) {
+      let t = performance.now();
+      const view = reel.at(ms);
+      for (const e of reel.news) stage.event(e, view);
+      stage.fx.shake.clear();
+      const k = wanted.get(ms);
+      blind = k === undefined;
+      for (const v of stage.views.values()) v.far = [99, 99]; // as fine as from close by
+      stage.draw(view, eye.at(ms, smooth));
+      clock(blind ? 'steps' : 'pictures', t);
+      if (!blind) {
+        t = performance.now();
+        await picture(k, ms, view);
+        clock('developing', t);
+      }
+      const step = ms / STEP;
+      if (meter && ms > -120 && Math.abs(step - Math.round(step)) < 0.01) {
+        t = performance.now();
+        meter.read(ms, view);
+        if (Math.round(step) === 36) meter.marks(ms);
+        clock('measuring', t);
+      }
+    }
+  } finally {
+    Math.random = random;
+    blind = false;
+  }
+}
+
+const INK = '#17181b';
+const label = (g, text, x, y, size, color = '#fff', back = 'rgba(20,21,24,0.72)', weight = 700) => {
+  g.font = `${weight} ${size}px ${FONT}`;
+  const w = g.measureText(text).width;
+  if (back) { g.fillStyle = back; g.fillRect(x - 4, y - size * 0.95, w + 8, size * 1.28); }
+  g.fillStyle = color;
+  g.fillText(text, x, y);
+  return w;
+};
+
+/** Text that says whether the scene is what it is called. */
+const verdict = ({ told }) => (told.wrong.length ? `NOT WHAT IT SAYS: ${told.wrong.join('; ')}` : '');
+
+function sheetOf(tape, name, w, h, moments, gore) {
+  const rows = Math.ceil(moments.length / COLUMNS);
+  const head = 46;
+  const c = document.createElement('canvas');
+  c.width = w * Math.min(COLUMNS, moments.length) + 3 * (Math.min(COLUMNS, moments.length) - 1);
+  c.height = head + rows * h + 3 * (rows - 1);
+  const g = c.getContext('2d');
+  g.fillStyle = INK;
+  g.fillRect(0, 0, c.width, c.height);
+  const x = 10 + label(g, tape.scene.name, 10, 31, 26, '#fff', null) + 16;
+  const bad = verdict(tape);
+  const arms = tape.scene.arms.map((k) => WEAPON_LIST.find((o) => o.key === k).name).join(' against ');
+  const y = label(g, `${name}${gore === 'real' ? '' : `, gore ${gore}`} · ${arms} · ${tape.says.slice(0, 7).join(', ')}`.slice(0, 190), x, 31, 17, '#c9ccd2', null, 400);
+  if (bad) label(g, bad, Math.min(x + y + 16, c.width - 460), 31, 18, '#ffd34d', '#a3161b');
+  return { c, g, at: (k) => [(k % COLUMNS) * (w + 3), head + Math.floor(k / COLUMNS) * (h + 3)] };
+}
+
+/**
+ * Films a scene. o: { views, moments, gore, look, eye, quality, size: [w, h] of each picture, scale, numbers, movies: [{ view,
+ * from, to, fps, speed, size: [w, h] }], frame(movie, canvas) }. Returns { strips: [{ view, canvas }], numbers, says, wrong }.
+ */
+export async function film(scene, o = {}) {
+  const { views = ['side', 'close'], moments = MOMENTS, gore = 'real', scale = null, numbers = true, movies = [] } = o;
+  CAST[1].hat = Math.max(0, HATS.findIndex((h) => h.key === (o.look || scene.look || 'hood')));
+  await open(o);
+  const tape = record(o.eye ? { ...scene, eye: o.eye } : scene);
+  const [w, h] = o.size || [330, 420];
+  // From the contact on each picture is a step of the simulation, so that it is exactly what the host has sent.
+  const times = moments.map((ms) => (ms < 0 ? ms : Math.round(ms / STEP) * STEP));
+  const strips = [];
+  let meter = numbers ? new Meter(stage, tape) : null;
+  let table = null;
+  const measured = meter;
+  for (const name of views) {
+    stage.resize(w, h);
+    const eye = new Eye(name, tape, w, h, scale);
+    const sheet = sheetOf(tape, name, w, h, moments, gore);
+    const cells = [];
+    await play(tape, eye, times, (k, ms) => {
+      const [x, y] = sheet.at(k);
+      sheet.g.drawImage(canvas, x, y, w, h);
+      cells.push({ x, y, k, ms: round(ms, 1) });
+    }, meter);
+    if (meter) table = meter.table();
+    meter = null; // once is enough
+    for (const { x, y, k, ms } of cells) {
+      const row = table?.find((r) => Math.abs(r[0] - ms) < 9);
+      const [deep, along] = row ? [row[1], row[2]] : [null, null];
+      const says = deep === null || deep === undefined ? '' : along ? `${along} cm in` : deep > 0 ? `${deep} cm deep` : deep > -30 ? `${-deep} cm away` : '';
+      const wide = label(sheet.g, `${moments[k] > 0 ? '+' : ''}${moments[k]} ms`, x + 8, y + 20, 16);
+      if (says) label(sheet.g, says, x + 20 + wide, y + 20, 14, along || deep > 2 ? '#ffb3a8' : '#e8e8e8', 'rgba(20,21,24,0.55)', 400);
+    }
+    strips.push({ view: name, canvas: sheet.c });
+  }
+  for (const m of movies) {
+    const [mw, mh] = m.size;
+    stage.resize(mw, mh);
+    const eye = new Eye(m.view, tape, mw, mh, m.scale || null);
+    const list = [];
+    for (let ms = m.from; ms <= m.to + 1e-6; ms += (1000 / m.fps) * m.speed) list.push(round(ms, 1000));
+    const c = document.createElement('canvas');
+    c.width = mw;
+    c.height = mh;
+    const g = c.getContext('2d', { alpha: false });
+    const bad = verdict(tape);
+    await play(tape, eye, list, async (k, ms) => {
+      g.drawImage(canvas, 0, 0, mw, mh);
+      label(g, `${ms > 0 ? '+' : ''}${Math.round(ms)} ms`, 14, 30, 22);
+      label(g, scene.name, 14, mh - 16, 18, '#fff');
+      if (bad) label(g, bad, 14, mh - 46, 18, '#ffd34d', '#a3161b');
+      await o.frame(m, c);
+    }, numbers && !strips.length && !table ? measured : null, 4);
+  }
+  if (measured && !table) table = measured.table();
+  const { told } = tape;
+  return {
+    strips, wrong: told.wrong, says: tape.says,
+    numbers: table && {
+      scene: scene.key, name: scene.name, arms: scene.arms, happens: tape.says, wrong: told.wrong,
+      hit: told.hit && { part: PLACES[told.hit.neck ? 11 : told.hit.part ?? 1], kind: told.hit.kind || told.hit.k, harm: told.hit.dmg ?? 0, heavy: !!told.hit.h },
+      sum: measured.sum(table), columns: COLUMNS_OF, rows: table,
+    },
+  };
+}
+
+Object.assign(window, { film, sceneOf, SCENES, spent, look: () => stage });
+
+// Opened by hand it shows the strips in the page.
+const q = new URLSearchParams(location.search);
+if (!q.has('quiet')) {
+  const keys = (q.get('scene') || 'knife-belly').split(',');
+  for (const key of keys) {
+    const r = await film(sceneOf(key), { views: (q.get('side') || 'side,close').split(','), gore: q.get('gore') || 'real', quality: q.get('quality') || 'medium', look: q.get('look') });
+    for (const s of r.strips) document.querySelector('main').append(s.canvas);
+  }
+}
+window.ready = true;
+</script>
