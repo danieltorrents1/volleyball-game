@@ -2,6 +2,7 @@
 // looked. Every wall is 6 m long; u runs from its corner at the street (0) to the yard (6), so that a thing stays where one
 // sees it from the road. Up to 2.5 m nothing sticks out more than 8 cm: one can walk along here.
 import { HOUSES, zoneAt } from '../../../shared/town.js';
+import { tired } from './town-high-levels.js';
 import { bead, strut } from './town-high-shapes.js';
 
 const DEEP = 6;
@@ -91,7 +92,8 @@ const KINDS = {
   /** A lamp in a cage at head height, over the way in. a: 'dead', 'tired' or nothing. */
   light: (f, x, y, { a, detail }) => {
     f.box(0.3, 0.17, 0.1, IRON, { p: [x, y, 0.05], bevel: 0, mat: 'metal' });
-    f.box(0.24, 0.12, 0.08, a === 'dead' ? '#4a463c' : '#ffdca0', { p: [x, y, 0.13], bevel: 0, glow: a === 'dead' ? 0 : 1.5 });
+    f.box(0.24, 0.12, 0.08, a ? '#4a463c' : '#ffdca0', { p: [x, y, 0.13], bevel: 0, glow: a ? 0 : 1.5 });
+    if (a === 'tired') tired(f, (lit) => lit.box(0.246, 0.126, 0.086, '#ffdca0', { p: [x, y, 0.131], bevel: 0, glow: 1.5 }));
     if (detail) for (const s of [-1, 0, 1]) f.box(0.014, 0.15, 0.1, IRON, { p: [x + s * 0.085, y, 0.135], bevel: 0 });
   },
   /** A lamp on a bent neck over a painting. */

@@ -11,7 +11,7 @@
 //   sheet, and `map.userData.sheet` is their size. Everything else is plain stuff in its own colour: MaterialVariants.
 // - `paint` (sharedPaint) is the only see-through mesh: lettering, bills, ivy, shutter art and the pools of light on the road.
 // - Meshes with a name of their own move: `doner` turns, `clock` is told the time, `train` drives along x, `sparks` fly (a
-//   ParticleEmitter there). The code that moves them is in town-high.js, town-high-station.js and town-rail-train.js.
+//   ParticleEmitter there), `tired` is the glass and the pools of light of the lamps that flicker: seen or not seen. The code that moves them is in town-high.js, town-high-station.js and town-rail-train.js.
 // - Light: lamplight is baked into the colours of the corners and comes along. Halos exist only as a shader: there a small
 //   neon part and, for the few worth it, a PointLight at the points of `lamps()`; `tired` ones flicker. Wet ground mirrors the
 //   sky here by its roughness, which Roblox can do as well.
@@ -32,11 +32,19 @@ function shell(w, h, d) {
   return cache.get(key);
 }
 
-/** On a flat whose boxes all sit on walls: they lose their backs. off: again whole, for what hangs free. */
-export function onWall(f, on = true) {
-  f.onWall = on;
-  if (on && !f.least) f.box = (w, h, d, color, o = {}) => (f.onWall && o.bevel === 0 ? f.add(shell(w, h, d), color, o) : base.box.call(f, w, h, d, color, o));
+/** On a flat whose boxes all sit on walls: they lose their backs. See also `free`. */
+export function onWall(f) {
+  f.onWall = true;
+  if (!f.least) f.box = (w, h, d, color, o = {}) => (f.onWall && o.bevel === 0 ? f.add(shell(w, h, d), color, o) : base.box.call(f, w, h, d, color, o));
   return f;
+}
+
+/** What `draw` adds hangs or stands free: there one can walk round a box, so it keeps its back. */
+export function free(f, draw) {
+  const was = f.onWall;
+  f.onWall = false;
+  draw();
+  f.onWall = was;
 }
 
 /** Makes a flat leave out what is smaller than `least` metres, unless it shines, and draw round things with few corners. */
@@ -81,21 +89,47 @@ function front(o, d) {
   return { p: [x + at.x, y + at.y, z + at.z] };
 }
 
+const ROUND = 0.8; // metres from the free end of a row of houses: so far one can see round the corner what sticks out in front
+/** What `draw` adds is there for the street alone. ends: [north, south], where the house ends and no neighbour begins, or null. See `fromBehind`. */
+export function toStreet(f, draw, [north, south] = [null, null]) {
+  const from = f.idx.length;
+  draw();
+  (f.street ||= []).push({ from, to: f.idx.length, z0: north === null ? -Infinity : north + ROUND, z1: south === null ? Infinity : south - ROUND });
+}
+/** The far version for somebody behind the house: the same corners with fewer triangles, without all that looks at the street or is there for it alone. */
+function fromBehind({ pos, idx, street = [] }, whole, east) {
+  const left = [];
+  const [A, B, C] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < idx.length; i += 3) {
+    [A, B, C].forEach((v, k) => v.fromArray(pos, idx[i + k] * 3));
+    const z = (A.z + B.z + C.z) / 3;
+    if (street.some((s) => i >= s.from && i < s.to && z > s.z0 && z < s.z1)) continue;
+    const looks = B.sub(A).cross(C.sub(A)).normalize().x;
+    if ((east ? looks : -looks) < 0.98) left.push(idx[i], idx[i + 1], idx[i + 2]); // anything rounder shows a side of itself in the passages
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, list] of Object.entries(whole.attributes)) g.setAttribute(name, list);
+  g.setIndex(left);
+  return g;
+}
+
 const VAST = 1e5;
 /**
  * Shows `near` from close by and `off` from more than `metres` away. east: from which side of the plane x = `at` it can be seen
- * in full at all (true, false, or null = all round). Town.see in town-frame.js only knows how to leave things out, so what it
- * gets is a switch. `off` joins the scene with the first picture: whoever copies the town without looking at it, such as
- * tools/roblox/scenery.mjs, finds everything once.
+ * in full at all (true, false, or null = all round); from the other side it is `off` with the triangles of `behind`. Town.see in
+ * town-frame.js only knows how to leave things out, so what it gets is a switch. `off` joins the scene with the first picture:
+ * whoever copies the town without looking at it, such as tools/roblox/scenery.mjs, finds everything once.
  */
-export function swap(town, near, off, metres, east = null, at = 0) {
+export function swap(town, near, off, metres, east = null, at = 0, behind = null) {
   const ball = new THREE.Box3().setFromObject(near).getBoundingSphere(new THREE.Sphere());
   off.removeFromParent();
+  const whole = behind && off.children[0].geometry;
   let close = true;
   const show = (here) => {
     if (!off.parent) town.above.add(off);
     near.visible = close && here;
     off.visible = !near.visible;
+    if (behind) off.children[0].geometry = here ? whole : behind;
   };
   town.pieces.push({ at: ball.center, r: ball.radius, far: metres, g: { set visible(v) { close = v; if (east === null) show(true); } } });
   if (east !== null) town.pieces.push({ ...half(east, at), g: { set visible(v) { show(v); } } });
@@ -120,12 +154,31 @@ const SHARERS = 3; // town-ground.js, town-high.js, town-rail.js
 /**
  * Everything see-through of the ground, the street and the railway: lettering, bills, panes, the lamps' light on the road. It
  * all comes from the same pictures, so it is one mesh. Whoever has drawn his part into `paint` says done(); the last one makes it.
+ * With it comes a small second one, see `tired`; lit(true or false) puts that on and out.
  */
 export function sharedPaint(town, atlas) {
-  if (!films.has(town)) films.set(town, { flat: town.flat(atlas), left: SHARERS });
+  if (!films.has(town)) {
+    const film = { flat: town.flat(atlas), tired: town.flat(atlas), left: SHARERS, lit: null };
+    film.flat.glass.tired = film.tired.glass;
+    films.set(town, film);
+  }
   const film = films.get(town);
-  const done = () => { if (--film.left === 0) town.piece(film.flat, { fill: 0.1 }).name = 'paint'; };
-  return { paint: film.flat.glass, done };
+  const done = () => {
+    if (--film.left) return;
+    town.piece(film.flat, { fill: 0.1 }).name = 'paint';
+    [film.lit] = town.piece(film.tired, { fill: 0.1 }).children;
+    film.lit.name = 'tired';
+  };
+  return { paint: film.flat.glass, done, lit: (on) => { if (film.lit) film.lit.visible = on; } };
+}
+
+/** draw(flat) adds what only shows while the tired lamps burn: lit glass, light on the ground. Where it belongs stays with `f`. */
+export function tired(f, draw) {
+  const to = f.glass.tired;
+  if (!to) return; // a far version: the near one has it already
+  to.stack.push(f.stack[f.stack.length - 1]);
+  draw(to);
+  to.stack.pop();
 }
 
 /**
@@ -137,6 +190,7 @@ export function sharedPaint(town, atlas) {
  */
 export function twice(town, atlas, name, draw, { paint, wall = false, east = null, at = 0, metres = 0, ...o } = {}) {
   const level = levelOf(town);
+  let behind = null;
   const make = (near) => {
     const f = town.flat(atlas);
     f.glass = near ? paint : town.flat(atlas);
@@ -147,7 +201,8 @@ export function twice(town, atlas, name, draw, { paint, wall = false, east = nul
     f.glass = null;
     const g = town.piece(f, { fill: 0.12, ...o });
     g.name = near ? name : `${name} far`;
+    if (!near && east !== null) behind = fromBehind(f, g.children[0].geometry, east);
     return g;
   };
-  swap(town, make(true), make(false), metres || level.metres, east, at);
+  swap(town, make(true), make(false), metres || level.metres, east, at, behind);
 }

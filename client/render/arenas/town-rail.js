@@ -4,7 +4,7 @@ import { ARCHES } from '../../../shared/town.js';
 import { THREE, shade } from '../kit.js';
 import { levelOf, sharedPaint, twice } from './town-high-levels.js';
 import { pictures } from './town-high-paint.js';
-import { bead } from './town-high-shapes.js';
+import { bead, lampshade } from './town-high-shapes.js';
 import { interiors, interiorLamps, shutters } from './town-rail-arches.js';
 import { north } from './town-rail-north.js';
 import { BACK, FRONT, HIGH, LOW, SPRING, curve, fern, sheet } from './town-rail-shape.js';
@@ -67,6 +67,7 @@ function viaduct(f, s, x0, x1, town, detail) {
   const edges = [x0, ...arches.flatMap((a) => [a.x0, a.x1]), x1];
   for (let i = 0; i < edges.length; i += 2) {
     wall(edges[i], edges[i + 1], 0, SPRING, BRICK, 1.35);
+    wall(edges[i], edges[i + 1], SPRING, LOW, BRICK, 1.9);
     f.box(edges[i + 1] - edges[i] + 0.1, 0.16, 0.12, STONE, { p: [(edges[i] + edges[i + 1]) / 2, SPRING, FRONT + 0.03], bevel: 0, mat: 'concrete' });
     f.box(edges[i + 1] - edges[i] + 0.06, 0.34, 0.08, SOOT, { p: [(edges[i] + edges[i + 1]) / 2, 0.17, FRONT + 0.03], bevel: 0, mat: 'brick' });
   }
@@ -77,8 +78,10 @@ function viaduct(f, s, x0, x1, town, detail) {
     // A ring of bricks set on edge, standing out a little.
     const ring = curve(a.x0, a.x1, n, 0.42);
     sheet(f, c.map(([x, y]) => [x, y, FRONT + 0.05]), ring.map(([x, y]) => [x, y, FRONT + 0.05]), '#9c5a42', { mat: 'brick' });
-    sheet(f, ring.map(([x, y]) => [x, y, FRONT + 0.05]), ring.map(([x, y]) => [x, y, FRONT]), SOOT, { mat: 'brick' });
-    sheet(f, c.map(([x, y]) => [x, y, FRONT]), c.map(([x, y]) => [x, y, FRONT + 0.05]), '#7a4636', { mat: 'brick' });
+    if (!(f.least > 0.15)) { // its edges: a hand wide, and dark
+      sheet(f, ring.map(([x, y]) => [x, y, FRONT + 0.05]), ring.map(([x, y]) => [x, y, FRONT]), SOOT, { mat: 'brick' });
+      sheet(f, c.map(([x, y]) => [x, y, FRONT]), c.map(([x, y]) => [x, y, FRONT + 0.05]), '#7a4636', { mat: 'brick' });
+    }
     f.box(0.42, 0.62, 0.14, STONE, { p: [(a.x0 + a.x1) / 2, LOW + 0.18, FRONT + 0.05], bevel: detail ? 0.03 : 0, mat: 'concrete' });
   }
   wall(x0, x1, LOW, HIGH + 0.5, BRICK, 2.3);
@@ -140,7 +143,7 @@ function bridge(f, town, detail) {
       f.picture('camlock', { p: [0, 6.42, 0.158], w: 8.8, h: 1.46, glow: 0.62, nx: 6, ny: 1 });
       for (const x of [-3.3, -1.1, 1.1, 3.3]) {
         f.pipe([[x, y1 + 0.02, 0], [x, y1 + 0.24, 0.3], [x, y1 + 0.14, 0.72]], 0.025, '#1d2422', { seg: 6, sides: 4 });
-        f.cyl(0.05, 0.16, 0.16, '#1d2422', { p: [x, y1 + 0.06, 0.76], r: [-0.4, 0, 0], seg: 8, open: true });
+        lampshade(f, 0.05, 0.16, 0.16, '#1d2422', { p: [x, y1 + 0.06, 0.76], r: [-0.4, 0, 0] });
         bead(f, 0.08, '#fff0cc', { p: [x, y1, 0.76], glow: 1.6 });
         town.halo([x * s, y1 - 0.02, (s > 0 ? FRONT : BACK) + s * 0.8], 0.6, 'door');
       }
@@ -157,11 +160,11 @@ function bridge(f, town, detail) {
   // The walls it rests on: white glazed bricks, once. West belongs to whoever painted it last, so it stays free.
   for (const s of [-1, 1]) {
     f.group([s * 6, 0, s < 0 ? FRONT : BACK], [0, s < 0 ? HALF_PI : -HALF_PI, 0], () => {
-      const card = (a, b, tone, o = {}) => f.card(7, b - a, tone, { p: [3.5, (a + b) / 2, 0], nx: 6, ny: Math.max(1, Math.round((b - a) / 0.8)), mat: 'tile', wet: 0.35, ...o });
+      const card = (a, b, tone, o = {}) => f.card(7.4, b - a, tone, { p: [s < 0 ? 3.7 : 3.3, (a + b) / 2, 0], nx: 6, ny: Math.max(1, Math.round((b - a) / 0.8)), mat: 'tile', wet: 0.35, ...o });
       card(0, 0.7, '#4c3a32');
       card(0.7, 3.5, '#cfc6b0');
       card(3.5, 3.64, '#2f6653');
-      card(3.64, LOW, '#8a5a44', { mat: 'brick', wet: 0 });
+      card(3.64, LOW + 0.3, '#8a5a44', { mat: 'brick', wet: 0 });
       for (const x of [1.6, 5.4]) {
         f.box(0.4, 0.24, 0.14, '#1d2422', { p: [x, 3.92, 0.07], bevel: 0 });
         f.box(0.3, 0.16, 0.05, '#ffe0a0', { p: [x, 3.9, 0.15], bevel: 0, glow: 1.5 });

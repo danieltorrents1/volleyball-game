@@ -1,6 +1,7 @@
 // Camlock High Street, what stands about in it: lamps, kiosks, roadworks at both ends, wires with other people's shoes on them.
 // What has wheels is in town-high-motors.js. Everything solid fills its box of shared/town.js.
 import { LAMPS, zoneAt } from '../../../shared/town.js';
+import { tired } from './town-high-levels.js';
 import { bead, strut } from './town-high-shapes.js';
 
 const HALF_PI = Math.PI / 2;
@@ -17,7 +18,7 @@ const TIRED = { 0: 'dim', 1: 'dead', 2: 'tired', 3: 'dim', 13: 'dim', 14: 'dead'
 export const lampState = (i) => (zoneAt(LAMPS[i][0], 0, LAMPS[i][1]) === 'road' ? TIRED[i] || 'dim' : 'bright');
 /** What each gives: how strong its light is, its halo [kind, size], how much its pool on the ground is worth. */
 export const SHINES = {
-  bright: { k: 8, halo: ['lamp', 1.6], pool: '#ffffff' }, dim: { k: 4.4, halo: ['lamp', 1], pool: '#8a8a8a' }, tired: { k: 4.2, halo: ['tired', 1.3], pool: '#7c7c7c' }, dead: null,
+  bright: { k: 8, halo: ['lamp', 1.6], pool: '#ffffff' }, dim: { k: 4.4, halo: ['lamp', 1], pool: '#8a8a8a' }, tired: { k: 4.2, halo: ['tired', 1.3], pool: '#b0b0b0' }, dead: null,
 };
 /** Those with a camera, and which way it looks. */
 const WATCHED = { 4: -2.4, 5: 0.5, 8: 2.6, 10: 0.6, 11: -0.5, 12: 0.4, 18: 1.2, 19: -0.4, 20: 2.2 };
@@ -28,7 +29,7 @@ export function lamp(f, x, z, detail, state = 'bright') {
   // The one under the railway bridge had to have its head taken off, like some lorries.
   const top = Math.abs(x) < 6 && z < -29 && z > -36 ? 4.3 : 5;
   const o = { open: true, mat: 'paint' };
-  const [tone, glow] = { bright: ['#ffc46a', 1.5], dim: ['#c8803a', 0.95], tired: ['#ffb45a', 1.2] }[state] || [];
+  const [tone, glow] = { bright: ['#ffc46a', 1.5], dim: ['#c8803a', 0.95], tired: ['#5a4630', 0.1] }[state] || [];
   f.group([x, 0, z], null, () => {
     f.cyl(0.1, 0.13, 0.4, IRON, { p: [0, 0.2, 0], seg: 6, ...o });
     f.cyl(0.05, 0.08, top - 0.9, '#2c3a35', { p: [0, 0.4 + (top - 0.9) / 2, 0], seg: 6, ...o });
@@ -37,6 +38,7 @@ export function lamp(f, x, z, detail, state = 'bright') {
     // The lantern: four panes that lean outwards, a hat, a knob. Without its glass it is a cage with a crooked hat.
     f.group([0, top, 0], [0, Math.PI / 4, tone ? 0 : 0.09], () => {
       if (tone) f.cyl(0.21, 0.12, 0.44, tone, { p: [0, -0.24, 0], seg: 4, open: true, glow });
+      if (state === 'tired') tired(f, (lit) => lit.cyl(0.214, 0.124, 0.44, '#ffb45a', { p: [0, -0.24, 0], seg: 4, open: true, glow: 1.2 }));
       f.cyl(0.14, 0.09, 0.08, IRON, { p: [0, -0.5, 0], seg: 4, ...o });
       f.cyl(0.04, 0.27, 0.16, IRON, { p: [0, 0.06, 0], seg: 4, ...o });
       if (detail || !tone) for (const [i, k] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) strut(f, [i * 0.12, -0.46, k * 0.12], [i * 0.215, -0.02, k * 0.215], tone ? 0.013 : 0.02, IRON, { seg: 3 });
@@ -51,14 +53,14 @@ function baskets(f, x, z, tones, detail) {
   f.group([x, 3.42, z], null, () => {
     if (full) f.box(0.05, 0.05, 1.3, IRON, { p: [0, 0.34, 0], bevel: 0 });
     for (const s of [-1, 1]) {
-      if (full) f.cyl(0.3, 0.12, 0.24, '#4a3626', { p: [0, -0.1, s * 0.6], seg: 7, open: true, mat: 'wood' });
+      if (full) f.cyl(0.3, 0.03, 0.24, '#4a3626', { p: [0, -0.1, s * 0.6], seg: 7, open: true, mat: 'wood' });
       bead(f, full ? 0.33 : 0.36, '#46683a', { p: [0, full ? 0.02 : -0.03, s * 0.6], s: [1, full ? 0.66 : 0.76, 1], fine: 1, mat: 'foliage', glow: 0.1 });
-      const n = detail > 1 ? 16 : full ? 8 : 5;
+      const n = detail > 1 ? 16 : full ? 8 : 3;
       for (let k = 0; k < n; k++) {
         const a = k * 2.4;
         const r = 0.1 + 0.24 * ((k * 0.37) % 1);
         const low = k % 4 === 3;
-        bead(f, full ? 0.07 + 0.02 * (k % 2) : 0.1, k % 5 === 4 ? '#5f8a44' : tones[k % tones.length], { p: [Math.cos(a) * (low ? 0.31 : r), low ? -0.16 : 0.24 - r * 0.6, s * 0.6 + Math.sin(a) * (low ? 0.31 : r)], glow: 0.26 });
+        bead(f, full ? 0.07 + 0.02 * (k % 2) : 0.13, k % 5 === 4 ? '#5f8a44' : tones[k % tones.length], { p: [Math.cos(a) * (low ? 0.31 : r), low ? -0.16 : 0.24 - r * 0.6, s * 0.6 + Math.sin(a) * (low ? 0.31 : r)], glow: 0.26 });
       }
       if (full) strut(f, [0, 0.32, s * 0.6], [0, 0.1, s * 0.6], 0.012, IRON, { seg: 3 });
     }
@@ -152,7 +154,7 @@ export function shelter(f, detail) {
 }
 
 export function kiosk(f, x, z, n) {
-  f.box(0.34, 2.3, 1.0, '#1b2028', { p: [x, KERB + 1.15, z], bevel: 0.02, mat: 'paint', wet: 0.5 });
+  f.box(0.34, 2.3, 1.0, '#1b2028', { p: [x, KERB + 1.15, z], bevel: 0, mat: 'paint', wet: 0.5 });
   f.box(0.35, 0.08, 1.0, '#8ff0d0', { p: [x, 2.46, z], bevel: 0, glow: 0.8 });
   for (const s of [-1, 1]) f.picture(s * n > 0 ? 'kiosk' : 'kiosk2', { p: [x + s * 0.176, KERB + 1.18, z], r: [0, (s * Math.PI) / 2, 0], h: 2.16, glow: 0.72 });
 }

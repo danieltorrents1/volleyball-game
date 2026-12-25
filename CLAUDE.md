@@ -10,7 +10,8 @@ Check every change against this list. If two points clash, the higher one wins.
 
 1. **It HAS to work on Roblox: that is where it will be hosted.** Never build anything that cannot go there, and bring its way there along with it. See "Roblox rules" below.
 2. **Efficient.** It must run well on an ordinary PC, not only on a high-end one. Optimisation is a feature: keep to the budgets
-   below, measure before and after, and never ship something slower without saying so.
+   below, measure before and after, and never ship something slower without saying so. No mirrored ground and no
+   puddles: frame rate comes first, and every surface looks its picture up once.
 3. **PC first**: mouse and keyboard, big screen. Phones must stay playable (touch).
 4. **Skill, never luck, and in real time.** Everybody moves, strikes, blocks and dodges at the same moment; never anything turn based, no waiting
    for one's go. Timing, aim, distance, reading the other player. No random damage, no random loot, no random crits.

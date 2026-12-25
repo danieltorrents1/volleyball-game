@@ -1,8 +1,8 @@
-// Camlock, the ground: road, pavements, yards, towpaths, puddles. Three pieces, the High Street and what lies west and east of
+// Camlock, the ground: road, pavements, yards, towpaths. Three pieces, the High Street and what lies west and east of
 // it, and over all of them one see-through skin with paint, drains and lamplight. The canal and all below the street is in
 // town-water.js.
 import { CANAL, CARS } from '../../../shared/town.js';
-import { KERB, court, footOf, lay, pools, puddles, roadPaint, streetBits, stripe, under, wheels } from './town-high-ground.js';
+import { KERB, court, footOf, lay, pools, roadPaint, streetBits, stripe, under, wheels } from './town-high-ground.js';
 import { levelOf, sharedPaint, twice } from './town-high-levels.js';
 import { pictures } from './town-high-paint.js';
 import { car } from './town-high-motors.js';
@@ -107,7 +107,7 @@ function street(f, fine, boxes) {
   // Where the bridge begins and ends: a steel seam that every wheel says something to.
   for (const z of [CANAL.z0, CANAL.z1]) f.box(ROAD * 2, 0.006, 0.12, '#6f7378', { p: [0, 0.003, z], bevel: 0, mat: 'metal', wet: 0.6 });
 
-  roadPaint(f);
+  roadPaint(f, fine === 2 ? 3 : 1);
   streetBits(f);
   pools(f, (x) => Math.abs(x) < 4.5, [[[-ROAD, ROAD, -60, 60], 0], [[-6, -ROAD, -60, 60], KERB], [[ROAD, 6, -60, 60], KERB]]);
   wheels(f, (x) => Math.abs(x) < 4);
@@ -118,11 +118,6 @@ function street(f, fine, boxes) {
   feet(f, boxes, near, ['kiosk', 'works', 'shelter']);
   for (const b of boxes) if (b.tag === 'lamp' && near(b.c[0])) under(f, b.c[0], b.c[2], 0.3, 0.3, KERB);
   under(f, 2.1, 27.75, 2.6, 10.6);
-  puddles(f, [
-    [-2.2, 14.1, 1.05, 0.55, 1], [1.5, 9.7, 1.3, 0.62, 2], [-2.9, 4.4, 0.5, 1.5, 3], [2.9, 1.8, 0.42, 1.6, 4], [0.2, 19.6, 0.9, 1.3, 5], [-2.95, 33, 0.42, 1.9, 6], [2.95, -8.8, 0.42, 1.9, 7], [-1.2, -4.2, 1.1, 0.7, 8],
-    [-2.9, -17.6, 0.5, 1.4, 9], [0.8, -24.6, 0.8, 1.2, 10], [-0.4, 38.6, 1.4, 0.8, 11], [2.8, -33, 0.5, 1.8, 12], [-0.6, -36.6, 1.3, 0.8, 13], [0.9, 13.2, 0.5, 0.35, 14], [-9.6, -18, 1.2, 0.7, 15], [9, 16.8, 1.3, 0.6, 16],
-    [5.3, 13.4, 0.5, 0.8, 17, KERB + 0.004], [-4.6, 21.8, 0.4, 0.9, 18, KERB + 0.004], [-5.3, -11.6, 0.4, 0.8, 19, KERB + 0.004],
-  ]);
 }
 
 /** Coping stones along the water, light and worn. */
@@ -172,10 +167,6 @@ function west(f, fine, boxes) {
   pools(f, within, [[[-52, -12, -36, CANAL.z0], 0], [[-52, -12, CANAL.z1, 42], 0]]);
   feet(f, boxes, within, ['house', 'pier', 'lockups', 'bins', 'planter', 'seat', 'stall', 'fox', 'gatepost', 'steps', 'mast', 'lamp', 'fence']);
   for (const b of boxes) if (b.tag === 'shutter' && within(b.c[0])) footOf(f, b.c[0] - b.h[0], b.c[0] + b.h[0], b.c[2], b.c[2] + 0.1, 0, 's', 0.7);
-  puddles(f, [
-    [-16.4, -13.2, 1.5, 0.7, 1], [-28.6, -18.6, 1.7, 0.8, 2], [-35.2, -25.4, 1.4, 0.9, 3], [-46.6, -18.2, 1.3, 0.8, 4], [-22, -26.6, 1.6, 0.6, 5], [-41, -12.2, 1.2, 0.6, 6], [-14.2, -24.4, 0.9, 1.2, 7],
-    [-14, 6.8, 1.2, 0.8, 8], [-32, 7.4, 1.8, 0.7, 9], [-41.9, 21, 0.7, 1.7, 10], [-25.6, 28.6, 0.5, 1.6, 11], [-34, 22.8, 1.6, 0.6, 12], [-15.4, 23.4, 1.3, 0.6, 13], [-33.4, 13, 1.1, 0.7, 14, 0.017], [-28, 17.6, 0.9, 0.6, 15, 0.017], [-20, 3, 1.5, 0.5, 16], [-44, -8.6, 1.5, 0.5, 17],
-  ]);
 }
 
 function east(f, fine, boxes) {
@@ -195,7 +186,7 @@ function east(f, fine, boxes) {
   lay(f, 'tarmac', 12, 52, 4, 42, 0, { wet: WET, tint: '#57585c', cell: 1.9 * fine });
   for (const [z0, z1, s] of [[17, 19, -1], [25, 27, 1]]) {
     lay(f, 'slab', 18, 48, s < 0 ? z0 : z0 + EDGE, s < 0 ? z1 - EDGE : z1, KERB, { wet: 0.5, cell: 1.1 * fine });
-    kerb(f, 'x', s < 0 ? z1 : z0, 18, 48, s < 0 ? 1 : -1, 1.15 * fine);
+    kerb(f, 'x', s < 0 ? z1 : z0, 18, 48, s, 1.15 * fine);
     for (const x of [18, 48]) f.group([x, 0, (z0 + z1) / 2], [0, x < 20 ? -Math.PI / 2 : Math.PI / 2, 0], () => f.card(2, KERB, '#77756f', { p: [0, KERB / 2, 0], mat: 'concrete' }));
     pools(f, (x, z) => within(x) && z > z0 - 6 && z < z1 + 6, [[[18, 48, z0, z1], KERB]]);
   }
@@ -210,10 +201,6 @@ function east(f, fine, boxes) {
   footOf(f, 18, 48, 6, 42, 0, 'ew', 0.7);
   footOf(f, 6, 12, 4, 33, 0, 'e', 0.7);
   for (const b of boxes) if (b.tag === 'shutter' && within(b.c[0])) footOf(f, b.c[0] - b.h[0], b.c[0] + b.h[0], b.c[2], b.c[2] + 0.1, 0, 's', 0.7);
-  puddles(f, [
-    [15.2, -12.4, 1.4, 0.7, 1], [22.6, -23.4, 1.6, 1, 2], [38.6, -20.2, 1.3, 1.6, 3], [29.6, -11.8, 1.6, 0.7, 4], [47, -22.6, 1.4, 1, 5], [34.4, -17, 1.1, 0.8, 6], [20.6, 21.6, 1.5, 0.7, 7], [28.6, 24.3, 1.8, 0.42, 8], [37, 21.2, 1.4, 0.8, 9], [45, 24.4, 1.5, 0.4, 10],
-    [16.4, 12.4, 1, 1.4, 11], [15.4, 19.4, 1.3, 0.8, 12], [50, 28, 0.8, 1.5, 13], [22, 2.9, 1.6, 0.5, 14], [40, -8.7, 1.5, 0.5, 15], [16.6, 34, 0.6, 1.6, 16],
-  ]);
 }
 
 /** Beyond the last houses: only so much that nobody sees where the world ends. */

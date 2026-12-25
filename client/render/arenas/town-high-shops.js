@@ -66,8 +66,9 @@ export const SHOPS = {
   },
 };
 
+const BARE = 0.01; // all of it, but nobody has bothered to put anything there: it is only seen from inside the gym
 /** From what height on the two sides of a house show: 0 = all of it, nobody stands beside it; 99 = never. [left, right], seen from the street. */
 export const FLANKS = {
-  vinyl: [0, 7.3], chicken: [0, 0], cafe: [9, 0], phones: [0, 9], tools: [9, 0], norf: [9, 9], barber: [6.3, 9], basko: [0, 99],
+  vinyl: [0, BARE], chicken: [0, 0], cafe: [9, 0], phones: [0, 9], tools: [9, 0], norf: [9, 9], barber: [6.3, 9], basko: [0, 99],
   chippy: [7.3, 9], hair: [9, 0], parcels: [0, 0], doner: [0, 9], saris: [9, 0], quid: [0, 9], mithai: [9, 9], empty: [9, 7.6],
 };

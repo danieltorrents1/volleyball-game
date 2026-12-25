@@ -1,10 +1,11 @@
 // Camlock, the High Street: its shops, the station, and what stands about in it. See town.js.
 // This file puts it together: which house goes into which mesh, where its light falls, and the little that moves.
 import { CARS, HOUSES, zoneAt } from '../../../shared/town.js';
+import { LEVEL } from './estate-light.js';
 import { openShop } from './town-high-counters.js';
 import { MEAT, giant, meat } from './town-high-giants.js';
-import { KERB, behind, frontOf, heightOf, house, toWorld } from './town-high-house.js';
-import { coarse, levelOf, onlyFrom, sharedPaint, twice } from './town-high-levels.js';
+import { KERB, behind, forStreet, frontOf, heightOf, house, toWorld } from './town-high-house.js';
+import { coarse, free, levelOf, onlyFrom, sharedPaint, twice } from './town-high-levels.js';
 import { bus, car } from './town-high-motors.js';
 import { pictures } from './town-high-paint.js';
 import { SHOPS } from './town-high-shops.js';
@@ -47,7 +48,7 @@ export function lamps() {
 export function build(town) {
   const atlas = pictures(town.quality);
   const { detail, least } = levelOf(town);
-  const { paint, done } = sharedPaint(town, atlas);
+  const { paint, done, lit } = sharedPaint(town, atlas);
   for (const row of detail ? ROWS : LONG) {
     const west = MINE.get(row[0]).face > 0;
     const fill = MINE.get(row[0]).z0 < 0 ? 0.05 : 0.14; // north of the bridge nobody lights anything he does not have to
@@ -61,13 +62,14 @@ export function build(town) {
     f.glass = paint;
     if (!detail) coarse(f, least);
     for (const h of MINE.values()) if (h.face > 0 === west) behind(f, h);
+    if (!west) station.rear(f);
     f.glass = null;
     const g = town.piece(f, { fill: 0.12 });
     g.name = west ? 'backs west' : 'backs east';
     onlyFrom(town, g, !west, west ? -12 : 12);
   }
 
-  twice(town, atlas, 'station', (f, d, near) => station.station(f, near ? f : town.flat(atlas), d), { paint, wall: true, fill: 0.14 });
+  twice(town, atlas, 'station', (f, d, near) => station.station(f, near ? f : town.flat(atlas), d), { paint, wall: true, fill: 0.14, east: false, at: 14.5 });
   station.halos(town);
   walls.halos(town);
 
@@ -92,6 +94,7 @@ export function build(town) {
     update(t, dt, { time }) {
       spit.rotation.y = time * 0.35;
       clock.show(t || 0);
+      lit(town.glow.uniforms.level.value[LEVEL.flicker] > 0.5);
     },
   };
 }
@@ -103,12 +106,14 @@ function shopHouse(f, goods, h, detail) {
   const same = f === goods;
   const both = (p, draw) => f.group(p, null, same ? draw : () => goods.group(p, null, draw));
   const front = () => {
-    for (const room of rooms) {
-      if (room.kind === 'open') both([room.x, 0, 0], () => openShop(f, goods, h.key, room.w, room.top, detail));
-      if (room.kind === 'win') windowGoods(goods, room);
-      if (room.kind === 'bay') trolleys(goods, room, detail);
-    }
-    giant(f, h.key, W, heightOf(h), h.face > 0 ? -1 : 1, detail);
+    forStreet(f, h, () => {
+      for (const room of rooms) {
+        if (room.kind === 'open') both([room.x, 0, 0], () => openShop(f, goods, h.key, room.w, room.top, detail));
+        if (room.kind === 'win') windowGoods(goods, room);
+        if (room.kind === 'bay') trolleys(goods, room, detail);
+      }
+    });
+    free(f, () => giant(f, h.key, W, heightOf(h), h.face > 0 ? -1 : 1, detail));
   };
   frontOf(f, h, same ? front : () => frontOf(goods, h, front));
 }

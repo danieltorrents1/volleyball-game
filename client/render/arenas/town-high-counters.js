@@ -3,7 +3,7 @@
 // of the room stays free. Frame as in town-high-house.js: x along the front, z out towards the street.
 import { shade } from '../kit.js';
 import { KERB, recess } from './town-high-house.js';
-import { bead } from './town-high-shapes.js';
+import { bead, lampshade } from './town-high-shapes.js';
 
 const HALF_PI = Math.PI / 2;
 const TOP = KERB + 1; // of the counter
@@ -31,7 +31,7 @@ function bottle(f, x, z, h, color, cap = '#f4f1e8') {
 /** Lamps in their shades, hanging over a counter. */
 function shades(f, xs, color, y = 2.2, z = -0.5) {
   for (const x of xs) {
-    f.cyl(0.05, 0.17, 0.16, color, { p: [x, y, z], seg: 10, open: true, mat: 'paint', glow: 0.2 });
+    lampshade(f, 0.05, 0.17, 0.16, color, { p: [x, y, z], mat: 'paint', glow: 0.2 });
     f.cyl(0.006, 0.006, 2.56 - y, '#1a1a1a', { p: [x, (y + 2.56) / 2, z], seg: 3 });
     bead(f, 0.07, '#fff0c4', { p: [x, y - 0.06, z], glow: 1.6 });
   }
@@ -154,7 +154,8 @@ const SHOPS = {
     // A gramophone that only knows one song.
     f.box(0.34, 0.14, 0.32, '#6a3a24', { p: [w - 0.62, TOP + 0.07, -0.25], bevel: 0.015, mat: 'wood', glow: 0.1 });
     f.cyl(0.14, 0.14, 0.012, '#121116', { p: [w - 0.62, TOP + 0.15, -0.25], seg: 12, glow: 0.05 });
-    f.lathe([[0.012, 0], [0.03, 0.16], [0.07, 0.28], [0.19, 0.38]], '#e9b13f', { p: [w - 0.72, TOP + 0.18, -0.34], r: [0.5, 0, 0.35], seg: 10, mat: 'metal', glow: 0.3 });
+    const horn = [[0.012, 0], [0.03, 0.16], [0.07, 0.28], [0.19, 0.38]];
+    for (const [points, tone] of [[horn, '#e9b13f'], [horn.slice(1).reverse(), '#8a5f22']]) f.lathe(points, tone, { p: [w - 0.72, TOP + 0.18, -0.34], r: [0.5, 0, 0.35], seg: 10, mat: 'metal', glow: 0.3 }); // from outside and from inside
     if (more) for (const [x, t] of [[w - 1.15, '#c3472f'], [w - 1.45, '#2f7a5a']]) { f.box(0.22, 0.3, 0.2, t, { p: [x, TOP + 0.15, -0.26], bevel: 0.02, glow: 0.14 }); f.cyl(0.07, 0.07, 0.02, '#fbf6e6', { p: [x, TOP + 0.19, -0.155], r: [HALF_PI, 0, 0], seg: 9, glow: 0.5 }); } // clocks
     shades(f, [w * 0.25, w * 0.5, w * 0.75], '#14264a', 2.24);
   },

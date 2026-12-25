@@ -2,7 +2,7 @@
 // for. Frame as in town-high-house.js: x along the front, y up, z out over the pavement; everything hangs above 2.5 m.
 // `south` is +1 or -1: the way along x from which most people come, so that is where the good side looks.
 import { THREE, shade } from '../kit.js';
-import { aim, bead, strut } from './town-high-shapes.js';
+import { aim, bead, plate, strut } from './town-high-shapes.js';
 
 const HALF_PI = Math.PI / 2;
 const IRON = '#26272a';
@@ -17,8 +17,8 @@ function bracket(f, x, y, out) {
 function hole(f, x, y, r, tone) {
   const n = 9;
   const pts = (k, s) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; const q = r * k * (0.8 + 0.28 * Math.sin(i * 2.9 + s)); return [x + Math.cos(a) * q, y + Math.sin(a) * q]; });
-  f.slab(pts(1.22, 1), 0.03, tone, { p: [0, 0, 0.018], mat: 'brick' });
-  f.slab(pts(0.98, 1), 0.02, '#0e0b0a', { p: [0, 0, 0.035] });
+  plate(f, pts(1.22, 1), 0.03, tone, { p: [0, 0, 0.018], mat: 'brick' });
+  plate(f, pts(0.98, 1), 0.02, '#0e0b0a', { p: [0, 0, 0.035] });
 }
 
 /** A round picture on both sides of a disc. */

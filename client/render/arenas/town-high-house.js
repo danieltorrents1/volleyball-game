@@ -2,6 +2,7 @@
 // chimneys. Every house is built in a frame of its own: x along its front from left to right as seen from the street,
 // y up, z out of the wall towards the street.
 import { shade } from '../kit.js';
+import { free, toStreet } from './town-high-levels.js';
 import { FASCIA } from './town-high-signs.js';
 import { FLANKS, SHOPS } from './town-high-shops.js';
 import { hang, hangBack, hasMural } from './town-high-walls.js';
@@ -20,6 +21,14 @@ export const frontOf = (f, h, draw) => (h.face > 0 ? f.group([h.x1, 0, h.z1], [0
 /** From that frame to the world. */
 export const toWorld = (h, x, y, z) => (h.face > 0 ? [h.x1 + z, y, h.z1 - x] : [h.x0 - z, y, h.z0 + x]);
 
+/** The sides of a house that are free, [z1, z0]: from what height on nobody has built against it. */
+const sidesOf = (h) => (h.face > 0 ? FLANKS[h.key] : [...FLANKS[h.key]].reverse());
+/** What `draw` adds to the front of house h can only be seen from the street. */
+export function forStreet(f, h, draw) {
+  const [south, north] = sidesOf(h);
+  toStreet(f, draw, [north ? null : h.z0, south ? null : h.z1]);
+}
+
 /** Height of the wall of a house, up to the coping. */
 export const heightOf = (h) => GROUND + STOREY * (h.floors - 1) + 0.62 + SHOPS[h.key].high;
 
@@ -33,14 +42,16 @@ export function house(f, h, detail) {
   const H = heightOf(h);
   let parts = [];
   frontOf(f, h, () => {
-    upper(f, s, W, H, h.floors, detail);
-    parts = groundFloor(f, h, s, W, detail);
-    parapet(f, s, W, H, detail);
+    forStreet(f, h, () => {
+      upper(f, s, W, H, h.floors, detail);
+      parts = groundFloor(f, h, s, W, detail);
+    });
+    free(f, () => parapet(f, s, W, H, detail));
     if (s.awning) awning(f, W, s.awning);
     pipe(f, W - 0.12, 0.14, KERB, H - 0.7);
   });
   flanks(f, h, s, W, H, detail);
-  roof(f, h, s, H, detail);
+  free(f, () => roof(f, h, s, H, detail));
   return parts;
 }
 
@@ -92,6 +103,7 @@ function groundFloor(f, h, s, W, detail) {
     f.picture(`sign-${h.key}`, { p: [0, 0, 0.062], w: Math.min(wide, W - 0.5), glow: flush ? 0.2 : 0.74 });
   });
   f.box(W, 0.1, 0.32, s.trim, { p: [W / 2, y0 + 0.75, 0.15], bevel: 0, mat: 'plaster' });
+  if (!flush) f.box(W - PILASTER * 2, 0.08, 0.1, s.trim, { p: [W / 2, y0 - 0.02, 0.01], bevel: 0, mat: 'wood' }); // closes the slit under it
   for (const x of [0.14, W - 0.14]) {
     if (!flush) {
       f.box(PILASTER, y0 - KERB, 0.14, s.trim, { p: [x, (y0 + KERB) / 2, 0.04], bevel: 0, mat: 'plaster', to: shade(s.trim, 1.06) });
@@ -139,22 +151,21 @@ const PARTS = {
     const n = w > 3 ? 3 : w > 1.7 ? 2 : 1;
     for (let i = 1; i < n; i++) f.box(0.05, top - y, 0.07, s.trim, { p: [(w * i) / n, (y + top) / 2, 0.0], bevel: 0, mat: 'wood' });
     f.box(w, 0.05, 0.07, s.trim, { p: [w / 2, top - 0.42, 0.0], bevel: 0, mat: 'wood' });
-    f.box(w, 0.08, 0.1, s.trim, { p: [w / 2, top + 0.02, 0.01], bevel: 0, mat: 'wood' });
   },
   door(f, w, y0, s, name) {
     const deep = 0.4;
     recess(f, w, KERB, y0, deep, { side: shade(s.trim, 0.7), floor: '#5a564e', top: shade(s.trim, 0.5), nx: 1 });
-    f.picture(name, { p: [w / 2, KERB + 1.13, -deep], w: w - 0.04, h: 2.22, glow: 0.5 });
+    f.picture(name, { p: [w / 2, KERB + 1.13, -deep], w: w + 0.01, h: 2.27, glow: 0.5 });
     f.box(w, y0 - 2.36, 0.05, s.trim, { p: [w / 2, (y0 + 2.36) / 2 + 0.0, -deep + 0.03], bevel: 0 });
   },
   flat(f, w, y0, s, color) {
     recess(f, w, KERB, y0, 0.22, { side: shade(s.trim, 0.8), floor: '#6a665e', top: shade(s.trim, 0.5), nx: 1 });
-    f.picture('door-c', { p: [w / 2, KERB + 1.12, -0.22], w: w - 0.06, h: 2.2, tint: color, glow: 0.12 });
+    f.picture('door-c', { p: [w / 2, KERB + 1.12, -0.22], w: w + 0.01, h: 2.25, tint: color, glow: 0.12 });
     f.box(w, y0 - 2.34, 0.05, s.trim, { p: [w / 2, (y0 + 2.34) / 2, -0.2], bevel: 0 });
   },
   wide(f, w, y0, s) {
     recess(f, w, KERB, y0, 0.5, { side: '#b9bfc6', floor: '#4a4a48', top: '#f4f1e8', nx: 1, light: 0.3 });
-    for (const k of [0, 1]) f.picture('door-b', { p: [w * (0.25 + k * 0.5), KERB + 1.13, -0.5], w: w / 2 - 0.02, h: 2.24, glow: 0.7 });
+    for (const k of [0, 1]) f.picture('door-b', { p: [w * (0.25 + k * 0.5), KERB + 1.13, -0.5], w: w / 2 + 0.005, h: 2.27, glow: 0.7 });
     f.box(w, y0 - 2.36, 0.05, '#e2621c', { p: [w / 2, (y0 + 2.36) / 2, -0.46], bevel: 0, glow: 0.4 });
   },
   bay(f, w, y0) {
@@ -219,6 +230,7 @@ function awning(f, W, [a, b]) {
     f.card(w, l, tone, { p: [x, (y0 + y1) / 2, out / 2 + 0.02], r: [-HALF_PI + tilt, 0, 0], mat: 'cloth', glow: 0.12 });
     f.card(w, l, shade(tone, 0.6), { p: [x, (y0 + y1) / 2 - 0.012, out / 2 + 0.02], r: [HALF_PI + tilt, 0, 0], mat: 'cloth', glow: 0.25 });
     f.card(w, 0.2, tone, { p: [x, y1 - 0.1, out + 0.02], mat: 'cloth', glow: 0.16 });
+    if (!f.least) f.card(w, 0.2, shade(tone, 0.6), { p: [x, y1 - 0.1, out + 0.012], r: [0, Math.PI, 0], mat: 'cloth', glow: 0.2 }); // from below one sees it from behind
   }
   for (const x of [0.15, W - 0.15]) f.box(0.04, 0.04, out, '#3a3a3c', { p: [x, y1 - 0.02, out / 2], bevel: 0 });
 }
@@ -231,9 +243,7 @@ export function pipe(f, x, z, y0, y1, color = '#1f2022') {
 /** The sides nobody was meant to see: plain brick, years of soot, a small window for the bathroom, and what town-high-walls.js hangs there. */
 function flanks(f, h, s, W, H, detail) {
   const D = h.x1 - h.x0;
-  const [left, right] = FLANKS[h.key];
-  const south = h.face > 0 ? left : right; // z1 side
-  const north = h.face > 0 ? right : left;
+  const [south, north] = sidesOf(h);
   const side = (p, yaw, y0, isSouth, window) => {
     if (y0 >= H) return;
     const plain = y0 > 0 || hasMural(h, isSouth); // a window would look out of the painting's eye
@@ -258,7 +268,7 @@ export function behind(f, h) {
   for (let i = 0; i < h.floors - 1; i++) for (let k = 0; k < n; k++) { const x = (W * (k + 0.5)) / n; holes.push([x - 0.5, x + 0.5, GROUND + STOREY * i + 0.7, GROUND + STOREY * i + 2.2]); }
   const back = h.face > 0 ? [[h.x0, 0, h.z0], -HALF_PI] : [[h.x1, 0, h.z1], HALF_PI];
   f.group(back[0], [0, back[1], 0], () => {
-    f.tiled('stock', W, H, { tint: '#86694a', cell: 2.4, holes });
+    f.tiled('stock', W, H, { tint: '#86694a', cell: 2.4, holes: f.least > 0.15 ? [] : holes });
     holes.forEach((q, i) => sash(f, kinds[(i * 5 + h.key.length) % 6], (q[0] + q[1]) / 2, q[2], '#8f8a80'));
     f.picture('door-c', { p: [W * 0.3, 1.05, 0.02], tint: ['#3f5a4a', '#5a3a3a', '#3a4a6a'][h.key.length % 3] });
     f.box(1.1, 0.08, 0.5, '#6a665e', { p: [W * 0.3, 2.22, 0.22], bevel: 0, mat: 'concrete' });

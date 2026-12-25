@@ -28,6 +28,23 @@ export function bead(f, r, color, o = {}) {
   f.add(round[o.fine || 0], color, { ...o, s: s.map((k) => k * r) });
 }
 
+/** A slab that sits on a wall: from far away its front is all of it. */
+export function plate(f, points, depth, color, o = {}) {
+  if (!(f.least > 0.15)) return f.slab(points, depth, color, o);
+  const [x, y, z] = o.p || [0, 0, 0];
+  return f.add(new THREE.ShapeGeometry(new THREE.Shape(points.map((q) => new THREE.Vector2(...q)))), color, { ...o, p: [x, y, z + depth / 2] });
+}
+
+const ROUND = new THREE.CircleGeometry(1, 8);
+/** A lampshade: a cone open at the top, r1 wide at the bottom, and there one looks into the light instead of through it. */
+export function lampshade(f, r0, r1, h, color, { p, r, ...o } = {}) {
+  if (f.least > r1 * 2) return;
+  f.group(p, r, () => {
+    f.cyl(r0, r1, h, color, { seg: 8, open: true, ...o });
+    f.add(ROUND, '#ffe2b0', { p: [0, 0.01 - h / 2, 0], r: [Math.PI / 2, 0, Math.PI / 8], s: [r1 * 0.97, r1 * 0.97, 1], glow: 1.2 });
+  });
+}
+
 /** A flat ring facing +z. */
 export const ring = (f, r0, r1, color, o = {}) => f.add(new THREE.RingGeometry(r0, r1, o.seg || 16), color, o);
 

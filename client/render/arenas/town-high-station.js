@@ -3,7 +3,8 @@
 import { Batch, THREE, shade } from '../kit.js';
 import { lay } from './town-high-ground.js';
 import { recess, sash } from './town-high-house.js';
-import { bead } from './town-high-shapes.js';
+import { free, toStreet } from './town-high-levels.js';
+import { bead, plate } from './town-high-shapes.js';
 import { hangBack } from './town-high-walls.js';
 
 const HALF_PI = Math.PI / 2;
@@ -47,19 +48,32 @@ export function station(f, inside, detail) {
   place(f, () => {
     front(f, detail);
     clocks(f, detail);
-    hall(f, detail);
+    toStreet(f, () => hall(f, detail));
   });
   place(inside, () => {
     furnish(inside, detail);
     flowers(inside, 0.5, detail);
-    gates(inside, detail);
+    free(inside, () => gates(inside, detail)); // whoever stands behind them looks at their backs
   });
   // The step down from the pavement is where the hall begins: a brass strip that thirty thousand shoes polish every day.
   const [x0, z0] = [6, 33.5];
   const tile = 7.9 / (detail > 1 ? 12 : 8);
-  lay(f, 'white', x0, x0 + 8, z0, z0 + 7.9, -0.004, { tint: '#6a5f55', mat: 'tile', cell: 3, wet: 0.3 });
-  for (let i = 0; i < Math.round(8 / tile); i++) for (let j = 0; j < Math.round(7.9 / tile); j++) if ((i + j) % 2) lay(f, 'white', x0 + i * tile, Math.min(x0 + 8, x0 + (i + 1) * tile), z0 + j * tile, z0 + (j + 1) * tile, 0.004, { tint: '#d9ccb0', mat: 'plain', wet: 0.35, cell: 3 });
-  f.box(0.1, 0.012, 7.9, '#d9b25a', { p: [6.05, KERB, 37.45], bevel: 0, mat: 'metal' });
+  toStreet(f, () => {
+    lay(f, 'white', x0, x0 + 8, z0, z0 + 7.9, -0.004, { tint: '#6a5f55', mat: 'tile', cell: 3, wet: 0.3 });
+    for (let i = 0; i < Math.round(8 / tile); i++) for (let j = 0; j < Math.round(7.9 / tile); j++) if ((i + j) % 2) lay(f, 'white', x0 + i * tile, Math.min(x0 + 8, x0 + (i + 1) * tile), z0 + j * tile, z0 + (j + 1) * tile, 0.004, { tint: '#d9ccb0', mat: 'plain', wet: 0.35, cell: 3 });
+    f.box(0.1, 0.012, 7.9, '#d9b25a', { p: [6.05, KERB, 37.45], bevel: 0, mat: 'metal' });
+  });
+}
+
+const BRICK = { tint: '#86694a', cell: 3 };
+/** Its back, for the yards behind it: see `behind` in town-high-house.js. */
+export function rear(f) {
+  place(f, () => f.group([W, 0, -9], [0, Math.PI, 0], () => {
+    f.tiled('stock', W, H + 0.74, { ...BRICK, holes: f.least > 0.15 ? [] : [[1, 2, 4.8, 6.3], [4, 5, 4.8, 6.3], [7, 8, 4.8, 6.3]] });
+    [['w-lamp', 1.5], ['w-dark', 4.5], ['w-plant', 7.5]].forEach(([n, x]) => sash(f, n, x, 4.8, '#8f8a80'));
+    f.picture('door-c', { p: [2.4, 1.05, 0.02], tint: '#3f5a4a' });
+    hangBack(f, 'station', W, H);
+  }));
 }
 
 function front(f, detail) {
@@ -71,8 +85,9 @@ function front(f, detail) {
     wall(a, b, 0, OPEN, IN, OX);
     f.box(b - a + 0.04, 0.4, 0.07, shade(OX, 0.7), { p: [(a + b) / 2, KERB + 0.2, IN + 0.02], bevel: 0, mat: 'tile' });
   }
-  // The neighbour's wall, tiled as far as one can see it.
+  // The walls of the neighbours, tiled as far as one can see them.
   f.group([0, 0, IN], [0, HALF_PI, 0], () => f.card(0.6, OPEN, OX, { p: [-0.3, OPEN / 2, 0.012], ...glaze }));
+  f.group([W, 0, IN], [0, -HALF_PI, 0], () => f.card(0.6, OPEN, OX, { p: [0.3, OPEN / 2, 0.012], ...glaze }));
   // Post, let into the wall. Collected when somebody is passing.
   f.group([W - 0.3, 0, IN], null, () => {
     f.box(0.42, 0.92, 0.07, '#d8232a', { p: [0, 1.32, 0.03], bevel: 0.02, mat: 'paint', glow: 0.1 });
@@ -100,7 +115,8 @@ function front(f, detail) {
     f.add(new THREE.ShapeGeometry(shape), OX, { ...glaze });
   }
   for (const x of mids) {
-    f.slab(arch(x, w + 0.02, y0, y1, detail ? 12 : 7), 0.02, '#ffc070', { p: [0, 0, -0.18], glow: 0.72, to: '#d9803a' });
+    plate(f, arch(x, w + 0.7, y0 - 0.2, y1, detail ? 12 : 7), 0.02, '#ffc070', // wider than its hole: from the pavement one looks in at a slant
+      { p: [0, 0, -0.18], glow: 0.72, to: '#d9803a' });
     // the lamps of the ticket office, a plant, somebody who cannot find his glasses
     f.box(w, 0.42, 0.02, '#7a4a2c', { p: [x, y0 + 0.21, -0.155], bevel: 0, glow: 0.4 });
     const bar = { bevel: 0, mat: 'paint' };
@@ -108,7 +124,7 @@ function front(f, detail) {
     f.box(w, 0.08, 0.07, CREAM, { p: [x, y1, -0.13], ...bar });
     const ring = arch(x, w + 0.3, y1, y1, detail ? 12 : 7);
     const inner = arch(x, w, y1, y1, detail ? 12 : 7).reverse();
-    f.slab([...ring.slice(1, -1), ...inner.slice(1, -1)], 0.12, shade(OX, 1.2), { p: [0, 0, 0.03], mat: 'tile', wet: 0.35 });
+    plate(f, [...ring.slice(1, -1), ...inner.slice(1, -1)], 0.12, shade(OX, 1.2), { p: [0, 0, 0.03], mat: 'tile', wet: 0.35 });
     f.box(0.3, 0.42, 0.18, CREAM, { p: [x, y1 + w / 2 + 0.12, 0.06], bevel: 0.02, mat: 'plaster' });
     f.box(w + 0.3, 0.12, 0.24, CREAM, { p: [x, y0 - 0.06, 0.04], bevel: 0, mat: 'plaster' });
   }
@@ -119,17 +135,10 @@ function front(f, detail) {
   f.box(W + 0.1, 0.1, 0.42, '#8f8a80', { p: [W / 2, H + 0.78, -0.12], bevel: 0, mat: 'concrete' });
   f.box(3, 0.5, 0.3, OX, { p: [W / 2, H + 1.06, -0.12], bevel: 0, ...glaze });
   f.box(3.2, 0.1, 0.42, '#8f8a80', { p: [W / 2, H + 1.36, -0.12], bevel: 0, mat: 'concrete' });
-  // Its other three sides are nobody's business, so they are brick.
-  const brick = { tint: '#86694a', cell: 3 };
-  f.group([W, 0, 0], [0, HALF_PI, 0], () => { f.tiled('stock', 9, H + 0.74, brick); });
-  f.group([0, 0, -6], [0, -HALF_PI, 0], () => f.group([-3, 0, 0], null, () => f.tiled('stock', 3, H + 0.74, brick)));
-  f.group([0, 7.4, 0], [0, -HALF_PI, 0], () => f.group([-6, 0, 0], null, () => f.tiled('stock', 6, H + 0.74 - 7.4, brick)));
-  f.group([W, 0, -9], [0, Math.PI, 0], () => {
-    f.tiled('stock', W, H + 0.74, { ...brick, holes: [[1, 2, 4.8, 6.3], [4, 5, 4.8, 6.3], [7, 8, 4.8, 6.3]] });
-    [['w-lamp', 1.5], ['w-dark', 4.5], ['w-plant', 7.5]].forEach(([n, x]) => sash(f, n, x, 4.8, '#8f8a80'));
-    f.picture('door-c', { p: [2.4, 1.05, 0.02], tint: '#3f5a4a' });
-    hangBack(f, 'station', W, H);
-  });
+  // Its other sides are nobody's business, so they are brick. For the fourth see `rear`.
+  f.group([W, 0, 0], [0, HALF_PI, 0], () => { f.tiled('stock', 9, H + 0.74, BRICK); });
+  f.group([0, 0, -6], [0, -HALF_PI, 0], () => f.group([-3, 0, 0], null, () => f.tiled('stock', 3, H + 0.74, BRICK)));
+  f.group([0, 7.4, 0], [0, -HALF_PI, 0], () => f.group([-6, 0, 0], null, () => f.tiled('stock', 6, H + 0.74 - 7.4, BRICK)));
   f.card(W, 9, '#3a3a3e', { p: [W / 2, H + 0.3, -4.5], r: [-HALF_PI, 0, 0], mat: 'asphalt', wet: 0.8 });
   // A lantern of glass over the hall.
   f.box(3.4, 0.7, 4.4, '#e9c27a', { p: [W / 2, H + 0.6, -4.4], bevel: 0, glow: 0.62 });
@@ -170,7 +179,7 @@ function hall(f, detail) {
     f.picture('way', { p: [(x1 - x0) / 2 + 2.3, 3.7, 0.03], w: 1.7, h: 0.38, glow: 0.8 });
   });
   f.card(x1 - x0, deep, shade(CREAM, 0.94), { p: [(x0 + x1) / 2, CEIL, (IN + BACK) / 2], r: [HALF_PI, 0, 0], nx: 6, ny: 6, mat: 'plaster', glow: 0.06 });
-  for (const z of [-2.4, -4.2, -6]) f.box(x1 - x0, 0.22, 0.24, shade(CREAM, 0.9), { p: [(x0 + x1) / 2, CEIL - 0.11, z], bevel: 0, mat: 'plaster' });
+  free(f, () => { for (const z of [-2.4, -4.2, -6]) f.box(x1 - x0, 0.22, 0.24, shade(CREAM, 0.9), { p: [(x0 + x1) / 2, CEIL - 0.11, z], bevel: 0, mat: 'plaster' }); });
 }
 
 function furnish(f, detail) {

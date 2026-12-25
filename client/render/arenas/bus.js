@@ -39,9 +39,7 @@ export function build(kit, map, { quality = 'high' } = {}) {
       sky: { top: '#8c95a3', ground: '#6a5a48', power: 0.9 },
       fog: { color: HAZE, near: 12, far: 60 },
       background: HAZE,
-      stand: [0, 2, 0],
       exposure: 1.15,
-      room: [[-40, -4.2, -11], [40, 9, 11]],
     },
     update(t, dt, view) {
       const time = view ? view.time : t;

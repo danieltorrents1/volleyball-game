@@ -3,7 +3,7 @@ import { THREE } from '../kit.js';
 import { Flat } from './estate-flat.js';
 import { paintEstate } from './estate-paint.js';
 import { LEVEL, YARD, dusklight, haloMaterial, haloMesh } from './estate-light.js';
-import { footShadow, layGround, makePuddles } from './estate-ground.js';
+import { footShadow, layGround } from './estate-ground.js';
 import { SIDES } from './estate-sides.js';
 import { City } from './city.js';
 import { MADE_OF } from './estate-props.js';
@@ -49,14 +49,13 @@ export function build(kit, map, { quality = 'high' } = {}) {
       for (let i = 0; i < 3; i++) out[i] *= k;
     },
   });
-  const puddles = makePuddles(kit);
   const beyond = [];
   const city = new City(2121);
   // Behind the fence on every side: the next blocks of the estate, then the streets, then the towers in the haze.
   for (const [x, z, w, d, n, kind] of [[21, -34, 13, 10, 9, 'slabs'], [34, -20, 14, 10, 6, 'terrace'], [31, 6, 13, 12, 12, 'slabs'], [24, 30, 16, 9, 5, 'london'], [-4, 34, 26, 9, 5, 'london'], [-30, 26, 14, 10, 10, 'slabs'], [-38, -4, 15, 10, 7, 'terrace'], [-34, -32, 13, 10, 13, 'slabs']]) city.block(x, z, w, d, n, kind, { glow: 0.92 });
   city.ring(66, 26, 4, 12, ['terrace', 'london', 'slabs']).ring(100, 34, 6, 24, ['slabs', 'offices', 'slabs', 'terrace']);
   for (const [x, z, h, turn] of [[-14, -78, 34, 0.4], [52, 60, 38, 2.4]]) for (const p of city.crane(x, z, h, turn)) beyond.push({ p, size: 1.4, kind: 'crane' });
-  group.add(puddles, city.mesh(kit), haloMesh(beyond, glow));
+  group.add(city.mesh(kit), haloMesh(beyond, glow));
   group.add(kit.sky({ top: '#0c1424', horizon: '#5a4a48', bottom: '#1a1a1c', bend: 0.4, clouds: 0.62, under: '#4a3c36', over: '#141b28', last: ['#a8643c', -2.2] }));
 
   const sides = [];
@@ -78,8 +77,6 @@ export function build(kit, map, { quality = 'high' } = {}) {
       sky: { top: '#7f93b4', ground: '#4a4038', power: 1.1 },
       fog: { color: '#2e2b30', near: 14, far: 150 },
       background: '#1a1a1c',
-      mirror: 0.9,
-      room: [[-15, -0.02, -15], [14, 11, 11]],
       exposure: 1.9,
       shadowSpan: 10,
     },
