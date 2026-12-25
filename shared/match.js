@@ -7,6 +7,7 @@ import { Sim } from './sim.js';
 import { noInput } from './fighter.js';
 import { Bot } from './bots.js';
 import { awardsFor } from './awards.js';
+import { KITS, NO_KIT, fitKit } from './gear.js';
 
 export const TIMES = {
   countdown: 3.4, // seconds before a round begins; the last three are counted out loud
@@ -21,18 +22,19 @@ const MAX_BODIES = 4;
 const SLOW = { rate: 0.3, last: 0.75, head: 0.4 };
 const BIRD = { fly: 6, walk: 1.3, climb: 5, fall: 7, roof: 5, every: 0.7 };
 
-const newStats = () => ({ kills: 0, deaths: 0, limbs: 0, lost: 0, heads: 0, parries: 0, damage: 0, kicks: 0, falls: 0, teas: 0, shots: 0, throws: 0, streak: 0 });
+const newStats = () => ({ kills: 0, deaths: 0, limbs: 0, lost: 0, heads: 0, parries: 0, damage: 0, kicks: 0, falls: 0, teas: 0, shots: 0, throws: 0, streak: 0, spots: 0, counters: 0, shaves: 0, butts: 0, aids: 0, injuries: 0 });
 
 /** Which stops a match of `n` stops calls at: evenly spread along the line, the last one always included. */
 export const stopsOf = (n) => Array.from({ length: n }, (_, i) => LADDER[Math.round((i * (LADDER.length - 1)) / Math.max(1, n - 1))]);
 
 export class Match {
   /**
-   * seats: [{ id, team (-1, 0, 1), bot (null or a level) }]. map: an arena's key, or 'rotate' to change it every
-   * round, starting with number `first`.
+   * seats: [{ id, team (-1, 0, 1), bot (null or a level), kit (armour, see gear.js) }]. map: an arena's key, or
+   * 'rotate' to change it every round, starting with number `first`. kit: how much armour is allowed.
    */
-  constructor({ mode = 'last', target = MODES[mode].target, map = 'rotate', arms = 'all', seats = [], first = 0 }) {
+  constructor({ mode = 'last', target = MODES[mode].target, map = 'rotate', arms = 'all', kit = 'none', seats = [], first = 0 }) {
     this.mode = mode;
+    this.budget = KITS.find((k) => k.key === kit).budget;
     this.target = target;
     this.arms = arms;
     this.tour = map === 'rotate' ? MAP_LIST.map((_, i) => MAP_LIST[(first + i) % MAP_LIST.length].key) : [map];
@@ -50,9 +52,9 @@ export class Match {
 
   // ---------------------------------------------------------------- who is in it
 
-  join({ id, team = -1, bot = null }) {
+  join({ id, team = -1, bot = null, kit = NO_KIT }) {
     const seat = {
-      id, team, bot: null, input: noInput(), body: null, score: 0, stats: newStats(), run: 0,
+      id, team, kit, bot: null, input: noInput(), body: null, score: 0, stats: newStats(), run: 0,
       wait: this.round && this.respawns ? 0.5 : -1, // seconds until they are back, or -1 = not before the next round
       bird: null, sent: 0,
     };
@@ -122,7 +124,7 @@ export class Match {
   }
 
   #spawn(seat, p) {
-    const f = this.sim.spawn({ pid: seat.id, team: seat.team, p, yaw: Math.atan2(-p[0], -p[2]), weapon: this.#weaponFor(seat) });
+    const f = this.sim.spawn({ pid: seat.id, team: seat.team, p, yaw: Math.atan2(-p[0], -p[2]), weapon: this.#weaponFor(seat), kit: fitKit(seat.kit, this.budget) });
     f.input = seat.input;
     seat.body = f;
     seat.bird = null;
@@ -205,11 +207,20 @@ export class Match {
       if (e.k === 'hit' && by) {
         by.stats.damage += e.dmg;
         if (e.kind === 'kick') by.stats.kicks++;
+      } else if (e.k === 'injury') {
+        if (by && !e.s) by.stats.injuries++;
+      } else if (e.k === 'butt') {
+        if (by && e.s < 2) by.stats.butts++;
       } else if (e.k === 'sever') {
         if (seat) seat.stats.lost++;
         if (by) by.stats[e.part === 0 ? 'heads' : 'limbs']++;
       } else if (seat) {
-        if (e.k === 'parry') seat.stats.parries++;
+        if (e.k === 'parry') {
+          seat.stats.parries++;
+          if (e.s) seat.stats.spots++;
+        } else if (e.k === 'counter') seat.stats.counters++;
+        else if (e.k === 'shave') seat.stats.shaves++;
+        else if (e.k === 'aid') seat.stats.aids++;
         else if (e.k === 'tea') seat.stats.teas++;
         else if (e.k === 'shot') seat.stats.shots++;
         else if (e.k === 'throw') seat.stats.throws++;

@@ -3,7 +3,7 @@
 // snapshot has nearly always arrived.
 import { DT, PART_COUNT, PHASE, clamp, wrapAngle } from '../../shared/constants.js';
 import { Ground, MAPS, PADS, padDelivery, padNext } from '../../shared/maps.js';
-import { FLAG, assemble } from '../../shared/protocol.js';
+import { ALSO, FLAG, assemble } from '../../shared/protocol.js';
 import { WEAPONS, WEAPON_LIST } from '../../shared/weapons.js';
 
 const STEP = DT * 1000;
@@ -235,6 +235,26 @@ export class Timeline {
     v.frozen = has(FLAG.FROZEN);
     v.air = has(FLAG.AIR);
     v.fog = has(FLAG.FOG);
+    const also = (bit) => (fa.also & bit) !== 0;
+    v.stepping = also(ALSO.STEP);
+    v.duck = also(ALSO.DUCK);
+    v.butt = also(ALSO.BUTT);
+    v.kick = also(ALSO.KICK);
+    v.low = also(ALSO.LOW);
+    v.slack = also(ALSO.SLACK);
+    v.riposte = also(ALSO.RIPOSTE);
+    v.face = also(ALSO.FACE);
+    v.sore = also(ALSO.SORE);
+    v.aiding = also(ALSO.AID);
+    v.aid = v.aiding ? fa.aid + (Math.max(fb.aid, fa.aid) - fa.aid) * k : 0;
+    v.nerve = fa.nerve;
+    v.bottle = fa.bottle;
+    v.wounds = fa.wounds;
+    v.mended = fa.mended;
+    v.gush = fa.gush;
+    v.doll = fa.doll;
+    v.kit = fa.kit;
+    v.worn = fa.worn;
     v.yaw = fa.yaw + wrapAngle(fb.yaw - fa.yaw) * k;
     v.target = fa.target;
     v.dead = v.alive ? 0 : v.dead + this.view.dt;
@@ -300,7 +320,9 @@ export const colorOf = (p) => (!p ? 0 : p.team >= 0 ? p.team : p.color);
 
 const newActor = (f) => ({
   id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, puff: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], hand: 1, ammo: 0, fuel: 1,
-  alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, gliding: false, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, fog: false, vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0,
+  alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, gliding: false, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, fog: false,
+  stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, face: false, sore: false, aiding: false, aid: 0, nerve: 0, bottle: 0, wounds: 0, mended: 0, gush: 0, doll: f.doll, kit: f.kit, worn: f.worn,
+  vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0,
 });
 
 function mix3(a, b, k, out) {

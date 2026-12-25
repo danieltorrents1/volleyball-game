@@ -76,14 +76,36 @@ test('only the host decides, and only what makes sense', () => {
   b.say('kick', { id: a.id });
   a.say('settings', { mode: 'constructor', target: 10 });
   run(50);
-  assert.deepEqual(a.last('room').settings, { mode: 'last', target: 10, map: 'rotate', arms: 'all' });
-  a.say('settings', { mode: 'rush', map: 'tube', arms: 'blades', target: 7 });
+  assert.deepEqual(a.last('room').settings, { mode: 'last', target: 10, map: 'rotate', arms: 'all', kit: 'none' });
+  a.say('settings', { mode: 'rush', map: 'tube', arms: 'blades', target: 7, kit: 'light' });
   run(50);
-  assert.deepEqual(a.last('room').settings, { mode: 'rush', target: 15, map: 'tube', arms: 'blades' });
+  assert.deepEqual(a.last('room').settings, { mode: 'rush', target: 15, map: 'tube', arms: 'blades', kit: 'light' });
+  a.say('settings', { kit: 'tank' });
+  run(50);
+  assert.equal(a.last('room').settings.kit, 'light');
   for (const junk of ['', 'null', '[]', '{', '{"m":"settings","mode":{}}', '{"m":7}', 'x'.repeat(5000)]) room.receive(a.client, junk);
   a.say('kick', { id: b.id });
   assert.equal(b.closed, 'kicked');
   assert.equal(join('B').closed, 'kicked', 'and cannot come straight back');
+});
+
+test('everybody wears what they chose, as far as the match allows it, and can change between lives', () => {
+  const { room, run, join } = setup();
+  const a = join('A');
+  const b = join('B');
+  a.say('look', { kit: [1, 3, 2, 3] });
+  b.say('look', { kit: ['x', 99, -1, {}] });
+  a.say('settings', { kit: 'light' });
+  a.say('start');
+  run(100);
+  const body = (p) => room.match.seat(p.id).body;
+  assert.deepEqual(body(a).kit, [1, 0, 0, 0], 'collar, but the cuirass is too heavy for this match');
+  assert.deepEqual(body(b).kit, [0, 0, 0, 0]);
+  assert.deepEqual(a.last('room').players[0].kit, [1, 3, 2, 3], 'the choice itself is kept');
+  a.say('look', { kit: [0, 2, 0, 0] });
+  run(50);
+  assert.deepEqual(body(a).kit, [1, 0, 0, 0], 'nobody changes clothes in the middle of a fight');
+  assert.deepEqual(room.match.seat(a.id).kit, [0, 2, 0, 0]);
 });
 
 test('a match runs, takes inputs, and shows everybody their own fighter', () => {

@@ -287,6 +287,13 @@ export class Fighter {
     return this.duck > 0 || (this.controlled && this.sim.time - this.dodged < DUCK.time + 0.14 && this.hipY < MOVE.hip - 0.1);
   }
 
+  /** Is a blow at the legs on its way? The whole body drops into it, so that it can be seen coming. */
+  get aimsLow() {
+    const { act } = this;
+    if (!act) return false;
+    return act.kind === 'cock' ? this.input.ay < LOW_CUT : act.low === true && act.phase !== 'recover';
+  }
+
   /** Floating down under an open umbrella: hold Leap while falling. */
   get gliding() {
     return !!this.w.glide && !this.grounded && this.controlled && !this.kicking && !this.act && this.air > 0.2 && (this.input.buttons & BTN.LEAP) !== 0;
@@ -1161,7 +1168,7 @@ export class Fighter {
       const k = STEP.speed * this.cond.step * (tired ? 0.6 : 1) * (this.legs === 1 ? 0.7 : 1);
       this.step = { x: (input.mx / m) * k, z: (input.mz / m) * k, t: 0 };
       this.leapCool = STEP.time + STEP.cool;
-      this.sim.emit({ k: 'step', f: this.id, p: [this.pelvis.x, this.ground.y, this.pelvis.z], d: [input.mx / m, 0, input.mz / m] });
+      this.sim.emit({ k: 'dodge', f: this.id, p: [this.pelvis.x, this.ground.y, this.pelvis.z], d: [input.mx / m, 0, input.mz / m] });
     } else {
       this.duck = DUCK.time * (tired ? 0.7 : 1);
       this.leapCool = this.duck + DUCK.cool;
@@ -1236,7 +1243,7 @@ export class Fighter {
         this.act = null;
         this.charge = 0;
         this.guard = 0;
-      } else if (this.#inFace()) this.#butt();
+      } else if (this.inFace) this.#butt();
       else this.grabT = 0;
     }
     if (this.grabT < 0) return;
@@ -1253,7 +1260,7 @@ export class Fighter {
   }
 
   /** Is an enemy near enough, and in front, to be headbutted? */
-  #inFace() {
+  get inFace() {
     const foe = this.target;
     if (!foe || !this.grounded || this.legs === 0) return false;
     const m = foe.middle(V1);
@@ -1475,7 +1482,8 @@ export class Fighter {
     let ay;
     if (this.grounded) {
       const stand = this.#standing() * (this.rise < 1 ? lerp(0.45, 1, smooth(this.rise)) : 1);
-      let dip = this.act?.kind === 'cock' ? (this.input.ay < LOW_CUT ? DROP * 0.8 : 0.05 * this.charge) : this.act?.low && this.act.phase !== 'recover' ? DROP : this.act?.kind === 'crouch' ? 0.2 : this.guard ? 0.04 : this.step ? 0.07 : this.aid > 0 ? 0.1 : 0;
+      const cocked = this.act?.kind === 'cock';
+      let dip = this.aimsLow ? DROP * (cocked ? 0.8 : 1) : cocked ? 0.05 * this.charge : this.act?.kind === 'crouch' ? 0.2 : this.guard ? 0.04 : this.step ? 0.07 : this.aid > 0 ? 0.1 : 0;
       if (this.duck > 0) dip = DUCK.down;
       else if (this.cond.limping > 0 && this.legs === 2 && this.feet[this.cond.limp > 0 ? 1 : 0].t < 1) dip += 0.06 * this.cond.limping; // weight on the bad leg
       this.hipY += (stand - dip - this.hipY) * Math.min(1, h * (this.duck > 0 ? 34 : 16));

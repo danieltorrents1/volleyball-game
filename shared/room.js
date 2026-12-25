@@ -7,6 +7,7 @@
 //                 kick { id }, team { id, team }, start, stop, bye
 //   to a player   welcome { id }, room { ... }, join { join }, ev { n: tick, e: [events] }, no { why }
 import { BOT_LEVELS, COLORS, DT, HATS, MAX_PLAYERS, MODES, PHASE, PROTOCOL, SKINS } from './constants.js';
+import { KITS, NO_KIT, fitKit } from './gear.js';
 import { MAPS } from './maps.js';
 import { Match, firstMap } from './match.js';
 import { address, newer, packSnapshot, readInput } from './protocol.js';
@@ -31,7 +32,7 @@ export class Room {
     this.clients = new Set();
     this.players = []; // people and bots, in the order in which they came
     this.hostId = -1;
-    this.settings = { mode: 'last', target: MODES.last.target, map: 'rotate', arms: 'all' };
+    this.settings = { mode: 'last', target: MODES.last.target, map: 'rotate', arms: 'all', kit: 'none' };
     this.match = null;
     this.tickNo = 0;
     this.serial = 0; // counts rounds across all matches, so that old snapshots can be told from new ones
@@ -112,11 +113,11 @@ export class Room {
     const id = this.lastId;
     const north = this.players.filter((p) => p.team === 0).length;
     const p = {
-      id, token, bot, name: '', color: this.#freeColor(0), hat: (id * 7) % HATS.length, skin: (id * 5) % SKINS.length, team: north * 2 > this.players.length ? 1 : 0,
+      id, token, bot, name: '', color: this.#freeColor(0), hat: (id * 7) % HATS.length, skin: (id * 5) % SKINS.length, kit: NO_KIT, team: north * 2 > this.players.length ? 1 : 0,
       client: null, gone: 0, ping: 0, packet: null, heard: 0, pressed: 0, gesture: 0, queue: [],
     };
     this.players.push(p);
-    this.match?.join({ id, team: this.#teamOf(p), bot });
+    this.match?.join({ id, team: this.#teamOf(p), bot, kit: p.kit });
     this.dirty = true;
     return p;
   }
@@ -159,6 +160,11 @@ export class Room {
     if (isIndex(look.color, COLORS)) p.color = this.#freeColor(look.color, p);
     if (isIndex(look.hat, HATS)) p.hat = look.hat;
     if (isIndex(look.skin, SKINS)) p.skin = look.skin;
+    if (Array.isArray(look.kit)) {
+      p.kit = fitKit(look.kit, Infinity);
+      const seat = this.match?.seat(p.id);
+      if (seat) seat.kit = p.kit; // from their next life on
+    }
     this.dirty = true;
   }
 
@@ -236,7 +242,7 @@ export class Room {
     return this.match !== null && this.match.phase !== PHASE.MATCH_OVER;
   }
 
-  #set({ mode, target, map, arms }) {
+  #set({ mode, target, map, arms, kit }) {
     if (this.playing) return;
     const s = this.settings;
     if (Object.hasOwn(MODES, mode ?? '') && mode !== s.mode) {
@@ -246,6 +252,7 @@ export class Room {
     if (MODES[s.mode].targets.includes(target)) s.target = target;
     if (map === 'rotate' || Object.hasOwn(MAPS, map ?? '')) s.map = map;
     if (Object.hasOwn(ARMOURY, arms ?? '')) s.arms = arms;
+    if (KITS.some((k) => k.key === kit)) s.kit = kit;
     this.dirty = true;
   }
 
@@ -264,7 +271,7 @@ export class Room {
     const { players } = this;
     // A river needs two banks.
     if (this.settings.mode === 'teams' && players.every((p) => p.team === players[0].team)) players.forEach((p, i) => (p.team = i % 2));
-    this.match = new Match({ ...this.settings, first: this.played, seats: players.map((p) => ({ id: p.id, team: this.#teamOf(p), bot: p.bot })) });
+    this.match = new Match({ ...this.settings, first: this.played, seats: players.map((p) => ({ id: p.id, team: this.#teamOf(p), bot: p.bot, kit: p.kit })) });
     this.played++;
     this.dirty = true;
   }
@@ -378,7 +385,7 @@ export class Room {
       players: this.players.map((p) => {
         const seat = match?.seat(p.id);
         return {
-          id: p.id, name: p.name, color: p.color, hat: p.hat, skin: p.skin, team: this.#teamOf(p), bot: p.bot, ping: p.ping, connected: p.bot !== null || p.client !== null,
+          id: p.id, name: p.name, color: p.color, hat: p.hat, skin: p.skin, kit: p.kit, team: this.#teamOf(p), bot: p.bot, ping: p.ping, connected: p.bot !== null || p.client !== null,
           score: seat ? seat.score : 0, kills: seat ? seat.stats.kills : 0, deaths: seat ? seat.stats.deaths : 0, alive: !!seat?.body?.alive,
         };
       }),

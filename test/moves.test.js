@@ -15,7 +15,7 @@ test('a tap on Dodge with the stick pushed is a quick step that way, and it cost
     const r = duel({ d: 5, secs: 0.45, B: dodge(0.02, mx, mz) });
     const moved = [r.b.pelvis.x - 2.5, r.b.pelvis.z];
     assert.ok(moved[0] * mx + moved[1] * mz > 1, `${mx},${mz} moved ${moved}`);
-    assert.ok(r.saw('step', r.b) && !r.saw('leap') && r.b.puff < 95);
+    assert.ok(r.saw('dodge', r.b) && !r.saw('leap') && r.b.puff < 95);
   }
 });
 

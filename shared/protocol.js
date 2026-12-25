@@ -4,6 +4,8 @@
 // Inputs may be lost or arrive twice on some connections, so each one says everything that matters: which buttons
 // are down, and every gesture the host has not confirmed yet.
 import { HAND, PART, PART_COUNT, TAU, clamp, wrapAngle } from './constants.js';
+import { GEAR, SLOTS } from './gear.js';
+import { BOTTLE, REGION_COUNT } from './injury.js';
 import { fk, turn } from './rig.js';
 import { Reader, Writer } from './bytes.js';
 
@@ -113,6 +115,8 @@ export function readQuat(n, out, o = 0) {
 export const FLAG = {
   ALIVE: 1, DOWN: 2, STUN: 4, GUARD: 8, PARRY: 16, STRIKE: 32, HEAVY: 64, DASH: 128, RUNNING: 256, PROTECT: 512, FROZEN: 1024, LEFT: 2048, AIR: 4096, FOG: 8192, GLIDE: 16384, WINDUP: 32768,
 };
+/** More of them. LOW: about to strike low; FACE: close enough for a headbutt; SORE: first aid would find something to do. */
+export const ALSO = { STEP: 1, DUCK: 2, BUTT: 4, AID: 8, NERVE: 16, SLACK: 32, RIPOSTE: 64, LOW: 128, FACE: 256, SORE: 512, KICK: 1024 };
 const ITEM = { FLYING: 1, STUCK: 2, FUSE: 4 };
 
 const MAX_FIGHTERS = 24;
@@ -216,10 +220,28 @@ function flagsOf(f) {
   return flags;
 }
 
+function alsoOf(f) {
+  const { act } = f;
+  let also = 0;
+  if (f.step) also |= ALSO.STEP;
+  if (f.duck > 0) also |= ALSO.DUCK;
+  if (act && act.kind === 'butt') also |= ALSO.BUTT;
+  if (f.job) also |= ALSO.AID;
+  if (f.nerve > 0) also |= ALSO.NERVE;
+  if (f.cond.slack) also |= ALSO.SLACK;
+  if (f.riposte > 0) also |= ALSO.RIPOSTE;
+  if (f.aimsLow) also |= ALSO.LOW;
+  if (f.alive && f.inFace) also |= ALSO.FACE;
+  if (f.alive && f.inj.next(f.bleed) !== null) also |= ALSO.SORE;
+  if (f.kicking || (act && act.kind === 'crouch')) also |= ALSO.KICK;
+  return also;
+}
+
 function packFighter(w, f) {
   w.u16(f.id & 0x7fff);
   w.u8(f.pid);
   w.u16(flagsOf(f));
+  w.u16(alsoOf(f));
   w.u16(f.off);
   w.u8(f.w.id);
   w.u8(clamp(Math.ceil(f.blood * 2), 0, 200));
@@ -230,6 +252,21 @@ function packFighter(w, f) {
   w.u8(f.target ? f.target.pid : 0);
   const nibble = (i) => (i < PART_COUNT ? clamp(Math.round(f.hurt[i] * 15), 0, 15) : 0);
   for (let i = 0; i < PART_COUNT; i += 2) w.u8(nibble(i) * 16 + nibble(i + 1));
+  w.u16(f.inj.wounds);
+  w.u16(f.inj.mended);
+  w.u8(f.inj.gush);
+  let doll = 0;
+  for (let i = 0; i < REGION_COUNT; i++) doll |= f.inj.state(i, f.off, f.hurt) << (i * 2);
+  w.u16(doll);
+  w.u8(f.nerve > 0 ? 100 + clamp(Math.ceil((f.nerve / BOTTLE.lasts) * 100), 1, 100) : Math.round(f.bottle * 2));
+  w.u8(clamp(Math.round(f.aid * 200), 0, 200));
+  // Three bits say which piece of armour is in each slot, the fourth that it will not last much longer.
+  let kit = 0;
+  SLOTS.forEach((slot, i) => {
+    const piece = f.kit[i];
+    if (piece > 0) kit |= (piece | (f.life[i] < GEAR[slot][piece].life * 0.5 ? 8 : 0)) << (i * 4);
+  });
+  w.u16(kit);
   const root = f.parts[PART.PELVIS];
   point(w, root.x, root.y, root.z);
   for (const b of f.parts) w.u32(packQuat(b.qx, b.qy, b.qz, b.qw));
@@ -276,13 +313,28 @@ export function readSnapshot(bytes) {
 
 function readFighter(r) {
   const f = {
-    id: r.u16(), pid: r.u8(), flags: r.u16(), off: r.u16(), w: r.u8(), blood: r.u8() / 2, puff: r.u8() / 2, charge: r.u8() / 100, ammo: r.u8(), yaw: readYaw(r), target: r.u8(),
-    hurt: new Float32Array(PART_COUNT), root: null, rot: new Float32Array(PART_COUNT * 4), wq: [0, 0, 0, 1], cut: null,
+    id: r.u16(), pid: r.u8(), flags: r.u16(), also: r.u16(), off: r.u16(), w: r.u8(), blood: r.u8() / 2, puff: r.u8() / 2, charge: r.u8() / 100, ammo: r.u8(), yaw: readYaw(r), target: r.u8(),
+    hurt: new Float32Array(PART_COUNT), wounds: 0, mended: 0, gush: 0, doll: [], bottle: 0, nerve: 0, aid: 0, kit: [], worn: [], root: null, rot: new Float32Array(PART_COUNT * 4), wq: [0, 0, 0, 1], cut: null,
   };
   for (let i = 0; i < PART_COUNT; i += 2) {
     const n = r.u8();
     f.hurt[i] = Math.floor(n / 16) / 15;
     if (i + 1 < PART_COUNT) f.hurt[i + 1] = (n % 16) / 15;
+  }
+  f.wounds = r.u16();
+  f.mended = r.u16();
+  f.gush = r.u8();
+  const doll = r.u16();
+  for (let i = 0; i < REGION_COUNT; i++) f.doll.push((doll >> (i * 2)) & 3);
+  const nerve = r.u8();
+  if (nerve > 100) f.nerve = (nerve - 100) / 100;
+  else f.bottle = nerve / 2;
+  f.aid = r.u8() / 200;
+  const kit = r.u16();
+  for (let i = 0; i < SLOTS.length; i++) {
+    const n = (kit >> (i * 4)) & 15;
+    f.kit.push(n & 7);
+    f.worn.push(n > 7);
   }
   f.root = readPoint(r);
   for (let i = 0; i < PART_COUNT; i++) readQuat(r.u32(), f.rot, i * 4);
