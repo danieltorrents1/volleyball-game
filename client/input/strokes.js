@@ -90,13 +90,23 @@ export class Strokes {
     let i = path.length - 1;
     while (i > 0 && end[2] - path[i - 1][2] < RULES.longest) {
       // Was it moving when it got to this point?
-      let j = i;
-      while (j > 0 && path[i][2] - path[j][2] < RULES.look) j--;
-      const time = Math.max(path[i][2] - path[j][2], 1);
-      if (Math.hypot(path[i][0] - path[j][0], path[i][1] - path[j][1]) / time < RULES.creep * this.scale) break;
+      const [x, y] = this.#where(path[i][2] - RULES.look);
+      if (Math.hypot(path[i][0] - x, path[i][1] - y) < RULES.look * RULES.creep * this.scale) break;
       i--;
     }
     return path[i];
+  }
+
+  // Where the finger was at time t.
+  #where(t) {
+    const { path } = this;
+    let i = path.length - 1;
+    while (i > 0 && path[i - 1][2] >= t) i--;
+    const b = path[i];
+    if (i === 0 || t >= b[2]) return b;
+    const a = path[i - 1];
+    const k = (t - a[2]) / (b[2] - a[2] || 1);
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
   }
 
   #slash(t) {
