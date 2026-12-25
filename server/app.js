@@ -164,17 +164,19 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 
 /** Logs errors with their stack, but not one that happens in every tick 60 times a second. */
 function reporter(log) {
-  const seen = new Map(); // text -> { at, more }
+  const seen = new Map(); // what went wrong and where -> { at, more }
   return (what, error) => {
     const text = `${what}: ${error?.stack || error}`;
-    const last = seen.get(text);
+    // On a busy machine the same mistake is reached along different ways, so the rest of the stack does not count.
+    const key = text.split('\n', 2).join('\n');
+    const last = seen.get(key);
     const now = performance.now();
     if (last && now - last.at < 10000) {
       last.more++;
       return;
     }
     if (seen.size > 50) seen.clear();
-    seen.set(text, { at: now, more: 0 });
+    seen.set(key, { at: now, more: 0 });
     log(last?.more ? `${text}\n(${last.more} more like this)` : text);
   };
 }

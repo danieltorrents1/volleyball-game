@@ -54,7 +54,8 @@ machete       52   47   47   66   56   50   58   47   44   47   38    .    50   
 ```
 Levels, rounds won: Final Boss against Roadman 60%, against Local 63%, against Tourist 93%; Roadman against Local 70%, against Tourist 93%; Local against Tourist 78%.
 A match to five makes that 73 to 100%. First blood wins 50 to 65% of the rounds between equals. Something happens 87% of the time, about 69 blows a minute, the middle pause 0.4 s.
-Arenas: 4 of 36 deaths by the bus road, hardly any elsewhere. Armour sets are **not** level yet: butcher 55 to 63%, tank and knight 40 to 50%.
+Arenas: 4 of 36 deaths by the bus road, hardly any elsewhere. Armour sets (full kit against another full kit, 48 rounds a pair): tank 51%, knight 44, butcher 54, guard 46, batsman 44, allround 47.
+What decided it was the snood: a whole life saved for one point of weight. It now lasts for one cut only, and the mask lasts longer.
 
 ## What was tried and what came of it
 - **Holding a blow back** made everything too strong until it cost something: it now takes 0.62 s to the full, twice the stamina, and half the pace on the feet.

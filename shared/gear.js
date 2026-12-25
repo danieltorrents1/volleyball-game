@@ -26,8 +26,8 @@ export const SLOTS = ['head', 'body', 'arms', 'legs'];
 export const GEAR = {
   head: [
     { key: 'none', name: 'Nothing', weight: 0, life: 0, covers: [], stuff: 'padding', blurb: 'Fresh air.' },
-    { key: 'collar', name: 'Cut-Proof Snood', weight: 1, life: 16, covers: [NECK], stuff: 'mail', lets: [0.5, 0.65, 0.9], blurb: 'Keeps one good cut from your neck.' },
-    { key: 'grille', name: 'Hockey Mask', weight: 2, life: 32, covers: [HEAD], stuff: 'mail', lets: [0.2, 0.35, 0.55], blurb: 'For the face. The neck stays bare.' },
+    { key: 'collar', name: 'Cut-Proof Snood', weight: 1, life: 9, covers: [NECK], stuff: 'mail', lets: [0.72, 0.65, 0.9], blurb: 'Keeps one good cut from your neck.' },
+    { key: 'grille', name: 'Hockey Mask', weight: 2, life: 50, covers: [HEAD], stuff: 'mail', lets: [0.2, 0.35, 0.42], blurb: 'For the face. The neck stays bare.' },
   ],
   body: [
     { key: 'none', name: 'Nothing', weight: 0, life: 0, covers: [], stuff: 'padding', blurb: 'Room to breathe.' },
