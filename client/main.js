@@ -34,7 +34,6 @@ const touch = matchMedia('(pointer: coarse)').matches || params.has('touch');
 const IDLE = { move: [0, 0], buttons: 0, guard: null, at: null, strokes: [], next: 0 };
 const RESULTS_AFTER = 2.4; // seconds the winner is admired before the table comes up
 const HUD_EVERY = 90; // ms
-const OUT_FOR = 3; // seconds somebody who is out for the night still watches the street
 const TURN = Math.tan((21 * Math.PI) / 180); // half the height of the picture of the menus, a metre away
 
 /** Remembers for this visit who we are, so that a reload brings us back to our place. */
@@ -69,7 +68,7 @@ class Game {
     this.quality = this.governor.level;
     this.ui.picks = { started: options.quality, now: this.governor.auto };
     this.stage = new Stage($('game'), { quality: this.quality, gore: options.gore });
-    this.stage.setXray?.(options.xray);
+    this.stage.setXray(options.xray);
     this.camera = new Camera();
     this.controls = new Controls($('touch'), { place: (x, y) => this.#place(x, y), options, freed: () => !this.ui.busy && this.ui.openPause() });
     this.overlay = new Overlay($('touch'));
@@ -221,7 +220,7 @@ class Game {
     Object.assign(this.options, patch);
     this.sound.setVolumes(patch);
     if (patch.gore) this.stage.setGore(patch.gore);
-    if ('xray' in patch) this.stage.setXray?.(patch.xray);
+    if ('xray' in patch) this.stage.setXray(patch.xray);
     if (patch.quality === 'auto') forgetLevel(); // what was too much once may do now
     if ('sharp' in patch) this.#sharpen();
     this.controls.layout(this.size, this.edges);
@@ -336,6 +335,7 @@ class Game {
     if (room.phase !== PHASE.MATCH_OVER && ui.screen !== 'game') {
       ui.show('game');
       this.harm.clear();
+      this.stage.xray.prepare();
       this.governor.match();
       this.#layout();
       this.controls.reset();
@@ -442,7 +442,6 @@ class Game {
     camera.fight(view, { me, target, bird, winner: room.winner?.id, size, dt });
     if (ui.screen === 'results' || ui.screen === 'morning' || ui.screen === 'ready') camera.frame(this.home, size);
     this.life.watch(me);
-    if (this.room?.street) this.#goHome(me, dt);
     this.#happen(timeline.news, view);
     this.news.frame(view, room, session.id);
     if (view.phase === PHASE.MATCH_OVER && view.clock > RESULTS_AFTER && playing) {
@@ -465,17 +464,6 @@ class Game {
       }
       if (view.phase === PHASE.FIGHT) this.sound.music(view.t > view.fogStart ? 'sudden' : 'fight');
     } else this.overlay.clear();
-  }
-
-  // Alone on the street and out for the night: nobody has to watch the others sort it out among themselves.
-  #goHome(me, dt) {
-    const fate = this.room.match?.seat(this.session.id)?.fate;
-    this.outFor = fate && me && !me.alive ? (this.outFor || 0) + dt : 0;
-    if (this.outFor < OUT_FOR) return;
-    this.outFor = -Infinity;
-    const bots = this.room.players.filter((p) => p.bot !== null);
-    const last = bots.find((p) => p.id === fate.by) || bots[0];
-    for (const p of bots) if (p !== last) this.session.say('unbot', { id: p.id });
   }
 
   #happen(news, view) {

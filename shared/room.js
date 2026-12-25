@@ -246,6 +246,7 @@ export class Room {
       if (client) refuse(client, 'kicked');
     } else if (msg.m === 'start') this.#start();
     else if (msg.m === 'stop') {
+      if (this.settings.mode === 'life' && this.playing) return; // nobody gets out of a night for nothing by calling it off
       this.match = null;
       this.dirty = true;
     }

@@ -9,7 +9,8 @@ import { Pads } from './pads.js';
 import { Fx } from './fx.js';
 import { Post } from './post/index.js';
 import { Feet } from './post/feet.js';
-import { LEVELS, Pace, pickLevel } from './post/levels.js';
+import { LEVELS, pickLevel } from './post/levels.js';
+import { XRay } from './xray.js';
 
 const LIGHT_NOT_SCREEN = `
   #ifndef TONE_MAPPING
@@ -22,7 +23,7 @@ const LENS = 0.85; // metres: whatever is nearer to the camera than this would o
 const near = (p, q, k) => Math.hypot(p[0] - q[k], p[1] - q[k + 1], p[2] - q[k + 2]) < LENS;
 
 export class Stage {
-  constructor(canvas, { quality = 'high', gore = 'red', dpr = null } = {}) {
+  constructor(canvas, { quality = 'high', gore = 'real', dpr = null } = {}) {
     this.gore = gore;
     this.scale = 1;
     /** 'low', 'medium', 'high' or 'ultra'; anything else (`auto`) finds out what the graphics card can do. */
@@ -34,7 +35,6 @@ export class Stage {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     this.maxDpr = dpr || Math.min(globalThis.devicePixelRatio || 1, this.q.dpr);
     this.post = this.q.post ? new Post(r, this.q.post) : null;
-    this.pace = new Pace();
     r.shadowMap.enabled = this.q.shadow > 0;
     r.shadowMap.type = this.q.post ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer = r;
@@ -69,6 +69,7 @@ export class Stage {
     this.pads = new Pads({ kit: this.kit, scene: this.scene });
     this.fx = new Fx({ kit: this.kit, scene: this.scene, stage: this, gore });
     this.fx.gore.coat = (id) => this.views.get(id)?.coat();
+    this.xray = new XRay({ scene: this.scene, renderer: r, quality: this.quality, level: gore });
     this.feet = this.q.shadow ? null : new Feet(this.fx.box);
     if (this.feet) this.scene.add(this.feet.mesh);
     readable(this.fx.box.sprites.mesh, this.fx.box.ribbons.mesh);
@@ -99,13 +100,19 @@ export class Stage {
     return a;
   }
 
-  /** What comes out when somebody is hit: 'red', 'confetti' or 'off'. */
+  /** How much is to be seen of what a blow does: 'real', 'mild' or 'off'. */
   setGore(gore) {
     if (gore === this.gore) return;
     this.gore = gore;
     this.fx.gore.mode = gore;
     this.fx.gore.reset();
+    this.xray.level = gore;
     for (const v of this.views.values()) v.shows.color = null; // dressed again in the next frame
+  }
+
+  /** Shall one see for half a second what a blow has done under the skin? */
+  setXray(on) {
+    this.xray.on = on;
   }
 
   /** Shows an arena by key, building it the first time. 'studio' is a plain floor for the bench. */
@@ -137,7 +144,6 @@ export class Stage {
     roomHigh.value.fromArray(L.room?.[1] || [20, 12, 20]);
     roomEye.value.fromArray(L.stand || [0, 1.7, 0]);
     this.fx.reset();
-    this.pace.restart();
     return a;
   }
 
@@ -168,14 +174,6 @@ export class Stage {
     await this.renderer.compileAsync(this.scene, this.camera);
   }
 
-  /** Feed the milliseconds between two frames: the picture gets coarser where the machine cannot keep up. */
-  measure(ms) {
-    const scale = this.pace.frame(ms);
-    if (scale === null) return;
-    this.scale = scale;
-    this.resize(this.w, this.h);
-  }
-
   /** A brief burst of light at p, for muzzle flashes and explosions. */
   flash(p, color = '#ffd28a', power = 40, seconds = 0.08) {
     this.flashLight.position.set(p[0], p[1], p[2]);
@@ -187,6 +185,7 @@ export class Stage {
   event(e, view) {
     this.fx.event(e, view);
     for (const v of this.views.values()) v.event?.(e);
+    if (e.k === 'injury') this.xray.flash(this.views.get(e.f), e, view);
     this.arena?.event?.(e, view);
   }
 
@@ -298,6 +297,7 @@ export class Stage {
     this.arena.update?.(view.t, view.dt, view);
     this.#openSides(cam.p);
     this.fx.update(view, camera);
+    this.xray.update(view.dt, view, camera);
     this.feet?.update(view);
 
     // The shadow map follows the action, moving in whole texels so edges do not crawl.

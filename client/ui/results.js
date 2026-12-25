@@ -1,5 +1,6 @@
 // After the match: who won, who did what to whom, and what they get for it.
 import { COLORS, MODES, TEAMS } from '../../shared/constants.js';
+import { BodyChart } from './anatomy.js';
 import { el, List, setClass, setText, show } from './dom.js';
 import { glyph } from './glyphs.js';
 
@@ -42,6 +43,7 @@ export class Results {
     this.winner = el('h2');
     this.plate = el('div.winner', null, this.face, el('div', null, this.winner, this.kicker));
     this.awards = el('ul.awards');
+    this.chart = new BodyChart();
     this.score = el('th', { scope: 'col' });
     this.tables = [
       scoreboard(ui, 'Damage done', DAMAGE, { head: this.score, of: (p) => p.score || 0 }),
@@ -52,7 +54,7 @@ export class Results {
     this.wait = el('p.wait');
     this.node = el('section.screen.results', { 'aria-label': 'Results' },
       el('div.panel', null,
-        el('div.body', null, this.plate, ui.rep.card, this.awards, this.tables.map((t) => t.node)),
+        el('div.body', null, this.plate, ui.rep.card, this.awards, this.tables.map((t) => t.node), this.chart.node),
         el('footer', null, el('button.icon', { 'aria-label': 'Leave', title: 'Leave', onclick: () => ui.openLeave() }, glyph('back')), this.again, this.back, this.wait)));
   }
 
@@ -87,6 +89,7 @@ export class Results {
       }));
     }
     show(this.awards, awards.length > 0);
+    this.chart.set(ui.harm.list);
     show(this.again, ui.isHost);
     show(this.back, ui.isHost);
     show(this.wait, !ui.isHost);

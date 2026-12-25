@@ -327,6 +327,33 @@ test('a night: everybody brings what they own, one round, and the lives are sett
   assert.equal(m.phase, PHASE.MATCH_OVER, 'one round is one night');
 });
 
+test('there is no way out of a night that costs nothing: not before the first blow, and not by calling it off', () => {
+  const lives = [rich('bat'), rich('axe', 'vest'), rich('sword')];
+  const m = new Match({ mode: 'life', map: 'pub', seats: lives.map((life, i) => ({ id: i + 1, life })) });
+  m.step();
+  assert.equal(m.phase, PHASE.COUNTDOWN);
+  m.leave(2);
+  steps(m, TIMES.countdown + 0.5, () => false);
+  floor(m, 3, 1);
+  m.sim.kill(m.seat(3).body, 'cut', m.seat(1).body.id, 1, false, true);
+  m.step();
+  assert.equal(m.phase, PHASE.ROUND_OVER);
+  assert.ok(!owns(lives[1], thing('axe')) && owns(lives[1], thing('vest')), 'saw who was there and went home: lost the axe');
+});
+
+test('with only bots left on the street the night is soon over', () => {
+  const lives = [rich('bat'), newLife(), newLife()];
+  const m = new Match({ mode: 'life', map: 'pub', seats: lives.map((life, i) => ({ id: i + 1, life, bot: i ? 0 : null })) });
+  for (const s of m.seats) if (s.bot) s.bot.think = () => {};
+  steps(m, TIMES.countdown + 0.5, () => false);
+  m.sim.kill(m.seat(1).body, 'thames', -1, 0, false, true);
+  m.step();
+  assert.equal(m.phase, PHASE.FIGHT, 'time to see what happened');
+  steps(m, TIMES.alone + 0.2, () => m.phase === PHASE.ROUND_OVER);
+  assert.equal(m.phase, PHASE.ROUND_OVER);
+  assert.ok(m.seats.slice(1).every((s) => s.body.alive));
+});
+
 test('letting somebody go counts, and walking out costs', () => {
   const lives = [rich('bat'), rich('axe', 'vest'), rich('sword', 'collar'), rich('cuirass')];
   const before = lives.map(copyOf);

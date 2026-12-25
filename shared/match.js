@@ -18,6 +18,7 @@ export const TIMES = {
   limit: 360, // the longest a match with respawns can take
   fogEach: 6, // the fog waits this much longer for every player beyond the third
   body: 9, // seconds a corpse lies about when people respawn
+  alone: 3, // One Life, with only bots left: so much longer, and nobody has to watch how they sort it out
 };
 const MAX_BODIES = 4;
 const SLOW = { rate: 0.3, last: 0.75, head: 0.4 };
@@ -75,7 +76,7 @@ export class Match {
   leave(id) {
     const seat = this.seat(id);
     if (!seat) return;
-    if (this.mode === 'life' && this.phase === PHASE.FIGHT && seat.body) {
+    if (this.mode === 'life' && (this.phase === PHASE.FIGHT || this.phase === PHASE.COUNTDOWN) && seat.body) {
       // Walking out costs something, and walking out while you lie beaten on the floor costs everything.
       const judge = seat.body.floor > 0 ? this.owner(seat.body.mercy) : null;
       this.#out(seat, judge ? 'dead' : 'lost', judge);
@@ -112,6 +113,7 @@ export class Match {
     // One Life: no weapons lie about. What you hold is yours, or you have taken it off somebody.
     this.sim = new Sim({ map: this.map, arms: life || this.mode === 'ladder' ? 'fists' : this.arms, fogStart, mercy: life ? LIFE.floor : 0, ease: life ? LIFE.ease : 1 });
     this.outs = 0; // how many are out of this round
+    this.alone = 0; // seconds without anybody who plays
     this.sim.held = true;
     this.bodies = new Map(); // body id -> player id
     this.dead = new Set(); // bodies that had died before this step
@@ -299,7 +301,11 @@ export class Match {
     const left = this.seats.filter((s) => s.body?.alive);
     if (left.some((s) => s.body.floor > 0)) return; // somebody still has to make up their mind
     const sides = new Set(left.map((s) => this.#side(s)));
-    if (sides.size > 1) return;
+    if (sides.size > 1) {
+      if (this.mode !== 'life' || left.some((s) => !s.bot) || !this.seats.some((s) => !s.bot)) return;
+      this.alone += DT;
+      if (this.alone < TIMES.alone) return;
+    }
     // Both gone in the same instant: nobody gets the point.
     this.#decide(left[0] || null);
   }

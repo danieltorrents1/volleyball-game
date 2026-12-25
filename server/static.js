@@ -21,6 +21,7 @@ const TYPES = {
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary',
 };
 /** Folders that are public as a whole. */
 const FOLDERS = ['client', 'shared'];
