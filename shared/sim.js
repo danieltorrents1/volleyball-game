@@ -865,9 +865,18 @@ export class Sim {
 
   // The dead drop, they do not fly: the blow has pushed the place it hit (jolt), the rest of them gets a little of it. How they sink: fall.js.
   #fling(v, d, knock) {
+    const winner = v.floor > 0 ? this.fighters.find((o) => o.id === v.mercy) : null;
+    if (winner) {
+      // Beaten, not dead: they reel back from whoever did it and go down on their back.
+      set(V1, v.pelvis.x - winner.pelvis.x, 0, v.pelvis.z - winner.pelvis.z);
+      const k = Math.min(3.4, 0.9 + knock * 0.6) / Math.max(0.1, Math.hypot(V1[0], V1[2]));
+      v.shunt(V1[0] * k, 0, V1[2] * k);
+      if (v.sinking === 0) crumple(v, norm(V1, V1), 5);
+      return;
+    }
     const k = Math.min(1.7, knock * 0.24);
     v.shunt(d[0] * k, Math.min(0, d[1] * k * 0.4), d[2] * k);
-    if (v.sinking === 0 && v.floor <= 0) crumple(v, d, knock);
+    if (v.sinking === 0) crumple(v, d, knock);
   }
 
   sever(v, part, p, d, by, w) {
@@ -1418,7 +1427,9 @@ export class Sim {
     const up = cross(right, dir);
     const [cx, cy] = w.climb[Math.min(f.burst, w.climb.length - 1)];
     const { climb } = f.craft;
-    const start = mad(f.wp, dir, 0.05);
+    // Down at somebody beaten it leaves the muzzle: from the hand of a long gun it would land short of them.
+    const v = this.beatenBy(f);
+    const start = v && Math.hypot(act.a[0] - v.chest.x, act.a[2] - v.chest.z) < 0.6 ? [...muzzle] : mad(f.wp, dir, 0.05);
     for (const [ax, ay] of w.fan) {
       const d = norm(add(dir, add(scale(right, Math.tan(ax + cx * climb)), scale(up, Math.tan(ay + cy * climb)))));
       this.shots.push({ id: this.nextShot++, w, owner: f.id, team: f.team, p: [...start], d, v: w.speed, life: w.life, age: 0, muzzle, seen: null });

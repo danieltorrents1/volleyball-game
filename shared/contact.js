@@ -29,10 +29,10 @@ const LIMBS = [[ARM_R, FORE_R], [ARM_L, FORE_L], [THIGH_R, SHIN_R], [THIGH_L, SH
 const ARMS = [LIMBS[0], LIMBS[1]];
 const LEGS = [LIMBS[2], LIMBS[3]];
 
-/** What is drawn of each part, clothes included, along its own y axis: from, to, half its width, half its depth (measured on the meshes). */
-const SKIN = [
+/** What is drawn of each part, clothes included (and the hand with the forearm), along its own y axis: from, to, half its width, half its depth (measured on the meshes). */
+export const SKIN = [
   [-0.02, 0.06, 0.18, 0.195], [-0.17, 0.07, 0.205, 0.165], [-0.06, 0.06, 0.192, 0.158],
-  [-0.12, 0.12, 0.08, 0.08], [-0.13, 0.11, 0.056, 0.056], [-0.12, 0.12, 0.08, 0.08], [-0.13, 0.11, 0.056, 0.056],
+  [-0.12, 0.12, 0.08, 0.08], [-0.2, 0.11, 0.056, 0.056], [-0.12, 0.12, 0.08, 0.08], [-0.2, 0.11, 0.056, 0.056],
   [-0.19, 0.17, 0.092, 0.092], [-0.18, 0.18, 0.062, 0.062], [-0.19, 0.17, 0.092, 0.092], [-0.18, 0.18, 0.062, 0.062],
 ];
 /** Half as thick as each weapon is where it lands. An edge has no thickness. */
@@ -169,7 +169,7 @@ function blend(a, b, k, out) {
 }
 function copy(a, out) {
   out.t = a.t;
-  out.rot.set(a.rot);
+  for (let i = 0; i < PART_COUNT * 4; i++) out.rot[i] = a.rot[i];
   set(out.root, a.root[0], a.root[1], a.root[2]);
   set(out.wp, a.wp[0], a.wp[1], a.wp[2]);
   setQ(out.wq, a.wq[0], a.wq[1], a.wq[2], a.wq[3]);
@@ -321,9 +321,9 @@ function hold(p, pose, stand, first, rise) {
 
 const BONY = (1 << HEAD) | (1 << FORE_R) | (1 << FORE_L) | (1 << SHIN_R) | (1 << SHIN_L);
 
-/** How long both stand still: longer for what is heavier and for what finds a bone (seconds). */
+/** How long both stand still: longer for what is heavier and for what finds a bone (seconds). Never more than 0.09, or a fight would seem to stutter. */
 function standOf(kind, w, part, heavy) {
-  if (kind === 'stab') return w.key === 'pike' || w.key === 'sword' ? 0.1 : 0.092;
+  if (kind === 'stab') return w.key === 'pike' || w.key === 'sword' ? 0.09 : 0.085;
   if (kind === 'cut') return w.key === 'axe' ? 0.083 : w.key === 'knife' ? 0.03 : part <= PELVIS ? 0.05 : 0.036;
   if (kind === 'blunt') return (BONY & (1 << part) ? 0.058 : 0.045) + (heavy ? 0.01 : 0);
   if (kind === 'punch') return 0.036;
@@ -458,6 +458,9 @@ function land(p, f, foe, v, e) {
     const air = airTo(p.touch.p, p.touch.q, p.lo, p.hi, p.thick, POS, held.rot, i);
     if (air < -0.012) mad(p.touch.p, N, Math.min(-air - 0.008, 0.06), p.touch.p);
   }
+  // But touching what it hits comes first.
+  const off = airTo(p.touch.p, p.touch.q, p.lo, p.hi, p.thick, POS, held.rot, part);
+  if (off > 0.01) mad(p.touch.p, N, 0.004 - off, p.touch.p);
   // And where it springs back to: a hand's breadth or two, the way it came.
   const far = kind === 'punch' ? 0.12 : steel ? 0.14 : 0.2;
   let gone = 0;
@@ -927,6 +930,13 @@ function body(p, f, dt, busy) {
     base.slide = held.slide + (now.slide - held.slide) * smooth((since - wait) / rise);
     set(base.root, now.root[0], now.root[1], now.root[2]);
   } else copy(now, base);
+  // The weapon stands, the weight behind it goes on: a trunk is never turned further than BEND from the truth.
+  for (let i = CHEST; i <= PELVIS; i++) {
+    const o = i * 4;
+    const c = Math.abs(base.rot[o] * now.rot[o] + base.rot[o + 1] * now.rot[o + 1] + base.rot[o + 2] * now.rot[o + 2] + base.rot[o + 3] * now.rot[o + 3]);
+    const angle = c < 1 ? 2 * Math.acos(c) : 0;
+    if (angle > BEND) between(now.rot, base.rot, i, BEND / angle, base.rot);
+  }
   // The whole person makes up the way like a weight on a spring: no jerk where the stand ends.
   const { lag, drift } = p;
   if (since < stand) {
@@ -961,7 +971,7 @@ function body(p, f, dt, busy) {
   if (quiet) return; // most of the time nobody has just been hit
   // Never too far from where they can be hit.
   let k = 1;
-  for (let n = 0; n < 2; n++) {
+  for (let n = 0; n < 4; n++) {
     show(p, f, k, standing);
     let far = 0;
     for (let i = 0; i <= PELVIS; i++) {
@@ -970,7 +980,7 @@ function body(p, f, dt, busy) {
       if (!(f.off & (1 << i))) far = Math.max(far, far1(A, B) / FAR);
     }
     if (far <= 1.02) break;
-    k *= 1 / far;
+    k *= 0.97 / far;
   }
 }
 const NIL = [0, 0, 0];
@@ -1096,8 +1106,8 @@ function armTo(f, k, to) {
   partQ(f.rot, upper, R);
   qRot(R, FRONT, C);
   for (let m = 0; m < 3; m++) C[m] = (S1[m] - (SHOULDER[m] + P1[m]) / 2) * 6 - C[m] * 0.2;
-  // An arm that has to fold does so with the elbow down and out.
-  const fold = smooth((far1(SHOULDER, P1) - far1(SHOULDER, to) - 0.05) / 0.15);
+  // An arm that has to fold, or that is somewhere else altogether, has its elbow down and out.
+  const fold = Math.max(smooth((far1(SHOULDER, P1) - far1(SHOULDER, to) - 0.05) / 0.15), smooth((far1(P1, to) - 0.16) / 0.25));
   if (fold > 0) {
     partQ(f.rot, CHEST, R);
     qRot(R, XX, D);
@@ -1239,7 +1249,7 @@ function strike(p, f, fighters, dt) {
   if (p.home <= 0) place(AT, AT, 0, p.at);
   const want = Math.max(smooth((t - begin) / (mode === STAB ? 0.17 : 0.3)), anew);
   let k = want;
-  if (t < 0.55 && !anew) {
+  if (t < 0.36 && !anew) {
     for (let n = 0; n < 5; n++) {
       k = p.home + (want - p.home) * (1 - n / 4);
       if (clear(p, foe, place(p.at, REAL, part1(p.home, k), SEE), p.deep + 0.006)) break;

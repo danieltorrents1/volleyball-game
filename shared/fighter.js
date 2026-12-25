@@ -748,15 +748,7 @@ export class Fighter {
   yield(by, t) {
     const up = this.limp <= 0;
     this.knockDown(t);
-    if (up) {
-      // Away from whoever has beaten them, onto their back.
-      const v = this.sim.fighters.find((o) => o.id === by);
-      const x = v ? this.parts[PART.PELVIS].x - v.parts[PART.PELVIS].x : 0;
-      const z = v ? this.parts[PART.PELVIS].z - v.parts[PART.PELVIS].z : 0;
-      const l = Math.hypot(x, z);
-      if (l > 0.01) crumple(this, [x / l, 0, z / l], 5);
-      else crumple(this, STILL, 0);
-    }
+    if (up) crumple(this, STILL, 0);
     this.floor = t;
     this.mercy = by;
     this.blood = 1;
