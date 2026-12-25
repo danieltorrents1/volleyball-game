@@ -76,9 +76,9 @@ test('whatever a page sends, nobody gets more than they could have', () => {
 });
 
 test('every upgrade changes something, and nothing changes without one', () => {
-  const none = perksOf(0);
-  for (const k of ['regen', 'run', 'step', 'skull', 'bones', 'bleed', 'aid']) assert.equal(none[k], 1);
-  UPGRADES.forEach((u, i) => assert.notDeepEqual(perksOf(1 << i), none, u.key));
+  const none = perksOf(newLife());
+  for (const k of ['regen', 'run', 'step', 'blow', 'block', 'clear', 'bones', 'bleed', 'aid']) assert.equal(none[k], 1);
+  UPGRADES.forEach((u, i) => assert.notDeepEqual(perksOf({ ...newLife(), upgrades: 1 << i }), none, u.key));
 });
 
 // ---------------------------------------------------------------- the morning after

@@ -1,5 +1,6 @@
 // Fights the same fights in JavaScript and in Luau (the real thing, as WebAssembly) and compares every bone.
-// Then a career of a hundred matches: Rep, titles and tasks.
+// Then a career of a hundred matches: Rep, titles and tasks. And One Life: a night among people who have trained for
+// years, and the years themselves.
 //
 //   cd tools/roblox && npm install && node check.mjs [--keep folder]
 //
@@ -27,6 +28,8 @@ export const FIGHTS = [
   { name: 'teams on Tower Bridge', map: 'bridge', arms: 'blades', mode: 'teams', level: 4, count: 4, kit: 'full', seconds: 9 },
   { name: 'rush hour on the bus', map: 'bus', arms: 'guns', mode: 'rush', level: 3, count: 4, kit: 'none', seconds: 9 },
   { name: 'a career', what: 'career', matches: 100 },
+  { name: 'a night in One Life', what: 'night', wins: 17, level: 3, seconds: 12 },
+  { name: 'years of training', what: 'years', nights: 150 },
 ];
 
 /** One piece of Luau that holds all modules, as Roblox would hold them in one folder. */

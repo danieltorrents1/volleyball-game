@@ -8,7 +8,8 @@ import { noInput } from './fighter.js';
 import { Bot } from './bots.js';
 import { awardsFor } from './awards.js';
 import { KITS, NO_KIT, fitKit } from './gear.js';
-import { LIFE, isAccident, newLife, settle } from './life.js';
+import { POINTS, again, countsFor, learned, meeting, stepsAt } from './grind.js';
+import { LIFE, isAccident, newLife, perksOf, settle } from './life.js';
 
 export const TIMES = {
   countdown: 3.4, // seconds before a round begins; the last three are counted out loud
@@ -35,7 +36,8 @@ export const stopsOf = (n) => Array.from({ length: n }, (_, i) => LADDER[Math.ro
 
 export class Match {
   /**
-   * seats: [{ id, team (-1, 0, 1), bot (null or a level), kit (armour, see gear.js), life (for One Life, see life.js) }].
+   * seats: [{ id, team (-1, 0, 1), bot (null or a level), kit (armour, see gear.js), life (for One Life, see life.js),
+   *   face (a number that stands for this person wherever they play, see `again` in grind.js; 0 = a bot) }].
    * map: an arena's key, or 'rotate' to change it every round, starting with number `first`. kit: how much armour is allowed.
    * One Life is a single round. When it is over the lives in the seats have been settled, and `news` says how.
    */
@@ -61,11 +63,14 @@ export class Match {
 
   // ---------------------------------------------------------------- who is in it
 
-  join({ id, team = -1, bot = null, kit = NO_KIT, life = null }) {
+  join({ id, team = -1, bot = null, kit = NO_KIT, life = null, face = 0 }) {
     const seat = {
       id, team, kit, life: life || newLife(), fate: null, bot: null, input: noInput(), body: null, score: 0, stats: newStats(), run: 0,
       wait: this.round && this.respawns ? 0.5 : -1, // seconds until they are back, or -1 = not before the next round
       bird: null, sent: 0,
+      face: bot === null ? face : 0, level: bot ?? -1,
+      tally: [], // One Life: what they have done tonight and to whom, see grind.js
+      tool: 0, struck: -9, // which weapon they had in hand before this step, and when a hit of theirs last counted
     };
     if (bot !== null) seat.bot = new Bot({ level: bot, seat, seed: id });
     this.seats.push(seat);
@@ -80,6 +85,7 @@ export class Match {
       // Walking out costs something, and walking out while you lie beaten on the floor costs everything.
       const judge = seat.body.floor > 0 ? this.owner(seat.body.mercy) : null;
       this.#out(seat, judge ? 'dead' : 'lost', judge);
+      seat.tally = null; // and what the night has taught them is gone as well
       this.left.push(seat);
     }
     this.seats = this.seats.filter((s) => s !== seat);
@@ -111,7 +117,8 @@ export class Match {
     const fedsStart = this.respawns ? Infinity : FEDS.start + Math.max(0, n - 3) * TIMES.fedsEach;
     const life = this.mode === 'life';
     // One Life: no weapons lie about. What you hold is yours, or you have taken it off somebody.
-    this.sim = new Sim({ map: this.map, arms: life || this.mode === 'ladder' ? 'fists' : this.arms, fedsStart, mercy: life ? LIFE.floor : 0, ease: life ? LIFE.ease : 1 });
+    const own = life ? { mercy: LIFE.floor, ease: LIFE.ease, tear: LIFE.tear } : {};
+    this.sim = new Sim({ map: this.map, arms: life || this.mode === 'ladder' ? 'fists' : this.arms, fedsStart, ...own });
     this.outs = 0; // how many are out of this round
     this.alone = 0; // seconds without anybody who plays
     this.sim.held = true;
@@ -147,7 +154,7 @@ export class Match {
     const life = this.mode === 'life';
     const f = this.sim.spawn({
       pid: seat.id, team: seat.team, p, yaw: Math.atan2(-p[0], -p[2]), weapon: this.#weaponFor(seat),
-      kit: life ? fitKit(seat.life.kit, Infinity) : fitKit(seat.kit, this.budget), upgrades: life ? seat.life.upgrades : 0,
+      kit: life ? fitKit(seat.life.kit, Infinity) : fitKit(seat.kit, this.budget), perks: life ? perksOf(seat.life) : null,
     });
     f.input = seat.input;
     seat.body = f;
@@ -202,6 +209,7 @@ export class Match {
       if (seat.bot && this.phase !== PHASE.COUNTDOWN) seat.bot.think(this);
       if (!seat.body?.alive) this.#absent(seat);
       else if (seat.body.protect > 0 && seat.body.act) seat.body.protect = 0; // no fighting from behind it
+      if (seat.body) seat.tool = seat.body.w.id;
     }
     sim.slow = this.slow > 0 ? SLOW.rate : Math.min(1, sim.slow + DT * 2.5);
     this.slow = Math.max(0, this.slow - DT);
@@ -210,6 +218,7 @@ export class Match {
     this.#droppings();
     this.events = sim.events.splice(0);
     this.#record();
+    if (this.mode === 'life' && this.phase === PHASE.FIGHT) this.#learn();
     if (this.phase === PHASE.FIGHT) {
       if (this.mode === 'ladder') this.#ladderWeapons();
       this.#referee();
@@ -261,6 +270,72 @@ export class Match {
       }
     }
     for (const id of fallen) this.dead.add(id);
+  }
+
+  // One Life: who has done what to whom, for the morning after. The deeds are those of progress.js, and every weapon is
+  // learned by using it. Whoever has crossed blades with somebody, in whatever way, is in their tally from then on.
+  #learn() {
+    const { events } = this;
+    const { length } = events; // our own news come after these
+    for (let i = 0; i < length; i++) {
+      const e = events[i];
+      const by = e.by === undefined || e.by < 0 || e.by === e.f ? null : this.owner(e.by);
+      const seat = this.owner(e.f);
+      if (!by || !seat) continue;
+      if (e.k === 'hit') {
+        this.#met(seat, by);
+        const t = this.#met(by, seat);
+        if (e.kind === 'kick' || e.kind === 'butt' || e.kind === 'fall') continue; // no weapon has anything to do with that
+        const glancing = e.dmg < POINTS.clean && e.kind !== 'shot' && e.kind !== 'saw'; // those come in small bites
+        if (glancing || this.sim.time - by.struck < POINTS.apart) continue;
+        by.struck = this.sim.time;
+        this.#practise(by, t, e.w, POINTS.hit);
+      } else if (e.k === 'block') {
+        this.#met(by, seat);
+        const t = this.#met(seat, by);
+        if (e.s) this.#practise(seat, t, seat.tool, POINTS.block);
+      } else if (e.k === 'parry') {
+        const t = this.#did(seat, by, 'parries');
+        if (e.s) this.#did(seat, by, 'spots');
+        this.#practise(seat, t, seat.tool, e.s ? POINTS.spot : POINTS.parry);
+      } else if (e.k === 'counter') this.#practise(seat, this.#did(seat, by, 'counters'), seat.tool, POINTS.counter);
+      else if (e.k === 'shave') this.#did(seat, by, 'shaves');
+      else if (e.k === 'butt') {
+        if (e.s < 2) this.#did(by, seat, 'butts');
+      } else if (e.k === 'injury') {
+        if (!e.s) this.#did(by, seat, 'injuries');
+      } else if (e.k === 'sever') {
+        if (e.part === 0) this.#did(by, seat, 'heads');
+      } else if (e.k === 'spare') this.#did(by, seat, 'spared');
+      else if (e.k === 'die' && !isAccident(e.how)) this.#did(by, seat, 'kills');
+    }
+  }
+
+  /** The line about `foe` in somebody's tally. What they are worth to each other is settled at the first blow. */
+  #met(seat, foe) {
+    let t = seat.tally.find((o) => o.id === foe.id);
+    if (!t) {
+      t = meeting(foe.id, foe.face, countsFor(seat.life, foe.life, foe.level) * again(seat.life, foe.face));
+      seat.tally.push(t);
+    }
+    return t;
+  }
+
+  #did(seat, foe, what) {
+    const t = this.#met(seat, foe);
+    t.did[what] = (t.did[what] || 0) + 1;
+    return t;
+  }
+
+  // A step further in the middle of a fight counts from the next blow on.
+  #practise(seat, t, w, points) {
+    t.craft[w] += points;
+    const f = seat.body;
+    if (!f || !f.alive) return;
+    const step = Math.floor(stepsAt(seat.life.skill[w] + learned(seat.tally)[w]));
+    if (step <= f.perks.skill[w]) return;
+    f.improve(w, step);
+    this.events.push({ k: 'skill', p: f.middle(), f: f.id, w, n: step });
   }
 
   // Out for tonight: how, and thanks to whom.
@@ -342,7 +417,7 @@ export class Match {
     const there = [...this.seats.filter((s) => s.body !== null), ...this.left];
     for (const s of there) if (s.fate === null) s.fate = { n: this.outs++, how: s.score > 0 ? 'won' : 'away', by: -1 };
     there.sort((a, b) => a.fate.n - b.fate.n);
-    this.news = settle(there.map((s) => ({ id: s.id, life: s.life, how: s.fate.how, by: s.fate.by })));
+    this.news = settle(there.map((s) => ({ id: s.id, life: s.life, how: s.fate.how, by: s.fate.by, tally: s.bot === null ? s.tally : null })));
   }
 
   // ---------------------------------------------------------------- respawns

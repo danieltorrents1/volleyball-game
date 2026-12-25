@@ -4,7 +4,8 @@
 //
 // While we are in a room, the room keeps the life and its word counts: the book follows it.
 import { PHASE } from '../shared/constants.js';
-import { LEARN, THINGS, bury, choose, comeHome, copyOf, fitBook, fitLife, gain, wear } from '../shared/life.js';
+import { train } from '../shared/grind.js';
+import { LEARN, THINGS, bury, choose, comeHome, copyOf, fitBook, fitLife, gain, polish, wear } from '../shared/life.js';
 import { load, save } from './ui/store.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -55,6 +56,22 @@ export class Life {
     wear(this.life, kit, weapon);
     this.say('wear', { kit: this.life.kit, weapon: this.life.weapon });
     this.#keep();
+  }
+
+  /** One step for the body. what: a key of BODY in grind.js. */
+  train(what) {
+    if (!train(this.life, what)) return false;
+    this.say('train', { what });
+    this.#keep();
+    return true;
+  }
+
+  /** One step of care for a thing: its number in THINGS, or KNIFE. */
+  care(thing) {
+    if (!polish(this.life, thing)) return false;
+    this.say('care', { thing });
+    this.#keep();
+    return true;
   }
 
   /** The life as it would be with this choice, to try it on. */
@@ -130,6 +147,7 @@ export class Life {
     if (mine.over) bury(this.book, mine.over, name(mine.by), how);
     this.morning = {
       street, how: mine.how, by: name(mine.by), end: this.end, got: mine.got, lost: mine.lost, over: mine.over ? this.past[0] : null,
+      finer: mine.finer, earned: mine.earned, // things that are in a better state now, and what the night has taught us
       // Whoever we have sent home ourselves, and what became of everybody else.
       others: room.news.filter((n) => n !== mine).map((n) => {
         const p = room.players.find((o) => o.id === n.id);
