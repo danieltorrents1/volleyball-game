@@ -691,7 +691,7 @@ export class Sim {
   }
 
   #item(w, p, q, ammo = w.ammo || 0, fuel = w.fuel || 0) {
-    if (this.items.length >= MAX_ITEMS) this.#discard(this.items.find((i) => !i.flying && !i.fuse) || this.items[0]);
+    if (this.items.length >= MAX_ITEMS) this.discard(this.items.find((i) => !i.flying && !i.fuse) || this.items[0]);
     const L = w.tip - w.butt;
     const mass = Math.max(0.5, w.mass);
     const r = w.r || 0.045;
@@ -707,7 +707,8 @@ export class Sim {
     return it;
   }
 
-  #discard(it) {
+  /** Takes a loose weapon out of the world. */
+  discard(it) {
     if (!it) return;
     this.world.remove(it.body);
     this.items = this.items.filter((o) => o !== it);
@@ -730,7 +731,7 @@ export class Sim {
     } else {
       w = best.item.w;
       f.arm(w.key, best.item.ammo, best.item.fuel);
-      this.#discard(best.item);
+      this.discard(best.item);
     }
     this.emit({ k: 'grab', p: [...f.wp], f: f.id, w: w.id });
     return true;
@@ -861,14 +862,14 @@ export class Sim {
         it.fuse -= h;
         if (it.fuse <= 0) {
           this.boom([b.x, b.y + 0.05, b.z], it.w, it.owner);
-          this.#discard(it);
+          this.discard(it);
           continue;
         }
       }
       if (it.flying) this.#flight(it, h);
       else if (!it.host && !b.asleep && b.still > 0.4) b.asleep = true;
       else if (b.asleep && !it.host && !it.stuck && this.#undermined(b)) b.wake();
-      if (b.y < this.map.killY - 3) this.#discard(it);
+      if (b.y < this.map.killY - 3) this.discard(it);
       else set(it.prev, b.x, b.y, b.z);
     }
     // Bare hands pick up what they walk over.
@@ -932,7 +933,7 @@ export class Sim {
           if (!foe.weapon) {
             foe.arm(w.key, it.ammo, it.fuel); // plucked out of the air
             this.emit({ k: 'grab', p, f: foe.id, w: w.id });
-            this.#discard(it);
+            this.discard(it);
             return;
           }
         } else {
@@ -1217,12 +1218,10 @@ export class Sim {
       for (const f of this.fighters) {
         if (f.protect > 0) continue;
         const key = `${n}:${f.id}`;
-        if ((this.hazardHits.get(key) || -9) > this.time - 0.7) continue;
+        if ((this.hazardHits.get(key) || -9) > this.time - 2.6) continue; // it goes over whoever it has already hit
         let part = -1;
         for (let i = 0; i < PART_COUNT && part < 0; i++) {
-          const b = f.parts[i];
-          if (f.isOff(i)) continue;
-          if (inHazard(z, [b.x, b.y, b.z], PARTS[i].r + (i > 7 ? 0.12 : 0))) part = i;
+          if (!f.isOff(i) && touches(z, f.parts[i])) part = i;
         }
         if (part < 0) continue;
         this.hazardHits.set(key, this.time);
@@ -1256,6 +1255,15 @@ export class Sim {
       }
     });
   }
+}
+
+/** Is either end of this part of a body inside a hazard? */
+function touches(z, b) {
+  const { hl, r } = PARTS[b.part];
+  const p = [b.x, b.y, b.z];
+  if (!hl) return inHazard(z, p, r);
+  const a = qRot([b.qx, b.qy, b.qz, b.qw], [0, hl, 0]);
+  return inHazard(z, add(p, a), r) || inHazard(z, sub(p, a), r);
 }
 
 const dist2 = (b, p) => (b.x - p[0]) ** 2 + (b.y - p[1]) ** 2 + (b.z - p[2]) ** 2;

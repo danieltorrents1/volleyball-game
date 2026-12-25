@@ -306,6 +306,8 @@ export class Fighter {
     this.weapon = !w || w.kind === 'fists' ? null : { w, ammo: ammo ?? w.ammo ?? 0, fuel: fuel ?? w.fuel ?? 0 };
     this.burst = 0;
     this.shotCool = Math.max(this.shotCool || 0, 0.12);
+    // Whatever was being done with the old one is over.
+    if (this.act && (this.act.kind === 'saw' || this.act.kind === 'gun' || this.act.kind === 'cock')) this.act = null;
   }
 
   /** Pose of the weapon part-way (0..1) through the tick, from where the arm really is. */
@@ -642,7 +644,7 @@ export class Fighter {
     }
     if (this.guard) {
       this.guardT += dt;
-      if (this.guard === 2 && time - this.pressed > GUARD.parry + (this.input.lag || 0)) this.guard = 1;
+      if (this.guard === 2 && time - this.pressed > GUARD.parry) this.guard = 1;
       this.guardAngle = this.input.guard;
       this.next = null;
     }

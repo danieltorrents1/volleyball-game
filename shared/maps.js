@@ -271,9 +271,10 @@ const discBoxes = (tag, r, y0, y1, n) =>
     return { ...box(tag, -r * Math.cos(half), r * Math.cos(half), y0, y1, -r * Math.sin(half), r * Math.sin(half)), q: qY((i * Math.PI) / n) };
   });
 
+// What hurts is a little smaller than what is drawn, so that a jump that looks clean is clean.
 const HANDS = [
-  { key: 'minute', from: 0.6, to: 8.2, y0: 0.1, y1: 0.5, half: 0.17 },
-  { key: 'hour', from: 0.6, to: 5.4, y0: 0.1, y1: 0.5, half: 0.22 },
+  { key: 'minute', from: 0.6, to: 8.2, y0: 0, y1: 0.36, half: 0.12 },
+  { key: 'hour', from: 0.6, to: 5.4, y0: 0, y1: 0.34, half: 0.15 },
 ];
 
 const ben = {

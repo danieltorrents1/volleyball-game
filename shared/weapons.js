@@ -9,6 +9,7 @@
 //   butt, tip      z extent of the whole object (butt is negative)
 //   mass           kg, felt when swinging it
 //   grip2          z where the second hand holds it, or null for one-handed weapons
+//   reach          [from, to] how far apart two people can stand for a quick cut to land (measured, and tested)
 //   guard          how fast blocking with it drains puff (lower is better)
 //   throw          {dmg, speed, spin, stick}   spin 0 = flies point first
 //
@@ -40,68 +41,68 @@ const ring = (n, a, turn = 0) =>
 export const WEAPON_LIST = [
   {
     key: 'fists', name: 'Bare Knuckles', kind: 'fists', sharp: false,
-    butt: 0, tip: 0.1, mass: 0, grip2: null, guard: 1.9,
+    butt: 0, tip: 0.1, mass: 0, grip2: null, reach: [0.6, 1.35], guard: 1.9,
     edge: [0, 0.06], w: 0.1, dmg: 8, stab: 7, heavy: 2, windup: 0.12, strike: 0.15, recover: 0.18,
     knock: 2.6, lunge: 0.5, cut: 1, puff: 9, throw: null,
   },
   {
     key: 'knife', name: 'Kitchen Knife', kind: 'blade', sharp: true,
-    butt: -0.12, tip: 0.34, mass: 0.35, grip2: null, guard: 1.4,
+    butt: -0.12, tip: 0.34, mass: 0.35, grip2: null, reach: [0.6, 1.7], guard: 1.4,
     edge: [0.04, 0.34], w: 0.045, dmg: 17, stab: 17, heavy: 1.7, windup: 0.15, strike: 0.16, recover: 0.18,
     knock: 1.2, lunge: 0.6, cut: 1, puff: 10, throw: { dmg: 34, speed: 19, spin: 18, stick: true },
   },
   {
     key: 'sword', name: 'Knight\'s Sword', kind: 'blade', sharp: true,
-    butt: -0.2, tip: 0.96, mass: 1.1, grip2: null, guard: 1,
+    butt: -0.2, tip: 0.96, mass: 1.1, grip2: null, reach: [0.7, 2.1], guard: 1,
     edge: [0.12, 0.96], w: 0.045, dmg: 27, stab: 24, heavy: 1.7, windup: 0.21, strike: 0.22, recover: 0.26,
     knock: 2, lunge: 0.4, cut: 1.25, puff: 15, throw: { dmg: 38, speed: 16, spin: 13, stick: true },
   },
   {
     key: 'axe', name: 'Tower Axe', kind: 'blade', sharp: true,
-    butt: -0.42, tip: 0.86, mass: 2.4, grip2: -0.3, guard: 1.1,
+    butt: -0.42, tip: 0.86, mass: 2.4, grip2: -0.3, reach: [0.8, 2.1], guard: 1.1,
     edge: [0.58, 0.86], w: 0.12, dmg: 38, stab: 16, heavy: 1.75, windup: 0.34, strike: 0.26, recover: 0.42,
     knock: 3.8, lunge: 0.35, cut: 1.6, puff: 24, throw: { dmg: 50, speed: 14, spin: 11, stick: true },
   },
   {
     key: 'pike', name: 'Beefeater\'s Pike', kind: 'blade', sharp: true,
-    butt: -0.72, tip: 1.55, mass: 1.7, grip2: 0.44, guard: 1.1,
+    butt: -0.72, tip: 1.55, mass: 1.7, grip2: 0.44, reach: [1.6, 2.7], guard: 1.1,
     edge: [1.14, 1.55], w: 0.06, dmg: 24, stab: 26, heavy: 1.7, windup: 0.25, strike: 0.22, recover: 0.34,
     knock: 3, lunge: 0.35, cut: 1.2, puff: 18, throw: { dmg: 48, speed: 21, spin: 0, stick: true },
   },
   {
     key: 'bat', name: 'Cricket Bat', kind: 'blunt', sharp: false,
-    butt: -0.3, tip: 0.6, mass: 1.3, grip2: -0.16, guard: 0.85,
+    butt: -0.3, tip: 0.6, mass: 1.3, grip2: -0.16, reach: [0.7, 1.8], guard: 0.85,
     edge: [0.1, 0.6], w: 0.08, dmg: 24, stab: 13, heavy: 1.8, windup: 0.22, strike: 0.21, recover: 0.27,
     knock: 6.5, lunge: 0.4, cut: 1, puff: 16, throw: { dmg: 22, speed: 16, spin: 13, stick: false },
   },
   {
     key: 'umbrella', name: 'City Umbrella', kind: 'blade', sharp: true,
-    butt: -0.14, tip: 0.86, mass: 0.6, grip2: null, guard: 0.34,
+    butt: -0.14, tip: 0.86, mass: 0.6, grip2: null, reach: [0.8, 2.1], guard: 0.34,
     edge: [0.5, 0.86], w: 0.05, dmg: 15, stab: 20, heavy: 1.7, windup: 0.17, strike: 0.18, recover: 0.2,
     knock: 2.2, lunge: 0.5, cut: 1, glide: 2.2, puff: 11, throw: { dmg: 28, speed: 19, spin: 0, stick: true },
   },
   {
     key: 'trimmer', name: 'Hedge Trimmer', kind: 'saw', sharp: true,
-    butt: -0.2, tip: 0.86, mass: 2.6, grip2: 0.14, guard: 1.5,
+    butt: -0.2, tip: 0.86, mass: 2.6, grip2: 0.14, reach: [0.6, 1.3], guard: 1.5,
     edge: [0.28, 0.86], w: 0.08, dmg: 80, stab: 80, heavy: 1, windup: 0.22, strike: 0, recover: 0.15,
     knock: 0.4, lunge: 0, cut: 1, fuel: 6, slow: 0.82, puff: 0, throw: { dmg: 30, speed: 12, spin: 8, stick: false },
   },
   {
     key: 'pistol', name: 'Service Revolver', kind: 'gun', auto: false,
-    butt: -0.08, tip: 0.26, mass: 0.9, grip2: null, guard: 2,
+    butt: -0.08, tip: 0.26, mass: 0.9, grip2: null, reach: [0.6, 1.5], guard: 2,
     ammo: 6, cool: 0.36, dmg: 22, speed: 46, life: 0.9, fan: [[0, 0]], climb: [[0, 0]], recoil: 0.7, muzzle: [0.27, 0.05],
     knock: 1.5, cut: 0.5, throw: { dmg: 13, speed: 17, spin: 14, stick: false },
   },
   {
     key: 'shotgun', name: 'Sawn-Off', kind: 'gun', auto: false,
-    butt: -0.2, tip: 0.46, mass: 1.8, grip2: 0.26, guard: 1.7,
+    butt: -0.2, tip: 0.46, mass: 1.8, grip2: 0.26, reach: [0.6, 1.7], guard: 1.7,
     ammo: 4, cool: 0.8, dmg: 9, speed: 40, life: 0.2, fan: [[0, 0], ...ring(4, 0.065, 0.4), ...ring(5, 0.13)], climb: [[0, 0]],
     recoil: 5.5, muzzle: [0.48, 0.04],
     knock: 1, cut: 0.4, throw: { dmg: 16, speed: 14, spin: 11, stick: false },
   },
   {
     key: 'smg', name: 'Tommy Gun', kind: 'gun', auto: true,
-    butt: -0.3, tip: 0.46, mass: 1.7, grip2: 0.24, guard: 1.7,
+    butt: -0.3, tip: 0.46, mass: 1.7, grip2: 0.24, reach: [0.6, 1.7], guard: 1.7,
     ammo: 26, cool: 0.085, dmg: 8, speed: 42, life: 0.7, fan: [[0, 0]],
     climb: [[0, 0], [0.004, 0.012], [-0.004, 0.026], [-0.012, 0.04], [-0.02, 0.05], [-0.016, 0.058], [0, 0.062], [0.018, 0.064], [0.03, 0.062], [0.028, 0.06], [0.012, 0.058], [-0.01, 0.06]],
     recoil: 0.25, muzzle: [0.48, 0.03],
@@ -109,19 +110,19 @@ export const WEAPON_LIST = [
   },
   {
     key: 'musket', name: 'Redcoat Musket', kind: 'gun', auto: false,
-    butt: -0.45, tip: 0.95, mass: 2.2, grip2: 0.36, guard: 1.3,
+    butt: -0.45, tip: 0.95, mass: 2.2, grip2: 0.36, reach: [0.7, 2.2], guard: 1.3,
     ammo: 3, cool: 1.5, dmg: 56, speed: 70, life: 0.8, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.6, muzzle: [0.96, 0.02],
     knock: 4.5, cut: 1.5, throw: { dmg: 30, speed: 15, spin: 0, stick: true },
   },
   {
     key: 'rocket', name: 'Guy Fawkes Rocket', kind: 'gun', auto: false,
-    butt: -0.42, tip: 0.62, mass: 2.4, grip2: 0.22, guard: 1.6,
+    butt: -0.42, tip: 0.62, mass: 2.4, grip2: 0.22, reach: [0.7, 1.9], guard: 1.6,
     ammo: 2, cool: 1.1, dmg: 78, speed: 13, accel: 16, life: 2.4, blast: 2.6, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.8, muzzle: [0.66, 0.05],
     knock: 8.5, cut: 1, throw: { dmg: 16, speed: 13, spin: 8, stick: false },
   },
   {
     key: 'kettle', name: 'Boiling Kettle', kind: 'bomb',
-    butt: -0.14, tip: 0.16, mass: 0.9, grip2: null, guard: 1.7,
+    butt: -0.14, tip: 0.16, mass: 0.9, grip2: null, reach: [0.6, 1.4], guard: 1.7,
     ammo: 2, cool: 0.6, dmg: 84, blast: 2.9, fuse: 1.8, speed: 9, heavy: 1.6, r: 0.13,
     knock: 9, cut: 1, throw: null,
   },
