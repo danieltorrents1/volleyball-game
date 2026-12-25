@@ -21,10 +21,10 @@ const ROOT = path.join(HERE, '../..');
 const SHARED = path.join(ROOT, 'shared');
 
 /** What a Roblox game needs. Left out: room.js (who is connected: Roblox does that), qr.js, bytes.js (see bytes.luau). */
-export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'wear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'awards', 'match', 'progress', 'skeleton', 'grip', 'figure', 'drill'];
+export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'wear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'regulars', 'ring', 'cage', 'trade', 'wander', 'jobs', 'crews', 'word', 'streets', 'awards', 'match', 'progress', 'skeleton', 'grip', 'figure', 'drill'];
 const BY_HAND = ['bytes'];
 /** What else a place needs (place.mjs): the parts of the page that know nothing about browsers. Paths from the top of the project. */
-export const CLIENT = ['client/net/timeline.js', 'client/camera.js', 'client/lock.js', 'client/pilot.js', 'client/input/aim.js', 'client/input/mark.js', 'client/input/strokes.js'];
+export const CLIENT = ['client/net/timeline.js', 'client/camera.js', 'client/lock.js', 'client/pilot.js', 'client/input/aim.js', 'client/input/mark.js', 'client/input/strokes.js', 'client/prompts.js'];
 
 const RESERVED = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while continue type export math table string bit32 buffer next select error pcall assert require script setmetatable getmetatable rawget print tostring tonumber JS self'.split(' '));
 const KEYWORDS = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while'.split(' '));
@@ -1083,6 +1083,7 @@ class Writer {
       if (whose === 'Math') {
         if (!MATH[name]) this.fail(n, 'not in the runtime');
         if ((name === 'max' || name === 'min') && n.arguments.some((a) => a.type === 'SpreadElement')) return `JS.${name}(${n.arguments.length === 1 ? this.value(n.arguments[0].argument) : this.gather(n.arguments)})`;
+        if (name === 'hypot' && n.arguments.length === 1 && n.arguments[0].type !== 'SpreadElement') return `math.abs(${this.args(n.arguments)})`; // the length of one number
         return `${MATH[name]}(${this.args(n.arguments)})`;
       }
       if (whose === 'Object') return `JS.${{ keys: 'keysOf', values: 'valuesOf', entries: 'entriesOf', fromEntries: 'fromEntries', assign: 'assign', hasOwn: 'hasOwn', freeze: 'same' }[name] || this.fail(n, 'not in the runtime')}(${this.args(n.arguments)})`;

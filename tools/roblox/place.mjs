@@ -1,6 +1,6 @@
 // Writes the game as a place for Roblox Studio: a double click opens the file, and Play starts a fight.
 //
-//   node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1]
+//   node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1] [--arms all] [--gore mild]
 //   node tools/roblox/place.mjs --folder <folder> [the same]      a project for Rojo instead: one file for every script
 //
 // It needs nothing from the internet and nothing has to be uploaded first: people, weapons and places are put together from plain parts.
@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BOT_LEVELS, MAX_PLAYERS } from '../../shared/constants.js';
 import { MAPS } from '../../shared/maps.js';
+import { ARMOURY } from '../../shared/weapons.js';
 import { CLIENT, MODULES, everything } from './translate.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -19,9 +20,9 @@ const REFERENCE = JSON.parse(readFileSync(path.join(OWN, 'reference.json'), 'utf
 /** Studio takes no script that is longer: https://devforum.roblox.com/t/3928089 */
 const LONGEST = 199999;
 /** Scripts of the place that both sides or the player's side fetch with require(). */
-const PARTS = ['wire', 'parts', 'people', 'arms', 'arena', 'hands', 'screen', 'models'];
+const PARTS = ['wire', 'parts', 'people', 'arms', 'arena', 'drops', 'hands', 'screen', 'models'];
 
-export const DEFAULTS = { map: 'estate', bots: 3, level: 1, mode: 'last', target: 3, arms: 'all', kit: 'none' };
+export const DEFAULTS = { map: 'estate', bots: 3, level: 1, mode: 'last', target: 3, arms: 'all', kit: 'none', gore: 'mild' };
 
 // ---------------------------------------------------------------- what is in the place
 
@@ -87,7 +88,8 @@ function property(cls, name, v) {
   if (kind === 'boolean') return as('bool', v ? 'true' : 'false');
   if (kind === 'float' || kind === 'double' || kind === 'int') return as(kind, v);
   if (kind === 'string') return as('string', safe(v));
-  if (kind === 'ProtectedString') return as('ProtectedString', `<![CDATA[${v}]]>`);
+  // What would end such a section too early is written like any other text.
+  if (kind === 'ProtectedString') return as('ProtectedString', v.includes(']]>') ? safe(v) : `<![CDATA[${v}]]>`);
   if (kind === 'Color3') return as('Color3', v.map((x, i) => `<${'RGB'[i]}>${x}</${'RGB'[i]}>`).join(''));
   if (REFERENCE.enums[kind]) {
     if (!(v in REFERENCE.enums[kind])) throw new Error(`Enum.${kind} has no ${v}`);
@@ -229,9 +231,15 @@ export function asked(args) {
       settings.map = v;
     } else if (name === 'bots') settings.bots = whole(name, v, MAX_PLAYERS - 1);
     else if (name === 'level') settings.level = whole(name, v, BOT_LEVELS.length - 1);
-    else throw new Error(`I do not know --${name}. There are --map, --bots, --level and --folder.`);
+    else if (name === 'gore') {
+      if (!['off', 'mild', 'real'].includes(v)) throw new Error(`--gore is off (like shop window dummies), mild (blood) or real (blood and what is inside, for adults), not ${v}.`);
+      settings.gore = v;
+    } else if (name === 'arms') {
+      if (!Object.hasOwn(ARMOURY, v)) throw new Error(`There are no arms called ${v}. There are: ${Object.keys(ARMOURY).join(', ')}.`);
+      settings.arms = v;
+    } else throw new Error(`I do not know --${name}. There are --map, --bots, --level, --arms, --gore and --folder.`);
   }
-  if (!o.out && !o.folder) throw new Error('node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1]   or   --folder <folder>');
+  if (!o.out && !o.folder) throw new Error('node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1] [--arms all] [--gore mild]   or   --folder <folder>');
   if (o.out && !/\.rbxlx$/i.test(o.out)) throw new Error(`Studio only opens the file if its name ends in .rbxlx: ${o.out}.rbxlx?`);
   return o;
 }

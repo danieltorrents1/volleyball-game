@@ -1,12 +1,16 @@
 // What check.mjs plays through in JavaScript and in Luau. Written like everything in shared/, and translated like it.
+import { Bot } from '../../shared/bots.js';
 import { Reader } from '../../shared/bytes.js';
-import { PART_COUNT } from '../../shared/constants.js';
+import { Cage } from '../../shared/cage.js';
+import { DT, PART_COUNT, PHASE } from '../../shared/constants.js';
+import { noInput } from '../../shared/fighter.js';
 import { BONES, figure, newFigure } from '../../shared/figure.js';
 import { BODY, STEPS, bestKnown, bodySum, countsFor, craftOf, doesAt, again, knowing, meeting, standing, train, whyNotTrain } from '../../shared/grind.js';
-import { KNIFE, THINGS, choose, due, fitLife, goalsOf, newLife, offerOf, perksOf, polish, settle, streetOf, worthOf } from '../../shared/life.js';
+import { KNIFE, LIFE, THINGS, choose, due, fitLife, goalsOf, newLife, offerOf, perksOf, polish, settle, streetOf, worthOf } from '../../shared/life.js';
 import { Match } from '../../shared/match.js';
 import { address, packInput, packSnapshot, readInput, readSnapshot } from '../../shared/protocol.js';
 import { DEEDS, earn, fitProfile, newProfile, RANKS, stepOf } from '../../shared/progress.js';
+import { REGULARS, mannerOf } from '../../shared/regulars.js';
 import { Sim } from '../../shared/sim.js';
 
 /** Bots against bots. Returns what happened as one long list of numbers, so that both sides can be compared. */
@@ -253,5 +257,152 @@ export function years({ nights }) {
   const old = fitLife({ v: 1, nights: 9, wins: 5, kills: 1, spared: 2, picks: 8, owned: 21, upgrades: 171, kit: [1, 0, 0, 0], weapon: 2 });
   told.push(old.graft, old.at, old.upgrades, old.owned, THINGS.length);
   for (const v of old.body) told.push(v);
+  return told;
+}
+
+/** The least of a town that the Cage can stand in: people who can do nothing but fight, each with a name and what the town thinks of them. test/cage.test.js uses it as well. */
+export class Yard {
+  constructor(kept) {
+    this.mode = 'streets';
+    this.phase = PHASE.FIGHT;
+    this.sim = new Sim({ map: 'town', arms: 'fists', mercy: LIFE.floor, ease: LIFE.ease, tear: LIFE.tear });
+    this.people = [];
+    this.told = []; // every word that was said: [{ to, k, who, by, n, ps, kind }]
+    this.events = []; // and what the Cage had to show
+    this.done = []; // what it wanted done: [{ what, id, n }]
+    this.crowns = 0;
+    this.last = 200;
+    this.cage = new Cage(this, kept);
+    this.sim.peace = (a, b) => this.cage.apart(a.pid, b.pid) === true;
+  }
+
+  /** at: [x, y, z]. brain: a level of LEVELS, or null for somebody who only stands there. */
+  add({ id, name, word, at, weapon, kit, brain, bot, face, kind }) {
+    const one = { id, name, word, face, bot, kind, level: 2, hot: false, fresh: false, busy: false, ps: 0, brain: null, input: noInput(), body: null, goal: null };
+    const body = this.sim.spawn({ pid: id, p: at, yaw: 0, weapon, kit, away: true });
+    body.input = one.input;
+    one.body = body;
+    if (brain !== null) {
+      one.brain = new Bot({ level: 2, seat: one, seed: id });
+      one.brain.level = brain;
+      one.brain.foes = [];
+      one.brain.path = { mx: 0, mz: 0, yaw: 0 };
+    }
+    this.people.push(one);
+    return one;
+  }
+
+  of(id) {
+    return this.people.find((p) => p.id === id) || null;
+  }
+
+  step() {
+    for (const p of this.people) {
+      if (p.brain === null) continue;
+      const foe = this.cage.foeOf(p.id);
+      p.brain.foes = foe < 0 ? [] : [foe];
+      p.brain.path.yaw = p.body.yaw;
+      p.brain.think(this);
+    }
+    this.sim.step();
+    for (const p of this.people) p.input.gestures.length = 0;
+    for (const e of this.sim.events) if (e.k === 'beat' || e.k === 'spare') this.cage.decides(this.people.find((p) => p.body.id === e.f).id);
+    this.seen = this.sim.events.splice(0);
+    this.cage.tick(DT);
+  }
+
+  // Whoever has won for keeps lets the other one go.
+  forgives() {
+    return true;
+  }
+
+  // ---------------------------------------------------------------- what the Cage asks for, see cage.js
+
+  person(id) {
+    const p = this.of(id);
+    if (p === null) return null;
+    const { name, word, face, bot, kind, level, hot, fresh, busy, body } = p;
+    return { id, bot, level, kind, name, hat: id % 5, skin: id % 3, color: id % 10, face, word, team: 3, body: body.alive ? body : null, hot, fresh, busy };
+  }
+
+  enter(n, p) {
+    const { name, word, weapon, kit } = REGULARS[n];
+    const id = this.last++;
+    this.add({ id, name, word, at: p, weapon, kit, brain: mannerOf(n), bot: true, face: 0, kind: 'regular' });
+    return id;
+  }
+
+  exit(id) {
+    const p = this.of(id);
+    this.cage.parted(id);
+    this.people = this.people.filter((o) => o !== p);
+    this.sim.drop(p.body);
+  }
+
+  ready(id) {
+    this.done.push({ what: 'ready', id, n: 0 });
+  }
+
+  square(id) {
+    this.done.push({ what: 'square', id, n: 0 });
+  }
+
+  beats(a, b, share) {
+    this.done.push({ what: 'beats', id: a, n: share });
+  }
+
+  purse(id, ps) {
+    this.of(id).ps += ps;
+  }
+
+  /** Nobody here has to walk: they are there at once. */
+  send(id, goal) {
+    const { body } = this.of(id);
+    this.of(id).goal = goal;
+    if (goal !== null) body.shift(goal[0] - body.pelvis.x, 0, goal[1] - body.pelvis.z);
+  }
+
+  say(to, k, { who = '', by = '', n = 0, ps = 0, kind = -1 }) {
+    this.told.push({ to, k, who, by, n, ps, kind });
+  }
+
+  emit(e) {
+    this.events.push(e);
+  }
+
+  stir(id) {
+    this.done.push({ what: 'stir', id, n: 0 });
+  }
+
+  crown() {
+    this.crowns++;
+  }
+}
+
+/** Two who have called each other out, the winner stays on, and one of the regulars climbs in; then the regulars show how it is done. */
+export function bouts({ seconds }) {
+  const yard = new Yard(null);
+  const { cage, sim } = yard;
+  yard.add({ id: 1, name: 'Ayaan', word: 1150, at: [-26.4, 0, 8.6], weapon: 'machete', kit: [0, 1, 0, 1], brain: mannerOf(4), bot: false, face: 11, kind: 'person' });
+  yard.add({ id: 2, name: 'Bea', word: 1100, at: [-24.4, 0, 8.4], weapon: 'bat', kit: [1, 0, 0, 0], brain: mannerOf(3), bot: false, face: 22, kind: 'person' });
+  yard.add({ id: 3, name: 'Cem', word: 900, at: [-23.3, 0.4, 15], weapon: 'knife', kit: [0, 0, 0, 0], brain: null, bot: false, face: 33, kind: 'person' });
+  const told = [];
+  for (let t = 0; t < seconds * 60; t++) {
+    if (t === 10) cage.hears(1, { a: 'call', id: 2, kind: 1 });
+    if (t === 70) cage.hears(2, { a: 'answer', yes: true });
+    yard.step();
+    if (t % 20 !== 0) continue;
+    const { on, champ, list, open, fence, shut } = cage.shows();
+    told.push(shut ? 1 : 0, list.length, open.length, champ.run, champ.name.length, cage.tells(1).ring.row, cage.tells(1).ring.won, cage.tells(2).ring.ps, yard.people.length, sim.items.length);
+    for (const n of fence) told.push(n);
+    if (on !== null) told.push(on.a.id, on.b.id, on.kind, on.phase.length, on.left, on.won, on.crowd, on.purse, on.a.run, on.b.run);
+    for (const p of yard.people) {
+      const { body: f } = p;
+      told.push(p.id, p.ps, f.blood, f.stamina, f.away ? 1 : 0, f.w.id, f.floor, f.limp, f.lost.length, f.pelvis.x, f.pelvis.y, f.pelvis.z, f.chest.x, f.chest.qy);
+    }
+  }
+  for (const w of yard.told) told.push(w.to, w.k.length, w.who.length, w.by.length, w.n, w.ps, w.kind);
+  for (const e of yard.events) told.push(e.what.length, e.a, e.b, e.kind, e.ps);
+  for (const d of yard.done) told.push(d.what.length, d.id, d.n);
   return told;
 }

@@ -173,6 +173,14 @@ export const MODES = {
     target: 9,
     unit: 'stops',
   },
+  // No match at all: shared/streets.js plays this one.
+  streets: {
+    name: 'The Streets',
+    blurb: 'An open district. Walk about, work, shop, paint a wall, fight on the road and get home with what you have on you.',
+    targets: [1],
+    target: 1,
+    unit: 'days',
+  },
 };
 
 export const BOT_LEVELS = [

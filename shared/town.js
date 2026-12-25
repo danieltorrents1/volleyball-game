@@ -317,10 +317,10 @@ const LINKS = [
   'w11 m1 m2 m3 m4 m5 m6 m7', 'n1 n2 n3 n4 n5 n6', 's1 s2 s3 s4 s5 s6', 'm2 n1', 'm3 n2', 'm4 n3', 'm5 n4', 'm6 n5', 'm7 n6', 'm2 s1', 'm3 s2', 'm4 s3', 'm5 s4', 'm6 s5', 'm7 s6', 'n1 gym', 'n2 garage',
   'w9 t1 s1', 's2 t2', 's5 t3', 's6 t4', 't3 t4', 'w7 l1', 'l1 a3', 'l1 u1 l2 u2 l3 l4', 'l2 a4', 'l3 a5',
   'e9 t5 t6 t7 f1', 'e7 l5 l6 l7', 'l7 f4', 'l5 r13', 'f1 f2 f3 f4', 'e10 h1 h2 h3 h4 h7', 'h2 h5 h6 h7 h16 h8 h9 h10 h11 f1', 'h5 t6', 'h6 t6', 'h12 t7', 'h12 h8', 'h4 h13', 'h7 h13', 'h8 h14', 'h9 h15 h10', 'h2 t5',
-  'w5 a1 a2 a3 a4 a5 a6 a7 a15 a10 a8 a9 a2', 'a10 a11 a13 a14 a7', 'a11 a12 a9', 'a13 a15', 'a4 c1 c2 c3 c4 c5 a15',
+  'w5 a1 a2 a3 a4 a5 a6 a7 a15 a10 a8 a9 a2', 'a10 a11 a13 a14 a7', 'a11 a12 a9', 'a13 a15', 'a4 c1 c2 c3', 'c4 c5 a15',
   'e5 r1 r2 r3 r4 r5 r6 r11 r10 r9 r8 r7 r3', 'r11 r12', 'r2 r13', 'r7 r14', 'f4 r6',
 ];
-const THIN = ['g1 g2', 'g3 g4', 'g1 t2', 'g3 t3', 'g2 l2', 'g4 l3'];
+const THIN = ['g1 g2', 'g3 g4', 'g1 t2', 'g3 t3', 'g2 l2', 'g4 l3', 'c3 c4']; // the last one leads through the Cage: residents walk round it
 
 /** The net: nodes [x, z], and edges [from, to, metres, thin]. */
 export const WAYS = { names: [], nodes: [], edges: [], from: [] };

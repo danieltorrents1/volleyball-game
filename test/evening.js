@@ -4,13 +4,48 @@
 //   const town = new Evening({ crowd: 0 });
 //   const a = town.join(1);
 //   town.play([a.run()]);
+import assert from 'node:assert/strict';
 import { BTN, DT } from '../shared/constants.js';
 import { Streets } from '../shared/streets.js';
-import { HAULS } from '../shared/jobs.js';
+import { HAULS, JOG } from '../shared/jobs.js';
 import { DOORS, PLACES, SUNK } from '../shared/town.js';
-import { onward, setOff } from '../shared/wander.js';
+import { THINGS, gain } from '../shared/life.js';
+import { PAIRS, STALLS, asks, forget, gives, listed, newMarket, newStreet, trade, whyNotTrade } from '../shared/trade.js';
+import { canWalk, metresBetween, onward, setOff } from '../shared/wander.js';
 
 const OUT = [0, 0];
+/** Blows one after the other, so that no place is hit twice in a row: neck from both sides, chest, from above. */
+const BLOWS = [
+  { kind: 'slash', ax: 0.5, ay: 0.55, bx: -0.5, by: 0.55 }, { kind: 'tap', ax: 0.08, ay: 0.35 }, { kind: 'slash', ax: -0.5, ay: 0.55, bx: 0.5, by: 0.55 },
+  { kind: 'slash', ax: 0, ay: 0.95, bx: 0, by: 0 },
+];
+/** Two places on the road with nothing round them for five metres: on the towpath, south and north of the water. */
+export const OPEN = [[-24, 0.02, 2.6], [-24, 0.02, -8.6]];
+
+export const thing = (key) => THINGS.find((t) => t.key === key).id;
+
+/** A save of somebody who has been about for a while: nobody's newcomer any more, and somebody it is worth beating. things: keys, the first weapon is the one in use. */
+export function known(cash = 100, ...things) {
+  const save = newStreet();
+  Object.assign(save, { cash, age: 60, fair: 9 });
+  for (const key of things) {
+    const t = THINGS[thing(key)];
+    gain(save.life, t.id);
+    if (t.slot >= 0) save.life.kit[t.slot] = t.n;
+  }
+  const first = things.map((key) => THINGS[thing(key)]).find((t) => t.slot < 0);
+  if (first) save.life.weapon = first.n;
+  return save;
+}
+
+/** Everything in the streets as it has to be, whatever has just happened: every Ps comes from somewhere, and every body is somewhere. */
+export function sound({ streets }) {
+  const sum = (o) => Object.values(o).reduce((n, v) => n + v, 0);
+  const ps = streets.seats.reduce((n, s) => n + s.save.cash + s.save.tin, 0);
+  assert.equal(ps, sum(streets.books.made) - sum(streets.books.used), 'Ps out of nowhere, or gone');
+  for (const s of streets.seats) assert.ok(s.save.cash >= 0 && s.save.tin >= 0 && Number.isInteger(s.save.cash) && Number.isInteger(s.save.tin), 'half a Ps, or less than none');
+  for (const f of streets.sim.fighters) assert.ok([f.pelvis.x, f.pelvis.y, f.pelvis.z, f.blood, f.yaw].every(Number.isFinite), 'a body that is nowhere');
+}
 
 export class Evening {
   /** options: as for Streets. */
@@ -31,11 +66,14 @@ export class Evening {
     this.locals.delete(id);
   }
 
-  /** Lets time pass until everybody has done what they are up to (doings: generators), at most secs. every: called after each step. Returns the seconds it took. */
+  /**
+   * Lets time pass until everybody has done what they are up to (doings: generators). every: called after each step. Returns the seconds it took. If somebody is
+   * still at it after `secs` that is a mistake: whatever they would have looked at then has never been looked at.
+   */
   play(doings, secs = 180, every = null) {
     const running = [...doings];
     let steps = 0;
-    for (const most = Math.round(secs / DT); steps < most; steps++) {
+    for (const most = Math.round(secs / DT); ; steps++) {
       let busy = 0;
       running.forEach((d, i) => {
         if (d === null) return;
@@ -43,6 +81,10 @@ export class Evening {
         else busy++;
       });
       if (busy === 0 && doings.length > 0) break;
+      if (steps >= most) {
+        if (busy > 0) throw new Error(`${busy} of ${doings.length} not done in ${secs} s`);
+        break;
+      }
       this.streets.step();
       this.post();
       if (every !== null) every();
@@ -120,18 +162,13 @@ export class Local {
 
   /** Walks to a place on foot. Returns whether they have got there in time. */
   *walk(x, z, { pace = 1, secs = 90, near = 0.5 } = {}) {
-    const { ground } = this.streets.sim;
-    const clear = (nx, nz) => {
-      const p = this.body.pelvis;
-      const d = Math.hypot(nx - p.x, nz - p.z);
-      return d < 0.1 || ground.ray([p.x, this.body.ground.y + 0.5, p.z], [(nx - p.x) / d, 0, (nz - p.z) / d], d) === null;
-    };
+    const clear = (nx, nz, thin = false) => canWalk(this.streets.sim.ground, this.body.pelvis, this.body.ground.y, nx, nz, thin);
     let way = null;
     for (let t = 0; t < secs; t += DT) {
       const p = this.body.pelvis;
       if (Math.hypot(p.x - x, p.z - z) < near) break;
       if (way === null || way.lost) way = setOff(p.x, p.z, [x, z], clear);
-      if (onward(way, p.x, p.z, DT, OUT)) break;
+      if (onward(way, p.x, p.z, DT, OUT, [], clear)) break;
       Object.assign(this.seat.input, { mx: OUT[0] * pace, mz: OUT[1] * pace, yaw: Math.atan2(OUT[0], OUT[1]), buttons: 0, target: -1 });
       yield;
     }
@@ -190,10 +227,38 @@ export class Local {
     return this.save.cash - before;
   }
 
+  /** Presses X until the weapon is out, or until time is up. */
+  *draws(secs = 2) {
+    for (let t = 0; t < secs && this.body.away; t += DT) {
+      this.seat.input.buttons = Math.floor(t * 10) % 2 === 0 ? BTN.DRAW : 0;
+      yield;
+    }
+    this.stop();
+  }
+
+  /** Presses X until it is back in the coat. */
+  *tucks(secs = 4) {
+    for (let t = 0; t < secs && !this.body.away; t += DT) {
+      this.seat.input.buttons = Math.floor(t * 10) % 2 === 0 ? BTN.DRAW : 0;
+      yield;
+    }
+    this.stop();
+  }
+
+  /** Turns to somebody and keeps looking at them. */
+  *faces(other, secs) {
+    for (let t = 0; t < secs; t += DT) {
+      const [v, f] = [other.body.pelvis, this.body.pelvis];
+      Object.assign(this.seat.input, { yaw: Math.atan2(v.x - f.x, v.z - f.z), target: other.body.id });
+      yield;
+    }
+  }
+
   /** Draws, walks up to somebody and strikes until one of them is down, or until time is up. Returns whether it is the other one. */
-  *fight(other, { secs = 60, every = 0.8, kind = 'slash' } = {}) {
+  *fight(other, { secs = 60, every = 0.75 } = {}) {
     const { input } = this.seat;
     let next = 0;
+    let n = 0;
     for (let t = 0; t < secs; t += DT) {
       const f = this.body;
       const v = other.body;
@@ -206,7 +271,7 @@ export class Local {
       if (f.away) input.buttons = Math.floor(t * 10) % 2 === 0 ? BTN.DRAW : 0;
       else if (near && t > next) {
         next = t + every;
-        input.gestures.push({ kind, ax: -0.6, ay: 0.6, bx: 0.6, by: 0.2, yaw: input.yaw });
+        input.gestures.push({ ...BLOWS[n++ % BLOWS.length], yaw: input.yaw });
       }
       yield;
     }
@@ -231,4 +296,59 @@ export class Local {
     }
     this.stop();
   }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Trainers, in sums: what somebody makes who carries them from one stall to the other
+
+const stall = (i) => PLACES.find((p) => p.key === STALLS[i].key).p;
+/** From one stall to the other on foot, and how long that takes with a word at the counter. */
+export const METRES = metresBetween(stall(0)[0], stall(0)[2], stall(1)[0], stall(1)[2]);
+export const WISE = (METRES * 1.05) / JOG + 1.5;
+
+/** So many traders for two hours, who know both timetables and look at the prices. Returns the Ps each of them makes in a minute. */
+export function wise(traders, secs = 7200) {
+  const market = newMarket();
+  const all = Array.from({ length: traders }, (_, i) => ({ save: newStreet(), at: i % 2, busy: i * 3 }));
+  for (const o of all) o.save.cash = 1000;
+  // What a pair brings over there by the time one has walked there.
+  const later = (i, t) => listed(i, t) + market[i].push * 0.6 - PAIRS.margin - PAIRS.step;
+  for (let t = 0; t < secs; t += 0.25) {
+    forget(market, 0.25);
+    for (const o of all) {
+      if (o.busy > t) continue;
+      const { save, at } = o;
+      const there = 1 - at;
+      const sells = save.pairs > 0 && gives(market, at, t) >= Math.min(later(there, t + WISE) - 1, save.paid / save.pairs + 8);
+      if (sells) trade(save, market, at, -1, t);
+      else if (whyNotTrade(save, market, at, 1, t) === '' && later(there, t + WISE) - save.pairs * PAIRS.step > asks(market, at, t) + 1) trade(save, market, at, 1, t);
+      else if (save.pairs > 0 || later(at, t + WISE * 2) > listed(there, t + WISE) + market[there].push * 0.6 + 2) {
+        o.at = there;
+        o.busy = t + WISE;
+        continue;
+      } else {
+        o.busy = t + 1;
+        continue;
+      }
+      o.busy = t + 0.4;
+    }
+  }
+  return all.map((o) => Math.round(((o.save.cash + o.save.pairs * (PAIRS.base - 4) - 1000) / secs) * 60));
+}
+
+/** The same for somebody who buys four pairs, walks over, sells them, buys four there, and never looks at a price. */
+export function wander(secs = 7200) {
+  const market = newMarket();
+  const save = newStreet();
+  save.cash = 1e4;
+  let at = 0;
+  let last = 0;
+  for (let t = 0; t < secs; t += WISE + 3) {
+    forget(market, t - last);
+    last = t;
+    while (save.pairs > 0) trade(save, market, at, -1, t);
+    while (whyNotTrade(save, market, at, 1, t) === '') trade(save, market, at, 1, t);
+    at = 1 - at;
+  }
+  return Math.round(((save.cash + save.pairs * (PAIRS.base - 4) - 1e4) / secs) * 60);
 }

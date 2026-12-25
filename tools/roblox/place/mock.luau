@@ -643,6 +643,9 @@ INSTANCE.__newindex = function(self, k, v)
 		return setParent(self, d, v)
 	end
 	d.values[k] = v
+	if k == "CFrame" and c.is.BasePart then
+		d.values.Position = v.Position
+	end
 	local changed = d.changed and d.changed[k]
 	if changed then
 		fire(changed)
@@ -835,6 +838,7 @@ METHODS.WorldRoot = {
 			end
 			check(d.class.name, "CFrame", "CFrame", cframes[i])
 			d.values.CFrame = cframes[i]
+			d.values.Position = cframes[i].Position
 			moved += 1
 		end
 		local key = `{DATA[self].world.side} BulkMoveTo`
@@ -1323,7 +1327,7 @@ local function inputObject(world, kind, key, x, y, z, dx, dy, state)
 	Mock.made -= 1
 	local v = DATA[o].values
 	v.UserInputType = Enum.UserInputType[kind]
-	v.KeyCode = Enum.KeyCode[key or "Unknown"]
+	v.KeyCode = Enum.KeyCode[key or "None"]
 	v.Position = v3(x, y, z or 0)
 	v.Delta = v3(dx or 0, dy or 0, 0)
 	v.UserInputState = Enum.UserInputState[state]
@@ -1671,6 +1675,8 @@ function Mock.json(v)
 		return "null"
 	elseif t == "number" then
 		return if v ~= v or math.abs(v) == math.huge then "null" elseif v == math.floor(v) then string.format("%d", v) else string.format("%.6g", v)
+	elseif t == "string" and not string.find(v, "[%c\\\"]") then
+		return '"' .. v .. '"'
 	elseif t == "string" then
 		return `"{string.gsub(string.gsub(v, "[\\\"]", "\\%0"), "%c", function(c)
 			return string.format("\\u%04x", string.byte(c))
