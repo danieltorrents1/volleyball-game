@@ -24,7 +24,7 @@ export function measure(pieces) {
         found[side ? 0 : z > 0 ? 1 : 2].push(Math.hypot(x, z) / Math.hypot(p[0] - middle, p[2]));
       }
     }
-    fit[name] = found.map((l) => +l.sort((a, b) => a - b)[Math.floor(l.length * MOST)].toFixed(2));
+    fit[name] = found.map((l) => (l.length ? +l.sort((a, b) => a - b)[Math.floor(l.length * MOST)].toFixed(2) : 0)); // 0 = nothing of it there
   }
   let low = 9;
   for (const { drawn: { old, chain } } of pieces) if (chain === 'skirt') for (let i = 1; i < old.length; i += 3) low = Math.min(low, old[i]);

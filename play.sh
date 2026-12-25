@@ -35,11 +35,6 @@ if ! command -v node >/dev/null 2>&1; then
   stay
 fi
 
-# Android puts apps to sleep when the screen goes dark. This keeps Termux awake while it hosts.
-if command -v termux-wake-lock >/dev/null 2>&1; then
-  termux-wake-lock
-fi
-
 if ! node server.js --open "$@"; then
   printf '\n  The game has stopped because something went wrong. The lines above say what.\n'
   stay

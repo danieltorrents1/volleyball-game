@@ -162,7 +162,7 @@
   --sign: #171a21; --ink: #f1ede3; --shade: #10131a; --redink: #f1ede3; --edge: rgba(241, 237, 227, .3); --rule: rgba(241, 237, 227, .14); --card: rgba(241, 237, 227, .06);
   border: 1px solid rgba(241, 237, 227, .22); border-radius: 6px; background: var(--sign); color: var(--ink); box-shadow: 0 18px 60px rgba(0, 0, 0, .55); padding: 12px;
 }
-.scrim, .dropped { background: rgba(8, 9, 13, .7); }
+.scrim { background: rgba(8, 9, 13, .7); }
 .sheet .btn { border-width: 0 !important; border-radius: 4px !important; box-shadow: none; }
 .sheet .btn.main { --f: #fff; }
 .sheet .btn.plain { --b: rgba(241, 237, 227, .1); --f: var(--ink); box-shadow: inset 0 0 0 1px rgba(241, 237, 227, .28); }
@@ -181,16 +181,12 @@
 .sheet .cap { border: 1px solid var(--edge) !important; background: var(--card) !important; }
 .sheet .cap.none { border-color: var(--rule) !important; color: #77747a !important; }
 .sheet .cap.on { background: var(--vis) !important; color: #14161c !important; }
-.sheet .moves li, .sheet .stuffs > div, .sheet .punches, .sheet .wise, .sheet .rep, .sheet .arms li, .sheet .notice { border: 1px solid var(--rule); border-radius: 4px; background: var(--card); }
+.sheet .moves li, .sheet .stuffs > div, .sheet .punches, .sheet .wise, .sheet .rep, .sheet .arms li { border: 1px solid var(--rule); border-radius: 4px; background: var(--card); }
 .sheet .wise { border-left: 4px solid #6f9bd8; }
 .sheet .punches th, .sheet .punches td { border-top: 1px solid var(--rule); }
 .sheet .punches thead th { border: 0; background: rgba(241, 237, 227, .1); color: var(--ink); }
 .sheet .stop, .sheet .road { border: 0; background: rgba(0, 0, 0, .45); }
 .sheet .stop i { background: #58a878; } .sheet .stop.poor i { background: #d2474b; }
-.sheet .codefield { background: #0f1117; }
-.sheet .codefield::placeholder { color: #4b4d55; }
-.sheet .qr { background: #fff; }
-.sheet .address.code { color: var(--vis); }
 .sheet .anatomy { border: 1px solid var(--rule); background: var(--card); }
 .sheet .anatomy li { border-color: var(--rule); } .sheet .anatomy li:first-child { border: 0; }
 .sheet .anatomy li button:hover, .sheet .anatomy li.on button { background: rgba(241, 237, 227, .12); }

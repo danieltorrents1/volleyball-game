@@ -1,29 +1,24 @@
-// Everything around the fight: title, lobby, HUD, results, options and help. It draws what it is told and reports
+// Everything around the fight: title, setting up a fight, HUD, results, options and help. It draws what it is told and reports
 // what is pressed through `actions`; it never decides anything about the game. See the methods marked "public".
 import { KITS, fitKit } from '../shared/gear.js';
-import { drawing, el, setClass, setText, show } from './ui/dom.js';
+import { drawing, el, setClass, show } from './ui/dom.js';
 import { handcuffs, openHand } from './ui/glyphs.js';
 import { helpSheet } from './ui/help.js';
 import { Hud } from './ui/hud.js';
 import { leaveNight, noticeSheet } from './ui/life-leave.js';
 import { Morning } from './ui/life-morning.js';
 import { Ready } from './ui/life-ready.js';
-import { Lobby } from './ui/lobby.js';
 import { Rep, repSheet } from './ui/rep.js';
 import { Results } from './ui/results.js';
 import { optionsSheet } from './ui/settings.js';
-import { codeSheet, frame, leaveSheet, pauseSheet, practiceSheet } from './ui/sheets.js';
-import { loadLook, loadOptions, loadPractice, save } from './ui/store.js';
+import { SetUp } from './ui/setup.js';
+import { frame, pauseSheet } from './ui/sheets.js';
+import { loadLook, loadOptions, loadSetUp, save } from './ui/store.js';
 import { Title, Wardrobe } from './ui/title.js';
 
-const SHEETS = { options: optionsSheet, help: helpSheet, practice: practiceSheet, code: codeSheet, pause: pauseSheet, leave: (ui) => (ui.life.out ? leaveNight(ui) : leaveSheet(ui)), notice: noticeSheet, rep: repSheet };
+const SHEETS = { options: optionsSheet, help: helpSheet, pause: pauseSheet, leave: leaveNight, notice: noticeSheet, rep: repSheet };
 const TRIM = 14; // the police tape beside a panel, in style.css
 const TOAST_MS = 2600;
-const LOST = {
-  lost: ['No signal', 'The connection has dropped.'],
-  retrying: ['No signal', 'Trying to get you back in...'],
-  away: ['Hold tight', 'No word from the host. Is their phone awake?'],
-};
 const OWN = { nicked: handcuffs, spared: openHand }; // pictures drawn here, the others come from the game
 const FOCUSABLE = 'button:not([disabled]), input, a[href], [tabindex="0"]';
 
@@ -32,13 +27,12 @@ export class UI {
     // A missing handler is not worth crashing a menu over.
     this.actions = new Proxy(actions, { get: (o, k) => o[k] || (() => {}) });
     Object.assign(this, { root, touch, life, portrait, icon }); // life: the book of One Life, see life.js
-    Object.assign(this, loadLook());
+    this.look = loadLook();
     this.options = loadOptions(options);
-    this.practice = loadPractice();
+    this.setUp = loadSetUp(); // the last fight against bots, as in store.js
+    this.place = null; // null at home, 'setup' in a fight of our own making, 'lesson', or 'street' in One Life
     this.room = null;
     this.meId = -1;
-    this.join = null;
-    this.kind = 'server';
     this.screen = null;
     this.stack = [];
     this.faces = new Map();
@@ -47,14 +41,11 @@ export class UI {
     setClass(this.root, 'touch', touch);
     this.wardrobe = new Wardrobe(this);
     this.rep = new Rep(this);
-    this.screens = { title: null, lobby: new Lobby(this), game: new Hud(this), results: new Results(this), ready: new Ready(this), morning: new Morning(this) };
+    this.screens = { title: null, setup: new SetUp(this), game: new Hud(this), results: new Results(this), ready: new Ready(this), morning: new Morning(this) };
     this.viewBox = el('div.view');
     this.scrim = el('div.scrim', { hidden: true, onclick: (e) => e.target === this.scrim && this.closeSheet() });
     this.toasts = el('div.toasts', { role: 'status' });
-    this.lostHead = el('strong');
-    this.lostText = el('p');
-    this.lost = el('div.dropped', { role: 'alert', hidden: true }, el('div.sheet.narrow', null, this.lostHead, this.lostText, el('button.btn.plain', { onclick: () => this.actions.leave() }, 'Give up')));
-    this.root.append(this.viewBox, this.scrim, this.toasts, this.lost);
+    this.root.append(this.viewBox, this.scrim, this.toasts);
 
     this.fit();
     if (globalThis.ResizeObserver) new ResizeObserver(() => this.fit()).observe(this.root);
@@ -65,9 +56,8 @@ export class UI {
 
   // ---- public: called by the game ------------------------------------------------------------------------------
 
-  /** Builds the title screen for the way this page was opened: 'server', 'static' or 'demo'. */
-  boot({ kind = 'server' } = {}) {
-    this.kind = kind;
+  /** Everything is ready: away with the sign, and in through the front door. */
+  boot() {
     this.screens.title = new Title(this);
     document.getElementById('loading')?.remove();
     this.show('title');
@@ -80,7 +70,7 @@ export class UI {
     this.closeSheet(true);
     const view = this.screens[name];
     this.viewBox.replaceChildren(view.node);
-    if (name === 'title' || name === 'lobby') view.node.append(this.wardrobe.node);
+    if (name === 'title' || name === 'setup') view.node.append(this.wardrobe.node);
     this.wardrobe.open = name === 'title' ? 'hat' : null;
     this.wardrobe.update();
     if (name === 'game') view.clear();
@@ -103,13 +93,15 @@ export class UI {
   setRoom(room, meId) {
     this.room = room;
     this.meId = meId;
+    if (room && this.place === 'setup') this.#keep(room);
     this.refresh();
   }
 
-  setJoin(join) {
-    this.join = join;
-    this.screens.lobby.invite.set(join);
-    if (this.screen === 'lobby') this.screens.lobby.enter();
+  /** The fight as it is set up now, for the next time. */
+  #keep({ settings, players }) {
+    const { team } = players.find((p) => p.id === this.meId);
+    const now = { settings, team, bots: players.filter((p) => p.bot !== null).map((p) => ({ level: p.bot, team: p.team })) };
+    if (JSON.stringify(now) !== JSON.stringify(this.setUp)) save('setup', (this.setUp = now));
   }
 
   hud(h) { this.screens.game.update(h); }
@@ -130,16 +122,8 @@ export class UI {
     setTimeout(() => node.remove(), Math.max(TOAST_MS, text.length * 70)); // long enough to read
   }
 
-  connection(state) {
-    const words = LOST[state];
-    show(this.lost, !!words);
-    if (!words) return;
-    setText(this.lostHead, words[0]);
-    setText(this.lostText, words[1]);
-  }
-
   /** True while a board covers the fight: the game should stop listening to thumbs and mouse. */
-  get busy() { return this.stack.length > 0 || !this.lost.hidden; }
+  get busy() { return this.stack.length > 0; }
 
   /** Throws away cached portraits and icons, for when better ones have become available. */
   refreshArt() {
@@ -151,8 +135,6 @@ export class UI {
   }
 
   // ---- used by the screens ----------------------------------------------------------------------------------------
-
-  get isHost() { return !!this.room && this.room.hostId === this.meId; }
 
   /** How much armour the present match allows. In One Life, and at home, people wear what they own. */
   get budget() { return !this.room || this.room.settings.mode === 'life' ? Infinity : KITS.find((k) => k.key === this.room?.settings.kit)?.budget ?? 0; }
@@ -176,7 +158,7 @@ export class UI {
 
   refresh() {
     if (!this.room) return;
-    this.screens.lobby.refresh();
+    this.screens.setup.refresh();
     this.wardrobe.update();
     if (this.screen === 'game') this.screens.game.refresh();
     if (['results', 'ready', 'morning'].includes(this.screen)) this.screens[this.screen].refresh();
@@ -184,7 +166,7 @@ export class UI {
 
   /** The life has changed: something won, lost, put on or chosen. */
   lifeChanged() {
-    if (['title', 'ready', 'morning', 'lobby'].includes(this.screen)) this.screens[this.screen].refresh();
+    if (['title', 'ready', 'morning'].includes(this.screen)) this.screens[this.screen].refresh();
   }
 
   /** Tells somebody who has walked out of a night, once, what that has cost them. */
@@ -223,10 +205,15 @@ export class UI {
 
   openOptions() { this.open('options'); }
   openHelp() { this.open('help'); }
-  openPractice() { this.open('practice'); }
-  openCode(code) { this.open('code', code); }
   openPause() { this.open('pause'); }
-  openLeave() { this.open('leave'); }
+
+  /** Home. Out at night that has its price, and is asked first. */
+  openLeave() {
+    if (this.life.out) return this.open('leave');
+    this.sound('ui.leave');
+    this.closeSheet(true);
+    this.actions.leave();
+  }
 
   open(name, arg) {
     this.sound('ui.tap');
@@ -261,7 +248,7 @@ export class UI {
     else if (this.screen === 'game') this.openPause();
     else if (this.screen === 'ready') this.screens.ready.back();
     else if (this.screen === 'morning') this.screens.morning.leave();
-    else if (this.screen === 'lobby' || this.screen === 'results') this.openLeave();
+    else if (this.screen === 'setup' || this.screen === 'results') this.openLeave();
   }
 
   /** Keeps Tab inside an open board, for browsers that do not know `inert`. */

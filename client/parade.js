@@ -63,7 +63,9 @@ export class Parade {
     const row = i < front ? 0 : 1;
     const count = row ? n - front : front;
     const k = row ? i - front : i;
-    return [(k - (count - 1) / 2) * ROW.x, 0, ROW.z - row * ROW.back, 0];
+    // As many behind as in front: the rows part by half a step, or those behind cannot be seen.
+    const aside = n === 2 * front ? (row - 0.5) / 2 : 0;
+    return [(k - (count - 1) / 2 + aside) * ROW.x, 0, ROW.z - row * ROW.back, 0];
   }
 
   frame(now, dt) {

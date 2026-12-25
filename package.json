@@ -2,7 +2,7 @@
   "name": "london-simulator",
   "version": "1.0.0",
   "private": true,
-  "description": "London Simulator: a ragdoll weapon brawler for phones on the same Wi-Fi or hotspot. No dependencies.",
+  "description": "London Simulator, a street fighting game made for Roblox. This is its workshop: a page for one person against bots. No dependencies.",
   "type": "module",
   "engines": {
     "node": ">=18"

@@ -10,7 +10,7 @@ import { glyph, nameplate } from './glyphs.js';
 import { knife, plural } from './life-words.js';
 import { cleanName, NAME_MAX, randomLook } from './store.js';
 
-/** Look, colour, skin and armour: tabs beside the character, each opening a tray at their feet. Also used in the lobby. */
+/** Look, colour, skin and armour: tabs beside the character, each opening a tray at their feet. Also used where a fight is set up. */
 export class Wardrobe {
   constructor(ui) {
     this.ui = ui;
@@ -74,13 +74,6 @@ export class Wardrobe {
   }
 }
 
-/** With friends: how that goes depends on who has sent this page. */
-const FRIENDS = {
-  server: [['Join the others', (ui) => ui.actions.join(ui.look)]],
-  static: [['Host a game', (ui) => ui.actions.host(ui.look)], ['Join with a code', (ui) => ui.openCode(), 'ui.tap']],
-  demo: [],
-};
-
 export class Title {
   constructor(ui) {
     this.ui = ui;
@@ -92,7 +85,7 @@ export class Title {
       onkeydown: (e) => e.key === 'Enter' && this.name.blur(),
       onblur: () => (this.name.value = ui.look.name),
     });
-    const button = ([label, go, sound = 'ui.join']) => el('button.btn.plain', { onclick: () => { ui.sound(sound); go(ui); } }, label);
+    const door = (label, go) => el('button.btn.plain', { onclick: () => { ui.sound('ui.join'); go(); } }, label);
     this.record = el('p.record');
     this.best = el('small');
     this.things = el('ul.carried');
@@ -102,9 +95,8 @@ export class Title {
       el('div.panel', null,
         el('div.body', null,
           nameplate(),
-          this.life,
-          el('div.row', null, (FRIENDS[ui.kind] || FRIENDS.server).map(button)),
-          el('div.row', null, button(['Practise with bots', () => ui.openPractice(), 'ui.tap']), button(['Learn to fight', () => ui.actions.drill()])),
+          this.life, // The Streets will hang above it: the first and biggest door of all
+          el('div.row', null, door('Fight against bots', () => ui.actions.setup()), door('Learn to fight', () => ui.actions.drill())),
           el('div.foot', null,
             el('div.namefield', null, el('label', null, el('span', null, 'Name'), this.name), ui.rep.badge),
             el('button.link', { title: 'Options', onclick: () => ui.openOptions() }, glyph('gear'), el('span', null, 'Options')),

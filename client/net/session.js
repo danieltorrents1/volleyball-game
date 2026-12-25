@@ -1,117 +1,72 @@
-// Being in a room: says hello, keeps the line alive, sends what the player does and passes on what the host says.
+// Being in a room: says hello, sends what the player does and passes on what the room says. The room is in this very page,
+// but nothing goes round the packets and the line between the two: on Roblox it is a server, and this is how it will be.
 import { PROTOCOL } from '../../shared/constants.js';
 import { newer, nextNumber, packInput, readSnapshot } from '../../shared/protocol.js';
+import { Line } from './line.js';
 import { Timeline } from './timeline.js';
 
-const TRY_FOR = 22000; // ms to keep trying after the line has dropped: a little longer than the host keeps our place
-const TRY_EVERY = 1200;
-const FORGET = 450; // ms after which a gesture the host has not confirmed is no longer worth sending
+const FORGET = 450; // ms after which a gesture the room has not confirmed is no longer worth sending
 const EVERY = 15.5; // ms between two input packets
 
 export class Session {
   /**
-   * open(handlers) opens a line to the room: { send(text or bytes), close() }; handlers are up(), data(text or bytes)
-   * and down(). life(): what we own in One Life, asked for on every new line. hooks: welcome(id), room(room, newRound), join(join), state('ok' | 'retrying' | 'lost'), refused(why).
+   * room: a Room, as in shared/room.js. look: name, colour, armour and so on. life: what we own in One Life. how: what the
+   * line is like, see line.js. hooks: room(news, newRound) whenever the room has news of itself, other(msg) for whatever
+   * else it says.
    */
-  constructor({ open, look, life = () => undefined, token, hooks, clock = () => performance.now() }) {
-    Object.assign(this, { open, look, life, token, hooks, clock });
+  constructor({ room, look, life, how, hooks }) {
+    this.hooks = hooks;
     this.timeline = new Timeline();
     this.id = -1;
-    this.room = null;
-    this.line = null;
+    this.room = null; // the latest news of the room
     this.over = false;
-    this.lostAt = 0;
-    this.pending = []; // gestures the host has not confirmed
+    this.pending = []; // gestures the room has not confirmed
     this.count = 0;
-    this.sentAt = 0;
+    this.sentAt = -Infinity;
     this.last = '';
-    this.ping = 0;
-    this.#dial();
+    this.line = new Line(room, (data, at) => this.#hear(data, at), how);
+    this.say('hello', { protocol: PROTOCOL, look, life });
   }
 
-  #dial() {
-    let mine = true; // false once a newer line has taken over
-    const drop = () => {
-      if (!mine || this.over) return;
-      mine = false;
-      this.line = null;
-      this.#lost();
-    };
-    this.line = this.open({
-      up: () => mine && this.say('hello', { protocol: PROTOCOL, token: this.token, look: this.look, life: this.life() }),
-      data: (data) => mine && !this.over && this.#hear(data),
-      down: drop,
-    });
-  }
+  /** Our time in ms. It only runs while somebody plays. */
+  get now() { return this.line.now; }
 
-  #lost() {
-    const now = this.clock();
-    if (!this.lostAt) this.lostAt = now;
-    if (now - this.lostAt > TRY_FOR) return this.#end('lost');
-    this.hooks.state('retrying');
-    this.timer = setTimeout(() => this.#dial(), TRY_EVERY);
-  }
-
-  #end(state) {
-    this.close();
-    this.hooks.state(state);
-  }
-
-  /** Hangs up. */
-  close() {
-    this.over = true;
-    clearTimeout(this.timer);
-    this.line?.close();
-    this.line = null;
+  /** Once a frame, before the picture: so many ms go by. */
+  play(ms) {
+    if (!this.over) this.line.play(ms);
   }
 
   leave() {
-    this.say('bye');
-    this.close();
+    this.over = true;
   }
 
   say(m, more) {
-    this.line?.send(JSON.stringify({ m, ...more }));
+    this.line.send(JSON.stringify({ m, ...more }));
   }
 
-  #hear(data) {
-    const now = this.clock();
-    if (typeof data !== 'string') return this.#watch(readSnapshot(data), now);
+  #hear(data, at) {
+    if (this.over) return;
+    if (typeof data !== 'string') return this.#watch(readSnapshot(data), at);
     const msg = JSON.parse(data);
     if (msg.m === 'ev') this.timeline.tell(msg.n, msg.e);
     else if (msg.m === 'room') {
       this.room = msg;
       this.hooks.room(msg, this.timeline.setRoom(msg, this.id));
-    } else if (msg.m === 'welcome') {
-      this.id = msg.id;
-      this.lostAt = 0;
-      this.pending.length = 0;
-      this.count = 0;
-      this.timeline.reset();
-      this.hooks.state('ok');
-      this.hooks.welcome(msg.id);
-    } else if (msg.m === 'join') this.hooks.join(msg.join);
-    else if (msg.m === 'no') {
-      this.close();
-      this.hooks.refused(msg.why);
-    } else this.hooks.other?.(msg);
+    } else if (msg.m === 'welcome') this.id = msg.id;
+    else this.hooks.other?.(msg);
   }
 
-  #watch(s, now) {
-    this.timeline.add(s, now);
+  #watch(s, at) {
+    this.timeline.add(s, at);
     this.pending = this.pending.filter((g) => newer(g.n, s.gesture));
-    if (s.time) {
-      const ping = ((Math.round(now) - s.time) & 0xffff) - s.held;
-      if (ping >= 0 && ping < 5000) this.ping += (ping - this.ping) * 0.1;
-    }
   }
 
   /**
-   * Tells the host what the player is doing. i = { mx, mz, buttons, target, yaw, ax, ay, guard, gestures: new ones }.
+   * Tells the room what the player is doing. i = { mx, mz, buttons, target, yaw, ax, ay, guard, gestures: new ones }.
    * To be called every frame; sends at most 60 packets a second, but news at once.
    */
   steer(i) {
-    const now = this.clock();
+    const { now } = this;
     for (const g of i.gestures) {
       this.count = nextNumber(this.count);
       this.pending.push({ ...g, n: this.count, born: now });
@@ -122,6 +77,6 @@ export class Session {
     this.sentAt = now;
     this.last = `${i.buttons}/0`;
     this.pending = this.pending.filter((g) => now - g.born < FORGET);
-    this.line?.send(packInput({ ...i, time: Math.round(now) & 0xffff, seen: this.timeline.newest, gestures: this.pending }));
+    this.line.send(packInput({ ...i, time: Math.round(now) & 0xffff, seen: this.timeline.newest, gestures: this.pending }));
   }
 }

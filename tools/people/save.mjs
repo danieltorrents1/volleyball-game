@@ -5,18 +5,24 @@ import { writeJpeg, writePng } from './images.mjs';
 import { BONES, SEGMENTS, boneIndex } from './skeleton.mjs';
 
 const N = BONES.length;
-const REACH = 2; // metres that the whole numbers of a position stand for
+const REACH = 2.2; // metres that the whole numbers of a position stand for: the tallest hair ends at 2.13
 const TONE = TONES[2]; // the skin of the file for Roblox
 
-/** All vertices of all sizes, sorted by segment; the same corner in two segments is there twice. */
-function gather(mesh, levels, pieces, morphs) {
-  const slots = new Map(SEGMENTS.map((s) => [s, { list: [], seen: new Map(), tris: levels.map(() => []), clean: levels.map(() => []) }]));
+/** All vertices of all sizes, sorted by part and segment; the same corner in two of them is there twice. part: of each piece. */
+function gather(mesh, levels, pieces, part, morphs, alt) {
+  const slots = [];
+  const find = (p, segment) => {
+    let s = slots.find((x) => x.part === p && x.segment === segment);
+    if (!s) slots.push((s = { part: p, segment, list: [], seen: new Map(), tris: levels.map(() => []), clean: levels.map(() => []) }));
+    return s;
+  };
   const corner = (v) => {
     const q = mesh.from[v] < 0 ? -1 : pieces[mesh.piece[v]].morph(mesh.from[v]); // corners made by a cut stay where they are
-    return { pos: mesh.pos.slice(v * 3, v * 3 + 3), normal: mesh.normal.slice(v * 3, v * 3 + 3), uv: mesh.uv.slice(v * 2, v * 2 + 2), w: mesh.weights[v], face: q < 0 ? null : morphs.map((m) => [m.d[q * 3], m.d[q * 3 + 1], m.d[q * 3 + 2]]) };
+    const pos = mesh.pos.slice(v * 3, v * 3 + 3);
+    return { pos, normal: mesh.normal.slice(v * 3, v * 3 + 3), uv: mesh.uv.slice(v * 2, v * 2 + 2), w: mesh.weights[v], alt: alt?.(pos), face: q < 0 ? null : morphs.map((m) => [m.d[q * 3], m.d[q * 3 + 1], m.d[q * 3 + 2]]) };
   };
   levels.forEach((tris, l) => tris.forEach((v, i) => {
-    const slot = slots.get(mesh.segment[tris.kept[(i / 3) | 0]]);
+    const slot = find(part[mesh.piece[v]], mesh.segment[tris.kept[(i / 3) | 0]]);
     let at = slot.seen.get(v);
     if (at === undefined) {
       at = slot.list.length;
@@ -25,8 +31,9 @@ function gather(mesh, levels, pieces, morphs) {
     }
     (pieces[mesh.piece[tris[i - (i % 3)]]].clean ? slot.clean : slot.tris)[l].push(at);
   }));
+  slots.sort((a, b) => a.part - b.part || SEGMENTS.indexOf(a.segment) - SEGMENTS.indexOf(b.segment));
   // What no blood may touch comes last; `stain` says how many of the others there are.
-  for (const slot of slots.values()) {
+  for (const slot of slots) {
     slot.stain = slot.tris[0].length;
     slot.tris = slot.tris.map((t, l) => [...t, ...slot.clean[l]]);
   }
@@ -86,11 +93,17 @@ function vertices(glb, list, small, morphs = null) {
     joints.set(b, i * 4);
     weights.set(w, i * 4);
   });
+  if (small && list.some((v) => v.alt)) {
+    // How it goes with a long coat over it, see `beneath` in client/render/people/compose.js.
+    const [j, w] = [new Uint8Array(n * 4), new Uint8Array(n * 4)];
+    list.forEach((v, i) => { const [b, k] = four(v.alt || v.w); j.set(b, i * 4); w.set(k, i * 4); });
+    list.under = { JOINTS_1: glb.array(j, 'VEC4', { pool: 'joints' }), WEIGHTS_1: glb.array(w, 'VEC4', { normalized: true, pool: 'weights' }) };
+  }
   const o = small ? { pad: 4, normalized: true } : {};
   const pool = (name) => (small ? { pool: name } : {});
   const attributes = {
     POSITION: glb.array(pos, 'VEC3', { ...o, bounds: true, ...pool('places') }), NORMAL: glb.array(nor, 'VEC3', { ...o, ...pool('normals') }), TEXCOORD_0: glb.array(uv, 'VEC2', { normalized: small, ...pool('uv') }),
-    JOINTS_0: glb.array(joints, 'VEC4', pool('joints')), WEIGHTS_0: glb.array(weights, 'VEC4', { normalized: true, ...pool('weights') }),
+    JOINTS_0: glb.array(joints, 'VEC4', pool('joints')), WEIGHTS_0: glb.array(weights, 'VEC4', { normalized: true, ...pool('weights') }), ...list.under,
   };
   const targets = morphs && list.some((v) => v.face) && morphs.map((_, m) => {
     const rows = new Map();
@@ -113,76 +126,78 @@ function addMesh(glb, name, { attributes, targets }, tris, moods, small = false)
 const srgb = (v) => 255 * Math.max(0, Math.min(1, v)) ** (1 / 2.2);
 
 /**
- * Returns { web, roblox: the bytes of the files, note }. levels: lists of corners from `lighter`; lids: see build.mjs;
- * plains: the two places in the picture where a cut gets its colour at milder levels of blood; fit: how wide they are where
- * armour goes, see street/fit.mjs.
+ * Returns { web, roblox: the bytes of the files, note }. levels: lists of corners from `lighter`; part: for every piece the number of
+ * the part it belongs to; parts: for each of these { when: see shared/wear.js, picture }; lids: see build.mjs; alt: other weights for a
+ * place, or null; extras: what else the file says about itself.
  *
- * The page gets four meshes over one list of vertices: the three sizes and all lids. The extras of the file say which
- * triangles belong to what: parts: { segment: [corners in each size, ..., those of the first that may be stained] }, in the
- * order of the segments, lids: { name: corners }. Studio gets a mesh for every segment, size and lid.
+ * The page gets one list of vertices with four lists of corners: the three sizes and all lids. `parts` of the file says which
+ * corners belong to what: [when, picture's width, its height, segment, corners in each size and those of the first that may be
+ * stained, next segment, ...]. A lid is [name, when, corners, vertices, of these flesh]. Studio gets a mesh for every part, segment and size.
  */
-export function save({ key, rest, m, pieces, levels, lids, picture, plains, morphs, fit, roblox, limit }) {
-  const slots = gather(m, levels, pieces, morphs);
+export function save({ key, rest, m, pieces, levels, part, parts, lids, morphs, alt, extras, roblox }) {
+  const slots = gather(m, levels, pieces, part, morphs, alt);
   const many = levels.map((l) => l.length / 3);
   const names = morphs.map((x) => x.name);
-  const discs = lids.map(({ name, bone, pos, uv, normal, tris, weights }) => {
+  const discs = lids.map((lid) => {
     const own = new Float32Array(N);
-    own[boneIndex(bone)] = 1;
-    return { name, tris, list: weights.map((w, i) => ({ pos: pos.slice(i * 3, i * 3 + 3), normal: normal.slice(i * 3, i * 3 + 3), uv: uv.slice(i * 2, i * 2 + 2), w: w || own })) };
+    own[boneIndex(lid.bone)] = 1;
+    return { ...lid, list: lid.weights.map((w, i) => ({ pos: lid.pos.slice(i * 3, i * 3 + 3), normal: lid.normal.slice(i * 3, i * 3 + 3), uv: lid.uv.slice(i * 2, i * 2 + 2), w: w || own })) };
   });
-  const few = fewer(picture.mask); // red = the player's colour, green = skin, blue = roughness
-
-  const web = (quality) => {
+  const web = () => {
     const glb = new Glb();
     glb.json.extensionsUsed = glb.json.extensionsRequired = ['KHR_mesh_quantization'];
-    skeletonNodes(glb, rest, REACH);
-    glb.json.materials = [{ name: key, pbrMetallicRoughness: { metallicFactor: 0, baseColorTexture: { index: glb.image(writeJpeg(picture.color, quality, true), 'image/jpeg') } } }];
-    const mask = glb.image(writePng(few, few.colors), 'image/png');
-    const every = [...slots.values(), ...discs];
+    const every = [...slots, ...discs];
     const shared = vertices(glb, every.flatMap((s) => s.list), true, morphs);
     const from = new Map();
     let at = 0;
     for (const s of every) { from.set(s, at); at += s.list.length; }
     const placed = (s, tris) => tris.map((v) => v + from.get(s));
-    levels.forEach((_, l) => addMesh(glb, `size ${l}`, l ? { attributes: shared.attributes } : shared, [...slots.values()].flatMap((s) => placed(s, s.tris[l])), names, true));
+    levels.forEach((_, l) => addMesh(glb, `size ${l}`, l ? { attributes: shared.attributes } : shared, slots.flatMap((s) => placed(s, s.tris[l])), names, true));
     addMesh(glb, 'lids', { attributes: shared.attributes }, discs.flatMap((d) => placed(d, d.tris)), null, true);
-    glb.json.asset.extras = { look: key, mask, fit, plains: plains.map((p) => p.map(short)), parts: Object.fromEntries([...slots].map(([name, s]) => [name, [...s.tris.map((t) => t.length), s.stain]])), lids: Object.fromEntries(discs.map((d) => [d.name, d.tris.length])) };
+    delete glb.json.scenes;
+    delete glb.json.nodes;
+    delete glb.json.scene;
+    const list = parts.map(({ when, picture }, p) => {
+      if (picture) { glb.image(writeJpeg(picture.color, 90, true), 'image/jpeg'); const few = fewer(picture.mask); glb.image(writePng(few, few.colors), 'image/png'); }
+      return [when, picture?.w || 0, picture?.h || 0, ...slots.filter((s) => s.part === p).flatMap((s) => [s.segment, ...s.tris.map((t) => t.length), s.stain])];
+    });
+    glb.json.asset.extras = { key, ...extras, parts: list, lids: discs.map((d) => [d.name, d.when, d.tris.length, d.list.length, d.flesh]) };
     return glb.bytes();
   };
 
   const studio = () => {
     const glb = new Glb();
     skeletonNodes(glb, rest, 1);
-    // The mask goes into the alpha: 0 = the player's colour shows; shading on it is black with a little alpha.
-    const { w, h, data } = picture.mask;
-    const from = picture.color.data;
-    const c = new Uint8ClampedArray(from);
-    const gloss = new Uint8ClampedArray(c.length);
-    for (let i = 0; i < c.length; i += 4) {
-      const [dye, skin] = [data[i] / 255, data[i + 1] / 255];
-      if (skin) for (let k = 0; k < 3; k++) c[i + k] = srgb(((c[i + k] / 255) ** 2.2 / SKIN_MID) * TONE[k]) * skin + c[i + k] * (1 - skin);
-      c[i + 3] = 255 * (1 - dye * (from[i] / 255));
-      for (let k = 0; k < 3; k++) c[i + k] *= 1 - dye;
-      [gloss[i], gloss[i + 1], gloss[i + 3]] = [255, data[i + 2], 255];
-    }
-    glb.json.materials = [{ name: key, pbrMetallicRoughness: { metallicFactor: 0, baseColorTexture: { index: glb.image(writePng({ w, h, data: c }), 'image/png') }, metallicRoughnessTexture: { index: glb.image(writeJpeg({ w, h, data: gloss }, 85, true), 'image/jpeg') } } }];
-    glb.json.asset.extras = { look: key, triangles: many };
-    for (const [name, slot] of slots) slot.tris.forEach((tris, l) => {
+    glb.json.materials = parts.map(({ when, picture }) => {
+      // The mask goes into the alpha: 0 = the colour of the cloth shows; shading on it is black with a little alpha.
+      const { w, h, data } = picture.mask;
+      const from = picture.color.data;
+      const c = new Uint8ClampedArray(from);
+      const gloss = new Uint8ClampedArray(c.length);
+      for (let i = 0; i < c.length; i += 4) {
+        const [dye, skin] = [data[i] / 255, data[i + 1] / 255];
+        if (skin) for (let k = 0; k < 3; k++) c[i + k] = srgb(((c[i + k] / 255) ** 2.2 / SKIN_MID) * TONE[k]) * skin + c[i + k] * (1 - skin);
+        c[i + 3] = 255 * (1 - dye * (from[i] / 255));
+        for (let k = 0; k < 3; k++) c[i + k] *= 1 - dye;
+        [gloss[i], gloss[i + 1], gloss[i + 3]] = [255, data[i + 2], 255];
+      }
+      return { name: when || key, pbrMetallicRoughness: { metallicFactor: 0, baseColorTexture: { index: glb.image(writePng({ w, h, data: c }), 'image/png') }, metallicRoughnessTexture: { index: glb.image(writeJpeg({ w, h, data: gloss }, 85, true), 'image/jpeg') } } };
+    });
+    glb.json.asset.extras = { key, ...extras, triangles: many, parts: parts.map((p) => p.when) };
+    for (const { part: p, segment, tris: sizes, list: all } of slots) sizes.forEach((tris, l) => {
       if (!tris.length) return;
       const seen = new Map();
       const list = [];
-      const own = tris.map((v) => { if (!seen.has(v)) { seen.set(v, list.length); list.push(slot.list[v]); } return seen.get(v); });
-      addMesh(glb, `${name}@${l}`, vertices(glb, list, false, morphs), own, names);
+      const own = tris.map((v) => { if (!seen.has(v)) { seen.set(v, list.length); list.push(all[v]); } return seen.get(v); });
+      addMesh(glb, `${p}.${segment}@${l}`, vertices(glb, list, false, morphs), own, names);
+      glb.json.meshes.at(-1).primitives[0].material = p;
     });
     for (const d of discs) addMesh(glb, d.name, vertices(glb, d.list, false), d.tris);
     return glb.bytes();
   };
 
-  // A look has a limit to its weight: pictures give way before shapes do.
-  let quality = 92;
-  let bytes = web(quality);
-  while (bytes.length > limit && quality > 62) bytes = web(quality -= 2);
-  return { web: bytes, roblox: roblox ? studio() : null, note: `${Math.round(bytes.length / 1000)} kB, picture ${quality}, triangles ${many.join(' / ')}, vertices ${[...slots.values()].reduce((s, x) => s + x.list.length, 0)}` };
+  const bytes = web();
+  return { web: bytes, roblox: roblox ? studio() : null, note: `${Math.round(bytes.length / 1000)} kB, ${many.join(' / ')} triangles, ${slots.reduce((s, x) => s + x.list.length, 0)} vertices, ${parts.map(({ when, picture }) => `${when || 'always'} ${picture?.w}x${picture?.h}`).join(', ')}` };
 }
 
 /** A mask in 256 colours takes half the room. The rarest go into the one that is nearest, until no more are left. */

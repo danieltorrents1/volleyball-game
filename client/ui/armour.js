@@ -82,8 +82,8 @@ export class Armour {
     const sum = weightOf(kit);
     setText(this.total, `Weight ${sum}`);
     setVar(this.beam, '--v', sum / HEAVIEST);
-    // In a lobby the rules of the match decide; on the title screen only the two limits are known.
-    const here = screen === 'lobby' && room;
+    // Where a fight is set up its rules decide; on the title screen only the two limits are known.
+    const here = screen === 'setup' && room;
     let say = sum <= LIGHT.budget ? 'fits any kit' : sum <= FULL.budget ? 'Full kit only' : 'too much for anybody';
     if (here && budget === 0) say = 'No armour in this match';
     else if (here) {

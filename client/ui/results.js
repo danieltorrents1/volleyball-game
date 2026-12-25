@@ -50,12 +50,11 @@ export class Results {
       scoreboard(ui, 'Finer points', CRAFT),
     ];
     this.again = el('button.btn.main', { onclick: () => { ui.sound('ui.ready'); ui.actions.start(); } }, 'Again');
-    this.back = el('button.btn.plain', { onclick: () => { ui.sound('ui.back'); ui.actions.stop(); } }, 'Back to lobby');
-    this.wait = el('p.wait');
+    this.back = el('button.btn.plain', { onclick: () => { ui.sound('ui.back'); ui.actions.stop(); } }, 'Change the rules');
     this.node = el('section.screen.results', { 'aria-label': 'Results' },
       el('div.panel', null,
         el('div.body', null, this.plate, ui.rep.card, this.awards, this.tables.map((t) => t.node), this.chart.node),
-        el('footer', null, el('button.icon', { 'aria-label': 'Leave', title: 'Leave', onclick: () => ui.openLeave() }, glyph('back')), this.again, this.back, this.wait)));
+        el('footer', null, el('button.icon', { 'aria-label': 'Leave', title: 'Leave', onclick: () => ui.openLeave() }, glyph('back')), this.again, this.back)));
   }
 
   enter() {
@@ -90,10 +89,6 @@ export class Results {
     }
     show(this.awards, awards.length > 0);
     this.chart.set(ui.harm.list);
-    show(this.again, ui.isHost);
-    show(this.back, ui.isHost);
-    show(this.wait, !ui.isHost);
-    const host = room.players.find((p) => p.id === room.hostId);
-    setText(this.wait, `Waiting for ${host?.name || 'the host'}`);
+    show(this.back, ui.place === 'setup');
   }
 }

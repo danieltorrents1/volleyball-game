@@ -1,7 +1,7 @@
 {
   "name": "London Simulator",
   "short_name": "London Sim",
-  "description": "Ragdoll street fights with your friends, on your own phones.",
+  "description": "Street fights in London, decided by skill. One person against bots: the workshop of a game made for Roblox.",
   "start_url": "../",
   "scope": "../",
   "display": "fullscreen",

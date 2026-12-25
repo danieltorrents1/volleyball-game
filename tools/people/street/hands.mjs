@@ -97,3 +97,18 @@ export function hands(c, { skin = 'skin', palm = 'palm', nails = 'nail', ...o } 
     }
   });
 }
+
+/** A coin on each of these fingers, both hands, face outwards. */
+export function rings(c, names, color, to) {
+  for (const s of [-1, 1]) for (const name of names) {
+    const { p, q } = HANG[AT.get(`Right${name}1`)];
+    const { long } = SKELETON[AT.get(`Right${name}1`)];
+    const T = THICK[name];
+    const at = (x, along) => { const d = turn(q, [x, -long * along, 0]); return [-s * (p[0] + d[0]), p[1] + d[1], p[2] + d[2]]; };
+    const n = turn(q, [-1, 0, 0]);
+    const out = [-s * n[0], n[1], n[2]];
+    c.on(`${s < 0 ? 'Right' : 'Left'}${name}1`, () => {
+      c.stud(at(-T.back[0] * 0.98, 0.52), out, 0.0148, color, { to, seg: 8, h: 0.005, rim: false, gloss: 0.95, metal: true, name: 'coin', until: 1, stiff: true, fine: 1.6, care: 12, paint: (v) => (v.v > 0.008 && v.v < 0.0105 ? ['mainLo', 0.8] : null) });
+    });
+  }
+}

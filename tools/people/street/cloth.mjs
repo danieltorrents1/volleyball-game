@@ -109,6 +109,19 @@ export class Form {
   }
 }
 
+/** Half of a roll of down, from one seam to the next: [place, how full]. It is round at the outline, where everybody sees it. */
+export const ROLL = [[0.15, 0.76], [0.48, 1], [0.83, 0.8]];
+
+/** Cloth gathers where it is stitched: short creases on both sides of every seam. seams: how far up the picture they are. */
+const gathers = (seams) => ({ u, v }) => {
+  let h = 0;
+  for (const s of seams) {
+    const d = (v - s) / 0.024;
+    if (d > -2 && d < 2) h += 0.0052 * Math.exp(-d * d) * Math.sin(u * 104 + 2.1 * Math.sin(u * 37 + s * 90) + s * 50);
+  }
+  return h;
+};
+
 /** A Form is straight between its sections, so a patch gets an extra row wherever it crosses one. */
 function laid(form, rows) {
   const out = [rows[0]];
@@ -217,6 +230,7 @@ export class Cloth {
    *   bright       brightness per column                             skip   (row, column) => true leaves that quad out
    *   up           the normal where the grid has none
    *   middle       this is one half of something: where it meets the other half at x = 0 the light runs on
+   *   gathers      the rows with a sharp edge are stitched seams, where the cloth gathers
    */
   grid(rows, color, o = {}) {
     const R = rows.length;
@@ -225,6 +239,8 @@ export class Cloth {
     let y0 = Infinity;
     let y1 = -Infinity;
     for (const row of rows) for (let c = 0; c < cols; c++) { y0 = Math.min(y0, row[c * 3 + 1]); y1 = Math.max(y1, row[c * 3 + 1]); }
+    const stitched = [];
+    if (o.gathers) o = { ...o, fold: gathers(stitched) };
     const { put, point, tri, end } = this.#shape(color, o, y0, y1);
     const P = (r, c) => {
       const k = (o.closed ? (c + cols) % cols : Math.max(0, Math.min(cols - 1, c))) * 3;
@@ -237,12 +253,15 @@ export class Cloth {
     const long = rows.map((_, r) => { let s = 0; for (let c = 0; c < wrap - 1; c++) s += far(P(r, c), P(r, c + 1)); return s; });
     const widest = long.indexOf(Math.max(...long));
     const U = [0];
-    for (let c = 1; c < wrap; c++) U.push(U[c - 1] + Math.max(1e-5, far(P(widest, c - 1), P(widest, c))));
     const V = [0];
-    for (let r = 1; r < R; r++) { let s = 0; for (let c = 0; c < cols; c++) s += far(P(r - 1, c), P(r, c)); V.push(V[r - 1] + Math.max(1e-5, s / cols)); }
+    // The sides of something sewn on are sunk into what is below it: nobody sees more than a thread of them.
+    const seen = (d, i, n) => Math.max(1e-5, o.rim && (i === 1 || i === n - 1) ? Math.min(d, o.rim) : d);
+    for (let c = 1; c < wrap; c++) U.push(U[c - 1] + seen(far(P(widest, c - 1), P(widest, c)), c, wrap));
+    for (let r = 1; r < R; r++) { let s = 0; for (let c = 0; c < cols; c++) s += far(P(r - 1, c), P(r, c)); V.push(V[r - 1] + seen(s / cols, r, R)); }
     const points = V.map((v) => U.map((u) => point(u, v)));
 
     const cuts = [0, ...(o.hard || []), R - 1];
+    if (o.gathers) stitched.push(...cuts.map((r) => V[r]));
     const ends = [];
     for (let s = 0; s < cuts.length - 1; s++) {
       const lo = cuts[s];
@@ -338,14 +357,13 @@ export class Cloth {
 
   /**
    * Down quilting: a tube round a Form whose surface swells between seams. seams: heights from bottom to top.
-   *   puff   [lift at a seam, lift between two], or (y) => such a pair     pucker   how much the cloth gathers at the seams
+   *   puff   [lift at a seam, lift between two], or (y) => such a pair
    *   arc    [from, to] or (y) => such a pair leaves the tube open; its two edges bend in by `tuck`
-   *   rolls  rows inside a roll as [place, how full]
    */
   quilt(form, seams, puff, color, o = {}) {
     const closed = !o.arc;
     const arc = typeof o.arc === 'function' ? o.arc : () => o.arc || [-Math.PI, Math.PI];
-    const n = Math.round(this.sides(o.seg || 20) / 2) * 2; // even, because every other column is gathered
+    const n = this.sides(o.seg || 20);
     const angles = (y) => { const [a0, a1] = arc(y); return Array.from({ length: closed ? n : n + 1 }, (_, i) => a0 + (i / n) * (a1 - a0)); };
     const rows = [];
     const hard = [];
@@ -354,7 +372,7 @@ export class Cloth {
       const [lo, hi] = swell(y);
       const [, w, f, b, q, z, x] = form.at(y);
       rows.push(angles(y).flatMap((a, i) => {
-        const l = !closed && (i === 0 || i === n) ? o.tuck ?? -0.004 : lo + (hi - lo) * k * (i % 2 ? 1 : 1 - (o.pucker ?? 0.16));
+        const l = !closed && (i === 0 || i === n) ? o.tuck ?? -0.004 : lo + (hi - lo) * k;
         return around([y + (o.dip ? o.dip(a, y) : 0), w + l, f + l, b + l, q, z, x], a);
       }));
     };
@@ -362,10 +380,10 @@ export class Cloth {
       const h = seams[i + 1] - seams[i];
       if (i) hard.push(rows.length);
       add(seams[i], 0);
-      for (const [t, k] of o.rolls || [[0.16, 0.7], [0.58, 1]]) add(seams[i] + h * t, k);
+      for (const [t, k] of ROLL) add(seams[i] + h * t, k);
     }
     add(seams[seams.length - 1], 0);
-    return this.grid(rows, color, { base: closed && 'round', top: closed && 'round', ...o, hard, closed });
+    return this.grid(rows, color, { base: closed && 'round', top: closed && 'round', gathers: true, ...o, hard, closed });
   }
 
   /**
@@ -435,7 +453,7 @@ export class Cloth {
       const [x, y] = [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
       return form.point(form.angle(x, y, back), y, rim ? lift - thick : lift);
     }));
-    return this.#facing(out, form, color, { flat: !thick, ...o }, back);
+    return this.#facing(out, form, color, { flat: !thick, rim: thick ? 0.005 : 0, ...o }, back);
   }
 
   /** A ribbon of constant width along a line of [x, y] points on a Form: seams, stripes, stitches, letters. */

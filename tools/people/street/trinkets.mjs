@@ -13,18 +13,18 @@ export function glasses(c) {
     c.sweep(Array.from({ length: n + 1 }, (_, i) => {
       const a = ((i % n) / n) * TAU;
       return [s * (0.063 + Math.sin(a) * r), 1.727 + Math.cos(a) * r * 0.92, 0.186 - Math.max(0, Math.sin(a)) ** 2 * 0.026, 0.0088];
-    }), 'ownMid', { to: 'own', seg: 4, face: [0.7, 0, 0.7], base: null, top: null, name: 'glasses', gloss: 0.6, fine: 0.5, care: 8 });
-    c.sweep([[s * 0.125, 1.735, 0.158, 0.008], [s * 0.158, 1.74, 0.09, 0.007], [s * 0.178, 1.738, 0.0, 0.006]], 'ownMid', { seg: 4, name: 'glasses', gloss: 0.6, fine: 0.4, care: 4, until: 1 });
+    }), '#8e2436', { to: '#c43a4c', seg: 4, face: [0.7, 0, 0.7], base: null, top: null, name: 'glasses', gloss: 0.6, fine: 0.5, care: 8 });
+    c.sweep([[s * 0.125, 1.735, 0.158, 0.008], [s * 0.158, 1.74, 0.09, 0.007], [s * 0.178, 1.738, 0.0, 0.006]], '#8e2436', { seg: 4, name: 'glasses', gloss: 0.6, fine: 0.4, care: 4, until: 1 });
     c.sweep([[0.13, 1.726, 0.155], [0.158, 1.67, 0.13], [0.168, 1.61, 0.09], [0.158, 1.555, 0.045], [0.12, 1.518, 0], [0.065, 1.505, -0.045]].map(([x, y, z]) => [s * x, y, z, 0.0042]), 'brass', { seg: 3, name: 'chain', gloss: 0.7, metal: true, fine: 0.4, care: 4, until: 0 });
   }
-  c.sweep([[-0.012, 1.735, 0.189, 0.0072], [0, 1.742, 0.192, 0.0072], [0.012, 1.735, 0.189, 0.0072]], 'own', { seg: 4, name: 'glasses', gloss: 0.6, fine: 0.4, care: 4 });
+  c.sweep([[-0.012, 1.735, 0.189, 0.0072], [0, 1.742, 0.192, 0.0072], [0.012, 1.735, 0.189, 0.0072]], '#c43a4c', { seg: 4, name: 'glasses', gloss: 0.6, fine: 0.4, care: 4 });
 }
 
 /** Big gold hoops in both ears. */
-export function hoops(c) {
+export function hoops(c, color = 'brass', to = 'brassHi') {
   for (const s of [-1, 1]) {
     const m = 12;
-    c.sweep(Array.from({ length: m + 1 }, (_, i) => { const a = ((i % m) / m) * TAU; return [s * (0.181 + 0.012 * Math.sin(a) ** 2), 1.606 + Math.cos(a) * 0.054, 0.004 + Math.sin(a) * 0.05, 0.0088]; }), 'brass', { to: 'brassHi', seg: 4, base: null, top: null, face: [0.7, 0.7, 0], name: 'earring', gloss: 0.75, metal: true, fine: 0.5, care: 6 });
+    c.sweep(Array.from({ length: m + 1 }, (_, i) => { const a = ((i % m) / m) * TAU; return [s * (0.181 + 0.012 * Math.sin(a) ** 2), 1.606 + Math.cos(a) * 0.054, 0.004 + Math.sin(a) * 0.05, 0.0094]; }), color, { to, seg: 4, base: null, top: null, face: [0.7, 0.7, 0], name: 'earring', gloss: 0.75, metal: true, fine: 0.5, care: 6 });
   }
 }
 
@@ -38,18 +38,12 @@ export function drops(c) {
   }
 }
 
-/** A high bun in a band of the wearer's colour. */
-export function bun(c, color, light) {
-  c.loft([[1.878, 0.036], [1.888, 0.047], [1.902, 0.047], [1.911, 0.036]], 'ownMid', { to: 'own', seg: 10, z: -0.052, name: 'band', fine: 0.6, fold: (p) => 0.0015 * Math.cos(p.u * 260) });
-  c.orb([0, 1.966, -0.06], [0.082, 0.072, 0.08], color, { seg: 13, name: 'bun', gloss: 0.3, fine: 1, care: 1.5, fold: (p) => 0.003 * Math.sin(p.u * 70 + p.v * 60), paint: (p) => [light, 0.45 * step(0.2, 1, Math.sin(p.u * 70 + p.v * 60 + 1))] });
-}
-
-/** Hair in pink rollers under a net. */
-export function rollers(c, hair) {
+/** Hair in rollers under a net; how one sees it through that it is nobody's in particular. */
+export function rollers(c, hair = '#b9aeb4') {
   const H = new Form([[1.79, 0.166, 0.152, 0.175, 2.2, 0.008], [1.83, 0.163, 0.152, 0.172, 2.2, 0.008], [1.872, 0.13, 0.122, 0.138, 2.1, 0.008], [1.9, 0.07, 0.066, 0.075, 2, 0.008], [1.906, 0.03, 0.03, 0.03, 2, 0.008]]);
   c.loft(H, hair, { seg: 14, base: null, name: 'hair', fine: 0.8, gloss: 0.25, fold: grooves(), paint: strands('#ffffff'), dip: (a, y) => (y < 1.8 ? 0.022 * Math.max(0, Math.cos(a)) : 0) });
   /** One roller from p to q: ridges round it, dark ends. */
-  const one = (p, q, r) => c.sweep([[...p, r], [...q, r]], 'roller', { seg: 8, base: 'flat', top: 'flat', name: 'roller', fine: 0.7, care: 1.2, face: [0.1, 0.2, 1], fold: (v) => 0.0025 * Math.cos(v.v * 330), paint: (v) => (Math.max(Math.abs(v.nx) * (Math.abs(p[1] - q[1]) < 0.05 ? 1 : 0), Math.abs(v.ny) * (Math.abs(p[1] - q[1]) < 0.05 ? 0 : 1)) > 0.93 ? ['rollerLo', 0.9] : ['rollerLo', 0.42 * step(0.2, 0.9, -Math.cos(v.v * 330))]) });
+  const one = (p, q, r) => c.sweep([[...p, r], [...q, r]], 'main', { seg: 8, base: 'flat', top: 'flat', name: 'roller', fine: 0.7, care: 1.2, face: [0.1, 0.2, 1], fold: (v) => 0.0025 * Math.cos(v.v * 330), paint: (v) => (Math.max(Math.abs(v.nx) * (Math.abs(p[1] - q[1]) < 0.05 ? 1 : 0), Math.abs(v.ny) * (Math.abs(p[1] - q[1]) < 0.05 ? 0 : 1)) > 0.93 ? ['mainLo', 0.9] : ['mainMid', 0.62 * step(0.2, 0.9, -Math.cos(v.v * 330))]) });
   const pair = (y, z, r, half, tilt) => {
     for (const s of [-1, 1]) { const at = (x) => [s * x, y - (x / half) ** 2 * tilt, z]; const e = [at(0.004), at(half)]; one(...(s > 0 ? e : e.reverse()), r); }
   };

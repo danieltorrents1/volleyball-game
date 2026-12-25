@@ -162,7 +162,7 @@ const PAGES = {
     el('p.wise', null, 'Or you just bleed out. Eat a doner: it heals you and grows back a limb. Nobody asks how.'),
   ]],
   armour: ['Armour', () => [
-    el('p', null, `The host sets the limit: ${KITS.filter((k) => k.budget).map((k) => `${k.name} ${k.budget}`).join(', ')} of weight. Pick your pieces in the wardrobe beside your character.`),
+    el('p', null, `The rules of a fight set the limit: ${KITS.filter((k) => k.budget).map((k) => `${k.name} ${k.budget}`).join(', ')} of weight. Pick your pieces in the wardrobe beside your character.`),
     el('h3', null, 'What it stops'),
     el('div.stuffs', null, STUFFS.map(([name, lets, worn]) => {
       const bars = stops();

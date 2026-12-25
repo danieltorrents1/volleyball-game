@@ -40,19 +40,19 @@ export function islands(piece) {
   return [...all.values()].filter((s) => s.area > 0);
 }
 
-/** Puts boxes into rows (skyline). Returns false if they do not fit. */
-export function pack(boxes, size) {
+/** Puts boxes into rows (skyline). Returns the height they take, or 0 if they do not fit. */
+export function pack(boxes, size, tall = size) {
   const sky = new Int32Array(size);
   for (const b of boxes) {
     let best = null;
     for (let x = 0; x + b.w <= size; x += 2) {
       let y = 0;
       for (let i = x; i < x + b.w; i += 2) y = Math.max(y, sky[i]);
-      if (y + b.h <= size && (!best || y < best[1])) best = [x, y];
+      if (y + b.h <= tall && (!best || y < best[1])) best = [x, y];
     }
-    if (!best) return false;
+    if (!best) return 0;
     [b.x, b.y] = best;
     sky.fill(best[1] + b.h, best[0], best[0] + b.w);
   }
-  return true;
+  return Math.max(...boxes.map((b) => b.y + b.h));
 }
