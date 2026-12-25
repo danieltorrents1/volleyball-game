@@ -186,12 +186,17 @@ add(
   // Boarded Row
   box('skip', 13.6, 15.4, 0, 1.25, 22.4, 26), box('planter', 13, 15, 0, 0.55, 8, 10), box('bins', 12.2, 13.2, 0, 1.15, 29.5, 32.5),
 );
-/** The football cage: blows count in there as everywhere, but one can see everybody who comes. */
-export const CAGE = { x0: -39, x1: -25, z0: 10.5, z1: 20.5, high: 3, gap: 2 };
+/**
+ * The Cage: the football cage between the flats, and the arena of the town (shared/cage.js). Two gates, one in the north at x1, one
+ * in the south at x0, each `gap` wide; three steps in the east from which everybody can see in, and a light at every corner.
+ */
+export const CAGE = { x0: -39, x1: -25, z0: 10.5, z1: 20.5, high: 3, gap: 2, corners: [[-36.8, 0, 15.5], [-27.2, 0, 15.5]], steps: { x0: -23.8, x1: -20.8, z0: 11, z1: 20 } };
 add(
   box('fence', CAGE.x0, CAGE.x1 - CAGE.gap, 0, CAGE.high, CAGE.z0 - 0.05, CAGE.z0 + 0.05), box('fence', CAGE.x0 + CAGE.gap, CAGE.x1, 0, CAGE.high, CAGE.z1 - 0.05, CAGE.z1 + 0.05),
   box('fence', CAGE.x0 - 0.05, CAGE.x0 + 0.05, 0, CAGE.high, CAGE.z0, CAGE.z1), box('fence', CAGE.x1 - 0.05, CAGE.x1 + 0.05, 0, CAGE.high, CAGE.z0, CAGE.z1),
 );
+for (let i = 0; i < 3; i++) add(box('steps', CAGE.steps.x0 + i, CAGE.steps.x0 + i + 1, 0, 0.4 * (i + 1), CAGE.steps.z0, CAGE.steps.z1));
+for (const [x, z] of [[CAGE.x0 - 0.5, CAGE.z0 - 0.5], [CAGE.x1 + 0.5, CAGE.z0 - 0.5], [CAGE.x0 - 0.5, CAGE.z1 + 0.5], [CAGE.x1 + 0.5, CAGE.z1 + 0.5]]) add(box('mast', x - 0.12, x + 0.12, 0, 7, z - 0.12, z + 0.12));
 // Cars at the kerb, two boxes each: bonnet and cabin. along: do they stand along the street that runs from west to east?
 export const CARS = [
   { x: 2.45, z: -21, along: false }, { x: -2.45, z: -12.5, along: false }, { x: -2.45, z: 21, along: false }, { x: -2.45, z: 27.5, along: false },
@@ -234,25 +239,42 @@ export const PLACES = [
   shop('gym', 'gym', "Big Kev's Gym", [-13, 0, -29], NORTH, { name: 'Big Kev', look: 'gaffer', skin: 0 }, 2.4),
   shop('garage', 'care', 'Arch 4 Repairs', [-20.4, 0, -33.6], NORTH, { name: 'Big Harj', look: 'turban', skin: 2 }, 0.75),
   shop('laces', 'trade', 'Lace Up', [-32, 0, -20.8], NORTH, { name: 'Hodan', look: 'hoops', skin: 5 }, 2),
+  shop('vintage', 'garms', '2004 Called', [-38.5, 0, -20.8], NORTH, { name: 'Shaz', look: 'hoops', skin: 0 }, 2),
+  shop('bally', 'garms', 'Bally Good', [-20, 0, -20.8], NORTH, { name: 'Chidi', look: 'bally', skin: 5 }, 2),
   shop('kicks', 'trade', 'Kicks and Mortar', [21.5, 0, -31.6], NORTH, { name: 'Yusuf', look: 'thobe', skin: 2 }, 2.2),
   shop('boot', 'boot', 'The Boot Sale', [22.25, 0, -14.8], NORTH, { name: 'Moped Mike', look: 'helmet', skin: 0 }, 0.6),
+  { ...shop('cage', 'cage', 'The Cage', [-26, 0, 9.3], SOUTH, { name: 'Lollipop Pat', look: 'nan', skin: 0 }), keeper: { name: 'Lollipop Pat', look: 'nan', skin: 0, p: [-23.9, 0, 9.6], yaw: WEST } },
   { key: 'board', kind: 'board', name: 'The Notice Board', p: [-5.3, KERB, 2.4], yaw: WEST, r: 1.7, safe: 0, keeper: null },
   { key: 'rack', kind: 'rack', name: 'Basko Trolleys', p: [-5.2, KERB, 38], yaw: WEST, r: 2.4, safe: 0, keeper: null },
   { key: 'busk', kind: 'busk', name: 'The Busking Spot', p: [-9, 0, -8.6], yaw: SOUTH, r: 1.6, safe: 0, keeper: null },
 ];
 for (const b of BANDOS) PLACES.push({ key: `bando${b.n}`, kind: 'bando', name: `${b.n} Boarded Row`, p: b.door, yaw: b.yaw + Math.PI, r: 1.5, safe: 0, keeper: null, n: b.n });
 
-/** Nobody can hurt or be hurt in here, however long they stay. */
-export const SAFE = [{ x0: 6, x1: 14, z0: 33.4, z1: 41.5 }];
+/**
+ * The safe streets: cameras everywhere, so weapons stay in the coat and nobody can hurt anybody, however long they stay. Whoever has just been in
+ * a fight brings it along for a few seconds. In the Cage only the two who called each other out count. Everywhere else is the road: anybody can start
+ * on anybody, and that is where the money is.
+ */
+export const SAFE = [
+  { key: 'high', name: 'High Street', x0: -12, x1: 12, z0: 1, z1: 42 }, { key: 'high', name: 'High Street', x0: 12, x1: 14, z0: 33.4, z1: 41.5 },
+  { key: 'market', name: 'Old Stables', x0: -52, x1: -12, z0: -36, z1: -10 },
+  { key: 'cage', name: 'The Cage', x0: -42.6, x1: -12, z0: 6.6, z1: 24.6 },
+];
+const inCage = (x, z) => x > CAGE.x0 && x < CAGE.x1 && z > CAGE.z0 && z < CAGE.z1;
+/** What counts here: 'safe', 'cage' or 'road'. Down in the rooms under the street it is always safe. */
+export const zoneAt = (x, y, z) => (y < -5 ? 'safe' : inCage(x, z) ? 'cage' : SAFE.some((a) => x >= a.x0 && x < a.x1 && z >= a.z0 && z < a.z1) ? 'safe' : 'road');
 
-/** The parts of the district, each with a wall that a crew can paint: a mural 4 m wide and 2.4 m high whose middle is at p, seen from yaw. */
+/**
+ * The parts of the district, each with a wall: a mural 4 m wide and 2.4 m high whose middle is at p, seen from yaw. by: how one gets it.
+ * paint: a crew paints it, out on the road. cage: it shows whoever holds the Cage. most: the crew that holds most of the painted ones.
+ */
 export const PARTS_OF_TOWN = [
-  { key: 'high', name: 'High Street', x0: -12, x1: 12, z0: 1, z1: 42, wall: { p: [5.98, 1.75, 31], yaw: WEST, stand: [5, KERB, 31] } },
-  { key: 'bridge', name: 'Bridge End', x0: -12, x1: 12, z0: -42, z1: 1, wall: { p: [-6.02, 2, -32.5], yaw: EAST, stand: [-5, KERB, -32.5] } },
-  { key: 'market', name: 'Old Stables', x0: -52, x1: -12, z0: -42, z1: -7, wall: { p: [-30, 1.9, -29.28], yaw: SOUTH, stand: [-30, 0, -28.3] } },
-  { key: 'wharf', name: 'The Wharf', x0: 12, x1: 52, z0: -42, z1: -7, wall: { p: [30, 1.9, -29.28], yaw: SOUTH, stand: [30, 0, -28.3] } },
-  { key: 'flats', name: 'The Flats', x0: -52, x1: -12, z0: -7, z1: 42, wall: { p: [-26, 1.8, 34.98], yaw: NORTH, stand: [-26, 0, 34] } },
-  { key: 'row', name: 'Boarded Row', x0: 12, x1: 52, z0: -7, z1: 42, wall: { p: [51.98, 1.8, 22], yaw: WEST, stand: [51, 0, 22] } },
+  { key: 'high', name: 'High Street', x0: -12, x1: 12, z0: 1, z1: 42, wall: { by: 'cage', p: [5.98, 1.75, 31], yaw: WEST, stand: [5, KERB, 31] } },
+  { key: 'bridge', name: 'Bridge End', x0: -12, x1: 12, z0: -42, z1: 1, wall: { by: 'paint', p: [-6.02, 2, -32.5], yaw: EAST, stand: [-5, KERB, -32.5] } },
+  { key: 'market', name: 'Old Stables', x0: -52, x1: -12, z0: -42, z1: -7, wall: { by: 'most', p: [-30, 1.9, -29.28], yaw: SOUTH, stand: [-30, 0, -28.3] } },
+  { key: 'wharf', name: 'The Wharf', x0: 12, x1: 52, z0: -42, z1: -7, wall: { by: 'paint', p: [30, 1.9, -29.28], yaw: SOUTH, stand: [30, 0, -28.3] } },
+  { key: 'flats', name: 'The Flats', x0: -52, x1: -12, z0: -7, z1: 42, wall: { by: 'paint', p: [-26, 1.8, 34.98], yaw: NORTH, stand: [-26, 0, 34] } },
+  { key: 'row', name: 'Boarded Row', x0: 12, x1: 52, z0: -7, z1: 42, wall: { by: 'paint', p: [51.98, 1.8, 22], yaw: WEST, stand: [51, 0, 22] } },
 ];
 export const partAt = (x, z) => PARTS_OF_TOWN.find((a) => x >= a.x0 && x < a.x1 && z >= a.z0 && z < a.z1) || PARTS_OF_TOWN[0];
 

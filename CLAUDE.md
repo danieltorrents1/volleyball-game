@@ -20,7 +20,8 @@ Check every change against this list. If two points clash, the higher one wins.
    move and hold a weapon, clean cuts, blood, full human anatomy under the skin. No ink outlines, no comic stars or splats.
    London is Indian, Muslim and Somali too: it shows in the characters, their names and the streets, proudly and with respect. What people
    wear for their faith is never knocked off, torn or joked about; no religious symbols, writing or places; nobody's origin says how strong or good they are.
-6. **Well put together, never buggy.** Hands really hold the weapon, blows have weight, feet stand still, nothing clips, jitters or pops.
+6. **Well put together, never buggy.** Hands really hold the weapon, blows have weight, feet stand still, nothing clips, jitters or pops. The moment of contact matters most:
+   a knife goes into flesh and is held by it, a bat stops at the bone and the arm bends where it breaks, the body gives way where it was hit.
 7. **Choices with a price.** Lose the arm and the weapon falls with it; picking it up means bending down with your back open.
    One Life mode: lose and you lose your things, unless the winner spares you.
 8. **A long grind that gives an edge, never the win.** Everybody can train their body, get better with a weapon and look after their gear, for
@@ -29,7 +30,8 @@ Check every change against this list. If two points clash, the higher one wins.
    way of fighting of its own (`style` in `shared/weapons.js`), and none is better: on average each wins 45 to 55% against all others.
    Only what one could really meet on a London street, nothing ridiculous.
 9. **An open district, not a menu.** The heart of the game is a rough map like Camden: walk about, talk, join a crew, buy and mend weapons in real
-   shops, earn money in clever ways, do up a bando to keep things in. Plan and contract: `docs/STREETS.md`.
+   shops, earn money in clever ways, do up a bando to keep things in, buy clothes. Safe streets and road, clearly told apart, and an arena, the Cage, where one calls people out.
+   Plan and contract: `docs/STREETS.md`.
 10. **Status, never explained.** Everybody should want to be the best and to be seen to be: unique things to show off (the fox, the statue, a street
    name, clean trainers). The town shows it, no number does, and none of it makes anybody stronger.
 11. **Cheap to pick up again.** Docs are short, true and up to date, so that a new session can go on where the last one stopped.
