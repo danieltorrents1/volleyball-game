@@ -15,7 +15,8 @@ together over Wi-Fi is commit `56f0d2a`.
   Cage, a town that remembers who did what. A step with 16 people stays under 1 ms. Bots live there. **Walking** with the weapon in the coat (`shared/gait.js`): kerbs, steps, corners, posts, one another.
 - **Clothes** (`shared/wear.js`, `docs/CLOTHES.md`): puffers, tracksuits, balaclavas and the noughties, researched; every piece is a file of its own in `client/assets/wear/` and can be mixed (`tools/wear.html` shows all).
 - **Quick to draw**: no reflections on the ground, one look at the texture per point; about a third of the work it was before (`node tools/cost.mjs`, High Street: high 160 ms, medium 113, low 62 on the test machine without a graphics card).
-- **The way to Roblox Studio**: `node tools/roblox/place.mjs London.rbxlx` writes a place that opens with a double click and shows the fight in plain parts (`docs/ROBLOX.md`, "The first evening"). Tried on a stand-in for Roblox, never yet in Studio.
+- **The way to Roblox Studio**: `node tools/roblox/place.mjs London.rbxlx` writes a place that opens with a double click and shows the fight in plain parts (`docs/ROBLOX.md`, "The first evening"). Tried on a stand-in for Roblox, and read without a complaint by the library
+  Rojo uses, against the names of Roblox version 0.751; never yet opened in Studio.
 - **The page for one** with a delay like that of Roblox, to try it (`?line=80,30,2`, or in the options).
 
 ## In the middle of
