@@ -60,6 +60,7 @@ const KINDS = {
   neon: [LEVEL.neon, '#ff7a5c', 0.12],
   crane: [LEVEL.crane, '#ff3a30', 0.6],
   telly: [LEVEL.telly, '#7aa8e0', 0.12],
+  flood: [LEVEL.steady, '#cfdcff', 0.42],
 };
 
 export function haloMaterial() {

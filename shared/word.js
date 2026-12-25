@@ -1,0 +1,147 @@
+// Word on the street: what the town thinks of somebody. Behind it is one number that nobody ever gets to see, and that only
+// fair fights move, as in chess. The town shows it in its own ways: how people walk, how clean their trainers are, what they
+// are called, whom the fox runs after, who stands on the plinth in the market. The game never explains any of it.
+//
+// Pure functions on plain data. None of this makes anybody stronger. How somebody might cheat, and what is done about it:
+//   a friend who lets themselves be beaten   the same two again and again bring less and less, and the loser's word sinks too: soon there is nothing left to win
+//   a new face for every defeat              somebody nobody has heard of brings nothing: they need FIGHTS fair ones of their own first
+//   beating up weak bots                     brings nothing any more once one is well above them, and then it does not count for trainers and records either
+//   a stab in the back                       whoever starts on somebody with the weapon in the coat gets nothing out of it: see fair in streets.js
+//   standing about with the fox              its time only counts on the road, on the move, with others about who could take it
+//   hiding with it, or leaving with it       after a while it runs off to whoever has the best word of those who are there
+
+/**
+ * start: of somebody new; bots: by level, for good. k: how much one fight can move; far: a difference that makes it ten to one. fights: fair ones until
+ * beating somebody is worth anything; least: a win that brings less does not count. walks: from here on people walk differently.
+ */
+export const WORD = { start: 900, floor: 100, top: 3000, bots: [800, 1000, 1200, 1400], k: 32, far: 400, fights: 5, least: 2, walks: [1150, 1300, 1450, 1600] };
+
+/** How they carry themselves: 0 like anybody, 4 like nobody else. */
+export const walkOf = (word) => WORD.walks.filter((n) => word >= n).length;
+
+/** How likely it was that somebody with `mine` beats somebody with `theirs`: 0 to 1. */
+export const chanceOf = (mine, theirs) => 1 / (1 + 10 ** ((theirs - mine) / WORD.far));
+
+/**
+ * What a fair win is worth. mine, theirs: { word, fair: fights so far, bot }. again: share that counts because they keep meeting (see again in grind.js).
+ * Returns { up: for the winner, down: for the loser }.
+ */
+export function stakes(mine, theirs, again) {
+  const n = WORD.k * (1 - chanceOf(mine.word, theirs.word)) * again;
+  return {
+    up: mine.bot || (!theirs.bot && theirs.fair < WORD.fights) ? 0 : Math.round(n),
+    // Nobody loses a name they have not made yet.
+    down: theirs.bot || theirs.fair < WORD.fights ? 0 : Math.round(n),
+  };
+}
+
+/** Moves somebody's word. */
+export function hear(save, n) {
+  save.word = Math.max(WORD.floor, Math.min(WORD.top, save.word + n));
+}
+
+// ------------------------------------------------------------------------------------------------
+// Trainers: 0 filthy, 1 scuffed, 2 clean, 3 spotless, 4 gold tips on the laces, 5 gold soles
+
+const SHINE = [[20, 5], [10, 4], [5, 3]];
+
+/** A fair win that counts, without having been floored since the last one. */
+export function won(save) {
+  save.run++;
+  const shine = SHINE.find(([n]) => save.run >= n);
+  save.clean = shine === undefined ? Math.max(save.clean, Math.min(2, save.clean + 1)) : Math.max(save.clean, shine[1]);
+}
+
+/** On the floor, by whomever and however. */
+export function dirtied(save) {
+  save.run = 0;
+  save.clean = 0;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Street names: each exists once, for whoever holds the record
+
+/** The order never changes: `marks` of a save counts by it. first: who has it on the first day, and with what. */
+export const NAMES = [
+  { key: 'ghost', name: 'the Ghost', first: ['Priya', 5] }, // blows dodged in a row
+  { key: 'wall', name: 'the Wall', first: ['Big Harj', 5] }, // parries in a row without being cut
+  { key: 'lefty', name: 'Lefty', first: ['Smiley', 1] }, // fair wins in one life with the right arm gone
+  { key: 'hands', name: 'Hands', first: ['Big Kev', 3] }, // fair wins in one life with bare hands
+  { key: 'gent', name: 'the Gent', first: ['Adeer Farah', 4] }, // let go one after the other
+  { key: 'lazarus', name: 'Lazarus', first: ['Shaz', 1] }, // fair wins in one life with less than 15 blood
+  { key: 'wheels', name: 'Hot Wheels', first: ['Moped Mike', 480] }, // the fastest doner run: metres of the way in a hundred seconds
+  { key: 'skipper', name: 'the Skipper', first: ['Pigeon Pete', 12] }, // trolleys in one life
+];
+export const MARK = Object.fromEntries(NAMES.map((n, i) => [n.key, i]));
+/** Under so much blood a win is a wonder. */
+export const LAST_LEGS = 15;
+
+/** face: a number for a person, 0 = one of the cast. */
+export const newRecords = () => NAMES.map((n) => ({ who: n.first[0], face: 0, n: n.first[1] }));
+
+/** Is n better than the record for mark number i? Then it is theirs. Returns true if the name has gone to somebody else. */
+export function claim(records, i, who, face, n) {
+  const r = records[i];
+  if (n <= r.n) return false;
+  const news = r.face !== face || r.who !== who;
+  records[i] = { who, face, n };
+  return news;
+}
+
+/** Which street name somebody goes by: the number of the first one they hold, or -1. */
+export const nameOf = (records, who, face) => records.findIndex((r) => r.who === who && r.face === face);
+
+// ------------------------------------------------------------------------------------------------
+// The fox and the statue
+
+/**
+ * gone: seconds after its person has left until it finds another. bored: that long without a step on the road, and it goes. still: that long on one
+ * spot, and it no longer counts. first: seconds until there is a statue of anybody.
+ */
+export const FOX = { gone: 20, bored: 240, still: 15, first: 1200 };
+
+/** Who should have it: the best word of those who are there. seats: [{ id, word }]. Of two who are alike the one who came first. -1 = nobody. */
+export function foxGoesTo(seats) {
+  let best = null;
+  for (const s of seats) if (best === null || s.word > best.word) best = s;
+  return best === null ? -1 : best.id;
+}
+
+/** Has somebody kept it longer than whoever is on the plinth? */
+export const earnsStatue = (statue, secs) => secs >= FOX.first && (statue === null || secs > statue.secs);
+
+// ------------------------------------------------------------------------------------------------
+// What the town remembers when everybody has gone home
+
+const whole = (n, most) => (typeof n === 'number' && n > 0 && n <= 2 ** 53 ? Math.min(Math.floor(n), most) : 0);
+const text = (s) => (typeof s === 'string' ? s.slice(0, 24) : '');
+const few = (v, n) => Array.from({ length: n }, (_, i) => whole(Array.isArray(v) ? v[i] : 0, 99));
+
+/** walls: as newWalls in jobs.js makes them. cage: whatever cage.js wants to be remembered. */
+export const newTown = (walls) => ({ v: 1, records: newRecords(), statue: null, walls, cage: null });
+
+/** The same out of whatever was stored. */
+export function fitTown(v, walls) {
+  const town = newTown(walls);
+  if (!v || typeof v !== 'object') return town;
+  if (Array.isArray(v.records)) {
+    town.records = town.records.map((r, i) => {
+      const o = v.records[i];
+      return o && typeof o === 'object' && text(o.who) !== '' && whole(o.n, 1e6) >= r.n ? { who: text(o.who), face: whole(o.face, 2 ** 53), n: whole(o.n, 1e6) } : r;
+    });
+  }
+  const s = v.statue;
+  if (s && typeof s === 'object' && text(s.who) !== '') {
+    town.statue = { who: text(s.who), face: whole(s.face, 2 ** 53), secs: whole(s.secs, 1e9), color: whole(s.color, 99), hat: whole(s.hat, 99), skin: whole(s.skin, 99), w: whole(s.w, 99), kit: few(s.kit, 4) };
+  }
+  if (Array.isArray(v.walls)) {
+    for (const w of town.walls) {
+      const o = v.walls.find((x) => x && typeof x === 'object' && x.key === w.key);
+      const by = o ? o.by : null;
+      if (!by || typeof by !== 'object' || whole(by.key, 2 ** 53) === 0) continue;
+      w.by = { key: whole(by.key, 2 ** 53), name: few(by.name, 2), color: whole(by.color, 99), face: whole(by.face, 2 ** 53), who: text(by.who), hat: whole(by.hat, 99), skin: whole(by.skin, 99) };
+    }
+  }
+  if (v.cage && typeof v.cage === 'object') town.cage = v.cage;
+  return town;
+}
