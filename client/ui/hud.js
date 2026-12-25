@@ -312,8 +312,8 @@ export class Hud {
         el('div.left', null, this.menu, !desk && this.vitals.node, this.fps, this.watching),
         (this.middle = el('div.middle', null, el('div.line', null, this.clock, this.chips.node), el('div.line', null, this.feds, this.foe.node))),
         this.feedBox),
-      el('div.upper', null, this.lessonNode, this.bannerNode, this.count),
-      desk && this.vitals.node, this.prompt.node, this.verdict.node,
+      el('div.upper', null, this.bannerNode, this.count),
+      desk && this.vitals.node, this.lessonNode, this.prompt.node, this.verdict.node,
       this.chartNode);
     this.update({});
   }

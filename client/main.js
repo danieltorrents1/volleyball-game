@@ -1,6 +1,8 @@
 // The game in the browser: opens the right door (server, room code, practice), and once a frame carries the player's
 // wishes to the room and the room's picture to the screen.
 import { PHASE } from '../shared/constants.js';
+import { personOf } from '../shared/cast.js';
+import { Drill, WORDS } from '../shared/drill.js';
 import { HYPE } from '../shared/injury.js';
 import { HOME } from '../shared/maps.js';
 import { Room } from '../shared/room.js';
@@ -25,7 +27,7 @@ import { Stage } from './render/stage.js';
 import { weaponIcons } from './render/weapons.js';
 import { UI } from './ui.js';
 import { Harm } from './ui/anatomy-words.js';
-import { capOn } from './ui/keys.js';
+import { capOn, keys } from './ui/keys.js';
 import { Verdict } from './verdict.js';
 
 const $ = (id) => document.getElementById(id);
@@ -71,6 +73,7 @@ class Game {
     this.stage.setXray(options.xray);
     this.camera = new Camera();
     this.controls = new Controls($('touch'), { place: (x, y) => this.#place(x, y), options, freed: () => !this.ui.busy && this.ui.openPause() });
+    if (!touch) this.controls.device = 'mouse'; // so that nobody is told about thumbs before the mouse has moved
     this.overlay = new Overlay($('touch'));
     this.lock = new Lock();
     this.marks = new Marks();
@@ -190,7 +193,9 @@ class Game {
         this.#enter(peerLine(code), look);
       },
       practise: (look, { level, count }) => this.#practise(look, { level, count }),
-      drill: () => this.#practise(this.ui.look, { level: 0, count: 1 }),
+      drill: () => this.#learn(),
+      lesson: () => !!this.room?.drill && !this.room.drill.over,
+      skip: () => this.room?.drill?.skip(),
       look: (patch) => {
         this.session?.say('look', patch);
         if (this.session) Object.assign(this.session.look, patch);
@@ -265,6 +270,33 @@ class Game {
       for (let i = 0; i < count; i++) s.say('bot', { level });
       s.say('start');
     });
+  }
+
+  /** Learning to fight: alone with Big Kev, see shared/drill.js. */
+  #learn() {
+    this.room = new Room();
+    this.#enter(localLine(this.room), this.ui.look, (s) => {
+      s.say('settings', { mode: 'last', target: 3, map: 'shop', arms: 'blades', kit: 'none' });
+      s.say('bot', { level: 0 });
+      s.say('start');
+      const { room } = this;
+      const { name, hat, skin } = personOf('Big Kev');
+      Object.assign(room.players.find((p) => p.bot !== null), { name, hat, skin });
+      room.drill = new Drill(room.match, s.id);
+      room.dirty = true;
+      this.told = '';
+    });
+  }
+
+  // What he says goes on the sign, in the words of whatever the player holds in their hands.
+  #teach(drill) {
+    const { device } = this.controls;
+    const told = drill ? `${drill.changed} ${device}` : '';
+    if (told === this.told) return;
+    this.told = told;
+    const word = (k) => (device === 'mouse' && ['block', 'dodge', 'grab', 'hype'].includes(k) ? keys.say(k)
+      : device === 'mouse' && k === 'walk' ? ['up', 'left', 'down', 'right'].map((d) => keys.main(d)).join(' ') : WORDS[device][k]);
+    this.ui.lesson(drill && drill.say.text.replace(/\{(\w+)\}/g, (_, k) => word(k)), drill?.say);
   }
 
   /** One Life, alone: out onto the street, where tonight's people wait. */
@@ -452,12 +484,13 @@ class Game {
     }
     stage.draw(view, camera);
     if (playing) {
+      this.#teach(this.room?.drill);
       const near = alive && target && Math.hypot(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
       const w = WEAPON_LIST[me?.w || 0];
       const inReach = near !== null && near !== false && near <= (w.kind === 'gun' ? 12 : w.reach[1]);
       const grab = grabDoes(alive, view);
       controls.aim(mark?.heart ? 'heart' : inReach ? 'near' : 'far');
-      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, help: this.options.help, now, dt, grab, inReach });
+      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, wanted: this.room?.drill?.button, help: this.options.help, now, dt, grab, inReach });
       if (now - this.hudAt > HUD_EVERY) {
         this.hudAt = now;
         this.#hud(view, me, target, room, grab);

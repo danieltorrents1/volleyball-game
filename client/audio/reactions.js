@@ -212,7 +212,7 @@ const REACTIONS = {
   heave(s, e, view) {
     const me = s.fighter(view, view.me);
     const forMe = !!me && e.f !== view.me && s.fighter(view, e.f)?.target === me.pid;
-    s.at('heave', e.p, forMe ? 1.3 : e.f === view.me ? 0.6 : 0.75, HEAVE_PEAK / landsIn(e.w), forMe ? 2 : 1);
+    s.at('heave', e.p, forMe ? 1.3 : e.f === view.me ? 0.6 : 0.75, (HEAVE_PEAK / landsIn(e.w)) * Math.max(0.5, view.slow ?? 1), forMe ? 2 : 1);
     if (forMe) s.dip(0.45, 0.5);
   },
   lean: (s, e, view) => s.at('lean', e.p, e.f === view.me ? 0.7 : 1.15, 1, 1.2),

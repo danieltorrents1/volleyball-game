@@ -63,7 +63,8 @@ export function pauseSheet(ui) {
         item('main', 'Back to it', () => ui.closeSheet()),
         item('plain', 'How to fight', () => ui.openHelp()),
         item('plain', 'Options', () => ui.openOptions()),
-        ui.isHost && ui.room && item('plain', 'End the match', () => { ui.closeSheet(); ui.actions.stop(); }),
+        ui.actions.lesson?.() ? item('plain', 'Skip this lesson', () => { ui.closeSheet(); ui.actions.skip(); })
+          : ui.isHost && ui.room && ui.room.settings.mode !== 'life' && item('plain', 'End the match', () => { ui.closeSheet(); ui.actions.stop(); }),
         item('plain', 'Leave', () => ui.openLeave())),
       invite?.node)],
   };

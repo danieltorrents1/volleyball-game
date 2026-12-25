@@ -1,25 +1,28 @@
-// Learning to fight: a practice match against Barry, who gives the pupil exactly the situation each move is for, and goes on
+// Learning to fight: a practice match against Big Kev, who gives the pupil exactly the situation each move is for, and goes on
 // as soon as they have made it. He is a patient man. He shows every blow for a while before he lets go, time runs slower
 // while it comes, and it hurries or waits a little to meet the right answer. Every failure makes the next try easier, until
 // in the end he stands there with his sword drawn until the right button is pressed. His blows are soft, and whatever comes
 // off him grows back.
 //
 // Whoever runs the match calls step() right after every match.step(), and shows `say` whenever `changed` has gone up.
-// Barry himself is steered like any bot, by filling in the input of his seat.
+// Big Kev himself is steered like any bot, by filling in the input of his seat.
 import { BTN, DT, PART, PART_COUNT, PHASE, wrapAngle } from './constants.js';
 import { CHARGE, COUNTER, DUCK, GUARD, STEP } from './fighter.js';
 import { BLEED, HYPE, FORCE, INJURIES, REGION, WOUND, placeName } from './injury.js';
 import { TIMES } from './match.js';
 
-/** What the controls are called on a touch screen, with mouse and keyboard, and on a gamepad: for the tokens in the texts. */
+/**
+ * What the controls are called on a touch screen, with mouse and keyboard, and on a gamepad: for the tokens in the texts. Keys can
+ * be changed: whoever shows the text knows which they are now.
+ */
 export const WORDS = {
-  touch: { walk: 'left thumb', slash: 'swipe', stab: 'tap', heavy: 'hold, then swipe', block: 'Block', dodge: 'Dodge', grab: 'Grab', hype: 'Hype' },
-  mouse: { walk: 'WASD', slash: 'drag', stab: 'click', heavy: 'hold, then drag', block: 'the right button', dodge: 'Space', grab: 'E', hype: 'C' },
-  pad: { walk: 'left stick', slash: 'right stick', stab: 'press RT', heavy: 'hold RT, then right stick', block: 'LT', dodge: 'A', grab: 'X', hype: 'B' },
+  touch: { walk: 'left thumb', slash: 'swipe', stab: 'tap', heavy: 'hold, then swipe', cover: 'drag right', block: 'Block', dodge: 'Dodge', grab: 'Grab', hype: 'Hype' },
+  mouse: { walk: 'WASD', slash: 'drag', stab: 'click', heavy: 'hold, then drag', cover: 'move the mouse right', block: 'the right button', dodge: 'Space', grab: 'E', hype: 'C' },
+  pad: { walk: 'left stick', slash: 'right stick', stab: 'press RT', heavy: 'hold RT, then right stick', cover: 'right stick to the right', block: 'LT', dodge: 'A', grab: 'X', hype: 'B' },
 };
 
 const NEAR = 1.9; // metres at which a sword reaches
-const STAND = { from: 1.15, to: 1.8 }; // how far away Barry likes to be when it is his turn
+const STAND = { from: 1.15, to: 1.8 }; // how far away Kev likes to be when it is his turn
 const AWAY = 3.2; // and before the fight at the end
 const PACE = 0.5; // how far he pushes his stick: a stroll
 const MIDDLE = 0.48; // share of a cut after which the blade arrives
@@ -40,7 +43,7 @@ const ARMS = (1 << PART.ARM_R) | (1 << PART.FORE_R) | (1 << PART.ARM_L) | (1 << 
 const LEGS = (1 << PART.THIGH_R) | (1 << PART.SHIN_R) | (1 << PART.THIGH_L) | (1 << PART.SHIN_L);
 const BROKEN = INJURIES.find((j) => j.bit === WOUND.BONE_ARM_R);
 
-/** Barry's cuts as he sees them. What starts on his left comes from the pupil's right. */
+/** Kev's cuts as he sees them. What starts on his left comes from the pupil's right. */
 const CUT = {
   fromLeft: { ax: 0.5, ay: 0.32, bx: -0.5, by: 0.32 },
   fromRight: { ax: -0.5, ay: 0.32, bx: 0.5, by: 0.32 },
@@ -49,7 +52,7 @@ const CUT = {
   chop: { ax: 0, ay: 0.95, bx: 0, by: 0 },
 };
 
-const HELLO = 'This is Barry. He has agreed to be hit.';
+const HELLO = 'This is Big Kev. He has agreed to be hit.';
 const MISSED = 'Too far away. One step closer, then again.';
 const EARLY = 'Too early. Wait until the red ring closes.';
 const LATE = 'Too late. Go as soon as you see the red ring.';
@@ -59,11 +62,11 @@ const DODGED = 'Nicely dodged, but this time use your sword.';
 const NOT_NOW = 'Leave him be for a moment. It is his turn.';
 const HE_WAITS = 'No hurry. This time he waits for you.';
 const COME = 'Come closer. He only wants to help.';
-const BORED = 'Take your time. Barry is paid by the hour.';
-const HE_DIED = 'You have killed Barry. Luckily there is another.';
+const BORED = 'Take your time. Big Kev is paid by the hour.';
+const HE_DIED = 'You have killed Big Kev. Luckily there is another.';
 const YOU_DIED = 'Dead. It happens. Once more, from where we were.';
-const WON = 'You will do. Barry is buying the chips.';
-const LOST = 'Barry is as surprised as you are. You will do.';
+const WON = 'You will do. Big Kev is buying the chips.';
+const LOST = 'Big Kev is as surprised as you are. You will do.';
 
 const badlyTimed = ({ moved, lands, stage }) => (moved < 0 ? WHEN : lands - moved > stage.window ? EARLY : LATE);
 
@@ -72,14 +75,14 @@ const still = (input) => {
   input.mz = 0;
 };
 
-const nameOf = (blow, barry) => placeName(blow.place, barry.hand).toLowerCase();
+const nameOf = (blow, kev) => placeName(blow.place, kev.hand).toLowerCase();
 
 /** Hit the part he names. `limbs`: bits of the parts that will do. */
-const aim = (limbs, again) => ({ blow, fails, barry }) => {
+const aim = (limbs, again) => ({ blow, fails, kev }) => {
   if (!blow) return null;
   if (!blow.parts) return MISSED;
   if (blow.parts & limbs && (limbs & (1 << blow.place) || fails > 1)) return true;
-  return fails > 3 || `That was his ${nameOf(blow, barry)}. ${again}`;
+  return fails > 3 || `That was his ${nameOf(blow, kev)}. ${again}`;
 };
 
 /** Three parries, each quicker than the one before. */
@@ -96,9 +99,9 @@ const parry = (say, well, more) => ({
 /**
  * The course. lesson: which dot it belongs to; say: what is asked for; well: praise. judge(drill): true = done, a text = no,
  * because of this; anything else = nothing has happened yet. keep: sees to it that things are as the lesson needs them.
- * lend: a hand on the pupil's elbow, before every step. steer: what Barry does while he waits.
+ * lend: a hand on the pupil's elbow, before every step. steer: what Kev does while he waits.
  *
- * With `line` it is Barry's turn, and the pupil has to answer. heavy: a blow with all his weight; pace: how fast time runs
+ * With `line` it is Kev's turn, and the pupil has to answer. heavy: a blow with all his weight; pace: how fast time runs
  * while it comes; begun: is the pupil making the right move? fit: how many seconds after it began the blow then lands; help:
  * how long before the blow it may come for that; window: how long before the blow it would have been right anyway; later: how
  * much longer the blow has to wait for a move that is slow to begin, or -1.
@@ -137,18 +140,18 @@ const STAGES = [
     say: 'His head is straw: {heavy} across the neck.',
     well: 'Off it comes. He keeps spares.',
     judge: (d) => {
-      const { news, blow, fails, barry } = d;
+      const { news, blow, fails, kev } = d;
       if (news.has('head')) return true;
       if (!blow) return null;
       if (!blow.parts) return MISSED;
       if (fails >= PATIENT && (blow.act.charge > 0 || fails > PATIENT + 1)) return d.behead();
-      return blow.act.heavy ? `That was his ${nameOf(blow, barry)}. Higher up: the neck.` : 'Too light. Hold until the blade glints.';
+      return blow.act.heavy ? `That was his ${nameOf(blow, kev)}. Higher up: the neck.` : 'Too light. Hold until the blade glints.';
     },
   },
   {
     key: 'block', lesson: 3, line: CUT.fromLeft, pace: 0.7, fit: 0.3,
     say: 'His turn. Hold {block} until he has swung.',
-    well: 'Not a scratch.',
+    well: 'Not a scratch. A heavy one breaks that, though.',
     begun: ({ pupil }) => pupil.guard > 0,
     lend: (d, input) => {
       input.guard = null; // which side it covers comes next
@@ -158,7 +161,7 @@ const STAGES = [
   },
   {
     key: 'cover', lesson: 4, line: CUT.fromRight, heavy: true, pace: 0.7, fit: 0.3,
-    say: 'Heavy ones break that. Hold {block} and drag right.',
+    say: 'Heavy one: hold {block} and {cover}.',
     well: 'Solid as the Bank of England.',
     begun: ({ pupil }) => pupil.guard > 0 && pupil.guardAngle !== null && Math.abs(wrapAngle(pupil.guardAngle - RIGHT)) < GUARD.side,
     lend: (d, input) => {
@@ -166,7 +169,7 @@ const STAGES = [
       if (d.fails >= PATIENT) input.guard = RIGHT;
       d.steady(input);
     },
-    judge: ({ seen }) => seen.has('strong') || seen.has('parry') || (seen.has('broken') ? 'Straight through. Drag it to where he comes from.' : 'Hold {block}, and drag to the right with it.'),
+    judge: ({ seen }) => seen.has('strong') || seen.has('parry') || (seen.has('broken') ? 'Straight through. Cover the side he comes from.' : 'Other side. Hold {block} and {cover}.'),
   },
   parry('Parry: press {block} as the red ring closes.', 'Parried. Now a bit quicker.', { line: CUT.fromLeft, pace: 0.5, help: 0.45 }),
   parry('Again. Press {block} just before it closes.', 'Lovely. Now a real one.', { line: CUT.fromRight, pace: 0.7, help: 0.33 }),
@@ -286,7 +289,7 @@ const STAGES = [
   {
     key: 'hype', lesson: 12,
     say: 'Your arm is broken, but your bolts are full: press {hype}.',
-    well: `Stiff upper lip: for ${HYPE.lasts} seconds nothing hurts.`,
+    well: `Hyped! For ${HYPE.lasts} seconds nothing hurts.`,
     lend: ({ pupil }) => {
       pupil.last &= ~BTN.HYPE; // the same here
     },
@@ -316,7 +319,7 @@ export class Drill {
     this.me = match.seat(id);
     this.him = match.seats.find((s) => s.bot !== null);
     this.rival = this.him.bot; // he fights for real once, at the end
-    this.him.bot = this; // Barry does what the drill wants of him, see think()
+    this.him.bot = this; // Kev does what the drill wants of him, see think()
     this.over = false; // all done
     this.changed = 0; // goes up with every new `say`
     this.say = { text: HELLO, step: 0, steps: LESSONS, done: false };
@@ -324,7 +327,7 @@ export class Drill {
     this.rounds = 0;
     this.duel = false; // is this the fight at the end?
     this.news = new Set(); // what happened in this step
-    this.seen = new Set(); // and since Barry drew his sword
+    this.seen = new Set(); // and since Kev drew his sword
     this.way = [0, 0, 1]; // from him to the pupil
     this.gap = 9;
     this.awake = 0; // seconds since the pupil last did anything
@@ -348,7 +351,7 @@ export class Drill {
     return this.me.body;
   }
 
-  get barry() {
+  get kev() {
     return this.him.body;
   }
 
@@ -384,11 +387,11 @@ export class Drill {
     this.idle = 0;
     this.own = null; // the pupil's blow under way
     this.blow = null; // and the one that is over since this step
-    this.sore = 0; // seconds since something was wrong with Barry
-    this.line = this.stage.line; // where Barry's blow comes from
+    this.sore = 0; // seconds since something was wrong with Kev
+    this.line = this.stage.line; // where Kev's blow comes from
     this.#rest(READ);
     this.#mend(this.pupil);
-    this.#mend(this.barry);
+    this.#mend(this.kev);
   }
 
   // A new round: a sword each, no deliveries, no feds, and on with the lesson where it was.
@@ -474,9 +477,9 @@ export class Drill {
   // ---------------------------------------------------------------- what the pupil does
 
   #measure() {
-    const { pupil, barry, way } = this;
-    const x = pupil.pelvis.x - barry.pelvis.x;
-    const z = pupil.pelvis.z - barry.pelvis.z;
+    const { pupil, kev, way } = this;
+    const x = pupil.pelvis.x - kev.pelvis.x;
+    const z = pupil.pelvis.z - kev.pelvis.z;
     this.gap = Math.hypot(x, z);
     if (this.gap < 1e-3) return;
     way[0] = x / this.gap;
@@ -485,7 +488,7 @@ export class Drill {
 
   // The events of this step in the words of the lessons.
   #read() {
-    const { news, seen, pupil, barry, own, way } = this;
+    const { news, seen, pupil, kev, own, way } = this;
     const { input } = this.me;
     this.awake = input.buttons || input.mx || input.mz || pupil.act ? 0 : this.awake + DT;
     news.clear();
@@ -498,7 +501,7 @@ export class Drill {
         if (e.k === 'block' && e.s) news.add('strong');
         if (e.k === 'dodge' && e.d[0] * way[0] + e.d[2] * way[2] < -0.6) news.add('closer');
         if (e.k === 'block' || e.k === 'parry' || e.k === 'guard') news.add('stopped');
-      } else if (e.f === barry.id && e.by === pupil.id) {
+      } else if (e.f === kev.id && e.by === pupil.id) {
         if (e.k === 'butt' || e.k === 'clash') news.add(e.k);
         else if (e.k === 'sever' && e.part === PART.HEAD) news.add('head');
         else if (e.k === 'hit' && own) {
@@ -527,7 +530,7 @@ export class Drill {
     if (act && act !== own?.act && act.phase !== 'recover' && (act.kind === 'slash' || act.kind === 'stab')) this.own = { act, parts: 0, place: -1 };
   }
 
-  // A lesson in which Barry does nothing in particular.
+  // A lesson in which Kev does nothing in particular.
   #look() {
     const verdict = this.stage.judge(this);
     this.idle += DT;
@@ -536,20 +539,20 @@ export class Drill {
     else if (this.idle > IDLE) this.#fail(BORED);
   }
 
-  // ---------------------------------------------------------------- Barry
+  // ---------------------------------------------------------------- Big Kev
 
   /** Called by the match before every step of the fight, like that of any bot. */
   think() {
-    const { him, me, match, pupil, barry, stage } = this;
+    const { him, me, match, pupil, kev, stage } = this;
     const { input } = him;
     still(input);
     input.buttons = 0;
     input.guard = null;
-    if (match.phase !== PHASE.FIGHT || !pupil.alive || !barry.alive) return;
+    if (match.phase !== PHASE.FIGHT || !pupil.alive || !kev.alive) return;
     this.#measure();
     input.target = pupil.id;
     input.yaw = Math.atan2(this.way[0], this.way[2]);
-    me.input.target = barry.id;
+    me.input.target = kev.id;
     if (this.passed) return;
     stage.lend?.(this, me.input);
     if (stage.line) this.#spar(input);
@@ -567,7 +570,7 @@ export class Drill {
   /** He holds his sword in front of himself, and never parries with it. */
   shield(input) {
     input.buttons = BTN.BLOCK;
-    this.barry.lastGuard = this.sim.time;
+    this.kev.lastGuard = this.sim.time;
   }
 
   /** Keeps a guard up for whoever lets go of the button too soon, after a few failures. */
@@ -577,10 +580,10 @@ export class Drill {
 
   // His turn. He comes within reach, draws his sword, shows it for a while, and lets go.
   #spar(input) {
-    const { barry, pupil, stage, sim, gap } = this;
+    const { kev, pupil, stage, sim, gap } = this;
     const fit = (f) => f.controlled && f.rise >= 1 && f.stun <= 0 && f.weapon !== null;
     this.wait -= DT;
-    if (this.mood !== 'rest' && !fit(barry)) this.#rest(1);
+    if (this.mood !== 'rest' && !fit(kev)) this.#rest(1);
     if (this.mood === 'swing') return;
     this.stroll(input, STAND.from, STAND.to);
     if (gap > STAND.to && this.wait < -5) {
@@ -588,7 +591,7 @@ export class Drill {
       this.#explain(COME);
     }
     if (this.mood === 'rest') {
-      if (this.wait > 0 || gap > STAND.to || !fit(barry) || !fit(pupil)) {
+      if (this.wait > 0 || gap > STAND.to || !fit(kev) || !fit(pupil)) {
         if (pupil.act) this.shield(input); // no hitting him in the meantime
         return;
       }
@@ -598,12 +601,12 @@ export class Drill {
       this.line = stage.line;
       this.seen.clear();
     }
-    if (barry.act?.kind === 'cock') barry.act.sure = true;
+    if (kev.act?.kind === 'cock') kev.act.sure = true;
     const patient = this.fails >= PATIENT;
     const go = patient ? this.right || (this.wait < -WAITS.drawn && this.awake < WAITS.awake) : this.wait <= 0;
     input.ax = this.line.ax;
     input.ay = this.line.ay;
-    if (go && barry.charge >= 1 && gap < NEAR + 0.2) {
+    if (go && kev.charge >= 1 && gap < NEAR + 0.2) {
       still(input);
       input.gestures.push({ kind: 'slash', ...this.line, yaw: input.yaw });
       this.mood = 'swing';
@@ -622,7 +625,7 @@ export class Drill {
   // Follows his blow from the moment he lets go until it is over.
   #watch() {
     const { sim, stage, news } = this;
-    const { act } = this.barry;
+    const { act } = this.kev;
     const right = stage.begun(this);
     if (right && !this.right) this.moved = sim.time;
     this.right = right;
@@ -703,35 +706,35 @@ export class Drill {
 
   // Keeps both going, with their swords in their hands and the floor clear.
   #tend() {
-    const { pupil, barry, sim, stage } = this;
-    if (!pupil.alive || !barry.alive) return;
+    const { pupil, kev, sim, stage } = this;
+    if (!pupil.alive || !kev.alive) return;
     pupil.blood = Math.max(pupil.blood, 40);
     pupil.stamina = Math.max(pupil.stamina, 60);
-    barry.blood = Math.min(100, Math.max(barry.blood, 60) + 15 * DT);
-    barry.stamina = 100;
+    kev.blood = Math.min(100, Math.max(kev.blood, 60) + 15 * DT);
+    kev.stamina = 100;
     // Nothing comes off him while he has something to show, and his head only when it is meant to.
-    if (stage.line) barry.hurt.fill(-2);
-    barry.hurt[PART.HEAD] = stage.key === 'heavy' && pupil.act?.heavy ? 0.97 : -3;
-    barry.inj.harm[FORCE.DEEP][REGION.HEAD] = 0;
-    this.sore = barry.lost.length || barry.bleed > 0 || barry.inj.wounds || barry.inj.gush ? this.sore + DT : 0;
-    if (this.sore > 1.5) this.#mend(barry);
+    if (stage.line) kev.hurt.fill(-2);
+    kev.hurt[PART.HEAD] = stage.key === 'heavy' && pupil.act?.heavy ? 0.97 : -3;
+    kev.inj.harm[FORCE.DEEP][REGION.HEAD] = 0;
+    this.sore = kev.lost.length || kev.bleed > 0 || kev.inj.wounds || kev.inj.gush ? this.sore + DT : 0;
+    if (this.sore > 1.5) this.#mend(kev);
     for (const { body: f } of this.match.seats) if (f.controlled && !f.weapon && !f.act && f.hand && sim.time - (f.empty ?? -9) > 0.9) f.arm('sword');
     if (sim.items.length) for (const it of [...sim.items]) if (!it.flying && sim.time - it.born > 1.2) sim.discard(it);
   }
 
   /** Gives the pupil something to mend: `points` of one kind of force, all at once. */
   injure(region, force, points) {
-    const { pupil, barry, sim } = this;
+    const { pupil, kev, sim } = this;
     const [cut, deep, crush] = [0, 1, 2].map((k) => (k === force ? points : 0));
-    for (const n of pupil.inj.add(region, false, cut, deep, crush)) sim.emit({ k: 'injury', p: pupil.middle(), f: pupil.id, by: barry.id, j: n.bit, r: n.region, s: 0, o: -1 });
+    for (const n of pupil.inj.add(region, false, cut, deep, crush)) sim.emit({ k: 'injury', p: pupil.middle(), f: pupil.id, by: kev.id, j: n.bit, r: n.region, s: 0, o: -1 });
     pupil.refresh();
   }
 
   /** It was only straw. */
   behead() {
-    const { pupil, barry, sim } = this;
-    sim.sever(barry, PART.HEAD, barry.middle(), [...pupil.fr.f], pupil.id, pupil.w.id);
-    sim.kill(barry, 'cut', pupil.id, pupil.w.id, true);
+    const { pupil, kev, sim } = this;
+    sim.sever(kev, PART.HEAD, kev.middle(), [...pupil.fr.f], pupil.id, pupil.w.id);
+    sim.kill(kev, 'cut', pupil.id, pupil.w.id, true);
     return true;
   }
 
@@ -770,7 +773,7 @@ export class Drill {
   }
 
   #finish(text) {
-    if (!this.duel) this.#mend(this.barry); // skipped: from now on he can be hurt like anybody else
+    if (!this.duel) this.#mend(this.kev); // skipped: from now on he can be hurt like anybody else
     this.him.bot = this.rival;
     this.over = true;
     this.note = text;

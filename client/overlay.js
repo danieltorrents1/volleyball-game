@@ -401,7 +401,7 @@ export class Overlay {
 
   #thumbs(o) {
     const { g } = this;
-    const { controls, me, wish } = o;
+    const { controls, me, wanted, wish } = o;
     const { act } = o.grab;
     const hands = act === 'take' || act === 'stoop' ? 'grab' : act;
     const { stick, buttons } = controls;
@@ -424,9 +424,9 @@ export class Overlay {
       if (bird ? name !== 'dodge' : name === 'hype' && !controls.brave) continue;
       const down = pressed.has(name);
       const ready = name === 'dodge' ? bird || me.stamina >= 10 : name !== 'grab' || hands !== null;
-      const calls = name === 'hype' || (name === 'grab' && hands !== null && hands !== 'throw');
+      const calls = name === wanted || name === 'hype' || (name === 'grab' && hands !== null && hands !== 'throw');
       g.globalAlpha = down ? 0.95 : ready ? (calls ? 0.92 : 0.62) : 0.28;
-      const beat = name === 'hype' ? 1 + Math.sin(this.pulse * 7) * 0.05 : 1;
+      const beat = name === 'hype' || name === wanted ? 1 + Math.sin(this.pulse * 7) * 0.05 : 1;
       this.#disc(b.x, b.y, b.r * (down ? 0.94 : beat), down || calls ? BRASS : ENAMEL, INK, 3);
       g.save();
       g.translate(b.x, b.y);

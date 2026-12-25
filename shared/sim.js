@@ -473,7 +473,7 @@ export class Sim {
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i];
         const b = all[j];
-        if (!a.live || !b.live || !a.weapon || !b.weapon || !this.enemies(a, b)) continue;
+        if (!a.live || !b.live || !a.act || !b.act || !a.weapon || !b.weapon || !this.enemies(a, b)) continue; // a kick may just have ended one of the blows
         if (a.act.kind === 'saw' || b.act.kind === 'saw' || a.act.judged || b.act.judged || a.act.done || b.act.done) continue;
         if (a.act.kind === 'stab' && b.act.kind === 'stab') continue;
         let near = 9;
@@ -1507,6 +1507,7 @@ function pushOut(box, x, lo, hi, z, r) {
   } else {
     const px = h[0] - Math.abs(V5[0]);
     const pz = h[2] - Math.abs(V5[2]);
+    if (V5[1] > 0 && h[1] - V5[1] < Math.min(px, pz)) return null; // lying low on it, not stuck in it
     n = px < pz ? [Math.sign(V5[0]) || 1, 0, 0] : [0, 0, Math.sign(V5[2]) || 1];
     pen = Math.min(px, pz) + r;
   }

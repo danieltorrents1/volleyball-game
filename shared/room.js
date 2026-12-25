@@ -40,6 +40,7 @@ export class Room {
     this.hostId = -1;
     this.settings = { mode: 'last', target: MODES.last.target, map: 'rotate', arms: 'all', kit: 'none' };
     this.match = null;
+    this.drill = null; // learning to fight, see drill.js
     this.tickNo = 0;
     this.serial = 0; // counts rounds across all matches, so that old snapshots can be told from new ones
     this.played = 0;
@@ -248,6 +249,7 @@ export class Room {
     else if (msg.m === 'stop') {
       if (this.settings.mode === 'life' && this.playing) return; // nobody gets out of a night for nothing by calling it off
       this.match = null;
+      this.drill = null;
       this.dirty = true;
     }
   }
@@ -290,6 +292,7 @@ export class Room {
     if (this.playing) return;
     for (const p of [...this.players]) if (p.bot === null && !p.client) this.#remove(p);
     this.match = null;
+    this.drill = null;
     const life = this.settings.mode === 'life';
     let { map } = this.settings;
     if (life && this.street) map = this.#goOut();
@@ -387,6 +390,7 @@ export class Room {
     for (const p of this.players) if (p.bot === null) this.#steer(p, match.seat(p.id).input);
     const { sim, version } = match;
     match.step();
+    this.drill?.step();
     this.tickNo++;
     if (match.sim !== sim) this.serial++;
     if (match.version !== version) this.dirty = true;

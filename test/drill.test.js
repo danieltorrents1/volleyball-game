@@ -10,7 +10,7 @@ import { LINES, SIDE } from './duel.js';
 
 const MIDDLE = 0.48; // share of a cut after which the blade arrives
 const TO_RIGHT = { kind: 'slash', ax: -0.5, ay: 0.32, bx: 0.5, by: 0.32 };
-const texts = new Set(); // everything Barry has said in here
+const texts = new Set(); // everything Big Kev has said in here
 
 /** A drill and somebody who takes it: play(pupil) is asked before every step what to press. */
 class Lesson {
@@ -23,7 +23,7 @@ class Lesson {
     this.deaths = 0; // of the pupil
     this.log = [];
     this.down = []; // buttons being held: [bits, until, extra]
-    this.blow = null; // Barry's blow under way
+    this.blow = null; // Kev's blow under way
     this.let = 0; // when he let go
     this.hear();
   }
@@ -31,7 +31,7 @@ class Lesson {
   get key() { return this.drill.stage.key; }
   get input() { return this.match.seat(1).input; }
   get me() { return this.match.seat(1).body; }
-  get barry() { return this.match.seat(2).body; }
+  get kev() { return this.match.seat(2).body; }
 
   hear() {
     const { say, changed } = this.drill;
@@ -42,13 +42,13 @@ class Lesson {
   }
 
   step() {
-    const { input, me, barry, match, drill } = this;
-    const x = barry.pelvis.x - me.pelvis.x;
-    const z = barry.pelvis.z - me.pelvis.z;
+    const { input, me, kev, match, drill } = this;
+    const x = kev.pelvis.x - me.pelvis.x;
+    const z = kev.pelvis.z - me.pelvis.z;
     this.gap = Math.hypot(x, z);
     this.ahead = [x / this.gap, z / this.gap];
-    Object.assign(input, { mx: 0, mz: 0, buttons: 0, guard: null, target: barry.id, yaw: Math.atan2(x, z) });
-    const { act } = barry;
+    Object.assign(input, { mx: 0, mz: 0, buttons: 0, guard: null, target: kev.id, yaw: Math.atan2(x, z) });
+    const { act } = kev;
     const coming = act?.kind === 'slash' && (act.phase === 'windup' || (act.phase === 'strike' && act.t < act.T.strike * MIDDLE));
     if (coming && act !== this.blow) {
       this.blow = act;
@@ -58,7 +58,7 @@ class Lesson {
     this.left = coming ? (act.phase === 'windup' ? act.T.windup : 0) - act.t + act.T.strike * MIDDLE : 9; // until it lands
     this.down = this.down.filter((d) => d[1] > this.t + 1e-6);
     for (const [bits, , extra] of this.down) this.press(bits, extra);
-    if (match.phase === PHASE.FIGHT && me.alive && barry.alive) this.play(this);
+    if (match.phase === PHASE.FIGHT && me.alive && kev.alive) this.play(this);
     match.step();
     drill.step();
     this.t += DT;
@@ -119,7 +119,7 @@ class Lesson {
 
   /** A tap on a part of him, as the finger sees it. */
   on(part) {
-    const { pelvis, parts } = this.barry;
+    const { pelvis, parts } = this.kev;
     const b = parts[part];
     return { kind: 'tap', ax: (b.z - pelvis.z) * this.ahead[0] - (b.x - pelvis.x) * this.ahead[1], ay: b.y - pelvis.y };
   }
@@ -138,7 +138,7 @@ class Lesson {
 
   /** Once for every blow of his: is this the moment, `before` seconds before it lands? */
   now(before) {
-    if (this.answered || this.barry.act !== this.blow || this.left > before) return false;
+    if (this.answered || this.kev.act !== this.blow || this.left > before) return false;
     this.answered = true;
     return true;
   }
@@ -151,8 +151,8 @@ const RIGHT = {
   arm: (p) => p.hit(p.on(PART.ARM_R)),
   leg: (p) => p.hit(p.on(PART.THIGH_L)),
   heavy: (p) => p.hit(LINES.neckR, true),
-  block: (p) => p.press(p.barry.act ? BTN.BLOCK : 0),
-  cover: (p) => p.press(p.barry.act ? BTN.BLOCK : 0, { guard: SIDE.right }),
+  block: (p) => p.press(p.kev.act ? BTN.BLOCK : 0),
+  cover: (p) => p.press(p.kev.act ? BTN.BLOCK : 0, { guard: SIDE.right }),
   parry: (p) => p.now(0.12) && p.hold(BTN.BLOCK, 0.1),
   step: (p) => p.now(0.24) && p.hold(BTN.LEAP, 0.08, p.aside),
   duck: (p) => p.now(0.2) && p.hold(BTN.LEAP, 0.08),
@@ -265,7 +265,7 @@ test('he stops hitting whoever has put the phone down', () => {
 });
 
 /** What does not count, by lesson, and what he has to say about it. */
-const guard = (p) => p.press(p.barry.act ? BTN.BLOCK : 0);
+const guard = (p) => p.press(p.kev.act ? BTN.BLOCK : 0);
 const duck = (p) => p.now(0.2) && p.hold(BTN.LEAP, 0.08);
 const back = (p) => p.walk(-1);
 const hopBack = (p) => p.now(0.3) && p.hold(BTN.LEAP, 0.08, { mx: -p.ahead[0], mz: -p.ahead[1] });
@@ -274,8 +274,8 @@ const WRONG = {
   arm: { 'the chest': [(p) => p.hit(LINES.chest), /his chest/], 'the legs': [(p) => p.hit(LINES.legs), /his leg/] },
   leg: { 'the chest': [(p) => p.hit(LINES.chest), /his chest/], 'the arm': [(p) => p.hit(LINES.arm), /his (weapon|off) arm/] },
   heavy: { 'a light cut': [(p) => p.hit(LINES.neckR), /Too light/], 'the legs': [(p) => p.hit(LINES.legs, true), /Higher up/] },
-  block: { 'too late': [(p) => p.barry.act?.phase === 'recover' && p.press(BTN.BLOCK), /before he swings/], 'a step back': [hopBack, /dodged/], 'walking off': [(p) => p.barry.act?.kind === 'slash' && back(p), /cannot reach/] },
-  cover: { 'the middle': [guard, /Straight through/], 'the left': [(p) => p.press(BTN.BLOCK, { guard: SIDE.left }), /to the right/], 'the middle, well timed': [(p) => p.now(0.12) && p.hold(BTN.BLOCK, 0.3), /Straight through/] },
+  block: { 'too late': [(p) => p.kev.act?.phase === 'recover' && p.press(BTN.BLOCK), /before he swings/], 'a step back': [hopBack, /dodged/], 'walking off': [(p) => p.kev.act?.kind === 'slash' && back(p), /cannot reach/] },
+  cover: { 'the middle': [guard, /Straight through/], 'the left': [(p) => p.press(BTN.BLOCK, { guard: SIDE.left }), /Other side/], 'the middle, well timed': [(p) => p.now(0.12) && p.hold(BTN.BLOCK, 0.3), /Straight through/] },
   parry: { 'a guard held all along': [guard, /Too early/], 'a step back': [hopBack, /dodged/], 'nothing at all': [() => {}, /red ring/] },
   step: { 'a duck': [duck, /a duck/], 'a guard': [guard, /Not with the sword/], 'towards him': [(p) => p.now(0.24) && p.hold(BTN.LEAP, 0.08, { mx: p.ahead[0], mz: p.ahead[1] }), /not into his arms/] },
   duck: { 'a step': [(p) => p.now(0.24) && p.hold(BTN.LEAP, 0.08, p.aside), /a step/], 'a guard': [guard, /Not with the sword/] },
@@ -347,13 +347,13 @@ test('whoever is hopeless at it needs no more than the right button in the end',
 
 test('a death is no end: a new round, and the same lesson again', () => {
   for (const key of ['cut', 'leg', 'block', 'parry', 'aid', 'hype']) {
-    for (const victim of ['me', 'barry']) {
+    for (const victim of ['me', 'kev']) {
       const p = new Lesson().reach(key);
       const { drill, match } = p;
       const { at } = drill;
       p.until(() => false, 1);
       const { sim, round } = match;
-      sim.kill(p[victim], 'cut', victim === 'me' ? p.barry.id : p.me.id, 2);
+      sim.kill(p[victim], 'cut', victim === 'me' ? p.kev.id : p.me.id, 2);
       p.step();
       assert.equal(match.phase, PHASE.ROUND_OVER);
       const said = drill.say.text;
@@ -377,7 +377,7 @@ test('his straw head comes off once, and that counts', () => {
   // Before that lesson the very same blow does him no lasting harm.
   const q = new Lesson((o) => o.hit(LINES.neckR, true)).reach('arm');
   q.until(() => false, 8);
-  assert.ok(q.match.round === 1 && q.barry.alive);
+  assert.ok(q.match.round === 1 && q.kev.alive);
 });
 
 test('nothing distracts from the lesson: no deliveries, no feds, a clear floor, and swords that come back', () => {
@@ -389,7 +389,7 @@ test('nothing distracts from the lesson: no deliveries, no feds, a clear floor, 
   }, 60);
   p.play = () => {};
   p.until(() => false, 3);
-  assert.ok(p.me.weapon && p.barry.weapon && sim.items.length === 0);
+  assert.ok(p.me.weapon && p.kev.weapon && sim.items.length === 0);
 });
 
 after(() => {
