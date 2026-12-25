@@ -10,7 +10,8 @@
 //   &a=0.1:chestR,...   what A does: time:move      &b=...   what B does
 //       moves: the names in LINES, or block, block:<angle>, unblock, cock, uncock, heavy:<name>, kick, leap, throw, walk:x:z, stop
 //   &from=0.1 &to=0.7 &n=12 &cols=4   which moments to show      &cam=duel|side|front|top|ax,ay,az,lx,ly,lz
-//   &map=studio  &size=480x360
+//   &map=studio  &size=480x360     &looks=1:0:3,7:4:1   who they are, as colour:look:skin
+//   &at=3,14,40,95 &cams=x,y,z,x,y,z,fov;...   pictures so many steps after the first limb comes off, each with its own camera
 import { Stage } from '../client/render/stage.js';
 import { Sim } from '../shared/sim.js';
 import { BTN } from '../shared/constants.js';
@@ -80,25 +81,39 @@ const CAMS = {
 const c = q.get('cam') || 'side';
 const nums = c.split(',').map(Number);
 const cam = CAMS[c] || { p: nums.slice(0, 3), look: nums.slice(3, 6), fov: 46 };
+const looks = (q.get('looks') || '').split(',').filter(Boolean).map((s) => s.split(':').map(Number));
+const at = q.get('at')?.split(',').map(Number);
+const cams = q.get('cams')?.split(';').map((s) => s.split(',').map(Number)).map((v) => ({ p: v.slice(0, 3), look: v.slice(3, 6), fov: v[6] || 46 }));
+let cut = -1; // steps since something came off
 let shown = 0;
 const notes = [];
-for (let i = 0; shown < n; i++) {
+for (let i = 0; shown < n && i < 900; i++) {
   const t = i / 60;
   while (todo.length && todo[0].t <= t + 1e-9) { const x = todo.shift(); does(x.f, x.cmd); }
   sim.step();
   const view = simView(sim, { map });
+  view.fighters.forEach((f, k) => { if (looks[k]) [f.color, f.hat, f.skin] = looks[k]; });
+  if (i === 0) await stage.warm(view, cam);
   for (const e of sim.events) {
     stage.event(e, view);
+    if (e.k === 'sever' && cut < 0) cut = 0;
     if (!['pad', 'cue', 'land', 'swing'].includes(e.k)) notes.push(`${e.k}${e.k === 'hit' ? ` ${e.dmg}` : ''}`);
   }
   sim.events.length = 0;
   const due = from + (shown * (to - from)) / Math.max(1, n - 1);
-  const draw = t + 1e-6 >= due;
-  stage.draw(view, cam);
+  const draw = at ? cut >= at[shown] : t + 1e-6 >= due;
+  if (cut >= 0) cut++;
+  if (at && !draw) stage.resize(160, 90); // the steps in between only have to happen
+  else if (at) stage.resize(W, H);
+  stage.draw(view, cams ? cams[Math.min(shown, cams.length - 1)] : cam);
   if (!draw) continue;
   const x = (shown % cols) * W;
   const y = Math.floor(shown / cols) * H;
   g.drawImage(canvas, x, y, W, H);
+  if (at) {
+    shown++;
+    continue;
+  }
   g.fillStyle = '#fff';
   g.font = '14px monospace';
   g.fillText(`${t.toFixed(3)} A:${A.act ? `${A.act.kind}/${A.act.phase}` : A.guard ? `guard${A.guard}` : A.stun > 0 ? 'stun' : A.limp > 0 ? 'down' : '-'} B:${B.act ? `${B.act.kind}/${B.act.phase}` : B.guard ? `guard${B.guard}` : B.stun > 0 ? 'stun' : B.limp > 0 ? 'down' : '-'}`, x + 6, y + 16);

@@ -8,13 +8,15 @@
 // Shows game art without running a match. Everything is set in the address:
 //   ?map=estate|shop|bridge|tube|ben|bus|studio  &t=12 (round clock)
 //   &f=ready:sword,guard:axe             fighters as pose:weapon[:off1+off2]  (poses are in tools/mock.js)
+//   &people=turban/sword/0/2/ready/-1/0/20,...   anybody anywhere instead: look/weapon/colour/skin/pose/x/z/degrees
 //   &d=2.2 distance between them   &eye=x,y,z &look=x,y,z &fov=50   (default: the duel camera)
 //   &items=[{"w":"axe","p":[1,0.05,1]}]  loose weapons   &birds=2  pigeons   &shots=[{"w":8,"p":[..],"d":[..],"v":46}]
 //   &show=poses|hats|weapons|worn        ready-made line-ups in the studio
 //   &ev=[{"k":"hit",...}] &at=0.12       fires events, then runs the effects for `at` seconds
-//   &solid=1 collision boxes on top      &quality=auto|ultra|high|medium|low  &gore=red|confetti|off
+//   &solid=1 collision boxes on top      &quality=auto|ultra|high|medium|low  &gore=real|less|off
 //   &frames=30 measure drawing time      &live=1 keep running (for looking at it by hand)
 import { Stage } from '../client/render/stage.js';
+import { HATS } from '../shared/constants.js';
 import { MAPS } from '../shared/maps.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { solidGroup } from '../client/render/arenas/solid.js';
@@ -53,6 +55,12 @@ if (show === 'poses' || show === 'hats' || show === 'worn') {
     return [pose, { p: [x, 0, z], yaw, w, off: off ? off.split('+') : [] }];
   });
   cam = { p: [-d / 2 - 2.3, 1.95, 1.15], look: [d / 2 - 0.2, 1.05, -0.35], fov: 50 };
+}
+if (q.has('people')) {
+  fighters = q.get('people').split(',').map((s) => {
+    const [look, w, color, skin, pose, x, z, turn] = s.split('/');
+    return [pose, { p: [+x, 0, +z], yaw: (+turn * Math.PI) / 180, w, hat: HATS.findIndex((h) => h.key === look), color: +color, skin: +skin, off: [] }];
+  });
 }
 if (nums('eye')) cam.p = nums('eye');
 if (nums('look')) cam.look = nums('look');
