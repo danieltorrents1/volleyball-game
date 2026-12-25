@@ -1,6 +1,6 @@
 // The parts of The Ends that are always there: the old football court, the tarmac round it, the furniture
-// people climb on and the puddles. Built round the boxes in shared/maps.js: what you see is what you stand on.
-import { Batch, THREE, seeded } from '../kit.js';
+// people climb on. Built round the boxes in shared/maps.js: what you see is what you stand on.
+import { THREE, seeded } from '../kit.js';
 import { LAMPS, YARD } from './estate-light.js';
 import { TONE, wheelieBin } from './estate-props.js';
 
@@ -172,37 +172,4 @@ export function footShadow(map) {
     const wall = Math.min(Math.abs(YARD.x - Math.abs(x)), Math.abs(YARD.z - Math.abs(z)));
     return k * (1 - 0.25 / (1 + (wall * wall) / 0.08));
   };
-}
-
-// ------------------------------------------------------------------------------------------------
-// Puddles
-
-const PUDDLES = [
-  [-3.1, 2.5, 1.25, 0.8, 1], [4.4, -1.9, 1.1, 0.75, 2], [1.7, 4.5, 0.75, 0.5, 3], [-6.9, -2.6, 0.9, 0.65, 4], [7.5, 4.9, 0.8, 0.55, 5], [-1.6, -2.6, 0.7, 0.42, 6],
-  [-10.8, 3, 1.1, 1.7, 7], [11, -2, 1, 1.8, 8], [3, -8, 1.9, 0.7, 9], [-5, 8.6, 1.8, 0.75, 10], [5, 9, 1.5, 0.6, 11],
-];
-
-/** Still water. What it mirrors is the arena's own picture (Stage: `mirror`), like every other wet thing. */
-export function makePuddles(kit) {
-  const b = new Batch();
-  const n = 26;
-  for (const [x, z, rx, rz, seed] of PUDDLES) {
-    const y = Math.abs(x) < YARD.x && Math.abs(z) < YARD.z ? 0.004 : -0.006;
-    const pos = [x, y, z];
-    const idx = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU;
-      const r = 0.82 + 0.16 * Math.sin(a * 2 + seed) + 0.1 * Math.sin(a * 3 + seed * 2.3) + 0.06 * Math.sin(a * 5 + seed * 4.1);
-      pos.push(x + Math.cos(a) * rx * r, y, z + Math.sin(a) * rz * r);
-      idx.push(0, 1 + ((i + 1) % n), 1 + i);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    b.add(g, '#454840', { mat: 'water', wet: 1 });
-  }
-  const mesh = kit.mesh(b, { cast: false, fixed: true });
-  mesh.name = 'puddles';
-  return mesh;
 }

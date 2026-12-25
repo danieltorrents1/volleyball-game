@@ -60,7 +60,7 @@ export class Marks {
 
   // A physical material that works out thickness, wetness and colour from the sheet and the age of the mark.
   #material() {
-    const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0.55, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const m = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     m.defines = { ...m.defines, USE_UV: '' };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms, { marks: { value: texture() } });
@@ -343,11 +343,9 @@ if (vLife.w > 0.5) {
   if (long_ > 0.0) normal = bent / long_;
 }`;
 
-// What a wet surface mirrors when the scene has no picture of its surroundings.
+// What a wet surface shows of the sky.
 const SHINE = `
-#ifndef USE_ENVMAP
 if (vLife.w > 0.5) {
   float graze = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0);
   outgoingLight += sky * (0.02 + 0.5 * graze) * wet * bank * thickness * thickness;
-}
-#endif`;
+}`;

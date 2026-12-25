@@ -5,6 +5,7 @@ import { ACTIONS, allowed, keys } from './keys.js';
 const ON_OFF = [[true, 'On'], [false, 'Off']];
 const QUALITY = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
 const GORE = [['real', 'Real'], ['mild', 'Mild'], ['off', 'Off']];
+const LINE = [['off', 'Off'], ['near', 'Near'], ['far', 'Far']];
 const SIZES = [[0.85, 'Small'], [1, 'Normal'], [1.15, 'Big'], [1.3, 'Huge']];
 const LEVEL = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 
@@ -28,10 +29,10 @@ function slider(ui, key, name, { min = 0, max = 100, step = 5, say = (v) => Stri
 
 const nearest = (list, v) => list.reduce((a, b) => (Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a))[0];
 
-function pick(ui, key, name, choices, { note, then } = {}) {
+function pick(ui, key, name, choices, { note, then, value = ui.options[key] } = {}) {
   const small = note !== undefined && el('small', null, note);
   const row = el('div.setting', null, el('span', null, name, small), choice({
-    label: name, choices, value: typeof choices[0][0] === 'number' ? nearest(choices, ui.options[key]) : ui.options[key],
+    label: name, choices, value: typeof choices[0][0] === 'number' ? nearest(choices, value) : value,
     onpick: (v) => { ui.changeOptions({ [key]: v }); ui.sound('ui.toggle'); then?.(v, small); },
   }).node);
   return row;
@@ -64,10 +65,20 @@ function picture(ui) {
 
 const sound = (ui) => [slider(ui, 'master', 'Volume'), slider(ui, 'sfx', 'Fight sounds'), slider(ui, 'music', 'Music'), slider(ui, 'voice', 'Announcer')];
 
+/** The delay of Roblox, to try it. What the address of the page says comes first, until something is chosen here. */
+function line(ui) {
+  const said = ui.actions.line();
+  const word = 'There the server is a way off: 60 ms near, 150 ms far.';
+  return pick(ui, 'line', 'Try it with the delay of Roblox', LINE, {
+    note: said ? `The address of this page asks for ${said.ms} ms.` : word, value: said ? null : ui.options.line, then: (_, small) => setText(small, word),
+  });
+}
+
 const game = (ui) => [
   pick(ui, 'gore', 'Blood', GORE, { note: 'Off still tells you who hit whom.' }),
   pick(ui, 'xray', 'X-ray', ON_OFF, { note: 'A short look at what a bad blow has broken.' }),
   pick(ui, 'help', 'Hints', ON_OFF, { note: 'What a key does right now, and where a blow comes from.' }),
+  line(ui),
 ];
 
 const thumbs = (ui) => [

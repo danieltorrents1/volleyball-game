@@ -1,19 +1,18 @@
 // How much picture a machine gets. `auto` finds out what the graphics card can do before anything is built, and after
 // that only the sharpness of the picture moves, quickly for three seconds, then hardly at all.
 //
-//   plain    light without gloss and reflections (Lambert), one texture fetch instead of two, no relief
+//   plain    light without gloss (Lambert), no relief
 //   dpr      at most so many drawn pixels per page pixel          shadow   size of the shadow map, 0 = soft blobs
-//   wide     a second, very wide look at the texture against repetition; without it a wave does
 //   detail   pixels of the surface textures                       post     after effects: { ao: samples, bloom }
 import * as THREE from '../../vendor/three.module.min.js';
 import { MAKE } from '../surfaces/recipes.js';
 import { LAYER } from '../surfaces/table.js';
 
 export const LEVELS = {
-  low: { plain: true, dpr: 1, shadow: 0, msaa: false, detail: 256, anisotropy: 2, mirror: 0, post: null },
-  medium: { plain: false, dpr: 1, shadow: 1024, msaa: true, detail: 512, anisotropy: 2, mirror: 128, post: null },
-  high: { plain: false, wide: true, dpr: 1.5, shadow: 2048, msaa: true, detail: 512, anisotropy: 8, mirror: 256, post: { ao: 8, bloom: 0.05 } },
-  ultra: { plain: false, wide: true, dpr: 2, shadow: 4096, msaa: true, detail: 512, anisotropy: 16, mirror: 256, post: { ao: 14, bloom: 0.05 } },
+  low: { plain: true, dpr: 1, shadow: 0, msaa: false, detail: 256, anisotropy: 2, post: null },
+  medium: { plain: false, dpr: 1, shadow: 1024, msaa: true, detail: 512, anisotropy: 2, post: null },
+  high: { plain: false, dpr: 1.5, shadow: 2048, msaa: true, detail: 512, anisotropy: 4, post: { ao: 8, bloom: 0.05 } },
+  ultra: { plain: false, dpr: 2, shadow: 4096, msaa: true, detail: 512, anisotropy: 8, post: { ao: 14, bloom: 0.05 } },
 };
 
 // Milliseconds the card may take for the test below. An integrated chip of the last years needs about 10, a gaming card 1 or 2,

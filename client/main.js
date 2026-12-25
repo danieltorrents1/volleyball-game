@@ -1,5 +1,5 @@
-// The game in the browser: opens the right door (server, room code, practice), and once a frame carries the player's
-// wishes to the room and the room's picture to the screen.
+// The game in the browser: puts up a room in this very page, and once a frame carries the player's wishes to the room and
+// the room's picture to the screen.
 import { PHASE } from '../shared/constants.js';
 import { personOf } from '../shared/cast.js';
 import { Drill, WORDS } from '../shared/drill.js';
@@ -15,7 +15,7 @@ import { Marks } from './input/mark.js';
 import { Lock } from './lock.js';
 import { Life } from './life.js';
 import { armourShot } from './life-shots.js';
-import { hostLine, localLine, peerLine, socketLine } from './net/lines.js';
+import { LINES, readLine } from './net/line.js';
 import { Session } from './net/session.js';
 import { News } from './news.js';
 import { Overlay } from './overlay.js';
@@ -38,24 +38,12 @@ const RESULTS_AFTER = 2.4; // seconds the winner is admired before the table com
 const HUD_EVERY = 90; // ms
 const TURN = Math.tan((21 * Math.PI) / 180); // half the height of the picture of the menus, a metre away
 
-/** Remembers for this visit who we are, so that a reload brings us back to our place. */
-function token() {
-  const fresh = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  try {
-    const kept = sessionStorage.getItem('london-simulator.token') || fresh();
-    sessionStorage.setItem('london-simulator.token', kept);
-    return kept;
-  } catch {
-    return fresh();
-  }
-}
-
 class Game {
   constructor() {
     this.size = { w: innerWidth, h: innerHeight };
     this.turned = false;
     this.session = null;
-    this.room = null; // the room in this very page, if there is one
+    this.room = null; // the room we are in
     this.home = { x: 0, y: 0, w: innerWidth, h: innerHeight }; // what the menu leaves free
     this.busy = false;
     this.hudAt = 0;
@@ -68,6 +56,7 @@ class Game {
     this.sound = new Sound(options);
     this.governor = new Governor({ options, touch, fixed: params.get('quality'), apply: () => this.#sharpen() });
     this.quality = this.governor.level;
+    this.line = readLine(params.get('line')); // the delay of Roblox, to try it; what the address says comes before the options
     this.ui.picks = { started: options.quality, now: this.governor.auto };
     this.stage = new Stage($('game'), { quality: this.quality, gore: options.gore });
     this.stage.setXray(options.xray);
@@ -87,9 +76,7 @@ class Game {
     this.#listen();
   }
 
-  async start() {
-    const kind = await whichDoor();
-    this.kind = kind;
+  start() {
     this.#title();
     this.life.say = (m, more) => this.session?.say(m, more);
     this.life.changed = () => {
@@ -98,11 +85,8 @@ class Game {
     };
     this.stage.prepare(HOME);
     this.#draw(performance.now(), 0); // compiles everything while the sign is still up
-    this.ui.boot({ kind });
-    // Reloaded in the middle of a night with others: our place there is kept for a while.
-    if (kind === 'server' && this.life.before && !this.life.street) this.#actions().join(this.ui.look);
-    else this.ui.tellPrice();
-    if (kind === 'static' && location.hash.length > 1) this.ui.openCode(location.hash.slice(1));
+    this.ui.boot();
+    this.ui.tellPrice();
     this.sound.music('title');
     requestAnimationFrame((t) => this.#frame(t));
   }
@@ -117,15 +101,7 @@ class Game {
     $('touch').addEventListener('pointerdown', (e) => {
       if (this.ui.screen !== 'game' && this.scene === 'parade') this.parade.poke(...this.#place(e.clientX, e.clientY), this.camera, this.size);
     });
-    // The browser takes the lock away whenever nobody looks at the page.
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
-      this.governor.restart();
-      this.awake = null;
-      if (this.session) this.#stayAwake();
-    });
-    // An invitation opened while the page is already there only changes the end of the address.
-    addEventListener('hashchange', () => !this.session && location.hash.length > 1 && this.ui.openCode(location.hash.slice(1)));
+    document.addEventListener('visibilitychange', () => document.hidden || this.governor.restart());
     for (const type of ['gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault());
   }
 
@@ -160,14 +136,6 @@ class Game {
     document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
   }
 
-  async #stayAwake() {
-    try {
-      this.awake ||= await navigator.wakeLock?.request('screen');
-    } catch {
-      // Not on this device, or not without https.
-    }
-  }
-
   // ---------------------------------------------------------------- pictures for the menus
 
   #portrait(look, px) {
@@ -186,35 +154,24 @@ class Game {
   #actions() {
     const tell = (m) => (more) => this.session?.say(m, more);
     return {
-      join: (look) => this.#enter(socketLine(new URL('ws', location.href.replace(/^http/, 'ws')).href), look),
-      host: (look) => this.#host(look),
-      joinCode: (code, look) => {
-        this.ui.toast('Looking for the host...');
-        this.#enter(peerLine(code), look);
-      },
-      practise: (look, { level, count }) => this.#practise(look, { level, count }),
+      setup: () => this.#setUp(),
       drill: () => this.#learn(),
+      street: () => this.#street(),
       lesson: () => !!this.room?.drill && !this.room.drill.over,
       skip: () => this.room?.drill?.skip(),
-      look: (patch) => {
-        this.session?.say('look', patch);
-        if (this.session) Object.assign(this.session.look, patch);
-        else this.#title();
-      },
+      look: (patch) => (this.session ? this.session.say('look', patch) : this.#title()),
       settings: tell('settings'),
       addBot: (level) => this.session?.say('bot', { level }),
       removeBot: (id) => this.session?.say('unbot', { id }),
-      kick: (id) => this.session?.say('kick', { id }),
       team: tell('team'),
       start: tell('start'),
-      // A night cannot be called off once it has begun: whoever wants to go pays for it.
-      stop: () => (this.life.out ? this.ui.openLeave() : this.session?.say('stop')),
-      street: (look) => this.#street(look),
+      stop: tell('stop'),
       dress: (life) => this.#title(life),
       expect: (map) => (this.soon = map), // built while people dress, not when they step out
       leave: (to) => this.#leave(true, to),
       options: (patch) => this.#options(patch),
       restart: () => location.reload(),
+      line: () => this.line, // what the address says about the delay, or null if the options decide
       sound: (name) => this.sound.ui(name),
       busy: (on) => (this.busy = on),
       window: (rect) => (this.home = rect),
@@ -228,64 +185,53 @@ class Game {
     if ('xray' in patch) this.stage.setXray(patch.xray);
     if (patch.quality === 'auto') forgetLevel(); // what was too much once may do now
     if ('sharp' in patch) this.#sharpen();
+    if ('line' in patch) {
+      this.line = null; // what is chosen now counts, and no longer what the address says
+      if (this.session) this.session.line.how = LINES[patch.line];
+    }
     this.controls.layout(this.size, this.edges);
   }
 
-  #enter(open, look, then = null) {
+  /**
+   * Into a room of our own. place: 'setup', 'lesson' or 'street', where the bots are those who wait there that night. The
+   * room hears at once what is said to it before the first frame, so that is the time to tell it what is wanted.
+   */
+  #enter(place) {
     this.#leave(false);
     this.#fullscreen();
-    this.#stayAwake();
+    this.room = new Room({ street: place === 'street' });
+    this.ui.place = place;
     this.session = new Session({
-      open,
-      look: { ...look },
-      life: () => this.life.bring(),
-      token: token(),
-      hooks: {
-        welcome: () => {
-          then?.(this.session);
-          then = null;
-        },
-        room: (room, newRound) => this.#news(room, newRound),
-        join: (join) => this.ui.setJoin(join),
-        state: (state) => {
-          this.ui.connection(state);
-          if (state === 'lost') this.dropped = true;
-        },
-        refused: (why) => this.#refused(why),
-        other: (msg) => msg.m === 'away' && this.ui.connection(msg.away ? 'away' : 'ok'),
-      },
+      room: this.room,
+      look: { ...this.ui.look },
+      life: this.life.life,
+      how: this.line || LINES[this.options.line],
+      hooks: { room: (news, newRound) => this.#news(news, newRound) },
     });
+    return this.session;
   }
 
-  /** This phone hosts: the room is in this page, and the others come in by a code. */
-  #host(look) {
-    this.room = new Room();
-    this.#enter(localLine(this.room), look);
-    this.host = hostLine({ room: this.room, onState: (state) => state === 'offline' && this.ui.toast('No internet. New people cannot find you just now.') });
-  }
-
-  #practise(look, { level, count }) {
-    this.room = new Room();
-    this.#enter(localLine(this.room), look, (s) => {
-      for (let i = 0; i < count; i++) s.say('bot', { level });
-      s.say('start');
-    });
+  /** Where one sets up a fight against bots: as it was left last time. */
+  #setUp() {
+    const { settings, team, bots } = this.ui.setUp;
+    const s = this.#enter('setup');
+    s.say('settings', settings);
+    for (const { level } of bots) s.say('bot', { level });
+    s.say('team', { team });
+    this.room.players.slice(1).forEach((p, i) => s.say('team', { id: p.id, team: bots[i].team }));
   }
 
   /** Learning to fight: alone with Big Kev, see shared/drill.js. */
   #learn() {
-    this.room = new Room();
-    this.#enter(localLine(this.room), this.ui.look, (s) => {
-      s.say('settings', { mode: 'last', target: 3, map: 'shop', arms: 'blades', kit: 'none' });
-      s.say('bot', { level: 0 });
-      s.say('start');
-      const { room } = this;
-      const { name, hat, skin } = personOf('Big Kev');
-      Object.assign(room.players.find((p) => p.bot !== null), { name, hat, skin });
-      room.drill = new Drill(room.match, s.id);
-      room.dirty = true;
-      this.told = '';
-    });
+    const s = this.#enter('lesson');
+    const { room } = this;
+    s.say('settings', { mode: 'last', target: 3, map: 'shop', arms: 'blades', kit: 'none' });
+    s.say('bot', { level: 0 });
+    s.say('start');
+    const { name, hat, skin } = personOf('Big Kev');
+    Object.assign(room.players.find((p) => p.bot !== null), { name, hat, skin });
+    room.drill = new Drill(room.match, s.id);
+    this.told = '';
   }
 
   // What he says goes on the sign, in the words of whatever the player holds in their hands.
@@ -299,27 +245,20 @@ class Game {
     this.ui.lesson(drill && drill.say.text.replace(/\{(\w+)\}/g, (_, k) => word(k)), drill?.say);
   }
 
-  /** One Life, alone: out onto the street, where tonight's people wait. */
-  #street(look) {
-    this.room = new Room({ street: true });
-    this.#enter(localLine(this.room), look, (s) => {
-      s.say('settings', { mode: 'life' });
-      s.say('start');
-    });
+  /** One Life: out onto the street, where tonight's people wait. */
+  #street() {
+    const s = this.#enter('street');
+    s.say('settings', { mode: 'life' });
+    s.say('start');
   }
 
   /** home: back to our own front door, to the screen `to`. Otherwise straight on to somewhere else. */
   #leave(home = true, to = 'title') {
-    const cost = home && this.life.walkOut(true);
+    const cost = home && this.life.walkOut();
     this.session?.leave();
-    this.session = null;
-    if (home) {
-      this.host?.close();
-      this.host = this.room = null;
-    }
-    this.ui.connection('ok');
+    this.session = this.room = null;
     if (!home) return;
-    this.ui.setJoin(null);
+    this.ui.place = null;
     this.ui.setRoom(null, -1);
     this.ui.show(to);
     this.#title();
@@ -328,32 +267,23 @@ class Game {
     if (cost) this.ui.tellPrice();
   }
 
-  #refused(why) {
-    this.#leave();
-    this.ui.toast({ old: 'This page is out of date. Reload it.', full: 'It is rammed in there. No room for one more.', kicked: 'You have been kicked out.', moved: 'You are playing in another window.', closed: 'The host has closed the game.', code: 'No game with that code.', offline: 'No internet. It is needed for a moment, to find the host.', away: 'The host does not answer. Is their screen on?', apart: 'This Wi-Fi keeps phones apart. Try a hotspot.' }[why] || 'They would not let you in.');
-  }
-
   // ---------------------------------------------------------------- the room has news
 
   #news(room, newRound) {
     const { ui } = this;
-    this.life.room(room, this.session.id, !!this.room?.street);
+    this.life.room(room, this.session.id);
     ui.setRoom(room, this.session.id);
     if (room.phase === PHASE.LOBBY) {
-      const dressing = ui.screen === 'ready' && this.waiting; // in the wardrobe, and may stay there
-      this.waiting = true;
-      if (ui.screen !== 'lobby' && !dressing) {
-        ui.show('lobby');
+      if (ui.screen !== 'setup') {
+        ui.show('setup');
         this.news.reset();
         this.sound.music('title');
         this.#layout();
       }
       this.parade.show(room.players);
       this.soon = room.next;
-      ui.tellPrice();
       return;
     }
-    this.waiting = false;
     if (newRound) {
       this.ready = null;
       this.camera.cut();
@@ -364,7 +294,6 @@ class Game {
       this.governor.restart();
     }
     this.soon = room.phase === PHASE.ROUND_OVER || room.phase === PHASE.COUNTDOWN ? room.next : null;
-    if (room.phase === PHASE.MATCH_OVER && ui.screen === 'title') ui.show('lobby'); // came in when it was all over
     if (room.phase !== PHASE.MATCH_OVER && ui.screen !== 'game') {
       ui.show('game');
       this.harm.clear();
@@ -374,12 +303,10 @@ class Game {
       this.controls.reset();
       this.sound.music('fight');
     }
-    ui.tellPrice();
   }
 
-  /** life: something else than what they own, to try it on. */
+  /** Alone in front of our own door. life: something else than what they own, to try it on. */
   #title(life = this.life.life) {
-    if (this.session) return this.parade.show(this.session.room.players.map((p) => (p.id === this.session.id ? { ...p, life } : p)));
     this.parade.show([{ ...this.ui.look, id: 1, team: -1, name: '', life }], this.#menuCamera().stand);
   }
 
@@ -404,12 +331,7 @@ class Game {
     const { ui, session, stage } = this;
     const fighting = session?.room && session.room.phase !== PHASE.LOBBY;
     this.scene = fighting ? 'fight' : 'parade';
-    if (this.room && fighting && !(this.busy && this.room.playerCount === 1)) this.room.tick(now);
-    else if (this.room) {
-      this.room.now = null; // the menu is open: time stands still
-      if (session?.room?.phase === PHASE.LOBBY || !session?.room) this.room.tick(now);
-      else if (session) session.timeline.offset = null;
-    }
+    if (!fighting || !this.busy) session?.play(dt * 1000); // with the menu open the fight stands still
     if (fighting) this.#fight(now, dt);
     else this.#idle(now, dt);
     if (this.soon && !stage.has(this.soon) && this.#quiet()) {
@@ -457,7 +379,7 @@ class Game {
   #fight(now, dt) {
     const { camera, controls, size, session, stage, ui } = this;
     const { timeline, room } = session;
-    const view = (this.shown = timeline.frame(now, dt));
+    const view = (this.shown = timeline.frame(session.now, dt));
     if (this.ready !== view.map) this.#curtain(view);
     const me = view.fighters.find((f) => f.id === view.me) || null;
     const playing = ui.screen === 'game';
@@ -473,7 +395,7 @@ class Game {
 
     const bird = view.birds.find((b) => b.pid === session.id) || null;
     camera.fight(view, { me, target, bird, winner: room.winner?.id, size, dt });
-    if (ui.screen === 'results' || ui.screen === 'morning' || ui.screen === 'ready') camera.frame(this.home, size);
+    if (ui.screen === 'results' || ui.screen === 'morning') camera.frame(this.home, size);
     this.life.watch(me);
     this.#happen(timeline.news, view);
     this.news.frame(view, room, session.id);
@@ -485,13 +407,13 @@ class Game {
     }
     stage.draw(view, camera);
     if (playing) {
-      this.#teach(this.room?.drill);
+      this.#teach(this.room.drill);
       const near = alive && target && Math.hypot(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
       const w = WEAPON_LIST[me?.w || 0];
       const inReach = near !== null && near !== false && near <= (w.kind === 'gun' ? 12 : w.reach[1]);
       const grab = grabDoes(alive, view);
       controls.aim(mark?.heart ? 'heart' : inReach ? 'near' : 'far');
-      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, wanted: this.room?.drill?.button, help: this.options.help, now, dt, grab, inReach });
+      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, wanted: this.room.drill?.button, help: this.options.help, now, dt, grab, inReach });
       if (now - this.hudAt > HUD_EVERY) {
         this.hudAt = now;
         this.#hud(view, me, target, room, grab);
@@ -549,19 +471,6 @@ class Game {
     this.stage.scale = this.governor.share;
     this.stage.resize(this.size.w, this.size.h);
   }
-}
-
-/** Was this page sent by a game server, by a website, or is it only a demo? */
-async function whichDoor() {
-  const said = document.querySelector('meta[name="london-door"]')?.content || params.get('door');
-  if (said) return said;
-  try {
-    const answer = await fetch(new URL('api/info', location.href), { signal: AbortSignal.timeout?.(2500) });
-    if ((await answer.json()).app === 'london-simulator') return 'server';
-  } catch {
-    // No game server here.
-  }
-  return 'static';
 }
 
 const fonts = ['600 20px Cabin', '700 20px Cabin', "600 20px 'Archivo Narrow'", "700 20px 'Archivo Narrow'"];

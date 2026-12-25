@@ -2,18 +2,20 @@
 <meta charset="utf-8">
 <title>People bench</title>
 <link rel="stylesheet" href="../client/fonts/fonts.css">
-<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}canvas{width:100vw;height:100vh;display:block}#row{position:fixed;inset:0;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;background:linear-gradient(90deg,#2b3a67,#e8dcc0)}</style>
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}#c{width:100vw;height:100vh;display:block}#row{position:fixed;inset:0;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;background:linear-gradient(90deg,#2b3a67,#e8dcc0)}</style>
 <canvas id="c"></canvas>
 <script type="module">
 // The people on parade, drawn as the game draws them. Everything is set in the address:
 //   ?who=all | turban,nan | nan*8     looks by name, *8 = eight times over      &per=9  how many stand in a row   &gap=metres
 // One value for all of them, or one for each (they go round):
 //   &pose=ready,run  &w=sword,axe  &color=0..9  &skin=0..5  &turn=degrees  &mood=calm,fierce,guard,wince,stun,tired,down,dead,protect
+//   &wear=pufferUp:black trackies:grey bubbles:white,tech:grey techs:grey     other clothes than those of their look: see outfitFrom in shared/wear.js
 //   &off=armR head,shinL     what has come off, several with a space in between
 //   &kit=2-3-2-3,0-2-0-0     armour: head, body, arms, legs        &worn=1  battered
 //   &hurt= &wounds= &mended= &gush= &hyped=     numbers as in shared/injury.js
 //   &cam=x,y,z,x,y,z,fov     &quality=  &gore=  &map=studio  &level=0..2  how far away they are drawn as     &live=1  it moves
 // Instead of people: ?show=birds | portraits (&px=192) | cost (what drawing them costs, in the console)
+//                    ?show=atlas  the pictures they are painted with
 //                    ?show=loose  armour that has just been knocked off, &age=seconds
 //   every mood of one       ?who=nan*8&mood=calm,fierce,guard,wince,stun,tired,down,dead&cam=0,1.75,5.2,0,1.7,0,22&gap=.5
 //   everything that can go  ?who=trim*9&off=head,armR,foreR,armL,foreL,thighR,shinR,thighL,shinL
@@ -21,6 +23,7 @@
 import { PersonView, loadLook, portrait } from '../client/render/people.js';
 import { Stage } from '../client/render/stage.js';
 import { COLORS, HATS, SKINS } from '../shared/constants.js';
+import { outfitFrom, packOutfit } from '../shared/wear.js';
 import { mockView } from './mock.js';
 
 const q = new URLSearchParams(location.search);
@@ -42,7 +45,8 @@ const people = show === 'birds' || show === 'portraits' ? [] : looks.map((hat, i
 }]);
 
 const stage = new Stage(document.getElementById('c'), { quality: q.get('quality') || 'high', gore: q.get('gore') || 'real', dpr: devicePixelRatio });
-await Promise.allSettled(looks.map((h) => loadLook(h, stage.quality === 'low')));
+const wear = looks.map((_, i) => (one('wear', i) ? packOutfit(outfitFrom(one('wear', i))) : null));
+for (const r of await Promise.allSettled(looks.map((hat, i) => loadLook({ hat, wear: wear[i], kit: people[i]?.[1].kit }, stage.quality === 'low')))) if (r.reason) console.error(r.reason.message);
 await document.fonts.load('700 20px "Archivo Narrow"');
 const view = Object.assign(mockView({ map: 'shop', t: 5, fighters: people }), { map: q.get('map') || 'studio', pads: [], doners: [] });
 const far = Math.max(3.6, ((per + 0.5) * gap) / (0.61 * (innerWidth / innerHeight))); // so that a row just fits in
@@ -50,6 +54,7 @@ const [x, y, z, lx, ly, lz, fov] = (q.get('cam') || (show === 'birds' ? '0,.75,3
 const cam = { p: [x, y, z], look: [lx, ly, lz], fov };
 if (show === 'birds') view.birds = looks.map((hat, i) => ({ pid: i, color: i % COLORS.length, hat, yaw: ((i % 9) - 4) * -0.12, air: i > 8, p: [((i % 9) - 4) * 0.42, i > 8 ? 0.72 : 0, i > 8 ? -0.4 : 0], vel: [0, 0, 0] }));
 view.fighters.forEach((f, i) => {
+  f.wear = wear[i];
   const mood = one('mood', i, '');
   f.look = cam.p;
   Object.assign(f, { fierce: { charge: 1 }, guard: { guard: 1 }, stun: { stun: true }, tired: { stamina: 4 }, down: { down: true }, dead: { alive: false, dead: 3 }, protect: { protect: true } }[mood]);
@@ -98,9 +103,19 @@ if (show === 'portraits') {
   document.body.append(row);
 }
 if (show === 'cost') window.info = cost();
+if (show === 'atlas') {
+  const row = Object.assign(document.createElement('div'), { id: 'row' });
+  stage.renderer.domElement.style.display = 'none';
+  for (const v of stage.views.values()) row.append(v.look.color.image, ...(q.has('mask') ? [v.look.mask.image] : []));
+  document.body.append(row);
+}
 
-/** Milliseconds of our own code, without the drawing: to make people and to move them for one frame. */
+/**
+ * Milliseconds of our own code, without the drawing: to make people and to move them for one frame. `sew` = to put one together out of
+ * their pieces, which happens once for all who look the same; `looks` = triangles of the three sizes, vertices, and size of the picture.
+ */
 function cost() {
+  const looks = [...stage.views.values()].map((v) => `${v.look.key}: ${v.look.ranges.map((r) => r.count / 3).join('/')} ${v.look.owner.length} v ${v.look.color.image.width}x${v.look.color.image.height}`);
   const clock = (f, n = 1) => { const t = performance.now(); for (let i = 0; i < n; i++) f(i); return +((performance.now() - t) / n).toFixed(3); };
   const views = [];
   const make = clock((i) => views.push(new PersonView(stage.kit, view.fighters[i], { quality: stage.quality, gore: stage.gore })), view.fighters.length);
@@ -110,7 +125,8 @@ function cost() {
   const update = clock(frame, 1200);
   const cut = clock(() => { view.fighters[0].off = 8; views[0].update(view.fighters[0], view); });
   views.forEach((v) => v.dispose());
-  return { people: view.fighters.length, make, first, update, cut };
+  const sew = [...stage.views.values()].map((v) => +v.look.sewn.toFixed(1));
+  return { looks, sew, people: view.fighters.length, make, first, update, cut };
 }
 
 window.view = view;
@@ -118,7 +134,7 @@ window.stage = stage;
 if (q.get('live')) {
   let last = performance.now();
   requestAnimationFrame(function frame(now) {
-    view.dt = Math.min(0.05, (now - last) / 1000);
+    view.dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // the first frame can have begun before `last`
     last = now;
     view.t += view.dt;
     view.time += view.dt;

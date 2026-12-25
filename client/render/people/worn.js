@@ -1,6 +1,6 @@
 // Armour, bandages and splints. The pieces of armour.js and bandages.js are cut on a doll whose limbs hang straight down, on
 // bones of their own (doll.js); here each of those follows the bone of the skeleton that carries it, as wide as its wearer.
-import { HATS, PARTS } from '../../../shared/constants.js';
+import { PARTS } from '../../../shared/constants.js';
 import { NO_KIT } from '../../../shared/gear.js';
 import { INJURIES, REGION_COUNT, WOUND } from '../../../shared/injury.js';
 import { SKELETON } from '../../../shared/skeleton.js';
@@ -30,9 +30,9 @@ const HANGS = (() => {
   [BONE.COLLAR, BONE.CHEST, BONE.PELVIS, 3, 5, 7, 9, 4, 6, 8, 10].forEach((host, i) => list.push([BONE.BAND + i, ...list.find((h) => h[0] === host).slice(1)]));
   return list;
 })();
-/** The mask is cut for the biggest heads: how wide it is on each, over whatever hat they wear, and the height of a brim that it goes under. */
-const MASK = { hood: 1, hijab: 1, parka: 1.13, helmet: 1.1, turban: 0.97, beanie: 0.96, nan: 0.95, gaffer: 0.93, bucket: 0.92 };
-const BRIM = { cap: 1.797, gaffer: 1.797, bucket: 1.797 };
+/** The mask is cut for the biggest heads: how wide it is over whatever is on one (`cut` in shared/wear.js), and the height of a brim that it goes under. */
+const MASK = { bally: 0.9, three: 0.9, roll: 0.96, bonnet: 1, beanie: 0.96, flatcap: 0.93, rollers: 0.95, bucket: 0.92, helmet: 1.1, pigeon: 1, turban: 0.97, patka: 0.95, hijab: 1 };
+const BRIM = { cap: 1.797, flatcap: 1.797, bucket: 1.797 };
 const LIMB_BONES = [WOUND.BONE_ARM_R, WOUND.BONE_ARM_L, WOUND.BONE_LEG_R, WOUND.BONE_LEG_L];
 /** Injuries of each region. */
 const OF_REGION = Array.from({ length: REGION_COUNT }, (_, r) => INJURIES.reduce((all, j) => (j.region === r ? all | j.bit : all), 0));
@@ -46,11 +46,10 @@ const V = [0, 0, 0];
 const ANY = [1, 1, 0];
 
 /** How wide the pieces are on somebody: [sideways, front to back, metres further forward (a belly)] for each bone of the doll. */
-function sizes(fit, look) {
+function sizes({ fit, cut, hood }) {
   const out = Array.from({ length: BONES }, () => ANY);
   for (const [bone, , , place] of HANGS) {
-    if (place === 'head') out[bone] = [MASK[look] ?? 0.88, MASK[look] ?? 0.88, 0];
-    else if (place) {
+    if (place === 'head') { const k = Math.max(MASK[cut] ?? 0.88, hood ? 1 : 0); out[bone] = [k, k, 0]; } else if (place) {
       const [side, front, back] = fit[place];
       out[bone] = [side, (front + back) / 2, ((front - back) / 2) * SIZES[place][5]];
     }
@@ -68,12 +67,12 @@ export function spare(kit, quality) {
 }
 
 export class Worn {
-  /** fit: how wide they are, from the file of their look. ground: the map's Ground, for what falls off. */
-  constructor(kit, wearer, fit, quality, group, sphere) {
+  /** look: what they are drawn with, see load.js. ground: the map's Ground, for what falls off. */
+  constructor(kit, wearer, look, quality, group, sphere) {
     Object.assign(this, { wearer, quality: quality === 'ultra' ? 'high' : quality, group, sphere, key: 0, suit: null, mesh: null, aid: null, aided: 0, loose: [], mats: stuff(kit) });
-    const look = HATS[wearer.hat]?.key;
-    this.sizes = sizes(fit, look);
-    this.under = [BRIM[look] || 0, 0, 0, fit.hem && fit.hem + 0.03];
+    const { fit } = look;
+    this.sizes = sizes(look);
+    this.under = [BRIM[look.cut] || 0, 0, 0, fit.hem && fit.hem + 0.03];
     // Under a gown or a long coat nobody sees a bandage on the leg, only its knot would stick out.
     this.hidden = (fit.hem && fit.hem < 0.76 ? 3 << 5 : 0) | (fit.hem && fit.hem < 0.3 ? 3 << 9 : 0);
     this.rig = new Rig(BONES);

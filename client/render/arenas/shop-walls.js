@@ -308,9 +308,6 @@ function street(f, room) {
     ground(0.36, 2.4, '#7b5535', x, -3.2, -0.045, '#c79053');
     room.halo(f, [x, 3.3, -4.5], 1.3, 'street');
   }
-  // The neon, upside down in the puddles.
-  ground(2.3, 0.5, '#4d5562', -4.3, -1.1, -0.01, '#6f7d91');
-  ground(0.9, 0.4, '#396666', 2.3, -1.1, -0.01, '#4a9887');
 }
 
 /** The delivery moped, parked where it always is: across the door of the shop next door. Nose to the right. */

@@ -1,86 +1,22 @@
-// Boards that come down over whatever is on screen: practice, code entry, pause, leaving, and the frame they all hang in.
-// The bigger ones have files of their own: settings.js, help.js, rep.js.
-import { BOT_LEVELS, MAX_PLAYERS } from '../../shared/constants.js';
-import { choice, el } from './dom.js';
+// Boards that come down over whatever is on screen: the pause, and the frame they all hang in. The others have files of
+// their own: settings.js, help.js, rep.js, life-leave.js.
+import { el } from './dom.js';
 import { glyph } from './glyphs.js';
-import { Invite } from './lobby.js';
-import { save } from './store.js';
-
-const CODE_LENGTH = 4;
-
-export function practiceSheet(ui) {
-  const p = ui.practice;
-  const counts = Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => [i + 1, String(i + 1)]);
-  const set = (key) => (v) => { p[key] = v; ui.sound('ui.toggle'); };
-  return {
-    title: 'Practise with bots',
-    body: [
-      el('h3', null, 'How hard?'),
-      choice({ label: 'How hard', choices: BOT_LEVELS.map((b, i) => [i, b.name]), value: p.level, onpick: set('level'), cls: 'four' }).node,
-      el('h3', null, 'How many?'),
-      choice({ label: 'How many', choices: counts, value: p.count, onpick: set('count'), cls: 'seven' }).node,
-    ],
-    foot: el('button.btn.main', { onclick: () => {
-      save('practice', p);
-      ui.sound('ui.join');
-      ui.closeSheet();
-      ui.actions.practise(ui.look, { level: p.level, count: p.count });
-    } }, 'Fight'),
-  };
-}
-
-export function codeSheet(ui, code = '') {
-  const go = el('button.btn.main', { disabled: true, onclick: () => send() }, 'Join');
-  const clean = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
-  const input = el('input.codefield', {
-    type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxLength: CODE_LENGTH + 2, enterKeyHint: 'go',
-    'aria-label': 'Game code', placeholder: 'KXQP', value: clean(code),
-    oninput: () => {
-      input.value = clean(input.value);
-      go.disabled = input.value.length !== CODE_LENGTH;
-    },
-    onkeydown: (e) => e.key === 'Enter' && !go.disabled && send(),
-  });
-  go.disabled = input.value.length !== CODE_LENGTH;
-  const send = () => {
-    ui.sound('ui.join');
-    ui.closeSheet();
-    ui.actions.joinCode(input.value, ui.look);
-  };
-  return { title: 'Join with a code', body: [el('p', null, 'Type the four letters. The host has them on screen.'), input], foot: go, focus: input };
-}
 
 export function pauseSheet(ui) {
   const item = (cls, text, fn) => el(`button.btn.${cls}`, { onclick: () => { ui.sound('ui.tap'); fn(); } }, text);
-  const invite = ui.join && new Invite(ui);
-  invite?.set(ui.join);
   return {
     title: 'Hold tight',
-    small: !invite,
-    wide: !!invite,
-    body: [el('div.pause', null,
-      el('div.stack', null,
-        item('main', 'Back to it', () => ui.closeSheet()),
-        item('plain', 'How to fight', () => ui.openHelp()),
-        item('plain', 'Options', () => ui.openOptions()),
-        ui.actions.lesson?.() ? item('plain', 'Skip this lesson', () => { ui.closeSheet(); ui.actions.skip(); })
-          : ui.isHost && ui.room && ui.room.settings.mode !== 'life' && item('plain', 'End the match', () => { ui.closeSheet(); ui.actions.stop(); }),
-        item('plain', 'Leave', () => ui.openLeave())),
-      invite?.node)],
+    small: true,
+    body: [el('div.stack', null,
+      item('main', 'Back to it', () => ui.closeSheet()),
+      item('plain', 'How to fight', () => ui.openHelp()),
+      item('plain', 'Options', () => ui.openOptions()),
+      ui.actions.lesson() && item('plain', 'Skip this lesson', () => { ui.closeSheet(); ui.actions.skip(); }),
+      ui.place === 'setup' && item('plain', 'Change the rules', () => { ui.closeSheet(); ui.actions.stop(); }),
+      item('plain', 'Leave', () => ui.openLeave()))],
   };
 }
-
-export const leaveSheet = (ui) => ({
-  title: 'Leaving?',
-  small: true,
-  body: [el('p', null, !ui.isHost || !ui.room?.players.some((p) => p.id !== ui.meId && (p.bot === null || p.bot === undefined))
-    ? 'Say less. Your spot goes to somebody else.'
-    : ui.join?.kind === 'code' ? 'This phone runs the game. If you go, it closes for everybody.'
-      : 'You are the host. If you go, somebody else becomes the host.')],
-  foot: el('div.row', null,
-    el('button.btn.plain', { onclick: () => ui.closeSheet() }, 'Stay'),
-    el('button.btn.main', { onclick: () => { ui.sound('ui.leave'); ui.closeSheet(true); ui.actions.leave(); } }, 'Leave')),
-});
 
 /** The frame every board hangs in. */
 export function frame(ui, { title, tabs, body, foot, wide, small, cls }) {

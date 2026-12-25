@@ -1,6 +1,5 @@
 // Getting ready for a night of One Life: one thing out of three to take, what to wear and carry out of what you own, and
-// who waits tonight. The character beside it tries on whatever is looked at. Alone it leads out onto the street; in a
-// room with others it is the wardrobe, and the host starts the night.
+// who waits tonight. The character beside it tries on whatever is looked at. From here it goes out onto the street.
 import { BOT_LEVELS, COLORS } from '../../shared/constants.js';
 import { personOf } from '../../shared/cast.js';
 import { GEAR, SLOTS, WEIGHT, weightOf } from '../../shared/gear.js';
@@ -42,18 +41,14 @@ export class Ready {
     this.foes = el('ul.foes');
     this.warn = el('p');
     this.nightBox = el('section.tonight', null, el('h2', null, 'Tonight'), this.where, this.foes, this.warn);
-    this.go = el('button.btn.main', { onclick: () => this.out() }, 'Go out');
-    this.wait = el('p.wait');
+    this.go = el('button.btn.main', { onclick: () => this.out() });
     this.node = el('section.screen.life.ready', { 'aria-label': 'Getting ready' },
       el('div.panel', null,
         el('header', null, el('button.icon', { 'aria-label': 'Back', title: 'Back', onclick: () => this.back() }, glyph('back')), el('div.head', null, this.title, this.record)),
         el('div.body', null, this.offerBox, this.next,
           el('div.halves', null, el('section.yours', null, el('h2', null, 'What you take', this.load), this.rows, this.hint, this.knownBox), this.nightBox)),
-        el('footer', null, this.go, this.wait)));
+        el('footer', null, this.go)));
   }
-
-  /** Alone, or with others in a room? */
-  get alone() { return !this.ui.room; }
 
   enter() {
     this.looked = null;
@@ -66,14 +61,12 @@ export class Ready {
   back() {
     this.ui.sound('ui.back');
     if (this.looked !== null) this.ui.actions.dress(); // back into their own things
-    this.ui.show(this.alone ? 'title' : 'lobby');
+    this.ui.show('title');
   }
 
   out() {
-    const { ui } = this;
-    ui.sound('ui.ready');
-    if (this.alone) ui.actions.street(ui.look);
-    else ui.actions.start();
+    this.ui.sound('ui.ready');
+    this.ui.actions.street();
   }
 
   look(c) {
@@ -104,7 +97,8 @@ export class Ready {
     const { ui } = this;
     const { life } = ui.life;
     this.#tonight(life);
-    this.#button(life);
+    this.go.disabled = due(life) > 0;
+    setText(this.go, due(life) > 0 ? 'Pick one of the three first' : 'Go out');
     const key = JSON.stringify(life);
     if (key === this.key) return; // a rebuilt card would lose the finger that is on it
     this.key = key;
@@ -112,18 +106,6 @@ export class Ready {
     setText(this.record, life.nights ? `${plural(life.wins, 'win')}, ${life.kills} finished, ${life.spared} spared` : 'A new life. A kitchen knife, and nothing to lose');
     this.#offer(life);
     this.#owned(life);
-  }
-
-  #button(life) {
-    const { ui } = this;
-    const host = ui.room?.players.find((p) => p.id === ui.room.hostId);
-    const start = this.alone || ui.isHost;
-    show(this.go, start);
-    show(this.wait, !start);
-    const few = !this.alone && ui.room.players.length < 2;
-    this.go.disabled = (this.alone && due(life) > 0) || few;
-    setText(this.go, this.alone && due(life) > 0 ? 'Pick one of the three first' : few ? 'Needs two to fight' : 'Go out');
-    setText(this.wait, `Waiting for ${host?.name || 'the host'} to go out`);
   }
 
   #offer(life) {
@@ -175,23 +157,20 @@ export class Ready {
     setText(this.hint, `${what.name}. ${factsOf(what).map(([name, n], i) => `${i ? name[0].toLowerCase() + name.slice(1) : name} ${n}`).join(', ')}.`);
   }
 
-  // Who waits on the street, or who else is in the room, and with what: that decides what to carry.
+  // Who waits on the street, and with what: that decides what to carry.
   #tonight(life) {
     const { ui } = this;
-    const { room } = ui;
-    const night = this.alone && streetOf(life.wins);
+    const night = streetOf(life.wins);
+    const { map } = night;
     const colors = COLORS.map((_, i) => i).filter((i) => i !== ui.look.color);
-    const foes = night
-      ? night.who.map((f, i) => {
-        const { hat = 0, skin = 0 } = personOf(f.name) || {};
-        return { name: f.name, say: BOT_LEVELS[f.level].name, color: colors[i], hat, skin, life: f.life };
-      })
-      : room.players.filter((p) => p.id !== ui.meId && p.life).map((p) => ({ ...p, say: p.bot === null ? `${plural(p.life.nights, 'night')}, ${plural(p.life.wins, 'win')}` : BOT_LEVELS[p.bot].name }));
-    const map = night ? night.map : room.next;
+    const foes = night.who.map((f, i) => {
+      const { hat = 0, skin = 0 } = personOf(f.name) || {};
+      return { name: f.name, say: BOT_LEVELS[f.level].name, color: colors[i], hat, skin, life: f.life };
+    });
     const key = JSON.stringify([map, foes.map((f) => [f.name, f.color, f.hat, f.skin, f.life])]);
     if (key === this.foesKey) return;
     this.foesKey = key;
-    if (night) ui.actions.expect(map);
+    ui.actions.expect(map);
     setText(this.where, MAPS[map]?.name || '');
     this.foes.replaceChildren(...foes.map((f) => {
       const face = el('span.portrait');
@@ -201,12 +180,9 @@ export class Ready {
       return el('li', null, face, el('div', null, el('b', null, f.name), el('small', null, f.say)),
         el('ul.carries', null, [WEAPON_LIST[f.life.weapon], ...worn].map((g) => el('li', { title: g.name }, ui.picture(g.key, PICTURE), el('span', null, g.name)))));
     }));
-    const round = night ? Math.min(Math.floor(life.wins / 10), ROUND.length - 1) : 0;
-    setText(this.warn, (!night ? '' : night.boss ? 'Nobody has got past here without a plan.' : foes.length > 1 ? 'Two of them, and not friends of each other.' : '') + ROUND[round]);
+    const round = Math.min(Math.floor(life.wins / 10), ROUND.length - 1);
+    setText(this.warn, (night.boss ? 'Nobody has got past here without a plan.' : foes.length > 1 ? 'Two of them, and not friends of each other.' : '') + ROUND[round]);
     show(this.warn, !!this.warn.textContent);
     setClass(this.foes, 'many', foes.length > 2);
   }
 }
-
-/** What the button that leads here says: is there something to choose? */
-export const readyLabel = (life) => (due(life) > 0 ? 'Get ready: pick one of three' : 'What you wear and carry');

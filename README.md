@@ -5,29 +5,21 @@ samurai sword, a fire axe, Nan's brolly. You hit what you aim at, limbs come off
 
 ![Some of the people you will meet](docs/cast.jpg)
 
-Made for a PC with mouse and keyboard; phones and gamepads can join in. Two to eight players in the same Wi-Fi or hotspot, bots included, or alone.
+It is being made for **Roblox**, where people will meet and fight each other. What you start from here is its workshop: a page in your browser for one
+person against bots, to try, see and tune everything. Made for a PC with mouse and keyboard; a gamepad or a phone will do as well.
 
 - **One Life**: go out with what you own. Lose, and the winner decides whether you keep your things or your life ends there. Then you start again.
-- **Quick fights**: last one standing, sides, rush hour and more, in six places in London.
+- **Fight against bots**: last one standing, sides, rush hour and more, in six places in London. You choose the rules, how many they are and how good.
 - **Learn to fight**: Big Kev shows you how to block, parry, dodge, box and take somebody's knife off them, in ten minutes.
 - **The streets** (being built): an open district to walk about in, with shops, work, crews, and a boarded-up house of your own.
 
-## Play
+## Start it
 
 1. Install [Node.js](https://nodejs.org) if the computer does not have it. It is free, and the only thing the game needs.
 2. Download this game (green button "Code", then "Download ZIP") and unpack it.
 3. Double-click **Play on Windows** or **Play on Mac**. On Linux, run `./play.sh`.
 
-A window with the game opens. It works without internet.
-
-**Others join** from any device in the same Wi-Fi or hotspot: they scan the QR code in the game with a phone, or type the address below it into a browser.
-
-### If somebody cannot get in
-
-- **Same network?** Mobile data off, Wi-Fi on. A VPN has to be off as well.
-- **Windows asks about the firewall** at the first start: allow it for private networks. Otherwise nobody gets through.
-- **Guest Wi-Fi** in hotels, cafes and schools keeps devices apart on purpose. Open a hotspot on a phone and put everybody in it.
-- The address starts with `http://`, not `https://`.
+A small window opens, and the game in your browser. Keep the small window open while you play. It works without internet, and nobody but this computer can see it.
 
 ## Controls
 
@@ -51,15 +43,6 @@ the weapon falls with it; to pick it up you have to bend down, with your back op
 **How to win against somebody better:** wait. A parry in the last tenth of a second beats any attack, a cut towards the side it comes from beats it too,
 and a step aside at the last moment makes your answer faster. All of it is timing, none of it is chance.
 
-## Without a computer
-
-- **An Android phone as the host:** install [Termux](https://f-droid.org/packages/com.termux/) from F-Droid, then type
-  `pkg install nodejs-lts git`, `git clone https://github.com/danieltorrents1/volleyball-game`, `cd volleyball-game && ./play.sh`.
-  This phone plays at `http://localhost:3000`, the others scan the QR code.
-- **Nothing but phones:** this needs the game on a web page with `https`. It is a folder of plain files without a build step, so any static host will do, for example
-  GitHub Pages (Settings, Pages, "Deploy from a branch", folder `/ (root)`). One phone taps **Host a game** and gets a code of four letters, the others tap **Join with
-  a code**. After that the fight goes straight from phone to phone. The host's screen has to stay on.
-
 ## For developers
 
 Start with [CLAUDE.md](CLAUDE.md) and [docs/STATUS.md](docs/STATUS.md): what the game wants to be, where everything is, what is done and what is next. In short:
@@ -68,12 +51,15 @@ Start with [CLAUDE.md](CLAUDE.md) and [docs/STATUS.md](docs/STATUS.md): what the
 |---|---|
 | `shared/` | The game itself: physics, fighters, injuries, armour, weapons, places, bots, rules, packets. No browser, no Node, no randomness |
 | `client/` | What a browser adds: controls, camera, 3D, sound, screens |
-| `server/` | A small web server with WebSockets. No dependencies |
+| `server.js` | Hands the files to the browser on this computer. No dependencies |
 | `test/`, `tools/` | Tests, benches to look at things, bots' tournaments that check the balance |
 | `tools/roblox/` | Turns `shared/` into Luau and proves that both play the same game: [docs/ROBLOX.md](docs/ROBLOX.md) |
 
-The server decides everything, 60 times a second. Players send what their hands want and draw what they are told, a few hundredths of a second in the past. One room,
-`shared/room.js`, runs in Node, in the browser of a phone that hosts, or in your own browser when you play alone.
+The rules decide everything, 60 times a second. A player sends what their hands want and is shown what has happened a few hundredths of a second ago: here by a
+room inside the page (`shared/room.js`), on Roblox by its servers. To feel how a fight is over that distance, write `?line=80,30,2` behind the address: 80 ms
+there and back, packets up to 30 ms late, 2 snapshots in a hundred lost. The options have it too, under "The fight".
+
+For a phone, or to show it to somebody, the page can lie on any website that holds plain files: `node tools/demo.mjs <empty folder>` copies what it needs.
 
 ## Small print
 

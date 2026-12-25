@@ -20,16 +20,12 @@ const GLYPHS = {
   tick: line('M5 12.5l5 5L19.5 7', 3.4),
   star: fill('M12 2.5l2.9 6.2 6.8.8-5 4.6 1.3 6.7-6-3.3-6 3.3 1.3-6.7-5-4.6 6.8-.8z'),
   kick: line('M9 4.5H5v15h4M12 12h8M16.5 8l4 4-4 4', 2.8),
-  share: `${line('M12 15V4M8 7.5L12 3.5l4 4M5.5 12v7.5h13V12', 2.8)}`,
   shield: fill('M12 2.8l8 2.7v6c0 5-3.3 8.2-8 9.9-4.7-1.7-8-4.9-8-9.9v-6z'),
   /** A round won: a traffic cone, the trophy of every night out. */
   cone: `<path d="M10 2h4l4.6 16.5H22V22H2v-3.5h3.4z" fill="var(--cone, #ff7a1a)" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M8.3 8.3h7.4l1.6 5.7H6.7z" fill="var(--band, #fff)"/>`,
 };
 
 export const glyph = (name, cls = '') => drawing(`<svg class="glyph" viewBox="0 0 24 24">${GLYPHS[name]}</svg>`, cls);
-
-/** Four bars, like a phone's signal: `n` of them are lit by the style sheet through data-n. */
-export const signal = () => drawing('<svg class="signal" viewBox="0 0 20 16"><rect x="0" y="11" width="4" height="5"/><rect x="5.3" y="8" width="4" height="8"/><rect x="10.6" y="4" width="4" height="12"/><rect x="16" y="0" width="4" height="16"/></svg>');
 
 /**
  * The logo: an enamelled street nameplate that has seen a few things. The edge is slightly bent, the enamel has

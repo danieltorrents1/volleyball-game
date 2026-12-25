@@ -1,22 +1,23 @@
 // Two that hide a head: the open helmet of the delivery rider and the rubber pigeon.
 import { Form } from './cloth.mjs';
 import { natural, step, stirred } from './face.mjs';
-import { lining, rim, sheet } from './hoods.mjs';
+import { eyes } from './eyes.mjs';
+import { drape, lining, rim, sheet } from './hoods.mjs';
 
 const TAU = Math.PI * 2;
 
 /** An open helmet with the visor pushed up, a broad stripe in the wearer's colour over the top. */
 const SHELL = new Form([[1.585, 0.176, 0.12, 0.17, 2.2], [1.63, 0.194, 0.15, 0.196, 2.2], [1.7, 0.207, 0.18, 0.214, 2.2], [1.78, 0.211, 0.206, 0.22, 2.2], [1.85, 0.203, 0.206, 0.212, 2.15], [1.91, 0.177, 0.181, 0.186, 2.1], [1.955, 0.134, 0.138, 0.142, 2.1], [1.98, 0.082, 0.085, 0.088, 2], [1.988, 0.03]], { steps: 3 });
-export function helmet(c, P, S) {
+export function helmet(c, S) {
   const at = (a, y) => SHELL.point(a, y);
   const stripes = (p) => {
     const q = natural(p);
     if (q[1] < 1.61) return 'ink';
     if (q[2] > 0 && q[1] < 1.8) return null;
     const x = Math.abs(q[0]);
-    return x < 0.036 ? 'own' : ['ink', step(0.0075, 0.0055, Math.abs(x - 0.052))];
+    return x < 0.034 ? ['ink', 0.9] : ['ink', 0.9 * step(0.0065, 0.0045, Math.abs(x - 0.05))];
   };
-  const edge = sheet(c, at, [1.585, 1.612, 1.655, 1.7, 1.832, 1.88, 1.925, 1.96, 1.98], { y: 1.655, h: 0.155, w: 1.02, n: 2.8 }, 'helmetLo', { to: 'helmet', seg: 18, steps: 8, name: 'helmet', gloss: 0.72, fine: 1, care: 1.6, paint: stripes, top: [0, 1.989, 0] });
+  const edge = sheet(c, at, [1.585, 1.612, 1.655, 1.7, 1.832, 1.88, 1.925, 1.96, 1.98], { y: 1.655, h: 0.155, w: 1.02, n: 2.8 }, 'mainMid', { to: 'main', seg: 18, steps: 8, name: 'helmet', gloss: 0.72, fine: 1, care: 1.6, paint: stripes, top: [0, 1.989, 0] });
   // Rubber along the edge: only the part above the lower rim.
   rim(c, at, edge, 0.0115, 'ink', { part: [-0.31, 0.31], n: 14, seg: 5, fine: 0.4, gloss: 0.3 });
   lining(c, S, at, edge, '#1d1a24', { part: [-0.33, 0.33], n: 12 });
@@ -36,7 +37,9 @@ export function helmet(c, P, S) {
 
 /** A rubber pigeon, pulled over the whole head. Its eyes and lids are set in by eyes.mjs, the lower half of the beak follows the jaw. */
 const BIRD = new Form([[1.47, 0.142, 0.132, 0.146, 2.1], [1.5, 0.137, 0.126, 0.14, 2.1], [1.55, 0.138, 0.134, 0.142, 2.1, 0.004], [1.61, 0.158, 0.156, 0.158, 2.1, 0.008], [1.68, 0.172, 0.16, 0.178, 2.1, 0.01], [1.75, 0.174, 0.152, 0.184, 2.1, 0.01], [1.82, 0.162, 0.149, 0.174, 2.1, 0.01], [1.875, 0.126, 0.121, 0.138, 2, 0.008], [1.908, 0.076, 0.073, 0.084, 2, 0.006], [1.92, 0.024, 0.024, 0.024, 2, 0.006]], { steps: 2 });
-export function pigeon(c, m, drape) {
+const PECK = { eye: { x: 0.053, y: 1.73, z: 0.123, r: 0.052, squash: 0.9, up: 33, low: -47, ball: 'iris', lid: 'birdLo', fold: 'bird', edge: '#3f465e' } };
+export function pigeon(c, m) {
+  eyes(c, PECK, m);
   // The sheen of the neck: three rows of feathers in plum and green, printed on the rubber.
   const n = 16;
   const row = (q, i) => { const u = (Math.atan2(q[0], q[2]) / TAU) * n + (i % 2) * 0.5; const w = (u - Math.round(u)) * 2; return 1.486 + i * 0.039 + 0.026 * w * w; };

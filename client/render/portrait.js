@@ -14,25 +14,18 @@ const studio = new WeakMap(); // renderer -> scene
 
 /** The same kinds of light as in a match, so that the graphics card can use the programs it already has, but a bright day: faces have to be known at a glance. */
 function makeStudio(kit, renderer) {
-  const { plain, mirror } = kit.level || {};
+  const { plain } = kit.level || {};
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog('#ffffff', 900, 1000);
   const sun = new THREE.DirectionalLight('#fff4e6', plain ? 2.9 : 2.5);
   sun.position.set(-0.6, 2.6, 4);
   sun.castShadow = renderer.shadowMap.enabled;
   sun.shadow.mapSize.set(16, 16);
-  scene.add(sun, new THREE.HemisphereLight('#eef3ff', '#a08c8a', plain ? 2.7 : 1.5));
+  scene.add(sun, new THREE.HemisphereLight('#eef3ff', '#a08c8a', 2.7));
   // Where a match has the flash of its guns, here a lamp behind the shoulder draws the edge of dark hair.
   const lamp = new THREE.PointLight('#dfe8ff', 7, 14, 1.6);
   lamp.position.set(-1.6, 2.5, -1.4);
   if (!plain) scene.add(lamp);
-  if (mirror) {
-    const walls = new THREE.Scene();
-    walls.background = new THREE.Color('#aab0bc');
-    const maker = new THREE.PMREMGenerator(renderer);
-    scene.environment = maker.fromScene(walls, 0, 0.1, 10, { size: mirror }).texture;
-    maker.dispose();
-  }
   return { scene, camera: new THREE.PerspectiveCamera(20, 1, 0.5, 20) };
 }
 

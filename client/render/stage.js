@@ -18,6 +18,7 @@ const LIGHT_NOT_SCREEN = `
   #endif
 `;
 const NO_SHIFT = [0, 0];
+const BOUNCED = 1.35; // walls and ground send light back: so much more comes from all sides than the sky alone gives
 const LENS = 0.85; // metres: whatever is nearer to the camera than this would only be in the way
 
 const near = (p, q, k) => Math.hypot(p[0] - q[k], p[1] - q[k + 1], p[2] - q[k + 2]) < LENS;
@@ -128,8 +129,7 @@ export class Stage {
     this.sunFrom = new THREE.Vector3(...(L.sun?.from || [5, 10, 4])).normalize();
     this.hemi.color.set(L.sky?.top || '#cfe0ff');
     this.hemi.groundColor.set(L.sky?.ground || '#40364a');
-    // `mirror` is how strongly the arena's own picture lights and is reflected; the plain light makes up for its absence.
-    this.hemi.intensity = (L.sky?.power ?? 1.6) * (this.q.plain ? 1.35 : 1);
+    this.hemi.intensity = (L.sky?.power ?? 1.6) * BOUNCED;
     this.renderer.toneMappingExposure = L.exposure ?? 1;
     this.kit.horizon.skyHigh.value.set(L.sky?.top || '#cfe0ff').multiplyScalar(0.5);
     this.kit.horizon.skyLow.value.set(L.fog?.color || '#223');
@@ -137,33 +137,8 @@ export class Stage {
     this.scene.fog.near = L.fog?.near ?? 20;
     this.scene.fog.far = L.fog?.far ?? 80;
     this.scene.background = new THREE.Color(L.background || L.fog?.color || '#223');
-    this.scene.environment = this.#mirror(a);
-    this.scene.environmentIntensity = L.mirror ?? 1;
-    const { roomLow, roomHigh, roomEye } = this.kit.room;
-    roomLow.value.fromArray(L.room?.[0] || [-20, -0.5, -20]);
-    roomHigh.value.fromArray(L.room?.[1] || [20, 12, 20]);
-    roomEye.value.fromArray(L.stand || [0, 1.7, 0]);
     this.fx.reset();
     return a;
-  }
-
-  /** What wet ground and steel see: the arena itself, photographed once in all directions from head height in its middle. */
-  #mirror(a) {
-    if (!this.q.mirror) return null;
-    if (a.mirror) return a.mirror.texture;
-    const { scene, renderer } = this;
-    const hidden = scene.children.filter((c) => c !== a.group && !c.isLight && c.visible);
-    for (const c of hidden) c.visible = false;
-    scene.environment = null;
-    const shadows = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    const maker = new THREE.PMREMGenerator(renderer);
-    const [x, y, z] = a.light.stand || [0, 1.7, 0];
-    a.mirror = maker.fromScene(scene, 0, 0.1, 200, { size: this.q.mirror, position: new THREE.Vector3(x, y, z) });
-    maker.dispose();
-    renderer.shadowMap.autoUpdate = shadows;
-    for (const c of hidden) c.visible = true;
-    return a.mirror.texture;
   }
 
   /**

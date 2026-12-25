@@ -12,6 +12,8 @@ const FOUR = [-0.375, -0.125, 0.125, 0.375];
 const REACH = 0.035; // metres within which something flat is printed on what lies below it
 const RAYS = 28;
 const FAR = 0.13; // metres that shadows in corners reach
+const WIDTHS = [32, 48, 64, 96, 128, 160, 192, 224, 256, 320, 384, 512]; // of a picture, in pixels
+const MOST = 768; // and how high it may get
 
 const srgb = (v) => { const x = Math.max(0, Math.min(1, v)); return 255 * (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055); };
 
@@ -80,34 +82,38 @@ const FAN = Array.from({ length: RAYS }, (_, i) => {
 });
 
 /**
- * pieces and flats as shape.mjs makes them; stamps: extra pictures { w, h, color, rough, skin (where, if at all) }.
- * Rewrites uv to 0..1 (v downwards) and returns { color, mask, scale, stamps: [[x, y, size]] }.
- * mask: r = the player's colour, g = skin, b = roughness.
+ * pieces and flats as shape.mjs makes them. scale: pixels to a metre of cloth; ghosts: pieces that are not in the picture but
+ * throw their shadow on what is, because they are worn together. The picture gets the shape that wastes least.
+ * Rewrites uv to 0..1 (v downwards) and returns { color, mask, w, h }.
+ * mask: r = the colour of the cloth, g = skin, b = roughness.
  */
-export function bake(pieces, flats, stamps, size) {
+export function bake(pieces, flats, scale, ghosts = []) {
   const list = pieces.flatMap(islands);
-  const extra = stamps.map((s) => ({ stamp: s, w: s.w + GAP * 2, h: s.h + GAP * 2 }));
-  const fit = (k) => {
-    for (const s of list) {
-      s.w = Math.max(3, Math.ceil((s.hi[0] - s.lo[0]) * s.scale * k)) + GAP * 2;
-      s.h = Math.max(3, Math.ceil((s.hi[1] - s.lo[1]) * s.scale * k)) + GAP * 2;
-      // Long flat fields lie on their side, so that rows fill up.
-      s.lay = s.h > s.w;
-      if (s.lay) [s.w, s.h] = [s.h, s.w];
-    }
-    return list.every((b) => b.w < size) && pack([...list, ...extra].sort((a, b) => b.h - a.h || b.w - a.w), size);
-  };
-  let [lo, hi] = [40, 2000];
-  for (let i = 0; i < 12; i++) { const mid = Math.sqrt(lo * hi); if (fit(mid)) lo = mid; else hi = mid; }
-  if (!fit(lo)) throw new Error('the atlas is too small');
+  for (const s of list) {
+    s.w = Math.max(3, Math.ceil((s.hi[0] - s.lo[0]) * s.scale * scale)) + GAP * 2;
+    s.h = Math.max(3, Math.ceil((s.hi[1] - s.lo[1]) * s.scale * scale)) + GAP * 2;
+    // Long flat fields lie on their side, so that rows fill up.
+    s.lay = s.h > s.w;
+    if (s.lay) [s.w, s.h] = [s.h, s.w];
+  }
+  list.sort((a, b) => b.h - a.h || b.w - a.w);
+  let [wide, tall] = [0, 0];
+  for (const w of WIDTHS) {
+    if (list.some((s) => s.w > w)) continue;
+    const h = Math.ceil(pack(list, w, MOST) / 8) * 8;
+    if (h && (!wide || w * h < wide * tall * 0.96)) [wide, tall] = [w, h];
+  }
+  if (!wide) throw new Error('nothing holds this picture');
+  pack(list, wide, tall);
 
-  const W = size * S;
+  const W = wide * S;
+  const H = tall * S;
   const F = 13; // per pixel: place and normal in the drawing, place and normal at rest, fade
-  const at = new Float32Array(W * W * F);
-  const uvAt = new Float32Array(W * W * 2);
-  const dim = new Float32Array(W * W);
-  const own = new Int32Array(W * W).fill(-1);
-  const field = new Int32Array(W * W).fill(-1);
+  const at = new Float32Array(W * H * F);
+  const uvAt = new Float32Array(W * H * 2);
+  const dim = new Float32Array(W * H);
+  const own = new Int32Array(W * H).fill(-1);
+  const field = new Int32Array(W * H).fill(-1);
   list.forEach((s, n) => {
     const p = s.piece;
     p.id ??= pieces.indexOf(p);
@@ -121,7 +127,7 @@ export function bake(pieces, flats, stamps, size) {
     };
     p.at ||= new Map();
     const mine = new Set(s.uv);
-    for (const q of s.uv) { const [x, y] = spot(q); p.at.set(q, [x / W, y / W]); }
+    for (const q of s.uv) { const [x, y] = spot(q); p.at.set(q, [x / W, y / H]); }
     const d = p.drawn;
     for (let i = 0; i < p.tris.length; i += 3) {
       if (!mine.has(p.uvTris[i])) continue;
@@ -161,14 +167,15 @@ export function bake(pieces, flats, stamps, size) {
 
   // ---- shadow in corners, for every fourth pixel (every second of the finished picture)
   const solid = new Rays(0.035);
-  for (const p of pieces) {
+  for (const p of [...pieces, ...ghosts]) {
     const P = p.positions;
     for (let i = 0; i < p.tris.length; i += 3) solid.add(...[0, 1, 2].map((k) => { const v = p.tris[i + k] * 3; return [P[v], P[v + 1], P[v + 2]]; }), p.drawn.o.shade ?? 1);
   }
   const Q = 4;
   const w = W / Q;
-  const dark = new Float32Array(w * w).fill(-1);
-  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+  const h = H / Q;
+  const dark = new Float32Array(w * h).fill(-1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     // Any covered pixel of the sixteen will do.
     let o = -1;
     for (const [i, j] of [[1, 1], [2, 2], [2, 1], [1, 2], [0, 0], [3, 3], [3, 0], [0, 3]]) { const q = (y * Q + j) * W + x * Q + i; if (own[q] >= 0) { o = q; break; } }
@@ -196,7 +203,7 @@ export function bake(pieces, flats, stamps, size) {
     let sum = 0;
     let many = 0;
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-      const [cx, cy] = [Math.min(w - 1, Math.max(0, x0 + i)), Math.min(w - 1, Math.max(0, y0 + j))];
+      const [cx, cy] = [Math.min(w - 1, Math.max(0, x0 + i)), Math.min(h - 1, Math.max(0, y0 + j))];
       const v = dark[cy * w + cx];
       if (v < 0) continue;
       const q = (cy * Q + 1) * W + cx * Q + 1;
@@ -233,11 +240,11 @@ export function bake(pieces, flats, stamps, size) {
     print.cast(x - nx * 0.007, y - ny * 0.007, z - nz * 0.007, nx, ny, nz, REACH + 0.007, (tag, t) => { if (t > best && tag.limb === mine && tag.nor[0] * nx + tag.nor[1] * ny + tag.nor[2] * nz > 0.35) { best = t; top = tag; } return false; });
     return top;
   };
-  const prints = new Array(W * W).fill(null);
-  if (flats.length) for (let o = 0; o < W * W; o++) if (own[o] >= 0) prints[o] = printed(o);
+  const prints = new Array(W * H).fill(null);
+  if (flats.length) for (let o = 0; o < W * H; o++) if (own[o] >= 0) prints[o] = printed(o);
 
-  const big = new Float32Array(W * W * 6); // rgb, dye, skin, roughness
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+  const big = new Float32Array(W * H * 6); // rgb, dye, skin, roughness
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = y * W + x;
     if (own[o] < 0) continue;
     const { low, high, o: how } = rows[own[o]];
@@ -256,7 +263,7 @@ export function bake(pieces, flats, stamps, size) {
       const plain = { rgb: c, dye, skin };
       const sum = [0, 0, 0, 0, 0];
       const right = x + 1 < W && field[o + 1] === field[o] ? 1 : 0;
-      const down = y + 1 < W && field[o + W] === field[o] ? W : 0;
+      const down = y + 1 < H && field[o + W] === field[o] ? W : 0;
       for (const [i, j] of SPOTS) {
         const at2 = (list, wide, k) => list[o * wide + k] + (list[(o + right) * wide + k] - list[o * wide + k]) * i + (list[(o + down) * wide + k] - list[o * wide + k]) * j;
         const seen = how.paint(i + j ? { ...p, u: at2(uvAt, 2, 0), v: at2(uvAt, 2, 1), x: at2(at, F, 0), y: at2(at, F, 1), z: at2(at, F, 2) } : p);
@@ -307,11 +314,11 @@ export function bake(pieces, flats, stamps, size) {
   }
 
   // ---- shrunk, and drawn out over the gaps
-  const out = new Float32Array(size * size * 6);
-  const full = new Uint8Array(size * size);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+  const out = new Float32Array(wide * tall * 6);
+  const full = new Uint8Array(wide * tall);
+  for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) {
     let n = 0;
-    const o = (y * size + x) * 6;
+    const o = (y * wide + x) * 6;
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
       const q = (y * S + j) * W + x * S + i;
       if (own[q] < 0) continue;
@@ -319,22 +326,22 @@ export function bake(pieces, flats, stamps, size) {
       for (let k = 0; k < 6; k++) out[o + k] += big[q * 6 + k];
     }
     if (!n) continue;
-    full[y * size + x] = 1;
+    full[y * wide + x] = 1;
     for (let k = 0; k < 6; k++) out[o + k] /= n;
   }
   for (let turn = 0; turn < 24; turn++) {
     const was = full.slice();
     let left = 0;
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const o = y * size + x;
+    for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) {
+      const o = y * wide + x;
       if (was[o]) continue;
       let n = 0;
       const sum = [0, 0, 0, 0, 0, 0];
       for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const [a, b] = [x + i, y + j];
-        if (a < 0 || b < 0 || a >= size || b >= size || !was[b * size + a]) continue;
+        if (a < 0 || b < 0 || a >= wide || b >= tall || !was[b * wide + a]) continue;
         n++;
-        for (let k = 0; k < 6; k++) sum[k] += out[(b * size + a) * 6 + k];
+        for (let k = 0; k < 6; k++) sum[k] += out[(b * wide + a) * 6 + k];
       }
       if (!n) { left++; continue; }
       for (let k = 0; k < 6; k++) out[o * 6 + k] = sum[k] / n;
@@ -342,24 +349,17 @@ export function bake(pieces, flats, stamps, size) {
     }
     if (!left) break;
   }
-  const color = blank(size, size, [60, 60, 60, 255]);
-  const mask = blank(size, size, [0, 0, 220, 255]);
-  for (let o = 0; o < size * size; o++) {
+  const color = blank(wide, tall, [60, 60, 60, 255]);
+  const mask = blank(wide, tall, [0, 0, 220, 255]);
+  for (let o = 0; o < wide * tall; o++) {
     for (let k = 0; k < 3; k++) color.data[o * 4 + k] = srgb(out[o * 6 + k]);
     for (let k = 0; k < 3; k++) mask.data[o * 4 + k] = Math.round(out[o * 6 + 3 + k] * 255);
   }
-  for (const e of extra) for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) {
-    const o = ((e.y + y) * size + e.x + x) * 4;
-    const i = (Math.min(e.stamp.h - 1, Math.max(0, y - GAP)) * e.stamp.w + Math.min(e.stamp.w - 1, Math.max(0, x - GAP))) * 4;
-    for (let k = 0; k < 3; k++) color.data[o + k] = e.stamp.color[i + k];
-    mask.data[o] = 0;
-    mask.data[o + 1] = e.stamp.skin ? e.stamp.skin[i] : 0;
-    mask.data[o + 2] = e.stamp.rough[i];
-  }
   for (const p of pieces) {
     const uv = new Float32Array(p.uv.length);
-    for (const [a, [x, y]] of p.at) { uv[a * 2] = x; uv[a * 2 + 1] = y; }
+    // Nothing of it was packed: it lies wholly inside something else.
+    for (const [a, [x, y]] of p.at || []) { uv[a * 2] = x; uv[a * 2 + 1] = y; }
     p.uv = uv;
   }
-  return { color, mask, scale: lo, stamps: extra.map((e) => [(e.x + GAP) / size, (e.y + GAP) / size, e.stamp.w / size]) };
+  return { color, mask, w: wide, h: tall };
 }

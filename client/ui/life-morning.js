@@ -52,11 +52,10 @@ export class Morning {
   constructor(ui) {
     this.ui = ui;
     this.story = el('div.story');
-    this.next = el('button.btn.main', { onclick: () => { ui.sound('ui.ready'); this.on(); } });
-    this.home = el('button.btn.plain', { onclick: () => { ui.sound('ui.back'); this.leave(); } });
-    this.wait = el('p.wait');
+    this.next = el('button.btn.main', { onclick: () => { ui.sound('ui.ready'); ui.actions.leave('ready'); } });
+    this.home = el('button.btn.plain', { onclick: () => { ui.sound('ui.back'); this.leave(); } }, 'Home');
     this.node = el('section.screen.life.morning', { 'aria-label': 'The morning after' },
-      el('div.panel', null, el('div.body', null, this.story, this.rep = el('div.repbox')), el('footer', null, this.next, this.home, this.wait)));
+      el('div.panel', null, el('div.body', null, this.story, this.rep = el('div.repbox')), el('footer', null, this.next, this.home)));
   }
 
   enter() {
@@ -66,26 +65,15 @@ export class Morning {
     if (!this.ui.touch) this.next.focus({ preventScroll: true });
   }
 
-  /** On to the next night: alone the street is left behind, with others the room stays. */
-  on() {
-    if (this.ui.life.street) this.ui.actions.leave('ready');
-    else this.ui.show('ready');
-  }
-
   leave() {
-    const { ui } = this;
-    if (ui.life.street) ui.actions.leave();
-    else if (ui.isHost) ui.actions.stop();
-    else ui.openLeave();
+    this.ui.actions.leave();
   }
 
   refresh() {
     const { ui } = this;
     const m = ui.life.morning;
     if (!m) return;
-    setText(this.next, m.over ? 'Start again' : m.street ? 'Next night' : 'Get ready');
-    setText(this.home, m.street ? 'Home' : ui.isHost ? 'Back to lobby' : 'Leave');
-    show(this.wait, false);
+    setText(this.next, m.over ? 'Start again' : 'Next night');
     show(this.rep, !m.over); // a certificate is a quiet page
     if (this.shown === m) return;
     this.shown = m;

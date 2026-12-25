@@ -1,0 +1,107 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clothes bench</title>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}#c{width:100vw;height:100vh;display:block}.n{position:fixed;transform:translate(-50%,0);font:700 13px "Archivo Narrow",sans-serif;color:#1c1b20;text-align:center;white-space:nowrap}#mirror{position:fixed;inset:0;margin:auto;background:#8f94a0;cursor:grab}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// All pieces of shared/wear.js on somebody, drawn as the game draws them. Everything is set in the address:
+//   ?wall=head | top | legs | feet | extra | all      one after another, each in its usual colour, the rest plain
+//   ?outfit=pufferUp:black trackies:grey bubbles:white | tech:grey techs:grey     any mix, see outfitFrom in shared/wear.js; `fits` = the ready ones
+//   &hat=0..17,.. whose face   &skin=  &color=  &kit=2-3-2-3   one value for all of them or one for each, they go round
+//   &turn=degrees   &pose=stand | walk | guard | bend | sit   &t=seconds into the walk   &off=numbers as in the view: what has come off
+//   &per=9 in a row   &gap=metres   &cam=x,y,z,x,y,z,fov   &names=0   &back=1  everybody once more, from behind   &live=1  they move and turn
+//   ?mirror=1&outfit=...   what the shop shows: drag to turn, the wheel goes nearer
+import { atEase, Mirror } from '../client/render/people/mirror.js';
+import { loadLook } from '../client/render/people.js';
+import { Stage } from '../client/render/stage.js';
+import { THREE } from '../client/render/kit.js';
+import { FITS, PIECES, SLOTS, outfitFrom, outfitOf, packOutfit } from '../shared/wear.js';
+import { mockView } from './mock.js';
+
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? +q.get(k) : d);
+const one = (k, i, d) => { const all = q.get(k)?.split(','); return all ? all[i % all.length] : d; };
+const PLAIN = { head: '', top: 'legs feet', legs: 'top feet', feet: 'legs top', extra: '' };
+
+/** [{ name, wear }] */
+function list() {
+  if (q.get('outfit') === 'fits') return FITS.map((f) => ({ name: f.name || f.key, wear: packOutfit(outfitFrom(f.wear || f.words || '')) }));
+  if (q.has('outfit')) return q.get('outfit').split('|').map((w) => ({ name: q.has('names') ? w.trim() : '', wear: packOutfit(outfitFrom(w.trim())) }));
+  if (q.has('looks')) return Array.from({ length: 18 }, (_, hat) => ({ name: '', hat, wear: packOutfit(outfitOf(hat)) }));
+  const wall = q.get('wall') || 'all';
+  return PIECES.filter((p) => (wall === 'all' || SLOTS[p.slot] === wall) && !['bare', 'nothing'].includes(p.key)).map((p) => {
+    const fill = { head: 'hoodie:grey joggers:black flats:white', top: 'joggers:black flats:white', legs: 'hoodie:grey flats:white', feet: 'hoodie:grey leggings:black', extra: 'hoodie:navy joggers:black flats:white' }[SLOTS[p.slot]];
+    const half = p.needs >= 0 ? ` ${PIECES[p.needs].key}:${['main', 'black'][0]}` : '';
+    return { name: p.name, wear: packOutfit(outfitFrom(`${fill} ${p.key}${half}`)) };
+  });
+}
+
+const all = list().flatMap((x) => (q.get('back') === '1' ? [x, { ...x, name: '', behind: true }] : [x]));
+const per = Math.min(all.length, num('per', all.length > 9 ? 9 : all.length));
+const gap = num('gap', 1);
+const rows = Math.ceil(all.length / per);
+const stage = new Stage(document.getElementById('c'), { quality: q.get('quality') || 'high', gore: q.get('gore') || 'real', dpr: devicePixelRatio });
+const people = all.map((x, i) => {
+  const place = Math.floor(i / per);
+  const who = { id: i, hat: x.hat ?? +one('hat', i, i % 18), skin: +one('skin', i, i % 6), color: +one('color', i, i % 10), wear: x.wear, kit: one('kit', i, '0-0-0-0').split('-').map(Number), off: +one('off', i, 0) };
+  return { who, at: { p: [((i % per) - (per - 1) / 2) * gap, (rows - 1 - place) * num('step', 2.35), place * num('deep', 0.02)], yaw: ((+one('turn', i, 18) + (x.behind ? 180 : 0)) * Math.PI) / 180, pose: one('pose', i, 'stand'), t: num('t', 1) }, name: x.name };
+});
+for (const r of await Promise.allSettled(people.map(({ who }) => loadLook(who, stage.quality === 'low')))) if (r.reason) console.error(r.reason.message);
+await document.fonts.load('700 20px "Archivo Narrow"');
+const view = Object.assign(mockView({ map: 'shop', t: 5, fighters: [] }), { map: q.get('map') || 'studio', pads: [], doners: [] });
+view.fighters = people.map(({ who, at }) => atEase(who, at));
+const tall = rows * num('step', 2.35);
+const fov = 24;
+const away = Math.max((tall / 2 / Math.tan((fov * Math.PI) / 360)) * 1.02, ((per + 0.2) * gap) / 2 / Math.tan((fov * Math.PI) / 360) / (innerWidth / innerHeight));
+const [x, y, z, lx, ly, lz, f] = (q.get('cam') || `0,${tall / 2 - 0.05},${away},0,${tall / 2 - 0.1},0,${fov}`).split(',').map(Number);
+const cam = { p: [x, y, z], look: [lx, ly, lz], fov: f };
+const resize = () => stage.resize(innerWidth, innerHeight);
+addEventListener('resize', resize);
+resize();
+stage.setMap(view.map);
+stage.draw(view, cam);
+for (let i = 0; i < 10; i++) { view.time += 1 / 60; view.fighters.forEach((g) => stage.views.get(g.id).update(g, view)); }
+const { info } = stage.renderer;
+info.autoReset = false;
+info.reset();
+stage.draw(view, cam);
+window.info = { calls: info.render.calls, triangles: info.render.triangles };
+info.autoReset = true;
+if (q.get('names') !== '0') for (const { name, at } of people) {
+  if (!name) continue;
+  const v = new THREE.Vector3(at.p[0], at.p[1] - 0.03, at.p[2]).project(stage.camera);
+  const n = Object.assign(document.createElement('div'), { className: 'n', textContent: name });
+  n.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`;
+  n.style.top = `${(0.5 - v.y * 0.5) * innerHeight}px`;
+  document.body.append(n);
+}
+if (q.has('mirror')) {
+  const mirror = new Mirror(stage, document.createElement('canvas'), { width: num('w', 450), height: num('h', 800) });
+  mirror.canvas.id = 'mirror';
+  document.body.append(mirror.canvas);
+  mirror.show(people[0].who);
+  mirror.pose = people[0].at.pose;
+  mirror.turn(people[0].at.yaw);
+  mirror.near = num('near', 0);
+  mirror.canvas.onpointermove = (e) => { if (e.buttons) mirror.turn(mirror.yaw + e.movementX * 0.01); };
+  mirror.canvas.onwheel = (e) => { mirror.near = Math.max(0, Math.min(1, mirror.near - e.deltaY / 600)); };
+  const t = performance.now();
+  for (let i = 0; i < 4; i++) mirror.draw();
+  window.info = { mirror: Math.round((performance.now() - t) / 4) };
+  window.mirror = mirror;
+  if (q.get('live')) (function frame() { mirror.draw(); requestAnimationFrame(frame); })();
+} else if (q.get('live')) {
+  let last = performance.now();
+  requestAnimationFrame(function frame(now) {
+    view.dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // the first frame can have begun before `last`
+    last = now;
+    view.time += view.dt;
+    view.fighters = people.map(({ who, at }) => atEase(who, { ...at, yaw: at.yaw + view.time * 0.6, t: view.time }));
+    stage.draw(view, cam);
+    requestAnimationFrame(frame);
+  });
+}
+window.stage = stage;
+window.ready = true;
+</script>

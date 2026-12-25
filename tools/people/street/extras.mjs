@@ -7,11 +7,11 @@ const TAU = Math.PI * 2;
 const PI = Math.PI;
 
 /** A T-shirt in the opening of a jacket, with a round neck. y0: where the zip ends, half: half its width at the top. */
-export function tee(c, F, { y0, half, color = 'white', low = 'cream' }) {
+export function tee(c, F, { y0, half, color = 'white', low = 'cream', thick = 0 }) {
   const at = (t) => y0 + (1.455 - y0) * t;
   c.on('trunk', () => {
-    c.patch(F, [[-0.004, y0, 0.004, y0], ...[[0.35, 0.5], [0.7, 0.85], [1, 1]].map(([t, k]) => [-half * k, at(t), half * k, at(t)])], color, { lift: 0.0075, across: 4 });
-    c.patch(F, [[-0.03, 1.415, 0.03, 1.415], [-0.05, 1.43, 0.05, 1.43], [-0.062, 1.455, 0.062, 1.455], [-0.064, 1.474, 0.064, 1.474]], 'skinLo', { lift: 0.0095, across: 4 });
+    c.patch(F, [[-0.004, y0, 0.004, y0], ...[[0.35, 0.5], [0.7, 0.85], [1, 1]].map(([t, k]) => [-half * k, at(t), half * k, at(t)])], color, { lift: 0.0075, across: 4, thick, care: 2, name: 'tee' });
+    c.patch(F, [[-0.03, 1.415, 0.03, 1.415], [-0.05, 1.43, 0.05, 1.43], [-0.062, 1.455, 0.062, 1.455], [-0.064, 1.474, 0.064, 1.474]], 'skinLo', { lift: 0.0095, across: 4, thick, care: 2, name: 'throat' });
     c.sweep(Array.from({ length: 9 }, (_, i) => { const u = i / 4 - 1; const x = u * 0.066; const y = 1.412 + 0.05 * Math.abs(u) ** 2.4; return [...F.point(F.angle(x, y), y, 0.0065), 0.0075, 0.005]; }), low, { seg: 4, until: 0, name: 'neckline', fine: 0.6 });
   });
 }

@@ -4,7 +4,7 @@ import { ARCHES } from '../../../shared/town.js';
 import { shade } from '../kit.js';
 import { car } from './town-high-motors.js';
 import { recess } from './town-high-house.js';
-import { bead } from './town-high-shapes.js';
+import { bead, lampshade } from './town-high-shapes.js';
 import { BACK, FRONT, LOW, SPRING, curve, sheet } from './town-rail-shape.js';
 
 const HALF_PI = Math.PI / 2;
@@ -32,7 +32,7 @@ function sign(f, name, x, y, town, { w, h, tone = '#17181c' }) {
   for (const k of w > 3 ? [-0.28, 0.28] : [0]) {
     const q = x + k * w;
     f.pipe([[q, y + h / 2 + 0.06, FRONT + 0.05], [q, y + h / 2 + 0.34, FRONT + 0.26], [q, y + h / 2 + 0.24, FRONT + 0.6]], 0.022, IRON, { seg: 5, sides: 4 });
-    f.cyl(0.04, 0.14, 0.13, IRON, { p: [q, y + h / 2 + 0.17, FRONT + 0.63], r: [-0.4, 0, 0], seg: 7, open: true });
+    lampshade(f, 0.04, 0.14, 0.13, IRON, { p: [q, y + h / 2 + 0.17, FRONT + 0.63], r: [-0.4, 0, 0] });
     bead(f, 0.065, '#fff0cc', { p: [q, y + h / 2 + 0.12, FRONT + 0.63], glow: 1.6 });
     town.halo([q, y + h / 2 + 0.1, FRONT + 0.68], 0.5, 'door');
   }
@@ -261,7 +261,7 @@ function garage(f, a, town, detail) {
   });
   for (const [x, z, y] of [[-22.7, -32.2, 2.72], [-20.4, -34.6, 2.62]]) {
     f.cyl(0.008, 0.008, LOW - 0.2 - y, '#17181a', { p: [x, (y + LOW - 0.2) / 2, z], seg: 3 });
-    f.cyl(0.06, 0.26, 0.2, '#2f5d46', { p: [x, y, z], seg: 10, open: true, mat: 'paint', glow: 0.1 });
+    lampshade(f, 0.06, 0.26, 0.2, '#2f5d46', { p: [x, y, z], mat: 'paint', glow: 0.1 });
     bead(f, 0.1, '#ffe2a4', { p: [x, y - 0.06, z], fine: 1, glow: 1.7 });
     town.halo([x, y - 0.08, z], 1, 'door');
   }

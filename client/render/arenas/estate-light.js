@@ -4,7 +4,7 @@ import { THREE } from '../kit.js';
 
 export const YARD = { x: 9, z: 6.5, fence: 4.3 };
 
-/** The lamp heads that lean over the fence: [x, z]. The puddles mirror them too. */
+/** The lamp heads that lean over the fence: [x, z]. */
 export const LAMPS = [[-5.6, -7.3], [5.6, -7.3], [-5.6, 7.3], [5.6, 7.3]];
 export const LAMP_Y = 5.5;
 

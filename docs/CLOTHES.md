@@ -16,7 +16,7 @@ the word: it is **the noughties**, or the name of the shop, **2004 Called**. The
 
 ## On road today: how it is worn
 - **One colour from head to foot**, black or grey first: stains do not show [14]. Colour comes as one thing only: a whole outfit in it, or laces that match the top [15, 16].
-- **Clean is the point.** Trainers "better not be scuffed" [7], and worn-out ones are laughed at [15]. The higher up somebody is, the plainer and the better cut the coat: no label where there may be trouble [16].
+- **Clean is the point.** Trainers "better not be scuffed" [7], and for worn-out ones one gets "cussed" [15]. The higher up somebody is, the plainer and the better cut the coat: no label where there may be trouble [16].
 - **Tracksuit**: top and bottoms of the same set, never two makes together. Zipped to the collarbone, or right up with the hood on. Narrow from the knee, cuff on the ankle, a stack of folds on the tongue of the trainer.
 - **Tech fleece** is two layers of thin jersey with foam between them [17]: no wrinkles, soft edges, a stiff hood that stands off the head, taped seams.
 - **Puffer**: short, boxy, hem on the belt. The hood that goes up is the one of the hoodie underneath, pulled out over the collar.
@@ -26,7 +26,7 @@ the word: it is **the noughties**, or the name of the shop, **2004 Called**. The
 ## The noughties: how it was worn
 - **Trackies tucked into white sports socks**, pulled half way up the shin, white trainers under them [19, 20]. **Cap** high on the head, peak bent and pointing up, "two o'clock" [20]. **Collar up** on polo and track top, white tee under it.
 - **Velour set**: short jacket, bottoms low on the hip and wide at the hem, in hot pink or purple, with little stones on it, sheepskin boots under it [21]; hair scraped back tight; hoops that touch the jaw.
-  It was "an obvious effort", on purpose: "a reclaiming of space, an assertion of worth" [22].
+  It was "an obvious effort", on purpose; the big sunglasses and the bigger bag that went with it were "a reclaiming of space, an assertion of worth" [22].
 - "Being decked out in a fresh tracksuit was a source of pride" [19]. Draw it proud, clean and new, not worn out.
 
 ## Balaclavas
@@ -38,7 +38,7 @@ the word: it is **the noughties**, or the name of the shop, **2004 Called**. The
 - **In the game** it is wool, and funny: it hides nobody's name and gives no advantage.
 
 ## Faith, family and the street
-- Young Londoners wear both at once: "we're just cool people, in our tracksuits, looking cool" [30]. Abaya with big pockets and trainers [31], headscarf under a hood, puffer and side bag [32], thobe under a puffer, kufi with a tracksuit, kurta with a gilet.
+- Many wear both at once. "We're just cool people, in our tracksuits, looking cool", says a designer from Sheffield who makes tracksuits out of cloth from the Middle East [30]. Abaya with big pockets and trainers [31], headscarf under a hood, puffer and side bag [32], thobe under a puffer, kufi with a tracksuit, kurta with a gilet.
 - **Hijab**: close round the face, ends into the coat, a hood over it if it rains. **Turban**: the folds cross over the forehead, freshly tied, in any colour, chosen to match; to many it means courage and "a unique identity" [33]. **Patka**: the small
   one for sport, tied at the back so that it stays put [34]. **Koofiyad** and **macawiis**: embroidered cap and a length of checked cotton, with a shirt and a jacket. Grandmothers wore trainers with a Punjabi suit long before that was a style [35].
 - In the table these are `faith`: free, at every mirror, never sold, lost, taken off somebody, dirtied or joked about, and there is a lower half of every gown to wear under any coat.
@@ -65,7 +65,7 @@ What cannot be seen together (hood and hockey mask, bag and stab vest) is in `se
 17 [how tech fleece is made](https://www.soleretriever.com/news/articles/history-of-nike-tech-fleece) · 18 [the bag](https://www.thenationalnews.com/weekend/2023/05/19/road-man-bag-male-fashion/), [on the chest](https://singletrackworld.com/forum/off-topic/local-youths-and-man-bags/) · 19 [growing up in it](https://fashiontingz.substack.com/p/fashion-fetishises-the-working-class) · 20 [socks over joggers, Glasgow](https://www.inkl.com/news/remembering-the-glasgow-fashion-craze-of-socks-tucked-over-joggies) (seen in a search only) ·
 21 [velour](https://varsity.co.uk/fashion/13085) · 22 [footballers' wives](https://www.dazeddigital.com/fashion/article/53225/1/football-wags-style-victoria-beckham-cheryl-cole-euro-world-cup-england-2006) · 23 [army knit](https://welkit.com/en-gb/products/mil-tec-heavyweight-3-hole-acrylic-balaclava) (seen in a search only) · 24 [history and kinds](https://en.wikipedia.org/wiki/Balaclava_(clothing)) ·
 25 [masks in drill](https://www.dazeddigital.com/music/article/55008/1/mask-off-drill-uk-public-image-dazed-winter-2021) · 26 [young people and knives](https://uk.news.yahoo.com/kill-killed-why-knife-crime-050000041.html) · 27 [a youth charity in Bristol](https://unherd.com/2025/04/postcode-gangs-are-terrorising-bristol/) · 28 [the ban in Nottingham](https://theweek.com/law/the-nottingham-balaclava-ban) ·
-29 [two measures for covered heads](https://www.inverse.com/input/style/balaclavas-fashion-trend-history-kanye-west-kim-kardashian-masks-head-coverings-muslim-hijabis) · 30 [young Muslim Londoners](https://www.artefactmagazine.com/?p=114706) · 31 [an abaya for the street](https://www.dazeddigital.com/fashion/article/52548/1/saeedah-haque-london-vfiles-designer-streetwear-islamic-dress-abaya) · 32 [hijab with coats](https://worldhijabday.com/7-modest-ways-to-wear-hijab-with-jackets/) ·
+29 [two measures for covered heads](https://www.inverse.com/input/style/balaclavas-fashion-trend-history-kanye-west-kim-kardashian-masks-head-coverings-muslim-hijabis) · 30 [modest and in fashion](https://www.artefactmagazine.com/?p=114706) · 31 [an abaya for the street](https://www.dazeddigital.com/fashion/article/52548/1/saeedah-haque-london-vfiles-designer-streetwear-islamic-dress-abaya) · 32 [hijab with coats](https://worldhijabday.com/7-modest-ways-to-wear-hijab-with-jackets/) ·
 33 [what the turban means](https://theconversation.com/we-asked-sikh-men-in-britain-what-the-turban-means-to-them-heres-what-they-told-us-202781) · 34 [patka](https://en.wikipedia.org/wiki/Patka) · 35 [Punjabi suits and trainers](https://www.desiblitz.com/content/rise-streetwear-fashion) · 36 [the coat swap](https://www.complex.com/style/corteiz-bolo-exchange) ·
 37 [coats and the Tube](https://sg.news.yahoo.com/opinion-why-never-wear-canada-160043557.html) · 38 [two stripes in court](https://www.penningtonslaw.com/insights/three-stripes-and-theyre-out-hm-defeats-adidas-in-23-year-trade-mark-battle-over-three-stripe-logo/) ·
 39 [balaclavas everywhere](https://www.dazeddigital.com/fashion/article/55219/1/balaclavas-taking-over-fashion-kim-kardashian-miu-miu-balenciaga-tiktok-trend) · 40 [how to roll a hat](https://www.gearpatrol.com/style/a321993/how-to-wear-a-beanie)

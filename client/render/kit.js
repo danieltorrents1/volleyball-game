@@ -103,7 +103,7 @@ function bevelBox(w, h, d, bevel) {
  *   to      colour at the top of the shape, for a vertical gradient (its own colour is at the bottom)
  *   glow    0 = lit normally, 1 = shines in its own colour (lamps, windows, neon); up to 2 for extra bright
  *   mat     what it is made of: a key of surfaces/table.js. Without it the batch's list `mats` (colour -> key) decides, then `mat`
- *   wet     0..1: how much rain lies on it
+ *   wet     0..1: how damp it is
  *   flat    true = faceted instead of smooth shading
  *   bone    index of the bone this shape moves with (skinned meshes only)
  */
@@ -308,10 +308,8 @@ export class Kit {
   constructor(renderer = null, level = {}) {
     this.renderer = renderer;
     this.level = level;
-    /** The colours of the sky, for shining things on machines that have no real reflections. */
+    /** The colours of the sky, for what shines. */
     this.horizon = { skyHigh: { value: new THREE.Color('#222a44') }, skyLow: { value: new THREE.Color('#554a52') } };
-    /** The box in which wet ground mirrors the arena, and where its picture was taken; set by the stage. */
-    this.room = { roomLow: { value: new THREE.Vector3(-20, 0, -20) }, roomHigh: { value: new THREE.Vector3(20, 12, 20) }, roomEye: { value: new THREE.Vector3(0, 1.7, 0) } };
     this.stack = renderer ? bakeSurfaces(renderer, level.detail || 512, level.anisotropy || 4) : null;
     this.pixel = { value: 0.002 };
     this.mats = new Map();
@@ -335,15 +333,15 @@ export class Kit {
     const key = `${mat},${shape},${tint || ''},${id(map)},${id(mask)},${id(normal)},${id(rough)},${id(cut)},${side},${transparent},${alphaTest},${colours},${use}`;
     let m = own ? null : this.mats.get(key);
     if (m) return m;
-    // What one looks through covers half the screen in some arenas: it gets the cheap light everywhere but at the top.
-    const plain = !!this.level.plain || (transparent && !this.level.wide);
+    // What one looks through covers half the screen in some arenas: it gets the cheap light.
+    const plain = !!this.level.plain || transparent;
     const common = { vertexColors: colours, map, side, transparent, alphaTest };
     if (plain) m = new THREE.MeshLambertMaterial(common);
     else {
       m = new THREE.MeshStandardMaterial({ ...common, normalMap: normal, roughness: rough ? 1 : 0.7, metalness: rough ? 1 : 0, roughnessMap: rough });
     }
     m.name = mat;
-    const lesson = teach({ plain, waves: !this.level.wide, ground, cut, skin, base: LAYER[mat], stack: this.stack?.texture || null, sky: this.horizon, room: this.room, tint: tint ? new THREE.Color(tint) : null, mask, rough: !!rough, map: !!map, old });
+    const lesson = teach({ plain, ground, cut, skin, base: LAYER[mat], stack: this.stack?.texture || null, sky: this.horizon, tint: tint ? new THREE.Color(tint) : null, mask, rough: !!rough, map: !!map, old });
     m.onBeforeCompile = lesson;
     m.customProgramCacheKey = () => `surface,${plain},${shape}`;
     if (!own) this.mats.set(key, m);

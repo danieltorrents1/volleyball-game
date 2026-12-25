@@ -1,12 +1,12 @@
-// The people. One person is one skinned mesh out of client/assets/people, moved by the bones that shared/figure.js works
-// out. Nothing is allocated per frame, and what does not change costs nothing.
+// The people. One person is one skinned mesh, put together from their face and their clothes (people/load.js) and moved by the
+// bones that shared/figure.js works out. Nothing is allocated per frame, and what does not change costs nothing.
 import { PARTS } from '../../shared/constants.js';
 import { figure, newFigure } from '../../shared/figure.js';
 import { SKELETON } from '../../shared/skeleton.js';
 import { Paint } from './blood/paint.js';
 import { THREE } from './kit.js';
 import { HALVES } from './people/halves.js';
-import { LEVELS, cutsAt, lookNow, loadLook } from './people/load.js';
+import { REACH, LEVELS, cutsAt, dyes, hold, letGo, loadLook, lookNow, outfitFor } from './people/load.js';
 import { materials } from './people/material.js';
 import { Rig, rigged } from './people/rig.js';
 import { ease } from './people/sleeves.js';
@@ -18,7 +18,6 @@ export { portrait } from './portrait.js';
 export { loadLook };
 
 const N = SKELETON.length;
-const REACH = 2; // metres that a whole number of the files stands for, see tools/people/save.mjs
 const BY_NAME = new Map(SKELETON.map((b, i) => [b.name, i]));
 
 /** The rest pose turned inside out: for every bone nine numbers of its axes and three of its place seen from itself. */
@@ -79,7 +78,7 @@ export class PersonView {
   constructor(kit, f, { quality = 'medium', gore = 'real' } = {}) {
     this.id = f.id;
     this.kit = kit;
-    this.hat = f.hat;
+    this.who = { hat: f.hat, wear: null, kit: null }; // what they have been dressed in, see `outfitFor`
     this.wearer = { color: f.color, hat: f.hat, skin: f.skin, team: f.team };
     this.group = new THREE.Group();
     this.sphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
@@ -99,20 +98,51 @@ export class PersonView {
     this.face = new Float32Array(8);
   }
 
-  /** As soon as their look has arrived there is somebody to see. */
-  #dress() {
-    const look = this.body ? null : lookNow(this.hat, this.small);
+  /**
+   * As soon as their clothes have arrived there is somebody to see. f: they may have changed into others: until those have
+   * arrived too they keep on what they have. What armour they wear counts only at that moment: nobody changes in the middle of a fight.
+   */
+  #dress(f = null) {
+    if (f && (!this.who.wear || !same(this.who.wear, f.wear))) {
+      this.who = { hat: f.hat, wear: [...(f.wear || [])], kit: [...(f.kit || [])] };
+      this.fresh = true;
+    }
+    if (this.body && !this.fresh) return true;
+    const look = lookNow(this.who, this.small);
     if (!look) return !!this.body;
-    this.look = look;
+    this.fresh = false;
+    if (this.body) this.#undress();
+    this.look = hold(look);
     this.mats = materials(this.kit, look);
     this.mats.tint(this.wearer);
     this.shared = { ...look.attributes, uv: cutsAt(look, this.gore) };
     this.body = rigged(this.rig, this.sphere, share(this.shared, look.index), this.mats.body);
+    this.body.geometry.setAttribute('dye', dyes(look, this.wearer, outfitFor(this.who)));
     this.body.castShadow = this.body.receiveShadow = true;
     this.group.add(this.body);
     this.own = null;
     this.moved = false;
+    this.off = 0;
+    this.level = -1;
+    this.face.fill(0);
     return true;
+  }
+
+  /** What others in the same clothes are still drawn with stays on the graphics card. */
+  #undress() {
+    this.paint?.dispose();
+    this.worn?.dispose();
+    this.worn = this.paint = null;
+    this.mats.dispose();
+    this.group.clear();
+    const g = this.body.geometry;
+    if (this.look.users > 1) {
+      for (const [name, a] of Object.entries(this.shared)) if (g.attributes[name] === a) g.deleteAttribute(name);
+      if (g.index === this.look.index) g.setIndex(null);
+    }
+    g.dispose();
+    letGo(this.look);
+    this.body = null;
   }
 
   /** Their picture of wounds and blood; made before the fight (Stage.warm) or when the first drop falls on them. */
@@ -141,7 +171,7 @@ export class PersonView {
   }
 
   update(f, view, eye = null) {
-    if (!this.#dress()) return;
+    if (!this.#dress(f)) return;
     figure(f, OUT, this.state, view.dt, view.ground);
     ease(OUT, f.off);
     const m = this.rig.boneMatrices;
@@ -154,7 +184,7 @@ export class PersonView {
     }
     this.rig.boneTexture.needsUpdate = true;
     if (f.protect) this.tied = 0; // back on their feet
-    if (!this.worn && (f.kit?.some(Boolean) || f.mended || this.tied)) this.worn = new Worn(this.kit, this.wearer, this.look.fit, this.quality, this.group, this.sphere);
+    if (!this.worn && (f.kit?.some(Boolean) || f.mended || this.tied)) this.worn = new Worn(this.kit, this.wearer, this.look, this.quality, this.group, this.sphere);
     this.worn?.update(f, OUT, view.dt, this.tied, view.ground);
     this.sphere.center.set(f.pos[6], f.pos[7], f.pos[8]);
     this.sphere.radius = f.off ? 6 : 1.6; // what has come off lies further away
@@ -289,19 +319,12 @@ export class PersonView {
   }
 
   dispose() {
+    if (this.body) this.#undress();
     this.rig.dispose();
-    this.paint?.dispose();
-    this.mats?.dispose();
-    this.worn?.dispose();
-    if (!this.body) return;
-    // What others in the same clothes are still drawn with stays on the graphics card.
-    const g = this.body.geometry;
-    for (const [name, a] of Object.entries(this.shared)) if (g.attributes[name] === a) g.deleteAttribute(name);
-    if (g.index === this.look.index) g.setIndex(null);
-    g.dispose();
   }
 }
 const WANT = new Float32Array(8);
+const same = (a, b) => { const n = b ? b.length : 0; if (a.length !== n) return false; for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; };
 
 /** A geometry of one's own over vertices that all wearers share. */
 function share(attributes, index) {

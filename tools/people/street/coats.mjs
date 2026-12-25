@@ -73,12 +73,14 @@ export function zip(c, F, y0, y1, { color = 'silver', tape = 'mainLo', lift = 0.
   c.stroke(F, line, wide * 0.4, color, { lift: lift + 0.002, bone: 'trunk', gloss: 0.6 });
   puller(c, F, y1, color, lift);
 }
+/** The same as cloth of its own, for a zip that is only there when a hood is up. */
+export const zipOn = (c, F, y0, y1, { color = 'silver', tape = 'mainLine', wide = 0.017, lift = 0.0045 } = {}) => c.patch(F, [y0, y0 + (y1 - y0) * 0.35, y0 + (y1 - y0) * 0.7, y1].map((y) => [-wide / 2, y, wide / 2, y]), tape, { lift, thick: 0.007, across: 2, bone: 'trunk', name: 'zip', care: 5, even: true, fine: 1.3, paint: ({ x }) => (Math.abs(x) < wide * 0.2 ? color : null) });
 const puller = (c, F, y1, color, lift) => c.patch(F, [[-0.006, y1 - 0.055, 0.006, y1 - 0.055], [-0.0045, y1 - 0.01, 0.0045, y1 - 0.01]], color, { lift: lift + 0.012, thick: 0.009, bone: 'trunk', until: 0, gloss: 0.6, fine: 0.7, name: 'puller' });
 
 /** The zip of a quilted jacket: a tape that bridges the rolls. */
 function tape(c, F, y0, y1, color, teeth) {
   const ys = [y0, ...F.rings.map((r) => r[0]).filter((y) => y > y0 + 0.03 && y < y1 - 0.03), y1];
-  c.on('skirt', () => c.sweep(ys.map((y) => [...F.point(0, y, 0), 0.0125, 0.0075]), color, { seg: 6, face: [0, 0, 1], name: 'zip', fine: 1.1, paint: ({ x }) => (Math.abs(x) < 0.0045 ? teeth : null) }));
+  c.on('skirt', () => c.sweep(ys.map((y) => [...F.point(0, y, 0), 0.0125, 0.0075]), color, { seg: 6, face: [0, 0, 1], name: 'zip', fine: 1.1, care: 6, paint: ({ x }) => (Math.abs(x) < 0.0045 ? teeth : null) }));
   puller(c, F, y1, teeth, 0);
 }
 
@@ -87,17 +89,17 @@ function tape(c, F, y0, y1, color, teeth) {
  *   yoke   colour of the shoulders and upper arms, or null       hem, rows   where it ends, how many rolls below the shoulders
  *   arms   quilted sleeves or none: then it is a gilet            open        (y) => half width of the opening at the front, as an angle
  */
-export function puffer(c, { form = TOP, yoke = null, yokeHi = yoke, hem = 0.925, rows = 5, arms = true, cloth = 'main', low = 'mainSoft', zipper = 'silver', band = null, collarTop = 1.54, gap = 0.5, fat = 0.033, cuff = 'mainLo', rib = 'mainLo', open = null, lining = null } = {}) {
+export function puffer(c, { form = TOP, yoke = null, yokeHi = yoke, hem = 0.925, rows = 4, arms = true, cloth = 'main', low = 'mainSoft', zipper = 'silver', band = null, collarTop = 1.54, gap = 0.5, fat = 0.033, cuff = 'mainLo', rib = 'mainLo', open = null, lining = null, gloss, collarBone = 'trunk' } = {}) {
   const split = 1.345;
-  const swell = (y) => (y > 1.45 ? [0.002, 0.02] : y > 1.4 ? [0.003, 0.024] : [0.005, y < hem + 0.05 ? fat * 0.8 : fat]);
+  const swell = (y) => (y > 1.42 ? [0.002, 0.02] : y > split ? [0.004, 0.028] : [0.005, y < hem + 0.02 ? fat * 0.8 : fat]);
   const lower = seams(hem, split, rows);
-  const upper = [split, 1.402, 1.448, 1.487];
+  const upper = [split, 1.424, 1.487];
   const arc = open ? (y) => [open(y), TAU - open(y)] : undefined;
   c.on('skirt', () => {
     if (yoke) {
-      c.quilt(form, lower, swell, low, { to: cloth, seg: 20, base: null, top: null, arc, name: 'puffer' });
-      c.quilt(form, upper, swell, yoke, { to: yokeHi, seg: 20, base: null, top: open ? null : 'round', arc, name: 'yoke' });
-    } else c.quilt(form, [...lower, ...upper.slice(1)], swell, low, { to: cloth, seg: 20, base: null, top: open ? null : 'round', arc, name: 'puffer' });
+      c.quilt(form, lower, swell, low, { to: cloth, seg: 20, base: null, top: null, arc, name: 'puffer', gloss });
+      c.quilt(form, upper, swell, yoke, { to: yokeHi, seg: 20, base: null, top: open ? null : 'round', arc, name: 'yoke', gloss });
+    } else c.quilt(form, [...lower, ...upper.slice(1)], swell, low, { to: cloth, seg: 20, base: null, top: open ? null : 'round', arc, name: 'puffer', gloss });
     // The hem is gathered and closes the jacket from below.
     if (rib) {
       const at = (y, l) => { const [, w, f, b, n] = form.at(hem); return [y, w + l, f + l, b + l, n, 0, 0]; };
@@ -105,22 +107,22 @@ export function puffer(c, { form = TOP, yoke = null, yokeHi = yoke, hem = 0.925,
       const n = 18;
       const angles = Array.from({ length: open ? n + 1 : n }, (_, i) => a0 + (i / n) * (a1 - a0));
       if (hem < 0.8) inside(c, form, hem, lining || 'mainLo');
-      c.grid([[hem + 0.025, -0.03], [hem - 0.012, -0.004], [hem - 0.006, 0.007], [hem + 0.012, 0.009]].map(([y, l]) => angles.flatMap((a) => around(at(y, l), a))), rib, { closed: !open, name: 'hem', fine: 0.7 });
+      c.grid([[hem + 0.02, -0.03], [hem - 0.013, -0.004], [hem - 0.009, 0.006], [hem + 0.003, 0.004]].map(([y, l]) => angles.flatMap((a) => around(at(y, l), a))), rib, { closed: !open, name: 'hem', fine: 0.7 });
     }
   });
-  collar(c, yoke || low, { to: yoke ? yokeHi : cloth, y0: 1.45, y1: collarTop, lift: 0.014, puff: 0.018, rolls: 2, gap: open ? Math.max(gap, open(1.45)) : gap, dip: 0.022, lining: lining || (yoke ? 'lining' : 'mainLo') });
+  collar(c, yoke || low, { to: yoke ? yokeHi : cloth, y0: 1.45, y1: collarTop, lift: 0.014, puff: 0.018, rolls: 2, gap: open ? Math.max(gap, open(1.45)) : gap, dip: 0.022, lining: lining || (yoke ? 'lining' : 'mainLo'), gloss, bone: collarBone });
   const F = form.wider(0.026);
   if (!open) tape(c, F, hem + 0.004, 1.43, band || (yoke ? 'downHi' : 'mainLo'), zipper);
   else c.both(() => c.on('skirt', () => c.sweep(seams(hem - 0.004, 1.45, 7).map((y) => [...form.point(-open(y), y, 0.016), 0.013, 0.0085]), yoke || low, { seg: 6, face: [0, 0, 1], name: 'zip', fine: 0.8, paint: ({ x, y }) => (Math.abs(x) < Math.abs(form.point(open(y), y, 0.016)[0]) - 0.004 ? zipper : null) })));
-  const o = { name: 'sleeve', care: 0.7 };
+  const o = { name: 'sleeve', care: 0.7, gloss };
   if (arms) c.both((s) => c.on(side(s, 'arm'), () => {
-    const all = [0.93, 1.004, 1.078, 1.152, 1.226, 1.302];
-    const puff = [0, 0.022];
+    const all = seams(0.93, 1.302, 4);
+    const puff = [0, 0.024];
     if (yoke) {
       sleeve(c, low, { to: cloth, seams: all, puff, top: null, ...o });
-      sleeve(c, yoke, { to: yokeHi, seams: [1.302, 1.375, 1.45, 1.515], puff, base: null, ...o });
-    } else sleeve(c, low, { to: cloth, seams: [...all, 1.375, 1.45, 1.515], puff, ...o });
-    if (cuff) armBand(c, 0.897, 0.94, 0.004, cuff, { name: 'cuff', fine: 0.7, sink: 0.02 });
+      sleeve(c, yoke, { to: yokeHi, seams: [1.302, 1.408, 1.515], puff, base: null, ...o });
+    } else sleeve(c, low, { to: cloth, seams: [...all, 1.408, 1.515], puff, ...o });
+    if (cuff) armBand(c, 0.897, 0.94, 0.004, cuff, { name: 'cuff', care: 2.5, fine: 0.7, sink: 0.02 });
   }));
   return F;
 }
@@ -129,17 +131,17 @@ export function puffer(c, { form = TOP, yoke = null, yokeHi = yoke, hem = 0.925,
 export function sleeves(c, color = 'main', { low = 'mainMid', cuff = 'mainLo', deep = 0.042, form = SLEEVE, fold = folds([1.14, 0.0042, 1.1, 0.9, 0.05], [0.985, 0.0034, 1.3, 0.3, 0.035], [1.3, 0.0026, 0.9, -0.8, 0.05]), ...o } = {}) {
   c.both((s) => c.on(side(s, 'arm'), () => {
     sleeve(c, low, { to: color, form, y0: cuff ? 0.91 : 0.9, fold, name: 'sleeve', ...o });
-    if (cuff) armBand(c, 0.897, 0.897 + deep, 0.006, cuff, { form, name: 'cuff', fine: 0.7, fold: ribs, sink: 0.02 });
+    if (cuff) armBand(c, 0.897, 0.897 + deep, 0.0065, cuff, { form, name: 'cuff', care: 2.5, fine: 0.7, fold: ribs, sink: 0.02 });
   }));
 }
 
 /** Tracksuit top: body, ribbed hem, zip, pockets. */
-export function trackTop(c, { form = TOP, hem = 0.925, zipTop = 1.45, zipper = 'silver', cloth = 'main', low = 'mainMid', rib = 'mainLo' } = {}) {
+export function trackTop(c, { form = TOP, hem = 0.925, zipTop = 1.45, zipper = 'silver', cloth = 'main', low = 'mainMid', rib = 'mainLo', pockets = 'mainLine', ...o } = {}) {
   c.on('trunk', () => {
-    top(c, cloth, { form, hem: hem + 0.02, low });
-    if (rib) c.band(form, hem - 0.004, hem + 0.046, 0.005, rib, { seg: 18, sink: 0.02, name: 'hem', fold: ribs, fine: 0.7 });
+    top(c, cloth, { form, hem: hem + 0.02, low, ...o });
+    if (rib) c.band(form, hem - 0.004, hem + 0.046, 0.0075, rib, { seg: 18, sink: 0.02, name: 'hem', care: 2.2, fold: ribs, fine: 0.7 });
     if (zipper) zip(c, form, hem + 0.004, zipTop, { color: zipper, tape: 'mainLine', wide: 0.017 });
-    for (const s of [-1, 1]) c.stroke(form, [[s * 0.137, 0.99], [s * 0.114, 1.062]], 0.009, 'mainLine');
+    if (pockets) for (const s of [-1, 1]) c.stroke(form, [[s * 0.137, hem + 0.065], [s * 0.114, hem + 0.137]], 0.009, pockets);
   });
   return form;
 }

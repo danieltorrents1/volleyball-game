@@ -21,11 +21,12 @@ export function north(f, s, from, to, detail) {
     f.group([x0 + i * w, FROM, FACE], null, () => {
       const y = 9.7 - FROM;
       const mids = [w * 0.26, w * 0.74];
-      f.tiled(stuff, w, high - FROM, { tint, cell: 3, holes: mids.map((x) => [x - 0.5, x + 0.5, y, y + 1.5]) });
+      const far = f.least > 0.15; // then a window is a picture on the wall
+      f.tiled(stuff, w, high - FROM, { tint, cell: 3, holes: far ? [] : mids.map((x) => [x - 0.5, x + 0.5, y, y + 1.5]) });
       mids.forEach((x, k) => {
         const name = LIGHTS[(i * 5 + k * 3 + (s > 0 ? 4 : 0)) % LIGHTS.length];
-        f.picture(name, { p: [x, y + 0.75, -0.1], w: 1.02, h: 1.52, glow: name === 'w-dark' ? 0.3 : 0.62 });
-        if (f.least > 0.15) return void f.card(1.24, 0.2, '#a49c8c', { p: [x, y + 1.6, 0.02], mat: 'plaster' });
+        f.picture(name, { p: [x, y + 0.75, far ? 0.03 : -0.1], w: 1.02, h: 1.52, glow: name === 'w-dark' ? 0.3 : 0.62 });
+        if (far) return void f.card(1.24, 0.2, '#a49c8c', { p: [x, y + 1.6, 0.02], mat: 'plaster' });
         f.box(1.3, 0.12, 0.2, '#a49c8c', { p: [x, y - 0.06, 0.04], bevel: 0, mat: 'plaster' });
         f.box(1.24, 0.2, 0.08, '#a49c8c', { p: [x, y + 1.6, 0.02], bevel: 0, mat: 'plaster' });
       });
@@ -47,7 +48,7 @@ function end(f, s, detail) {
   const [stuff, tint] = s < 0 ? ['stock', '#8f7350'] : ['red', '#8a4a38'];
   f.group([s * 6, 0, s < 0 ? FACE : -42], [0, s < 0 ? HALF_PI : -HALF_PI, 0], () => {
     const at = [[1.5, 3.92], [4.1, 3.92], [1.5, 6.82], [4.1, 6.82], [1.5, 9.72], [4.1, 9.72]];
-    f.tiled(stuff, W, TOP, { tint, cell: 1.9, holes: at.map(([x, y]) => [x - 0.5, x + 0.5, y, y + 1.5]) });
+    f.tiled(stuff, W, TOP, { tint, cell: 1.9, holes: f.least > 0.15 ? [] : at.map(([x, y]) => [x - 0.5, x + 0.5, y, y + 1.5]) });
     at.forEach(([x, y], i) => sash(f, LIGHTS[(i * 4 + (s > 0 ? 3 : 0)) % LIGHTS.length], x, y, '#a49c8c'));
     f.box(W, 0.2, 0.3, '#8f8a80', { p: [W / 2, TOP, 0.02], bevel: 0, mat: 'concrete' });
     // A shop that sells nothing any more, and the door of the people above it.

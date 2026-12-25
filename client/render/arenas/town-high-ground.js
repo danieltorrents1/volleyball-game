@@ -1,4 +1,4 @@
-// Camlock, the ground: what lies on it. Paint, puddles, drains, the marks of wheels and the shadow at the foot of things.
+// Camlock, the ground: what lies on it. Paint, drains, the marks of wheels and the shadow at the foot of things.
 import { CAGE, CARS, LAMPS } from '../../../shared/town.js';
 import { THREE } from '../kit.js';
 import { WIDE } from './town-high-paint.js';
@@ -32,10 +32,10 @@ export function stamp(f, name, x, z, w, d, y, { clip = null, turn = 0, ...o } = 
   f.glass.paint(name, g, o);
 }
 
-/** A line of road paint from a to b, w wide. */
-export function stripe(f, name, a, b, w, y, o = {}) {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  f.glass.group([a[0], y, a[1]], [0, -Math.atan2(b[1] - a[1], b[0] - a[0]), 0], () => f.glass.group([0, 0, w / 2], UP, () => cover(f.glass, name, l, w, { cell: 6, ...o })));
+/** A line of road paint from a to b, w wide. long: how far its picture is stretched, which nobody sees on a thin line and saves as many corners. */
+export function stripe(f, name, a, b, w, y, { long = 1, ...o } = {}) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) / long;
+  f.glass.group([a[0], y, a[1]], [0, -Math.atan2(b[1] - a[1], b[0] - a[0]), 0], () => f.glass.group([0, 0, w / 2], UP, () => cover(f.glass, name, l, w, { cell: 6, ...o }), [long, 1, 1]));
 }
 
 /** The lamps' light on road and pavement, each on its own level. */
@@ -43,7 +43,8 @@ export function pools(f, within, levels) {
   LAMPS.forEach(([x, z], i) => {
     const shines = SHINES[lampState(i)];
     if (!shines || !within(x, z)) return;
-    for (const [clip, y] of levels) stamp(f, 'pool', x, z, 8, 8, y + 0.008, { clip, glow: 1, tint: shines.pool });
+    const glass = lampState(i) === 'tired' ? f.glass.tired : f.glass; // there it goes on and out, see `tired` in town-high-levels.js
+    if (glass) for (const [clip, y] of levels) stamp({ glass }, 'pool', x, z, 8, 8, y + 0.008, { clip, glow: 1, tint: shines.pool });
   });
 }
 
@@ -61,7 +62,7 @@ export const under = (f, x, z, w, d, y = 0, o = {}) => stamp(f, 'shadow', x, z, 
 // ------------------------------------------------------------------------------------------------
 // The High Street
 
-export function roadPaint(f) {
+export function roadPaint(f, long = 1) {
   const y = 0.004;
   // Double yellow lines, both sides, all the way: nobody may stop here, and everybody does.
   const gaps = [[14.4, 18.6], [21.6, 34], [-19.4, -13.6]];
@@ -70,10 +71,10 @@ export function roadPaint(f) {
       let z = -40;
       for (const [a, b] of [...gaps].sort((p, q) => p[0] - q[0])) {
         if (s < 0 && a === 21.6) continue; // the bus stop is on the other side
-        stripe(f, 'yellow', [s * x, z], [s * x, a], 0.09, y);
+        stripe(f, 'yellow', [s * x, z], [s * x, a], 0.09, y, { long });
         z = b;
       }
-      stripe(f, 'yellow', [s * x, z], [s * x, 41.5], 0.09, y);
+      stripe(f, 'yellow', [s * x, z], [s * x, 41.5], 0.09, y, { long });
     }
   }
   for (let z = -39; z < 41; z += 4.6) if (!(z > 11 && z < 18.6) && !(z > -20.6 && z < -13)) stripe(f, 'line', [0, z], [0, z + 2], 0.12, y);
@@ -96,13 +97,13 @@ export function roadPaint(f) {
       if (p[1] < a) p = [p[0] + (a - p[1]), a];
       if (q[1] > b) q = [q[0] - (q[1] - b), b];
       if (q[0] - p[0] < 0.2) continue;
-      if (s < 0) stripe(f, 'yellow', [-p[0], p[1]], [-q[0], q[1]], 0.1, y + 0.001);
-      else stripe(f, 'yellow', p, q, 0.1, y);
+      if (s < 0) stripe(f, 'yellow', [-p[0], p[1]], [-q[0], q[1]], 0.1, y + 0.001, { long });
+      else stripe(f, 'yellow', p, q, 0.1, y, { long });
     }
   }
   // The stop, painted for those who do not read signs.
   stamp(f, 'busstop', 2.1, 37.4, 5.4, 1.3, y, { turn: Math.PI / 2 });
-  for (const [p, q] of [[[0.6, 34.2], [0.6, 40.6]], [[0.6, 21.8], [0.6, 34.2]], [[0.6, 21.8], [3.2, 21.8]], [[0.6, 34.2], [3.2, 34.2]], [[0.6, 40.6], [3.2, 40.6]]]) stripe(f, 'yellow', p, q, 0.12, y + 0.001);
+  for (const [p, q] of [[[0.6, 34.2], [0.6, 40.6]], [[0.6, 21.8], [0.6, 34.2]], [[0.6, 21.8], [3.2, 21.8]], [[0.6, 34.2], [3.2, 34.2]], [[0.6, 40.6], [3.2, 40.6]]]) stripe(f, 'yellow', p, q, 0.12, y + 0.001, { long });
 }
 
 export function streetBits(f) {
@@ -147,24 +148,4 @@ function ring(f, x, z, r, y, n) {
 /** Cars, and what they stand on. */
 export function wheels(f, within) {
   for (const { x, z, along } of CARS) if (within(x, z)) under(f, x, z, along ? 4.2 : 1.8, along ? 1.8 : 4.2, 0, { tint: '#ffffff' });
-}
-
-/** Still water: [x, z, half width, half depth, seed, height]. What it mirrors is the arena's own picture, like every other wet thing. */
-export function puddles(f, list) {
-  const n = !f.least ? 22 : f.least > 0.15 ? 9 : 14;
-  for (const [x, z, rx, rz, seed, y = 0.0045] of list) {
-    const pos = [x, y, z];
-    const idx = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU;
-      const r = 0.82 + 0.16 * Math.sin(a * 2 + seed) + 0.1 * Math.sin(a * 3 + seed * 2.3) + 0.06 * Math.sin(a * 5 + seed * 4.1);
-      pos.push(x + Math.cos(a) * rx * r, y, z + Math.sin(a) * rz * r);
-      idx.push(0, 1 + ((i + 1) % n), 1 + i);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    f.add(g, '#454840', { mat: 'water', wet: 1 });
-  }
 }

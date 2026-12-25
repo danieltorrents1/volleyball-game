@@ -15,42 +15,31 @@ function outline(a, grow, zf, zb, thin = 1) {
   return [-0.1 + Math.sign(s) * Math.abs(s) ** 0.78 * w, z];
 }
 
-/** Chunky trainers. Colours: upper, its light side (shine), the guard round the toes, the heel (flash), the sole, the laces. */
-export function trainers(c, { upper = 'shoe', shine = 'shoeHi', guard = 'shoeLo', flash = 'own', sole = 'bubble', lace = 'white', high = 0 } = {}) {
+/**
+ * Any shoe that is laced or slipped on: a sole and an upper; tongue, laces, toecap and heel are painted on.
+ *   sole   { h: how thick, color, to, out: how far it stands out, heel: how much higher the heel is, flat: nothing on it, paint, gloss }
+ *   slim   1 = as wide as a trainer      low   metres lower at the ankle      long   metres longer at the toes      round   > 1: puffed up
+ */
+export function shoe(c, { sole = {}, upper = true, color = 'mainMid', to = 'main', gloss = 0.22, slim = 1, low = 0, long = 0, round = 1, paint, fine = 1.8 } = {}) {
+  const { h = 0.047, out = 0.006, heel = 0 } = sole;
   c.both((side) => c.on(side > 0 ? 'footR' : 'footL', () => {
     const n = Math.round(c.sides(15) / 2) * 2;
     const ring = (y, grow, zf, zb, thin, tilt = 0) => Array.from({ length: n }, (_, i) => {
-      const a = (i / n) * TAU - Math.PI;
-      const [x, z] = outline(a, grow, zf, zb, thin);
+      const [x, z] = outline((i / n) * TAU - Math.PI, grow, zf + long, zb, thin * slim);
       return [x, y + tilt * (z - 0.05), z];
     }).flat();
-    // The sole swells a little and turns up at the toes.
-    const up = (row, k) => row.map((v, i) => (i % 3 === 1 ? v + k * step(0.13, 0.22, row[i + 1]) : v));
-    c.grid([up(ring(0, -0.006, 0.196, -0.088), 0.012), up(ring(0.012, 0.006, 0.2, -0.092), 0.01), up(ring(0.034, 0.0055, 0.2, -0.092), 0.006), up(ring(0.047, -0.003, 0.196, -0.088), 0.004)], 'bubbleLo', {
-      to: sole, closed: true, base: 'flat', top: null, fine: 0.8, care: 2, gloss: 0.2, name: 'sole',
-      paint: (p) => (p.y > 0.0015 && p.y < 0.026 && Math.abs(Math.sin(p.u * 95)) < 0.2 ? ['shoeLo', 0.5] : null),
+    // The sole swells a little and turns up at the toes; a heel of its own lifts the arch.
+    const up = (row, k, arch = 0) => row.map((v, i) => (i % 3 === 1 ? v + k * step(0.13, 0.22, row[i + 1]) + arch * step(-0.035, -0.02, row[i + 1]) * step(0.1, 0.05, row[i + 1]) : v));
+    c.grid([up(ring(0, out - 0.012, 0.196, -0.088, 1), 0.012, heel), up(ring(h * 0.26, out, 0.2, -0.092, 1), 0.01, heel * 0.6), up(ring(h * 0.72, out - 0.0005, 0.2, -0.092, 1), 0.006), up(ring(h, out - 0.009, 0.196, -0.088, 1), 0.004)], sole.color, {
+      to: sole.to, closed: true, base: 'flat', top: sole.flat ? 'flat' : null, fine: 1.2, care: 2, gloss: sole.gloss ?? 0.2, name: 'sole', paint: sole.paint,
     });
+    if (!upper) return;
     // The upper runs up the instep to the ankle.
-    const rows = [ring(0.04, 0.001, 0.194, -0.087), ring(0.062, 0.0015, 0.19, -0.089, 1, 0.01), ring(0.086, -0.004, 0.158, -0.09, 0.98), ring(0.107, -0.007, 0.112, -0.088, 0.96), ring(0.128, -0.007, 0.082, -0.085, 0.92), ring(0.14 + high, -0.004, 0.072, -0.081, 0.94), ring(0.143 + high, -0.011, 0.062, -0.072, 0.9), ring(0.12, -0.014, 0.056, -0.066, 0.88)];
-    c.grid(rows, upper, {
-      to: shine, closed: true, base: null, top: null, gloss: 0.22, name: 'shoe', care: 3, fine: 1.35,
-      paint: ({ x, y, z }) => {
-        const across = Math.abs(Math.abs(x) - 0.1);
-        const front = z > 0.03;
-        // Tongue with laces across it, a collar, a guard round the toes, a coloured heel.
-        const tongue = front && across < 0.02 + 0.006 * step(0.05, 0.1, z) && y > 0.079 - 0.02 * step(0.1, 0.16, z);
-        if (front && z < 0.135 && across < 0.033 && y > 0.074) {
-          const t = (z - 0.052) / 0.0195;
-          if (t > 0 && t < 4.1 && Math.abs(t - Math.floor(t) - 0.45) < 0.2 && across < 0.029) return lace;
-        }
-        if (tongue) return z < 0.145 ? guard : [guard, 0.75];
-        if (across > 0.026 && across < 0.033 && front && z < 0.14 && y > 0.07) return [guard, 0.55];
-        if (y < 0.052 + 0.02 * step(0.1, 0.19, z) + 0.006 * step(0, -0.08, z)) return guard;
-        if (z < -0.052 && y < 0.125) return flash;
-        if (Math.abs(y - 0.068 - (z + 0.03) * 0.32) < 0.0072 && z > -0.045 && z < 0.055) return flash;
-        return y > 0.13 + high ? [guard, 0.8] : null;
-      },
-    });
+    const y0 = h - 0.007;
+    const y = (v) => Math.max(y0 + (v - 0.04) * 0.4, v - low * step(0.05, 0.12, v));
+    const r = (v) => (round - 1) * v;
+    const rows = [ring(y0, 0.001 + r(0.05), 0.194, -0.087, 1), ring(y(0.062), 0.0015 + r(0.09), 0.19, -0.089, 1, 0.01), ring(y(0.086), -0.004 + r(0.11), 0.158 + r(0.12), -0.09, 0.98), ring(y(0.107), -0.007 + r(0.1), 0.112 + r(0.2), -0.088, 0.96), ring(y(0.128), -0.007 + r(0.06), 0.082, -0.085, 0.92), ring(y(0.14), -0.004, 0.072, -0.081, 0.94), ring(y(0.143), -0.011, 0.062, -0.072, 0.9), ring(y(0.12), -0.014, 0.056, -0.066, 0.88)];
+    c.grid(rows, color, { to, closed: true, base: null, top: null, gloss, name: 'shoe', care: 4, fine, paint });
   }));
 }
 

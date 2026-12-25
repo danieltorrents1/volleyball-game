@@ -533,8 +533,6 @@ export function build(kit) {
       fog: { color: '#6a5d5b', near: 9, far: 46 },
       background: VOID,
       exposure: 1.1,
-      mirror: 0.75,
-      room: [[-13, -0.02, -7.2], [13, 6, 7.2]],
     },
     sides: [...sides, ...ends],
     update(t, dt, view) {

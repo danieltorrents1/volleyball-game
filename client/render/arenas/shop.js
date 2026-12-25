@@ -73,8 +73,6 @@ export function build(kit, map, { quality = 'high' } = {}) {
       background: '#15161a',
       shadowSpan: 9,
       exposure: 1.25,
-      mirror: 0.8,
-      room: [[-8, 0, -6], [8, 3.6, 6]],
     },
     update: live.update,
     event: live.event,

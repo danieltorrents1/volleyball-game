@@ -9,7 +9,7 @@ const TAU = Math.PI * 2;
 const BIG = 1.12;
 const CHIN = 1.556;
 
-/** What a face can do, in the order of the morphs. See heads.mjs for what 1 means. */
+/** What a face can do, in the order of the morphs. See folk.mjs for what 1 means. */
 export const MOODS = ['shutLeft', 'shutRight', 'open', 'angry', 'pain', 'teeth', 'gazeLeft', 'gazeUp'];
 
 export const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -127,16 +127,19 @@ export function surface(P) {
 const LIP = [0, 0.32, 0.6, 0.83, 1];
 const NOSE = [0, 0.48, 0.84, 1];
 
-/** The sheet of skin. shows(x, y, z) = false leaves out what a hat or a beard covers; back: all the way round. */
-export function skin(c, P, S, move, { shows = null, back = false } = {}) {
+/**
+ * The sheet of skin, all the way round. A head is drawn in pieces, because hats, hoods and masks hide some of them:
+ * pick = 'eyes': the front from under the nose up, 'chin': the front below that, 'sides': everything else.
+ */
+export function skin(c, P, S, move, pick) {
   const { F, at, normal, lo, smirk } = S;
   const { mouth: M, nose: N, eye: E } = P;
   // A point that lies on the plain skin knows the light there; only noses and lips have to work theirs out.
   const skinAt = (a, y, plain = true) => { const p = at(a, y); if (plain) p.light = normal(a, y); return p; };
   const on = (x, y, plain) => skinAt(F.angle(x, y), y, plain);
-  const angles = back ? [1.26, 1.6, 2.02, 2.5, Math.PI] : [1.26, 1.6, 2.02];
+  const angles = [1.26, 1.6, 2.02, 2.5, Math.PI];
   const last = K + angles.length;
-  const ks = Array.from({ length: last * 2 + (back ? 0 : 1) }, (_, i) => i - last);
+  const ks = Array.from({ length: last * 2 }, (_, i) => i - last);
   // The two edges of the mouth cross over a little, so that nothing shows between closed lips.
   const rows = [
     { y: lo + 0.008, under: 0.45 }, { y: lo }, { y: lo + 0.012 }, { y: lo + 0.03 },
@@ -173,16 +176,16 @@ export function skin(c, P, S, move, { shows = null, back = false } = {}) {
   const from = c.pos.length / 3;
   const n = ks.length;
   c.grid(list.map((l, r) => l.flatMap((p) => move(p, rows[r].side || 0))), 'skin', {
-    name: 'face', closed: back, fine: 1.5, care: 4, paint: complexion(P, S),
+    name: 'face', closed: true, fine: pick === 'sides' ? 0.75 : 1.7, care: 4, paint: complexion(P, S),
     skip: (r, i) => {
       if (r === lower) return true;
       const j = (i + 1) % n;
-      const four = [list[r][i], list[r][j], list[r + 1][i], list[r + 1][j]];
-      return four.every(behind) || (!!shows && !four.some((p) => shows(...p)));
+      const mine = Math.max(Math.abs(ks[i]), Math.abs(ks[j])) > K + 1 ? 'sides' : rows[r].y < N[0][0] - 1e-6 ? 'chin' : 'eyes';
+      return mine !== pick || [list[r][i], list[r][j], list[r + 1][i], list[r + 1][j]].every(behind);
     },
   });
-  relight(c, from, back ? n + 1 : n, { closed: back, cut: lower });
-  const wide = back ? n + 1 : n;
+  relight(c, from, n + 1, { closed: true, cut: lower });
+  const wide = n + 1;
   list.forEach((l, r) => { for (let i = 0; i < wide; i++) if (l[i % n].light) for (let k = 0; k < 3; k++) c.nor[(from + r * wide + i) * 3 + k] = l[i % n].light[k]; });
   weld(c, from);
 }
@@ -278,7 +281,7 @@ export function ear(c, s, { size = 1, y = 1.7, x = 0.152, out = 0.4 } = {}) {
   });
   const rows = [ring(0.8, -0.018), ring(1, 0.007), ring(0.83, 0.0135), ring(0.52, 0.006)];
   c.grid(rows.map((r) => (s > 0 ? r.reverse() : r).flat()), 'skin', {
-    name: 'ear', closed: true, top: 'round', fine: 0.8, care: 1.5,
+    name: 'ear', closed: true, top: 'round', fine: 0.8, care: 2.6,
     paint: (p) => ({ skin: p.v > 0.052 * size ? [0.72, 0.5, 0.48] : [1.02, 0.86, 0.84] }),
   });
 }

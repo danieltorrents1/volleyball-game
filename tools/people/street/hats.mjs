@@ -24,47 +24,70 @@ function peak(c, { y, reach, bend, drop, wide, color, to, n = 8, ...o }) {
   relight(c, from, n + 1);
 }
 
-const E21 = [[[-0.036, 0.018], [-0.036, -0.018]], [[-0.014, 0.018], [-0.036, 0.018]], [[-0.017, 0.001], [-0.036, 0.001]], [[-0.014, -0.018], [-0.036, -0.018]], [[-0.007, 0.011], [-0.002, 0.018], [0.008, 0.017], [0.011, 0.009], [0.004, -0.003], [-0.007, -0.018]], [[-0.007, -0.018], [0.013, -0.018]], [[0.021, 0.011], [0.029, 0.019], [0.029, -0.019]]];
-
-/** A cap with a curved peak, in the wearer's own colour, with a badge that only E21 knows. */
 const DOME = new Form([[1.772, 0.168, 0.176, 0.178, 2.1], [1.81, 0.173, 0.18, 0.183, 2.1], [1.848, 0.17, 0.177, 0.18, 2.1], [1.882, 0.156, 0.162, 0.166, 2.1], [1.912, 0.13, 0.135, 0.14, 2.1], [1.936, 0.094, 0.098, 0.102, 2], [1.951, 0.05]]);
+/** The panels of a cap, sewn together; paint: what is woven or printed on it. */
+function dome(c, paint, o = {}) {
+  const seam = (p) => step(0.13, 0.03, seamed(round(natural(p)), 6, 0)) * step(1.945, 1.93, natural(p)[1]);
+  c.loft(DOME, 'mainMid', { to: 'main', seg: 18, name: 'cap', care: 1.6, base: null, fold: (p) => -0.004 * seam(p), paint: (p) => { const k = 0.45 * step(0.6, 1, seam(p)); return k > 0.2 ? ['mainLo', k] : paint?.(p) || null; }, ...o });
+  c.orb([0, 1.956, 0], [0.018, 0.01, 0.018], 'mainMid', { seg: 7, name: 'button', until: 1, fine: 0.4 });
+}
+/** Down to the brows, the peak flat, the gold sticker still on it. */
 export function cap(c) {
-  seat(c, () => {
-    const seam = (p) => step(0.13, 0.03, seamed(round(natural(p)), 6, 0)) * step(1.945, 1.93, natural(p)[1]);
-    c.loft(DOME, 'ownMid', { to: 'own', seg: 18, name: 'cap', care: 1.6, base: null, fold: (p) => -0.004 * seam(p), paint: (p) => ['ownLo', 0.45 * step(0.6, 1, seam(p))] });
-    c.orb([0, 1.956, 0], [0.018, 0.01, 0.018], 'ownMid', { seg: 7, name: 'button', until: 1, fine: 0.4 });
-    c.patch(DOME, [[-0.045, 1.808, 0.045, 1.808], [-0.051, 1.84, 0.051, 1.84], [-0.038, 1.872, 0.038, 1.872]], 'white', { lift: 0.007, thick: 0.01, across: 3, name: 'badge', fine: 3, even: true, until: 1 });
-    for (const line of E21) c.stroke(DOME, line.map(([x, y]) => [x * 1.02, 1.84 + y]), 0.0098, 'ink', { lift: 0.0105 });
-    peak(c, { y: 1.792, reach: 0.13, bend: 0.055, drop: 0.24, wide: 1.02, color: 'ownMid', to: 'own' });
-  });
+  c.group([0, -0.012, 0], null, () => seat(c, () => {
+    dome(c);
+    c.stroke(DOME, [[-0.03, 1.845], [0, 1.868], [0.03, 1.845]], 0.0085, 'print', { lift: 0.007 });
+    c.stroke(DOME, [[-0.03, 1.828], [0.03, 1.828]], 0.0085, 'print', { lift: 0.007 });
+    peak(c, { y: 1.794, reach: 0.142, bend: 0.012, drop: 0.13, wide: 1.06, color: 'mainMid', to: 'main', paint: (p) => { if (p.ny < 0.3) return ['mainLo', 0.6]; const d = Math.hypot(p.x - 0.056, (p.z - 0.262) * 1.05); return d < 0.0245 ? (d > 0.0205 || Math.abs(d - 0.0125) < 0.0014 ? '#a8772a' : d < 0.006 ? '#a8772a' : '#f0c850') : ['mainLo', 0.5 * Math.max(...[0.2, 0.225, 0.25].map((v) => step(0.0028, 0.0012, Math.abs(p.v - v))))]; }, fine: 1.6 });
+  }, -0.03));
+}
+/** High on the head, the peak up and to one side: the check is off a tin of biscuits. */
+export function checked(c) {
+  const cloth = ({ u, v }) => { const s = 0.052; const [x, y] = [((u / s) % 1 + 1) % 1, ((v / s) % 1 + 1) % 1]; const near = (a, b, w) => Math.abs(a - b) < w; if (near(x, 0.5, 0.035) || near(y, 0.5, 0.035)) return '#4d86b8'; if (near(x, 0.12, 0.05) || near(y, 0.12, 0.05)) return '#7d9a5b'; const k = (x > 0.28 && x < 0.72 ? 1 : 0) + (y > 0.28 && y < 0.72 ? 1 : 0); return k ? ['mainMid', 0.3 * k] : null; };
+  c.group([0, 1.8, -0.01], [-0.3, 0.42, -0.1], () => c.group([0, -1.775, 0.012], null, () => {
+    dome(c, cloth, { fine: 1.4 });
+    peak(c, { y: 1.794, reach: 0.125, bend: 0.075, drop: 0.2, wide: 0.98, color: 'mainMid', to: 'main', paint: (p) => (p.ny > 0.3 ? cloth(p) : ['mainLo', 0.6]) });
+  }));
 }
 
 /** Ribbed wool pulled down over the ears, its edge turned up. */
 const WOOL = new Form([[1.76, 0.17, 0.174, 0.182, 2.1], [1.81, 0.175, 0.179, 0.188, 2.1], [1.862, 0.172, 0.174, 0.186, 2.1, -0.002], [1.9, 0.161, 0.162, 0.177, 2.1, -0.005], [1.935, 0.14, 0.139, 0.158, 2.1, -0.011], [1.965, 0.106, 0.104, 0.126, 2, -0.02], [1.984, 0.064, 0.06, 0.08, 2, -0.033], [1.991, 0.026, 0.024, 0.03, 2, -0.042]]);
+const rib = (n, h) => (p) => h * Math.abs(Math.cos(round(natural(p)) * n * 0.5));
 export function beanie(c) {
   seat(c, () => {
-    const rib = (n, h) => (p) => h * Math.abs(Math.cos(round(natural(p)) * n * 0.5));
-    c.loft({ rings: WOOL.rings.filter((r) => r[0] > 1.8) }, 'knit', { to: 'knitHi', seg: 18, base: null, name: 'beanie', fold: rib(30, 0.0045), care: 1.4 });
-    c.band(WOOL, 1.753, 1.824, 0.0185, 'knit', { to: 'knitHi', seg: 18, mids: 1, edge: 0.011, sink: 0, name: 'turn-up', fold: rib(30, 0.005), care: 1.4 });
-    c.patch(WOOL, [[-0.036, 1.776, 0.036, 1.776], [-0.036, 1.805, 0.036, 1.805]], 'own', { lift: 0.0265, thick: 0.01, across: 2, name: 'label', fine: 2.4, even: true, until: 1 });
-    c.stroke(WOOL, [[-0.022, 1.7905], [0.022, 1.7905]], 0.008, 'white', { lift: 0.0285 });
+    c.loft({ rings: WOOL.rings.filter((r) => r[0] > 1.8) }, 'mainMid', { to: 'main', seg: 18, base: null, name: 'beanie', fold: rib(30, 0.0045), care: 1.4 });
+    c.band(WOOL, 1.753, 1.824, 0.0185, 'mainMid', { to: 'main', seg: 18, mids: 1, edge: 0.011, sink: 0, name: 'turn-up', fold: rib(30, 0.005), care: 1.4 });
+    c.patch(WOOL, [[-0.036, 1.776, 0.036, 1.776], [-0.036, 1.805, 0.036, 1.805]], 'white', { lift: 0.0265, thick: 0.01, across: 2, name: 'label', fine: 2.4, even: true, until: 1 });
+    for (const y of [1.795, 1.786]) c.stroke(WOOL, [[-0.025, y], [0.025, y]], 0.0042, 'ink', { lift: 0.0285 });
   });
 }
 
-/** A soft hat with a sloping brim, in the zigzags of the shell suit. */
+/** What becomes of a balaclava when it is rolled up: a thick roll at the brow, a little peak on top where the crown has too much room. */
+const LOOSE = new Form([[1.78, 0.168, 0.172, 0.18, 2.1], [1.85, 0.167, 0.168, 0.183, 2.1, -0.003], [1.9, 0.153, 0.152, 0.17, 2.1, -0.008], [1.94, 0.126, 0.123, 0.145, 2.05, -0.016], [1.97, 0.09, 0.086, 0.106, 2, -0.026], [1.99, 0.052, 0.05, 0.062, 2, -0.036], [2.0, 0.02, 0.02, 0.024, 2, -0.042]]);
+export function rolled(c) {
+  seat(c, () => {
+    c.loft(LOOSE, 'mainMid', { to: 'main', seg: 18, base: null, name: 'wool', care: 1.4, fold: (p) => rib(40, 0.0026)(p) + 0.004 * Math.sin(round(natural(p)) * 4 + 1) * step(1.86, 1.93, natural(p)[1]) });
+    const n = 22;
+    // Rolled up twice: the hole for the eyes is somewhere in it, and shows as a slanting edge.
+    c.sweep(Array.from({ length: n + 1 }, (_, i) => { const a = ((i % n) / n) * TAU + Math.PI; const k = Math.cos(a); return [...LOOSE.point(a, 1.789 - 0.012 * (0.5 - 0.5 * k), 0.0085), 0.0205 + 0.0015 * Math.sin(a * 3 + 1), 0.0345 + 0.0025 * Math.sin(a * 2)]; }), 'mainMid', { to: 'main', seg: 8, face: [0, 1, 0], base: null, top: null, name: 'roll', care: 1.6, fold: (p) => 0.0024 * Math.abs(Math.sin(p.v * 128)), paint: (p) => ['mainLo', 0.75 * Math.max(step(0.0034, 0.0014, Math.abs(p.u - 0.036 - 0.014 * Math.sin(p.v * 5.4))), step(0.003, 0.001, Math.abs(p.u - 0.09)))] });
+  }, -0.05);
+}
+
+/** A soft hat with a sloping brim, stitched round the brim. */
 const CROWN = new Form([[1.775, 0.172, 0.178, 0.18, 2.1], [1.82, 0.169, 0.174, 0.176, 2.1], [1.87, 0.16, 0.165, 0.167, 2.15], [1.906, 0.15, 0.154, 0.156, 2.2], [1.921, 0.138, 0.142, 0.144, 2.2], [1.927, 0.09, 0.093, 0.094, 2.1]]);
 export function bucket(c) {
   seat(c, () => {
-    const zig = (q, y, w) => step(w + 0.0025, w - 0.0015, Math.abs(q[1] - y - 0.024 * (seamed(round(q), 10) - 0.5)));
-    c.loft(CROWN, 'ownMid', { to: 'own', seg: 20, base: null, name: 'bucket', fine: 1.5, care: 1.4, paint: (p) => { const q = natural(p); return zig(q, 1.862, 0.0095) > 0.5 ? 'print' : ['navyLo', zig(q, 1.836, 0.006)]; } });
+    const line = (q, y) => step(0.0026, 0.0012, Math.abs(q[1] - y));
+    c.loft(CROWN, 'mainMid', { to: 'main', seg: 20, base: null, name: 'bucket', fine: 1.1, care: 1.4, paint: (p) => { const q = natural(p); return ['mainLo', 0.6 * Math.max(line(q, 1.802), line(q, 1.808), line(q, 1.905), step(0.05, 0.02, seamed(round(q), 4)))]; } });
     const n = 20;
     const ring = (r, y) => Array.from({ length: n }, (_, i) => {
       const a = (i / n) * TAU - Math.PI;
       return [Math.sin(a) * r, y + 0.007 * Math.sin(a * 3 + 0.6) * ((r - 0.16) / 0.07), Math.cos(a) * r * 1.03];
     }).flat();
     const from = c.pos.length / 3;
-    c.grid([ring(0.16, 1.782), ring(0.25, 1.735), ring(0.2565, 1.7425), ring(0.249, 1.7505), ring(0.205, 1.776), ring(0.166, 1.8)], 'ownMid', { to: 'own', closed: true, name: 'brim', care: 1.6, bare: true, fold: (p) => 0.0011 * Math.cos(p.v * 420), paint: (p) => (p.ny < -0.2 ? ['ownLo', 0.8] : null) });
+    c.grid([ring(0.16, 1.782), ring(0.25, 1.735), ring(0.2565, 1.7425), ring(0.249, 1.7505), ring(0.205, 1.776), ring(0.166, 1.8)], 'mainMid', { to: 'main', closed: true, name: 'brim', care: 1.6, bare: true, fold: (p) => 0.0011 * Math.cos(p.v * 420) * step(0.095, 0.1, p.v), paint: (p) => (p.ny < -0.2 ? ['mainLo', 0.8] : null) });
     relight(c, from, n + 1, { closed: true });
+    c.patch(CROWN, [[-0.032, 1.838, 0.032, 1.838], [-0.032, 1.866, 0.032, 1.866]], 'white', { lift: 0.006, thick: 0.007, across: 2, name: 'label', fine: 2, even: true, until: 1 });
+    c.stroke(CROWN, [[-0.02, 1.852], [0.02, 1.852]], 0.006, 'ink', { lift: 0.0085 });
   });
 }
 
@@ -75,14 +98,14 @@ export function flatcap(c) {
     const weave = (p) => {
       const line = step(0.12, 0.04, seamed(Math.atan2(p.x, p.z - 0.016), 8));
       const v = 0.32 * rnd(Math.round(p.u * 130), Math.round(p.v * 130)) + 0.3 * step(0.4, 1, Math.sin(p.u * 260 + 1.6 * Math.abs(((p.v * 34) % 1) - 0.5)));
-      return line > 0.5 ? ['tweedLine', 0.75] : ['tweedLo', v];
+      return line > 0.5 ? ['mainLo', 0.8] : ['mainLo', v * 0.8];
     };
-    c.loft(F, 'tweedLo', { to: 'tweed', seg: 18, base: null, name: 'cap', care: 1.5, fine: 1.2, paint: weave });
-    c.orb([0, 0.094, 0.014], [0.018, 0.01, 0.018], 'tweed', { seg: 7, name: 'button', until: 1, fine: 0.4 });
+    c.loft(F, 'mainMid', { to: 'main', seg: 18, base: null, name: 'cap', care: 1.5, fine: 1.2, paint: weave });
+    c.orb([0, 0.094, 0.014], [0.018, 0.01, 0.018], 'main', { seg: 7, name: 'button', until: 1, fine: 0.4 });
     const n = 8;
     const row = (r, y) => Array.from({ length: n + 1 }, (_, i) => { const a = -1.08 + (i / n) * 2.16; return [Math.sin(a) * (0.17 + r * 0.42), y - 0.02 * Math.cos(a) - r * 0.2, 0.012 + Math.cos(a) * (0.172 + r)]; }).flat();
     const from = c.pos.length / 3;
-    c.grid([row(-0.03, -0.012), row(0.088, -0.012), row(0.096, -0.003), row(0.087, 0.0075), row(0.04, 0.0155), row(-0.02, 0.022)], 'tweedLo', { to: 'tweed', name: 'peak', care: 2, fine: 1.1, paint: weave });
+    c.grid([row(-0.03, -0.012), row(0.088, -0.012), row(0.096, -0.003), row(0.087, 0.0075), row(0.04, 0.0155), row(-0.02, 0.022)], 'mainMid', { to: 'main', name: 'peak', care: 2, fine: 1.1, paint: weave });
     relight(c, from, n + 1);
   }));
 }
@@ -110,7 +133,7 @@ export function turban(c) {
   const fold = (p) => { const [x, y, z] = natural(p); const a = Math.atan2(x, z); return 0.0013 * Math.sin((y + 0.13 * Math.abs(Math.sin(a / 2))) * 560); };
   c.grid(rows, 'mainMid', { to: 'main', closed: true, top: 'round', hard, name: 'turban', care: 1.3, fold, ...holy });
   const B = new Form([[1.79, 0.163, 0.158, 0.17, 2.2, 0.008], [1.85, 0.16, 0.157, 0.168, 2.2, 0.008]]);
-  c.band(B, 1.797, 1.848, 0.006, 'knit', { arc: [-0.62, 0.62], seg: 8, name: 'base', fine: 0.6, ...holy });
+  c.band(B, 1.797, 1.848, 0.006, 'mainLo', { arc: [-0.62, 0.62], seg: 8, name: 'base', fine: 0.6, ...holy });
 }
 
 /** A round cap that is worn for prayer and after it: white, with rows of small holes. */
@@ -125,7 +148,7 @@ export function kufi(c) {
     return step(0.36, 0.2, Math.hypot(u - Math.round(u), (v - r - 0.5) * 0.9));
   };
   const line = (p) => { const y = natural(p)[1]; return Math.max(step(0.0028, 0.0012, Math.abs(y - 1.8205)), step(0.0028, 0.0012, Math.abs(y - 1.906))); };
-  c.group([0, 1.81, 0], [-0.05, 0, 0], () => c.group([0, -1.804, 0], null, () => c.loft(F, '#e9e2d2', { to: '#fbf7ee', seg: 20, base: null, name: 'kufi', holy: true, care: 1.6, fine: 1.7, fold: (p) => -0.0022 * holes(p) - 0.0014 * line(p), paint: (p) => ['#a99c86', Math.max(0.72 * holes(p), 0.45 * line(p))] })));
+  c.group([0, 1.81, 0], [-0.05, 0, 0], () => c.group([0, -1.804, 0], null, () => c.loft(F, 'mainSoft', { to: 'mainHi', seg: 20, base: null, name: 'kufi', holy: true, care: 1.6, fine: 1.7, fold: (p) => -0.0022 * holes(p) - 0.0014 * line(p), paint: (p) => ['mainLo', Math.max(0.72 * holes(p), 0.45 * line(p))] })));
 }
 
 /** A taller embroidered cap from Somalia: diamonds in brown, green and orange between striped rims. */
@@ -144,5 +167,5 @@ export function koofiyad(c) {
     if (d < 0.86) return '#6b3f22';
     return null;
   };
-  c.group([0, 1.81, 0], [-0.05, 0, 0], () => c.group([0, -1.804, 0], null, () => c.loft(F, '#efe3c6', { to: '#f8f0dc', seg: 20, base: null, name: 'koofiyad', holy: true, care: 1.6, fine: 1.8, hard: [2], paint, fold: grooves(150, 0.0006) })));
+  c.group([0, 1.81, 0], [-0.05, 0, 0], () => c.group([0, -1.804, 0], null, () => c.loft(F, 'mainSoft', { to: 'mainHi', seg: 20, base: null, name: 'koofiyad', holy: true, care: 1.6, fine: 1.8, hard: [2], paint, fold: grooves(150, 0.0006) })));
 }
