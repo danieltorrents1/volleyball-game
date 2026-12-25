@@ -282,8 +282,8 @@ const SUITES = {
   },
 };
 
-// BLEED.gush=2 and so on, in the tables of this run only.
-function tryOut(list) {
+/** BLEED.gush=2 and so on, in the tables of this run only. */
+export function tryOut(list) {
   const tables = { ...weapons, ...gear, ...injury, ...fighter, ...bots };
   for (const one of list.split(',')) {
     const [path, value] = one.split('=');

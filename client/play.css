@@ -133,16 +133,22 @@
 .keylist + .fine { margin: 8px 0; }
 
 /* ---- help ---- */
-.chapters.many { --n: 6; }
+.chapters.many { --n: 7; }
 .chapters button { letter-spacing: -.01em; }
 .punches { width: 100%; margin: .7rem 0; border-collapse: collapse; background: #fff; border: 2px solid var(--ink); }
 .punches th, .punches td { padding: 5px 9px; text-align: left; border-top: 1.5px solid #d3ccba; font-size: .95rem; line-height: 1.2; }
 .punches thead th { background: var(--ink); color: var(--sign); border: 0; font: 700 .9rem var(--plate); }
 .punches tbody th { font: 700 1.1rem var(--plate); }
 .punches td:nth-child(3), .punches td:nth-child(4) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.arsenal th > div { display: grid; grid-template-columns: 72px 1fr; gap: 10px; align-items: center; }
+.arsenal th > div > :first-child { max-width: 100%; height: auto; }
+.arsenal small { display: block; margin-top: 2px; font: 600 .88rem/1.25 var(--text); }
+.arsenal td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .much { display: inline-block; vertical-align: middle; width: calc(var(--v) * 3.4rem); height: .5rem; margin-right: 6px; background: #c9262c; }
 @media (max-width: 720px) {
-  .chapters.many { --n: 3; }
+  .chapters.many { --n: 4; }
+  .arsenal th > div { grid-template-columns: 44px 1fr; }
+  .arsenal td:last-child, .arsenal th:last-child { display: none; }
   .keyrow { grid-template-columns: minmax(0, 1fr) 6rem 6rem; }
   .sheet.options { --name: 7rem; }
 }

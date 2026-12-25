@@ -6,7 +6,7 @@ import { PUNCHES, WEAPON_LIST, blowOf, isMelee } from './weapons.js';
 import { busAt, clearZone, pastTape, handAngles, nextSign, nextTrain, trainAt } from './maps.js';
 import { AID, HYPE, REGION, REGION_OF, WOUND, madeOf } from './injury.js';
 import { GEAR, SLOTS, coveredBy, fitKit, letsThrough } from './gear.js';
-import { BUTT, STEP } from './fighter.js';
+import { BUTT, CHARGE, STEP } from './fighter.js';
 import { letsGo } from './life.js';
 
 /**
@@ -335,7 +335,7 @@ export class Bot {
   #watch(f, foe) {
     const { react } = this.level;
     const { act } = foe;
-    const mine = act && ((act.phase !== 'recover' && ['slash', 'stab', 'boot', 'throw', 'butt', 'gun'].includes(act.kind) && act.phase !== 'aim') || act.kind === 'crouch') && (act.aimedAt === undefined || act.aimedAt === f.id || act.aimedAt < 0);
+    const mine = act && ((act.phase !== 'recover' && ['slash', 'stab', 'boot', 'throw', 'butt', 'gun', 'saw'].includes(act.kind) && act.phase !== 'aim') || act.kind === 'crouch') && (act.aimedAt === undefined || act.aimedAt === f.id || act.aimedAt < 0);
     this.heat *= 1 - DT / 2.5;
     this.heads *= 1 - DT / 6;
     if (mine && act !== this.seen) {
@@ -357,11 +357,20 @@ export class Bot {
     if (guard !== last.guard || busy !== last.busy || (guard && turned)) this.changes.push({ at: this.now + react, guard, angle: guard ? foe.guardAngle : null, busy });
     while (this.changes.length && this.changes[0].at <= this.now) {
       this.known = this.changes.shift();
-      // A heavy blow being wound up: a quick one now, and it never comes. From further off: back, until it has missed.
+      // A heavy blow being wound up: a quick one now, and it never comes. But only if it gets there first, for in an exchange
+      // the heavy one wins. From further off, or with a slow weapon: back, until it has missed.
       const wise = this.known.busy === 1 && this.dice.chance(this.level.smart);
-      this.shy = wise && this.dist > f.w.reach[1];
+      this.shy = wise && (this.dist > f.w.reach[1] || !this.#quicker(f, foe));
       if (wise && !this.shy) this.ready = Math.min(this.ready, this.now);
     }
+  }
+
+  // Would a quick blow of ours land before the one they are winding up could?
+  #quicker(f, foe) {
+    const mine = f.weapon ? blowOf(f.w) : PUNCHES.cross;
+    const theirs = blowOf(foe.w);
+    const left = (1 - foe.charge) * (CHARGE.full - CHARGE.start) + theirs.windup * (1 - CHARGE.cocked) + CHARGE.heave + theirs.strike * 0.5;
+    return mine.windup + mine.strike * 0.5 < left - 0.05;
   }
 
   // Hype: for when it hurts, when we have been caught out, or when it is going badly.
@@ -579,10 +588,18 @@ export class Bot {
     if (foe.kicking) return Math.max(0.05, (this.dist - 0.8) / 6.6);
     if (act.kind === 'crouch') return act.T.windup - act.t + Math.max(0.12, (this.dist - 0.8) / 6.6);
     if (act.kind === 'gun') return act.phase === 'windup' ? Math.max(act.T.windup - act.t, foe.shotCool) + this.dist / foe.w.speed : -1;
+    // A saw has no moment of its own: it bites when it gets here. That is when it can be beaten aside, and it is heavy.
+    if (act.kind === 'saw') return Math.max(act.phase === 'windup' ? act.T.windup - act.t : 0, (this.dist - foe.w.reach[1]) / Math.max(1.5, this.#closing(foe)));
     const at = act.T.strike * (act.kind === 'stab' ? 0.4 : 0.55); // when it touches: a point gets there sooner than an edge
     if (act.phase === 'windup') return act.T.windup - act.t + at;
     if (act.phase === 'strike') return at - act.t;
     return -1;
+  }
+
+  // How fast the two of us are coming together (m/s).
+  #closing(foe) {
+    const { vel } = this.body;
+    return (vel[0] - foe.vel[0]) * this.dir[0] + (vel[2] - foe.vel[2]) * this.dir[1];
   }
 
   #threat(foe, act) {
@@ -590,6 +607,7 @@ export class Bot {
     if (act.kind === 'throw') return 12;
     if (act.kind === 'gun') return foe.w.key === 'shotgun' ? 6 : 16;
     if (act.kind === 'boot') return 1.4;
+    if (act.kind === 'saw') return foe.w.reach[1] + 1.2;
     if (act.kind === 'butt') return BUTT.range + 0.3;
     return foe.w.reach[1] + (act.heavy ? 0.7 : 0.4);
   }
@@ -672,8 +690,10 @@ export class Bot {
     if (w.kind === 'gun' && (!f.weapon || f.weapon.ammo > 0)) return this.#shoot(f, foe, input, want);
     if (w.kind === 'saw') {
       if (f.weapon.fuel > 0) {
-        if (this.dist < 1.9) this.press |= BTN.HOLD;
-        this.#sway(want, 1);
+        // It eats stamina: with none left it is time to get away from whoever has waited for that.
+        const on = f.act?.kind === 'saw';
+        if (this.dist < 1.9 && f.stamina > (on ? 12 : 45)) this.press |= BTN.HOLD;
+        this.#sway(want, on || f.stamina > 45 ? 1 : -1);
       } else if (f.inFace) this.#sway(want, -1);
       else this.#tap(BTN.GRAB); // it has run dry, but it still flies
       return;
@@ -983,6 +1003,7 @@ export class Bot {
   #keen(f, foe) {
     if (f.act || this.cock) return true;
     const open = foe.stun > 0.12 || f.riposte > 0 || this.known.busy > 1;
+    if (this.shy && this.known.busy === 1 && !open) return false;
     return open || (this.now > this.ready - 0.15 && f.stamina > this.level.stamina);
   }
 

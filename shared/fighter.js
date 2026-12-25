@@ -33,9 +33,12 @@ export const STAMINA = { max: 100, regen: 25, wait: 0.45, guardRegen: 7, hold: 7
  * count; radians off the right side for a strong and for a useless guard.
  */
 export const GUARD = { parry: 0.2, spotOn: 0.09, again: 0.45, side: 1.13, wrong: 1.95 };
-/** Seconds of holding before a blow gains weight and until it is full; `heave`: how much longer a full one takes to come down;
- * `cocked`: the share of the wind-up it has already done by then. */
-export const CHARGE = { start: 0.14, full: 0.62, max: 2.2, heave: 0.11, cocked: 0.35 };
+/**
+ * Seconds of holding before a blow gains weight and until it is full; `heave`: how much longer a full one takes to come down;
+ * `cocked`: the share of the wind-up it has already done by then. What a full one costs on top: `cost` in stamina, `after` in
+ * time to recover (both as a share of the quick one), and `pace`: how fast one still walks with the weapon drawn back.
+ */
+export const CHARGE = { start: 0.14, full: 0.62, max: 2.2, heave: 0.11, cocked: 0.35, cost: 1, after: 0.6, pace: 0.5 };
 /** A tap on Dodge with the stick pushed: a quick step that way. Held longer than `hold`, it becomes a leap. No magic: the body has to be gone. */
 export const STEP = { hold: 0.12, time: 0.19, speed: 6.2, grip: 120, cool: 0.36, stamina: 12 };
 /** With the stick at rest: a duck. */
@@ -1005,7 +1008,7 @@ export class Fighter {
     const follows = lately && this.fist !== last;
     const m = punch ? PUNCHES[punch] : blowOf(w);
     const tired = this.stamina < m.stamina * 0.6;
-    this.spend(m.stamina * (1 + charge * 0.6));
+    this.spend(m.stamina * (1 + charge * CHARGE.cost));
     const slow = (tired ? 1.5 : 1) * (w.grip2 !== null ? this.cond.second : 1);
     const quick = this.riposte > 0 ? 0.55 : 1;
     this.riposte = 0;
@@ -1013,7 +1016,7 @@ export class Fighter {
     const T = {
       windup: m.windup * slow * quick * (slash ? this.cond.draw : 1),
       strike: m.strike * slow,
-      recover: m.recover * (1 + charge * 0.35) * slow,
+      recover: m.recover * (1 + charge * CHARGE.after) * slow,
     };
     const act = {
       kind: slash ? 'slash' : 'stab',
@@ -1306,8 +1309,10 @@ export class Fighter {
         act.t = 0;
         this.sim.emit({ k: 'swing', f: this.id, w: w.id, h: 0 });
       } else if (act.phase === 'strike') {
+        // Holding ten kilos of screaming steel up at somebody is hard work, and it lasts only as long as the arms do.
         this.weapon.fuel = Math.max(0, this.weapon.fuel - dt);
-        if (this.weapon.fuel <= 0) this.act = null;
+        this.spend(w.stamina * dt);
+        if (this.weapon.fuel <= 0 || this.stamina <= 0) this.act = null;
       }
       act.down = this.target && !this.target.controlled ? this.#downTo(this.spot(this.input.ax, this.input.ay, this.input.yaw, V6)[1], SAW + w.tip) : 0;
       return;
@@ -1743,8 +1748,8 @@ export class Fighter {
     else if (this.guard) k *= 0.6;
     else if (this.aid > 0) k *= AID.pace;
     else if (this.duck > 0) k *= 0.55;
-    else if (this.act) k *= this.act.kind === 'butt' ? 0.3 : this.act.kind === 'crouch' ? 0.35 : this.act.kind === 'cock' ? 0.62 : this.act.kind === 'gun' ? 0.75 : this.act.kind === 'saw' ? 0.8 : this.act.phase === 'strike' ? 0.6 : 0.72;
-    k *= this.cond.run * (1 - WEIGHT.run * this.load);
+    else if (this.act) k *= this.act.kind === 'butt' ? 0.3 : this.act.kind === 'crouch' ? 0.35 : this.act.kind === 'cock' ? CHARGE.pace : this.act.kind === 'gun' ? 0.75 : this.act.kind === 'saw' ? this.w.slow : this.act.phase === 'strike' ? 0.6 : 0.72;
+    k *= this.cond.run * (1 - WEIGHT.run * this.load) * (this.weapon ? 1 - WEIGHT.carry * this.w.mass : 1);
     this.want[0] = mx * pace * k + (this.grounded ? this.ground.vx : 0);
     this.want[2] = mz * pace * k + (this.grounded ? this.ground.vz : 0);
     if (this.act?.m) {

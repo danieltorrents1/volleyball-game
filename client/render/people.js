@@ -79,7 +79,7 @@ export class PersonView {
   /** The look has arrived: from now on there is somebody to see. */
   #dress(look) {
     this.look = look;
-    this.mats = materials(this.kit, look, this.paint?.texture || null);
+    this.mats = materials(this.kit, look);
     this.mats.tint(this.wearer);
     this.body = rigged(this.rig, this.sphere, share(look.body), this.mats.body);
     this.body.castShadow = this.body.receiveShadow = true;
@@ -107,11 +107,7 @@ export class PersonView {
     plain.setAttribute('uv', attributes.uv);
     plain.setIndex(new THREE.BufferAttribute(stains, 1));
     this.paint.body([plain], FRAMES);
-    const old = this.mats;
-    this.mats = materials(this.kit, this.look, this.paint.texture);
-    this.mats.tint(this.wearer);
-    this.body.material = this.mats.body;
-    old.dispose();
+    this.mats.hurt(this.paint.texture);
     return this.paint;
   }
 

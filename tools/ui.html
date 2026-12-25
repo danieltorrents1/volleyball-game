@@ -6,6 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="../client/fonts/fonts.css">
 <link rel="stylesheet" href="../client/style.css">
+<link rel="stylesheet" href="../client/play.css">
+<link rel="stylesheet" href="../client/life.css">
 </head>
 <body>
 <div id="stage"><canvas id="game"></canvas><div id="touch"></div><div id="ui"></div></div>
@@ -15,10 +17,11 @@
 //   &mode=last|teams|rush|ladder  &map=shop|...  (what stands behind the menus)   &tab=invite|players|rules   &tray=hat|color|skin|armour
 //   &sheet=options|help|practice|code|pause|leave   &touch=0|1   &join=lan|code|none   &fresh=1 (first visit)
 //   &banner=text|sub  &small=1  &count=3  &lesson=text  &fog=9  &toast=text  &lost=1  &out=1 (watching)   &hurt=1
-//   &kit=none|light|full   &wear=2,1,2,1 (your armour)   &aid=0.4  &hyped=0.6  &hype=2.5  &chart=1  &page=basics|tricks|harm|armour
+//   &kit=none|light|full   &wear=2,1,2,1 (your armour)   &aid=0.4  &hyped=0.6  &hype=2.5  &chart=1  &page=basics|tricks|arms|boxing|harm|armour|life
 //   &device=touch|keys|pad (both for sheet=help)
 //   &notch=1 pretends the phone has a notch and a home bar     &art=0 plain stand-ins instead of the 3D scene (fast)
 // From the console, bench({ screen: 'lobby', players: 8 }) changes the scene without a reload.
+import { Life } from '../client/life.js';
 import { UI } from '../client/ui.js';
 import { HATS, SKINS, COLORS, MODES } from '../shared/constants.js';
 
@@ -116,6 +119,7 @@ function makeRoom(s) {
   };
 }
 
+ui.life ||= new Life();
 window.bench = (s) => {
   now = s;
   room = makeRoom(s);
@@ -157,8 +161,8 @@ window.bench = (s) => {
   ui.connection(s.lost ? 'retrying' : 'ok');
   if (s.sheet) ui.open(s.sheet);
   const press = (group, name, names) => name && document.querySelectorAll(`.${group} button`)[names.indexOf(name)].click();
-  press('chapters', s.page, ['basics', 'tricks', 'harm', 'armour']);
-  press('devices', s.device, ['touch', 'keys', 'pad']);
+  press('chapters', s.page, ['basics', 'tricks', 'arms', 'boxing', 'harm', 'armour', 'life']);
+  press('devices', s.device, ['keys', 'pad', 'touch']);
   backdrop(s);
   return ui.window();
 };

@@ -3,7 +3,7 @@ import { BOX, BUTT, COUNTER, DUCK, GUARD, KICK, STAMINA, SHAVE, STEP, STOOP } fr
 import { GEAR, KITS, SLOTS, STUFF, WEIGHT } from '../../shared/gear.js';
 import { AID, HYPE } from '../../shared/injury.js';
 import { LIFE } from '../../shared/life.js';
-import { PUNCHES, WEAPONS } from '../../shared/weapons.js';
+import { PUNCHES, WEAPONS, WEAPON_LIST } from '../../shared/weapons.js';
 import { BodyChart } from './anatomy.js';
 import { WORST } from './anatomy-words.js';
 import { stops } from './armour.js';
@@ -108,6 +108,22 @@ const boxing = (ui, device) => {
   ];
 };
 
+// ---- Weapons: each has its own way of fighting, none is better than the others. Numbers for those who like to compare.
+
+const lands = (w) => (w.kind === 'gun' ? s2(w.raise + w.sure) : w.kind === 'saw' ? s2(w.windup) : w.kind === 'fists' ? `From ${s2(PUNCHES.jab.windup + PUNCHES.jab.strike / 2)}` : s2(w.windup + w.strike / 2));
+const far = (w) => (w.kind === 'gun' ? (w.speed * w.life < 12 ? m1(w.speed * w.life) : 'Far') : m1(w.reach[1]));
+const harm = (w) => (w.kind === 'gun' ? `${Math.round(w.dmg * w.fan.length)} a shot` : w.kind === 'saw' ? `${w.dmg} a second` : w.kind === 'fists' ? `${PUNCHES.jab.dmg} to ${PUNCHES.overhand.dmg}` : `${w.dmg}, stab ${w.stab}`);
+const tires = (w) => (w.kind === 'gun' ? `${w.ammo} shots` : w.kind === 'saw' ? `${w.stamina} a second` : w.kind === 'fists' ? `${PUNCHES.jab.stamina} to ${PUNCHES.overhand.stamina}` : String(w.stamina));
+const arsenal = (ui) => [
+  el('p', null, 'Every one of them can win, and none does it for you. Find the one that fights the way you do.'),
+  el('table.punches.arsenal', null,
+    el('thead', null, el('tr', null, ['Weapon', 'Lands after', 'Reach', 'Harm', 'Stamina', 'On foot'].map((t) => el('th', { scope: 'col' }, t)))),
+    el('tbody', null, WEAPON_LIST.map((w) => el('tr', null,
+      el('th', { scope: 'row' }, el('div', null, ui.picture(w.key, 72), el('div', null, w.name, el('small', null, w.style)))),
+      el('td', null, lands(w)), el('td', null, far(w)), el('td', null, harm(w)), el('td', null, tires(w)),
+      el('td', null, w.mass ? `${Math.round(WEIGHT.carry * w.mass * 100)}% slower` : 'Quickest'))))),
+];
+
 const HARM = [
   ['cuts', 'Cuts', 'Sever tendons. Arm: weak grip, and a parry knocks the weapon away. Leg: slow feet. Keep at it and the limb comes off.'],
   ['stabs', 'Stabs', 'Open arteries, gut and lung. Arteries and gut bleed until somebody ties them off, so first aid or a quick win.'],
@@ -135,6 +151,7 @@ const PAGES = {
     el('p.wise', null, `The blue bar is stamina. Blows, blocks and dodges cost some, and it comes back ${STAMINA.wait} s after the last. Run out and it is peak for you.`),
   ]],
   tricks: ['Tricks', (ui, device) => [el('h3', null, 'Tricks that win fights'), moves(TRICKS(called(device)), '.long')]],
+  arms: ['Weapons', arsenal],
   boxing: ['Boxing', boxing],
   harm: ['What hurts', () => [
     whatHurts(),

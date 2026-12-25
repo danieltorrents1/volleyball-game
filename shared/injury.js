@@ -47,7 +47,7 @@ const ARM_TENDON = 'Weak grip: a parry or a heavy blow on the guard knocks the w
 const LEG_TENDON = 'Slower on the feet, and a shorter dodge.';
 const ARM_BONE = 'Weaker blows, and blocking costs more stamina.';
 const LEG_BONE = 'Slower, and leaps cost twice as much.';
-const LOST_BREATH = 'Puff comes back more slowly.';
+const LOST_BREATH = 'Stamina comes back more slowly.';
 
 /**
  * Everything that can go wrong. need: points of that force which do it, added up over blows. call: what is shown at

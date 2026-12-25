@@ -208,7 +208,7 @@ export function bake(pieces, flats, stamps, size) {
   };
 
   // ---- what is printed and sewn on. A stripe down the arm is for the arm, not for the jacket that it brushes.
-  const limb = (d) => { const b = d.chain; return typeof b === 'string' ? b.replace(/^(skirt|neck)$/, 'trunk') : 'other'; };
+  const limb = (d) => { const b = d.chain.limb || d.chain; return typeof b === 'string' ? b.replace(/^(skirt|neck)$/, 'trunk') : 'other'; };
   const print = new Rays(0.03);
   const sheets = flats.map((s) => ({ ...s, low: colour(s.low), high: colour(s.high) }));
   sheets.forEach((s, n) => {

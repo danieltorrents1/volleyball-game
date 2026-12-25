@@ -48,8 +48,11 @@ export const GEAR = {
   ],
 };
 
-/** What one point of weight costs: walking speed, how fast stamina comes back, and the price of a step. */
-export const WEIGHT = { run: 0.012, regen: 0.025, step: 0.03 };
+/**
+ * What one point of weight costs: walking speed, how fast stamina comes back, and the price of a step. carry: what every
+ * kilo in the hand costs in walking speed. Somebody with a knife can dance round somebody with an axe.
+ */
+export const WEIGHT = { run: 0.012, regen: 0.025, step: 0.03, carry: 0.035 };
 
 /** How much weight a match allows. Everybody gets the same, whatever they own. */
 export const KITS = [

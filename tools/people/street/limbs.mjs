@@ -92,8 +92,21 @@ export const HIPS = new Form([[CROTCH, 0.176, 0.11, 0.122, 2.5], [0.9, 0.178, 0.
 /**
  * Trousers: two halves that meet in the middle, each a leg that opens into half a pair of hips.
  *   leg   Form of the leg about its own middle (x = 0)      top   how high they go
+ *   under the height where a coat or a gown over them ends: then there are no hips, and inside it the legs are thinner
  */
-export function trousers(c, color, { leg = JOGGERS, hips = HIPS, top = 1.06, seg = 13, ...o } = {}) {
+export function trousers(c, color, { leg = JOGGERS, hips = HIPS, top = 1.06, seg = 13, under = null, ...o } = {}) {
+  if (under !== null) {
+    const thin = (y) => 1 - 0.24 * smooth(under + 0.02, under + 0.13, y);
+    const rings = [...leg.rings, [0.9, ...leg.rings.at(-1).slice(1)]];
+    const n = Math.max(8, c.sides(seg) - 2);
+    c.grid(rings.map(([y, w, f, b, q, z, x]) => Array.from({ length: n }, (_, i) => {
+      const a = Math.PI / 2 + (i / n) * PI * 2; // the seam of the picture runs down the inside
+      const [s, d] = [Math.sin(a), Math.cos(a) > 0 ? f : b];
+      const r = (Math.abs(s / w) ** q + Math.abs(Math.cos(a) / d) ** q) ** (-1 / q) * thin(y);
+      return [Math.min(-0.0015, -0.1 + x + r * s), y, z * thin(y) + r * Math.cos(a)];
+    }).flat()), color, { closed: true, base: 'round', ...o });
+    return;
+  }
   // Columns: from the middle of the front over the outside to the middle of the back, then along the inside of the leg.
   const m = Math.max(3, Math.round(c.sides(seg) * 0.24));
   const n = c.sides(seg) - m;

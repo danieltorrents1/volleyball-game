@@ -178,7 +178,7 @@ test('a perfect pupil is through in a minute and a half, unharmed, and wins the 
     last = drill.say.step;
     return drill.over;
   }, 150), `stuck at ${p.key}`);
-  assert.ok(p.t < 100, `took ${p.t}`);
+  assert.ok(p.t < 105, `took ${p.t}`);
   assert.ok(p.least > 90 && p.deaths === 0);
   assert.ok(drill.say.done && last === 14);
   // The match ends in the usual way, with the pupil on top.

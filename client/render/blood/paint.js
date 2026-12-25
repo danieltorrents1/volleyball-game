@@ -36,19 +36,8 @@ export class Paint {
     this.scene = new THREE.Scene();
     this.scene.matrixWorldAutoUpdate = false;
     this.camera = new THREE.Camera();
-    this.uniforms = {
-      n: { value: 0 }, px: { value: 1 / px },
-      from: { value: vectors(THREE.Vector4) }, to: { value: vectors(THREE.Vector4) }, down: { value: vectors(THREE.Vector4) }, away: { value: vectors(THREE.Vector4) }, how: { value: vectors(THREE.Vector4) },
-    };
-    this.brush = new THREE.ShaderMaterial({
-      uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true,
-      blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-    });
-    // Drying takes a little off the wetness and nothing else.
-    this.towel = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0, 0.09, 0.0, 0.0); }',
-      depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.ReverseSubtractEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-    }));
+    TOOLS ??= tools();
+    this.towel = new THREE.Mesh(TOOLS.sheet, TOOLS.towel);
     this.towel.frustumCulled = false;
     this.towel.visible = false;
     this.scene.add(this.towel);
@@ -74,10 +63,19 @@ export class Paint {
       many.setAttribute('uv', g.attributes.uv);
       if (g.index) many.setIndex(g.index);
       many.instanceCount = 5;
-      const m = new THREE.Mesh(many, this.brush);
+      const m = new THREE.Mesh(many, TOOLS.brush);
       m.frustumCulled = false;
       this.scene.add(m);
       return m;
+    });
+  }
+
+  /** Paints nothing, once, with everything there is: what has to be compiled for it is then ready when the first blow lands. */
+  warm() {
+    this.#onto(() => {
+      TOOLS.brush.uniforms.n.value = 0;
+      this.#draw(true);
+      this.#draw(false);
     });
   }
 
@@ -204,6 +202,15 @@ export class Paint {
       }
     }
     if (!wipe && !this.queue.length) return false;
+    this.#onto(() => {
+      if (wipe) this.#draw(true);
+      if (this.queue.length) this.#marks();
+    });
+    return true;
+  }
+
+  /** Does something with their picture instead of the screen. */
+  #onto(what) {
     const { renderer } = this;
     const was = renderer.getRenderTarget();
     const shadows = renderer.shadowMap.autoUpdate;
@@ -211,27 +218,28 @@ export class Paint {
     renderer.shadowMap.autoUpdate = false;
     renderer.autoClear = false;
     renderer.setRenderTarget(this.target);
-    if (wipe) this.#draw(true);
-    if (this.queue.length) {
-      this.dirty = true;
-      this.damp = 11;
-      const { from, to, down, away, how, n } = this.uniforms;
-      n.value = Math.min(OPS, this.queue.length);
-      for (let i = 0; i < n.value; i++) {
-        const o = this.queue[i];
-        from.value[i].copy(o.from);
-        to.value[i].copy(o.to);
-        down.value[i].copy(o.down);
-        away.value[i].copy(o.away);
-        how.value[i].copy(o.how);
-      }
-      this.queue.splice(0, n.value);
-      this.#draw(false);
-    }
+    what();
     renderer.setRenderTarget(was);
     renderer.autoClear = clear;
     renderer.shadowMap.autoUpdate = shadows;
-    return true;
+  }
+
+  #marks() {
+    this.dirty = true;
+    this.damp = 11;
+    const { from, to, down, away, how, n, px } = TOOLS.brush.uniforms;
+    px.value = 1 / this.px;
+    n.value = Math.min(OPS, this.queue.length);
+    for (let i = 0; i < n.value; i++) {
+      const o = this.queue[i];
+      from.value[i].copy(o.from);
+      to.value[i].copy(o.to);
+      down.value[i].copy(o.down);
+      away.value[i].copy(o.away);
+      how.value[i].copy(o.how);
+    }
+    this.queue.splice(0, n.value);
+    this.#draw(false);
   }
 
   #draw(wipe) {
@@ -242,14 +250,29 @@ export class Paint {
 
   dispose() {
     this.target.dispose();
-    this.brush.dispose();
-    this.towel.material.dispose();
-    this.towel.geometry.dispose();
     for (const m of this.meshes) m.geometry.dispose();
   }
 }
 
-const vectors = (T) => Array.from({ length: OPS }, () => new T());
+/** Brush and towel are the same for everybody, or they would be compiled again for every person who is hit. */
+let TOOLS = null;
+function tools() {
+  const list = () => ({ value: Array.from({ length: OPS }, () => new THREE.Vector4()) });
+  const flat = { depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
+  return {
+    brush: new THREE.ShaderMaterial({
+      ...flat, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, blendEquation: THREE.MaxEquation,
+      uniforms: { n: { value: 0 }, px: { value: 1 / 512 }, from: list(), to: list(), down: list(), away: list(), how: list() },
+    }),
+    // Drying takes a little off the wetness and nothing else.
+    towel: new THREE.ShaderMaterial({
+      ...flat, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0, 0.09, 0.0, 0.0); }',
+      blendEquation: THREE.ReverseSubtractEquation,
+    }),
+    sheet: new THREE.PlaneGeometry(2, 2),
+  };
+}
+
 const COLOR = new THREE.Color();
 const W = new THREE.Vector4();
 const V = [0, 0, 0];
@@ -299,9 +322,10 @@ void main() {
     float kind = how[k].x;
     float strong = how[k].y;
     float wide = from[k].w;
-    vec3 rough = vec3(noise(vRest * 90.0 + own), noise(vRest * 90.0 + own + 9.0), noise(vRest * 90.0 + own + 17.0)) - 0.5;
     float t = clamp(dot(p, line) / max(1e-8, dot(line, line)), 0.0, 1.0);
     float d = length(p - line * t);
+    if (d > wide * 2.0 + 0.08 + how[k].w * 1.45) continue; // most of the body is nowhere near it
+    vec3 rough = vec3(noise(vRest * 90.0 + own), noise(vRest * 90.0 + own + 9.0), noise(vRest * 90.0 + own + 17.0)) - 0.5;
     float ragged = cloud(vRest * 34.0 + own);
     vec4 c = vec4(0.0);
     if (kind > 2.5 && kind < 3.5) {

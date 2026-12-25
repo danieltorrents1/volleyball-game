@@ -4,6 +4,7 @@
 // Vertex data `glow`: x = shines by itself (0..2), y = material number (table.js, code()), z = how wet (0..1).
 // Meshes that only bring one number, or none, get the material the kit was asked for.
 import * as THREE from '../../vendor/three.module.min.js';
+import * as worn from '../blood/worn.js';
 import { LAYER, MATERIALS } from './table.js';
 
 const N = MATERIALS.length;
@@ -110,12 +111,6 @@ const TINT = (mask) => `
 diffuseColor.rgb *= ownTint;
 #endif`;
 
-const CUT_HEAD = 'uniform sampler2D cutMap;';
-const CUT = `
-vec4 cut = texture2D(cutMap, vMapUv);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.018, 0.016) * (0.6 + 0.8 * surf.r), cut.b);
-diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.19, 0.006, 0.007), vec3(0.045, 0.002, 0.003), cut.a), cut.r * 0.94);`;
-
 const ROUGH = `#include <roughnessmap_fragment>
 if (vMat.y > 0.5) roughnessFactor = surf.g;
 roughnessFactor = mix(roughnessFactor, mix(roughnessFactor * 0.48, 0.04, surfPool), surfWet);`;
@@ -125,7 +120,6 @@ vec2 gloss = texture2D(roughnessMap, vRoughnessMapUv).rg;
 roughnessFactor *= gloss.r;
 if (vMat.y > 0.5) roughnessFactor = clamp(roughnessFactor + (surf.g - 0.6) * 0.5, 0.05, 1.0);`;
 const METAL_MAP = 'float metalnessFactor = metalness * gloss.g;';
-const CUT_ROUGH = 'roughnessFactor = mix(roughnessFactor, 0.16, max(cut.g, cut.b * 0.7));';
 
 const METAL = `#include <metalnessmap_fragment>
 metalnessFactor = max(metalnessFactor, vMat.z * (1.0 - max(0.0, surf.r * 2.0 - 1.0)));`;
@@ -183,7 +177,7 @@ export function teach(o) {
     s.uniforms.matBase = { value: o.base };
     s.uniforms.surfaces = { value: o.stack };
     s.vertexShader = s.vertexShader.replace('#include <common>', VERTEX_HEAD).replace('#include <begin_vertex>', VERTEX_BODY);
-    let head = FRAGMENT_HEAD + (o.cut ? `\n${CUT_HEAD}` : '') + (o.tint ? `\n${TINT_HEAD}` : '') + (o.mask ? '\nuniform sampler2D maskMap;' : '') + (o.plain ? '\nuniform vec3 skyHigh, skyLow;\n#define PLAIN_LIGHT' : o.waves ? '\n#define WAVES' : '');
+    let head = FRAGMENT_HEAD + (o.cut ? `\n${worn.HEAD}` : '') + (o.tint ? `\n${TINT_HEAD}` : '') + (o.mask ? '\nuniform sampler2D maskMap;' : '') + (o.plain ? '\nuniform vec3 skyHigh, skyLow;\n#define PLAIN_LIGHT' : o.waves ? '\n#define WAVES' : '');
     if (o.ground !== undefined) head += `\n#define GROUND ${Number(o.ground).toFixed(3)}`;
     head += `\n#define GLOW_POWER 0.72`;
     if (!o.plain) {
@@ -194,11 +188,11 @@ export function teach(o) {
       s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', MIRROR_HEAD + chunk.replace(mirror, `${mirror}\n\t\treflectVec = inRoom(reflectVec);`));
     }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <lights_physical_fragment>', WET_LIGHT)
+      .replace('#include <lights_physical_fragment>', (o.cut ? `${worn.BUMP}\n` : '') + WET_LIGHT)
       .replace('#include <common>', head)
-      .replace('#include <color_fragment>', (o.tint ? COLOUR.replace('#include <color_fragment>', `#include <color_fragment>${TINT(o.mask)}`) : COLOUR) + (o.cut ? CUT : ''))
+      .replace('#include <color_fragment>', (o.tint ? COLOUR.replace('#include <color_fragment>', `#include <color_fragment>${TINT(o.mask)}`) : COLOUR) + (o.cut ? worn.COLOUR : ''))
       .replace('#include <normal_fragment_maps>', o.plain ? '#include <normal_fragment_maps>' : RELIEF)
-      .replace('#include <roughnessmap_fragment>', (o.rough ? ROUGH_MAP : ROUGH) + (o.cut ? CUT_ROUGH : ''))
+      .replace('#include <roughnessmap_fragment>', (o.rough ? ROUGH_MAP : ROUGH) + (o.cut ? `\n${worn.ROUGH}` : ''))
       .replace('#include <metalnessmap_fragment>', o.rough ? METAL_MAP : METAL)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${o.skin ? SKIN : ''}`)
       .replace('#include <opaque_fragment>', (o.plain ? SHEEN : '') + (o.old ? 'float edge = 0.0; // asked for by the first generation of fighters\n' : '') + GLOW);

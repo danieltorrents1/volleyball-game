@@ -11,7 +11,7 @@
 //               'armR'    from the shoulder to the wrist         'legR'  from the hip to the ankle        'footR'  shoes      'handR'  the palm      ('...L')
 //               'skirt'   like the trunk, and below the waist round both legs: long garments
 //               any name of a bone in SKELETON ('RightIndex2'), stiff      or (x, y, z) => [[name, weight], ...]
-//             The old numbers of doll.js (BONE.CHEST ...) work too, so old functions can be tried as they are.
+//             `beneath('legR', hem)` for trousers under a coat. The old numbers of doll.js (BONE.CHEST ...) work too.
 //   Colours   names of colours.mjs. 'main...' is the player's colour, 'skin...' the player's skin.
 //   Options   see cloth.mjs: to, tint, flat, paint, fine, gloss, stiff, care, until, holy.
 //   Moods     a head is drawn once per mood with the same number and order of shapes: build.mjs keeps the difference.
@@ -129,6 +129,15 @@ CHAINS.skirt = (x, y, z) => {
   for (const [S, k] of [['Right', right], ['Left', 1 - right]]) row.push([`${S}UpperLeg`, leg * k * (1 - shin)], [`${S}LowerLeg`, leg * k * shin]);
   return row;
 };
+
+/**
+ * Trousers (`limb`) under something long that ends at `hem`: what it hides goes where it goes, or a knee would come
+ * through the cloth in every kick, and only what shows below it is a leg.
+ */
+export const beneath = (limb, hem) => Object.assign((x, y, z) => {
+  const k = step(hem + 0.02, hem + 0.2, y);
+  return [...CHAINS[limb](x, y, z).map(([n, w]) => [n, w * (1 - k)]), ...CHAINS.skirt(x, y, z).map(([n, w]) => [n, w * k])];
+}, { limb });
 
 /** The numbers of the old doll.js, as chains. */
 const OLD = (b) => {

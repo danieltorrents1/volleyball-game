@@ -104,7 +104,7 @@ test('a dropkick floors people and breaks a guard, but loses to a parry, a step 
   assert.ok(parried.saw('parry', parried.b) && parried.saw('down', parried.a) && parried.b.blood === 100);
   const dodged = duel({ d: 2.3, A: kick(0.3), B: dodge(t - 0.26, 0, 1) });
   assert.ok(dodged.b.blood === 100 && dodged.saw('down', dodged.a), 'a kick that misses ends on the floor');
-  const cut = duel({ d: 2.3, A: kick(0.3), B: [[0.2, attack('chestR')]] });
+  const cut = duel({ d: 2.3, A: kick(0.3), B: [[0.15, attack('chestR')]] });
   assert.ok(cut.b.blood === 100 && cut.a.blood < 98);
 });
 

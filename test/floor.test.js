@@ -99,7 +99,7 @@ test('whoever bends down can neither guard nor dodge: a quick cut in answer to i
 });
 
 test('a stab in the back of somebody who bends down goes in twice as deep', () => {
-  const stab = (B) => duel({ d: 1.8, secs: 1.4, setup: dropped(-0.7, 1.8), B, A: [[0.24, attack('chest')]] });
+  const stab = (B) => duel({ d: 1.8, secs: 1.4, setup: dropped(-0.7, 1.8), B, A: [[0.17, attack('chest')]] });
   const bent = stab(tap(0.1, BTN.GRAB));
   const upright = stab([]);
   assert.ok(bent.saw('back', bent.b) && !upright.saw('back'));
