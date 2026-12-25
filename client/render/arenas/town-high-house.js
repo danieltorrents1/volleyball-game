@@ -45,7 +45,11 @@ export function house(f, h, detail) {
 
 /** A window in a wall: the picture a hand's breadth behind the brick, its sill and what is over it. */
 export function sash(f, name, x, y, trim, { w = WIN_W, h = WIN_H, over = 'lintel', glow = 0.62, deep = 0.12 } = {}) {
-  f.picture(name, { p: [x, y + h / 2, -deep], w, h, glow: name === 'w-dark' ? 0.3 : glow });
+  f.picture(name, { p: [x, y + h / 2, f.least ? 0.03 : -deep], w, h, glow: name === 'w-dark' ? 0.3 : glow });
+  if (f.least) { // from far away a window is a picture on the wall, in its frame
+    f.card(w + 0.3, h + 0.4, trim, { p: [x, y + h / 2 + 0.05, 0.012], mat: 'plaster' });
+    return;
+  }
   const side = '#4a443c';
   f.card(deep, h, side, { p: [x - w / 2, y + h / 2, -deep / 2], r: [0, HALF_PI, 0], mat: 'plaster' });
   f.card(deep, h, side, { p: [x + w / 2, y + h / 2, -deep / 2], r: [0, -HALF_PI, 0], mat: 'plaster' });
@@ -71,7 +75,7 @@ function upper(f, s, W, H, floors, detail) {
       at.push([name, x, GROUND + y]);
     });
   }
-  f.group([0, GROUND, 0], null, () => f.tiled(s.wall[0], W, H - GROUND, { tint: s.wall[1], holes, cell: detail > 1 ? 1.5 : 2.4 }));
+  f.group([0, GROUND, 0], null, () => f.tiled(s.wall[0], W, H - GROUND, { tint: s.wall[1], holes: f.least > 0.15 ? [] : holes, cell: detail > 1 ? 1.5 : 1.9 }));
   at.forEach(([name, x, y], i) => sash(f, `w-${name}`, x, y, s.trim, { over: y > 6 ? 'lintel' : detail ? 'hood' : 'lintel', glow: 0.56 + 0.12 * (i % 3) }));
   for (let i = 1; i < floors - 1; i++) f.box(W, 0.1, 0.08, s.trim, { p: [W / 2, GROUND + STOREY * i + 0.1, 0.04], bevel: 0, mat: 'plaster' });
 }
@@ -230,21 +234,26 @@ function flanks(f, h, s, W, H, detail) {
   const south = h.face > 0 ? left : right; // z1 side
   const north = h.face > 0 ? right : left;
   const brick = { tint: '#86694a', cell: detail > 1 ? 1.6 : 3 };
-  const wall = (p, yaw, w, y0, holes) => y0 < H && f.group([p[0], y0, p[1]], [0, yaw, 0], () => f.tiled('stock', w, H - y0, { ...brick, holes: y0 ? [] : holes }));
+  const wall = (p, yaw, w, y0, holes) => y0 < H && f.group([p[0], y0, p[1]], [0, yaw, 0], () => f.tiled('stock', w, H - y0, { ...brick, holes: y0 || f.least > 0.15 ? [] : holes }));
   const small = [[D - 2.1, D - 1.2, 4.2, 5.3]];
   const lit = (p, yaw, y0, name) => !y0 && f.group([p[0], 0, p[1]], [0, yaw, 0], () => sash(f, name, D - 1.65, 4.2, '#8f8a80', { w: 0.9, h: 1.1 }));
   wall([h.x0, h.z1], 0, D, south, small);
   lit([h.x0, h.z1], 0, south, 'w-lamp');
   wall([h.x1, h.z0], Math.PI, D, north, small);
   lit([h.x1, h.z0], Math.PI, north, 'w-blind');
-  // The back: whoever lives in the yard behind sees it.
+}
+
+/** The back of a house: whoever lives in the yard behind sees it, and nobody else. */
+export function behind(f, h) {
+  const W = h.z1 - h.z0;
+  const H = heightOf(h);
   const n = Math.max(1, Math.round(W / 2.6));
   const kinds = ['w-dark', 'w-lamp', 'w-plant', 'w-dark', 'w-telly', 'w-nan'];
   const holes = [];
   for (let i = 0; i < h.floors - 1; i++) for (let k = 0; k < n; k++) { const x = (W * (k + 0.5)) / n; holes.push([x - 0.5, x + 0.5, GROUND + STOREY * i + 0.7, GROUND + STOREY * i + 2.2]); }
   const back = h.face > 0 ? [[h.x0, 0, h.z0], -HALF_PI] : [[h.x1, 0, h.z1], HALF_PI];
   f.group(back[0], [0, back[1], 0], () => {
-    f.tiled('stock', W, H, { ...brick, holes });
+    f.tiled('stock', W, H, { tint: '#86694a', cell: 2.4, holes });
     holes.forEach((q, i) => sash(f, kinds[(i * 5 + h.key.length) % 6], (q[0] + q[1]) / 2, q[2], '#8f8a80'));
     f.picture('door-c', { p: [W * 0.3, 1.05, 0.02], tint: ['#3f5a4a', '#5a3a3a', '#3a4a6a'][h.key.length % 3] });
     f.box(1.1, 0.08, 0.5, '#6a665e', { p: [W * 0.3, 2.22, 0.22], bevel: 0, mat: 'concrete' });

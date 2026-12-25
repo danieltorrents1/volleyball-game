@@ -5,6 +5,7 @@ import { THREE, shade } from '../kit.js';
 import { pictures } from './town-high-paint.js';
 import { bead } from './town-high-shapes.js';
 import { interiors, interiorLamps, shutters } from './town-rail-arches.js';
+import { north } from './town-rail-north.js';
 import { BACK, FRONT, HIGH, LOW, SPRING, curve, fern, sheet } from './town-rail-shape.js';
 import { TRACKS, sparks, train } from './town-rail-train.js';
 
@@ -16,7 +17,7 @@ const IRON = '#2f6653';
 const END = 62; // where the train comes out of one tunnel, and goes into the other
 const TAGS = new Set(['pier', 'viaduct', 'back', 'shutter', 'bench', 'motor', 'mat', 'weights', 'counter', 'shelf']);
 
-export const draws = (b) => TAGS.has(b.tag);
+export const draws = (b) => TAGS.has(b.tag) || (b.tag === 'house' && b.key === 'north');
 
 const WARM = [1, 0.76, 0.46];
 export function lamps() {
@@ -33,6 +34,7 @@ export function build(town) {
   for (const s of [-1, 1]) {
     const f = town.flat(atlas);
     viaduct(f, s, town, detail);
+    north(f, s, detail);
     town.piece(f, { fill: 0.1, ground: 0 }).name = s < 0 ? 'viaduct west' : 'viaduct east';
   }
   const f = town.flat(atlas);

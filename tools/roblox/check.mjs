@@ -32,6 +32,7 @@ export const FIGHTS = [
   { name: 'rush hour on the bus', map: 'bus', arms: 'guns', mode: 'rush', level: 3, count: 4, kit: 'none', seconds: 9 },
   { name: 'what travels between server and players', what: 'packets', within: 1e-6, map: 'tube', arms: 'all', level: 3, count: 4, seconds: 9 },
   { name: 'how people stand', what: 'poses', within: 1e-12, map: 'bridge', arms: 'all', count: 4, seconds: 9 },
+  { name: 'out in the streets', what: 'walkabout', seconds: 8 },
   { name: 'a career', what: 'career', matches: 100 },
   { name: 'a night in One Life', what: 'night', wins: 17, level: 3, seconds: 12 },
   { name: 'years of training', what: 'years', nights: 150 },

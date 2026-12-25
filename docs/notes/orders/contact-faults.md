@@ -1,0 +1,16 @@
+# What the lead saw in the strips of today (`contact/now`), 12:45. Every line is a fault that has to be gone
+
+The owner asked for this more than for anything else: "a big emphasis on the animations looking realistic, like when knife meets flesh or bat breaks arm".
+
+1. **Bat on the head**: the bat goes 11 cm *through* the skull, the head turns about ten degrees, the knife hand does not even twitch, and 600 ms later they smile. Wanted: the bat stops at the cheekbone, the head whips round
+   (60 to 80 degrees, the chin leads, the far shoulder follows), knees go soft, the weapon sinks, one step sideways, a hand goes to the face, the eyes are slow to find the enemy again. That lasts about a second as far as fighting allows it.
+2. **Bat breaks the forearm**: 9 cm through sleeve and belly. The arm swings back unbroken, bent only at the elbow. Wanted: the forearm is driven in, **bends in its middle, visibly, at once**, the fingers fall open, the hand hangs from the break; the other arm lets go of the weapon and holds it, or they fight on one-handed with the arm pressed to the body.
+3. **Faces forget**: 600 ms after a broken arm or a bat to the head the mouth smiles again. Pain stays in the face as long as the injury hurts: brows drawn together and up, eyes narrow, teeth or open mouth, breathing through the mouth. Nobody who has a bleeding or broken limb smiles before it is treated. (`flesh`; the pose of the face is data, so that Roblox can have it.)
+4. **Sword across the forearm**: the finished wound is there in the first picture, while the blade is already 6 cm away; the arm is not even pushed down by the stroke. Wanted: the arm goes down with the blade, the cut opens from one end to the other, tendon cut = the fingers let go one after the other, the weapon tips out of them.
+5. **Dying on the feet** (heart): falls backwards in one piece like a plank, hands held up in front like a squirrel. Wanted: folds round the knife, looks at it, a hand closes over the other person's wrist or the wound, knees give, sinks along the attacker or sits down, then to the side; the head comes to rest last. The attacker feels the weight and has to step back to get the blade out.
+6. **Hands in front of the chest like paws** in every hurt pose: hands hold the wound, the weapon, the ground or the wall, or they hang.
+7. **Feathers fly out of a track top.** Only puffers, gilets and long coats with down lose feathers; a track top lets threads and dust go; bare skin nothing. Ask what is worn (`shared/wear.js` will say `stuff: 'down'`; until then the outfit's own table).
+8. **The attacker feels nothing**: after a hit on bone the same follow-through as through air. Wanted: shoulders and wrists stop, the bat jumps back a hand's breadth, both hands sting; a blade that sticks pulls the arm along.
+9. Little blood sits on cloth where it should be most of all (chest stab at 1200 ms: hardly a stain); instead single splinters of red hang in the air. Rather fewer drops, and a stain that grows.
+
+**New since your orders were written:** the game is hosted on Roblox only, the page is the workshop. So whatever you make must be data and sums that Luau can do too (`shared/contact.js`, poses of face and hands as numbers), pictures and meshes that can be baked, and nothing that lives in a shader alone.

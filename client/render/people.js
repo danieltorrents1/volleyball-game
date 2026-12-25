@@ -231,39 +231,48 @@ export class PersonView {
   #mood() {
     const want = WANT.fill(0);
     if (this.level < LEVELS - 1) {
-      const [aside, up, left, right, jaw, brows, pain, teeth, slack, squint] = this.state.face;
-      want[0] = Math.max(left, squint * 0.35);
-      want[1] = Math.max(right, squint * 0.35);
-      want[2] = Math.min(1, jaw + slack * 0.35);
-      want[3] = brows;
-      want[4] = pain;
-      want[5] = teeth;
-      want[6] = Math.max(-1, Math.min(1, aside / 0.6));
-      want[7] = Math.max(-1, Math.min(1, up / 0.4));
+      const { face } = this.state; // aside, up, left lid, right lid, jaw, brows, pain, teeth, slack, squint
+      want[0] = Math.max(face[2], face[9] * 0.35);
+      want[1] = Math.max(face[3], face[9] * 0.35);
+      want[2] = Math.min(1, face[4] + face[8] * 0.35);
+      want[3] = face[5];
+      want[4] = face[6];
+      want[5] = face[7];
+      want[6] = Math.max(-1, Math.min(1, face[0] / 0.6));
+      want[7] = Math.max(-1, Math.min(1, face[1] / 0.4));
     }
     let change = 0;
     for (let i = 0; i < 8; i++) change = Math.max(change, Math.abs(want[i] - this.face[i]));
     if (change < (this.level ? 0.08 : 0.03)) return;
     this.face.set(want);
     const g = this.body.geometry;
-    const base = this.look.attributes.position;
+    const { attributes, morphs, moving } = this.look;
+    const rest = attributes.position.array;
     if (!this.moved) {
       this.moved = true;
-      g.setAttribute('position', new THREE.BufferAttribute(base.array.slice(), 4, true).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute('position', new THREE.BufferAttribute(rest.slice(), 4, true).setUsage(THREE.DynamicDrawUsage));
     }
     const p = g.attributes.position;
-    let [lo, hi] = [1e9, 0];
-    for (const t of this.look.morphs) for (let i = 0; i < t.at.length; i++) for (let k = 0, o = t.at[i] * 4; k < 3; k++) p.array[o + k] = base.array[o + k];
-    this.look.morphs.forEach((t, n) => {
-      for (let i = 0; i < t.at.length; i++) {
-        const o = t.at[i] * 4;
-        if (o < lo) lo = o;
-        if (o > hi) hi = o;
-        for (let k = 0; k < 3; k++) p.array[o + k] += t.by[i * 3 + k] * want[n];
+    const to = p.array;
+    for (let i = 0; i < moving.length; i++) {
+      const o = moving[i] * 4;
+      to[o] = rest[o];
+      to[o + 1] = rest[o + 1];
+      to[o + 2] = rest[o + 2];
+    }
+    for (let n = 0; n < morphs.length; n++) {
+      const w = want[n];
+      if (w === 0) continue;
+      const { at, by } = morphs[n];
+      for (let i = 0, k = 0; i < at.length; i++, k += 3) {
+        const o = at[i] * 4;
+        to[o] += by[k] * w;
+        to[o + 1] += by[k + 1] * w;
+        to[o + 2] += by[k + 2] * w;
       }
-    });
+    }
     p.clearUpdateRanges();
-    p.addUpdateRange(lo, hi - lo + 4);
+    if (moving.length) p.addUpdateRange(moving[0] * 4, (moving[moving.length - 1] - moving[0] + 1) * 4);
     p.needsUpdate = true;
   }
 

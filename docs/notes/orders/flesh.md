@@ -1,4 +1,5 @@
 # Task `flesh`: what one sees where steel meets skin
+**Read `scratchpad/contact/LEAD.md` first: nine faults the lead saw, all of them have to be gone.**
 Folder: the worktree `scratchpad/w/contact` (branch `work-contact`; commit locally often, never push). Read `scratchpad/contact/BODIES.md`, `NOW.md`, the report of `react` (below) and use `tools/contact.mjs`.
 Your files: `client/render/**` (people, blood, weapons, effects), `client/audio/*` (sounds of contact), `tools/people/**` (the meshes, if a limb needs a bone in the middle to bend where it is broken; the skeleton file is written from there), `shared/skeleton.js` through that tool, `tools/contact.*`.
 1. **Entry**: cloth and skin dent round the point before it goes in and round the blade while it is held; the blade really disappears in the body (depth from the simulation), no light shines through, nothing sticks out where it should not; a wound of the right shape stays: a slit for a stab, a long opening that gapes in the middle for a cut, torn for the trimmer and the railing.

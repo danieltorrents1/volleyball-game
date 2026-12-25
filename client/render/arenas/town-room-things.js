@@ -11,8 +11,19 @@ const UP = ROOM.high;
 /** Frames of the four walls: x along it, z into the room. */
 const north = (f, fn) => f.group([0, 0, -Z], null, fn);
 const south = (f, fn) => f.group([0, 0, Z], [0, Math.PI, 0], fn);
-const west = (f, fn) => f.group([-X, 0, 0], [0, HALF_PI, 0], fn);
+export const west = (f, fn) => f.group([-X, 0, 0], [0, HALF_PI, 0], fn);
 const east = (f, fn) => f.group([X, 0, 0], [0, -HALF_PI, 0], fn);
+
+/** Fairy lights from a to b on the wall: a wire in shallow bows, and small warm bulbs. */
+function fairy(f, a, b, y, bows) {
+  const at = (u) => [a + (b - a) * u, y - 0.09 * Math.abs(Math.sin(u * bows * Math.PI)), 0.045];
+  const n = Math.round((b - a) * 6);
+  for (let i = 0; i < n; i++) {
+    strut(f, at(i / n), at((i + 1) / n), 0.006, '#1c2a24', { seg: 3 });
+    const [x, h, z] = at((i + 0.5) / n);
+    f.box(0.036, 0.055, 0.036, ['#ffc45a', '#ff7a4a', '#ffd98a', '#5ad8b0', '#ff6a9a'][i % 5], { p: [x, h - 0.035, z], bevel: 0, glow: 1.15 });
+  }
+}
 
 const TEAL = '#2f6a66';
 const MUSTARD = '#d89a2c';
@@ -101,35 +112,6 @@ export function door(f, level) {
   });
 }
 
-/** Where things go on the west wall: for every place its middle [x, y] in the frame of the wall, and how wide it is. */
-export const PLACES_OF = [2, 4, 7, 11, 16];
-const [WALL_X, ROWS] = [-0.2, [0.62, 1.12, 1.62, 2.12]]; // middle of the shelves along the wall (z = 0.2 of the room), heights
-export const cellOf = (i) => {
-  // From the middle of the wall outwards, at the height of the eyes first: so that two things already look like something.
-  const [col, row] = [[1, 2], [2, 2], [1, 1], [2, 1], [0, 2], [3, 2], [0, 1], [3, 1], [1, 3], [2, 3], [0, 3], [3, 3], [1, 0], [2, 0], [0, 0], [3, 0]][i];
-  return [WALL_X + (col - 1.5) * 0.92, ROWS[row]];
-};
-export function shelves(f, level) {
-  west(f, () => {
-    const n = PLACES_OF[level];
-    if (level >= 3) block(f, WALL_X - 1.9, WALL_X + 1.9, 0.3, 2.42, 0, 0.03, level > 3 ? '#26343a' : '#8a6844', { mat: level > 3 ? 'paint' : 'wood' });
-    for (let i = 0; i < n; i++) {
-      const [x, y] = cellOf(i);
-      if (level < 2) {
-        // Nails and odd planks.
-        f.box(0.86, 0.04, 0.16, i % 2 ? '#7a5a3a' : '#94724c', { mat: 'wood', p: [x, y - 0.21, 0.08], r: [0, 0, 0.02 * (i % 2 ? 1 : -1)], bevel: 0 });
-        for (const s of [-1, 1]) f.box(0.025, 0.1, 0.1, '#6a6e74', { mat: 'metal', p: [x + s * 0.3, y - 0.27, 0.05], bevel: 0 });
-      } else {
-        f.box(0.9, 0.035, 0.2, level > 3 ? '#c8a24a' : '#a8784a', { mat: level > 3 ? 'metal' : 'wood', p: [x, y - 0.215, 0.1], bevel: 0 });
-        if (level > 3) f.box(0.86, 0.012, 0.02, '#ffe2a8', { p: [x, y - 0.24, 0.17], bevel: 0, glow: 1.5 });
-      }
-    }
-    if (level >= 2) for (const s of [-1.89, -0.92 - 0.01, 0.92, 1.89]) if (level > 2 || Math.abs(s) < 1) block(f, WALL_X + s - 0.02, WALL_X + s + 0.02, 0.3, 2.42, 0.03, 0.2, level > 3 ? '#1c2428' : '#6e4d33', { mat: level > 3 ? 'paint' : 'wood' });
-    if (level > 3) block(f, WALL_X - 1.92, WALL_X + 1.92, 2.42, 2.5, 0, 0.26, '#c8a24a', { mat: 'metal' });
-    if (level < 2) f.box(0.5, 0.36, 0.36, '#8a6844', { mat: 'wood', p: [WALL_X - 1.6, 0.18, 0.22], r: [0, 0.2, 0], bevel: 0 });
-  });
-}
-
 export function bed(f, level) {
   f.group([2.36, 0, 2.02], null, () => {
     if (level === 0) {
@@ -166,9 +148,7 @@ export function bed(f, level) {
     }
     if (level > 2) cat3(f, [-0.75, top + 0.15, mid - 0.2]);
   });
-  if (level > 2) south(f, () => {
-    for (let i = 0; i < 11; i++) f.box(0.035, 0.05, 0.035, ['#ffe2a4', '#ff9a6a', '#ffe2a4', '#8fe0c0'][i % 4], { p: [-3.2 + i * 0.19, 1.9 - 0.12 * Math.sin((i / 10) * Math.PI), 0.04], bevel: 0, glow: 1.6 });
-  });
+  if (level > 2) south(f, () => fairy(f, -3.25, -1.32, 1.98, 1));
 }
 /** Asleep, a loaf with ears. */
 function cat3(f, p) {
@@ -285,7 +265,8 @@ export function weights(f, level) {
     if (level > 2) {
       // A mirror to believe in it, a rack of iron, a bag of ropes, and Big Kev on the wall.
       f.box(1.06, 1.3, 0.02, '#8a5a34', { mat: 'wood', p: [0, 1.35, 0.012], bevel: 0 });
-      f.box(0.98, 1.22, 0.012, '#9ab4bc', { mat: 'glass', p: [0, 1.35, 0.022], bevel: 0, wet: 1, glow: 0.2 });
+      f.box(0.98, 1.22, 0.012, '#5f8f8c', { mat: 'glass', p: [0, 1.35, 0.022], bevel: 0, glow: 0.3 });
+      for (const [x, w] of [[-0.12, 0.1], [0.06, 0.035]]) f.slab([[x - w, 0.75], [x + w, 0.75], [x + w + 0.3, 1.95], [x - w + 0.3, 1.95]], 0.002, '#a8ccc8', { p: [0, 0, 0.03], glow: 0.3 });
       f.box(0.8, 0.05, 0.22, '#3a4046', { mat: 'metal', p: [0, 0.36, 0.2], bevel: 0 });
       for (let i = 0; i < 3; i++) dumbbell(f, -0.24 + i * 0.24, 0.44, 0.2, 0.05, ['#2f5f9a', '#3f8a6a', '#e0a02c'][i]);
       for (const [x, r] of [[0.3, 0.085], [0.46, 0.07]]) {
@@ -317,15 +298,16 @@ export function sofa(f, level) {
   });
   if (level) f.group([0.55, 0.012, -0.45], [-HALF_PI, 0, HALF_PI], () => {
     if (level > 1) f.picture('carpet', { w: level > 2 ? 2.9 : 2.2, h: level > 2 ? 2 : 1.5, glow: 0.06, nx: 3, ny: 2 });
-    else f.box(1.5, 1, 0.008, '#6a6a72', { mat: 'cloth', p: [0, 0, -0.004], bevel: 0 });
+    else f.picture('rug-1', { w: 1.7, h: 1.08, glow: 0.05, nx: 2, ny: 2 });
   });
   if (level > 1) {
     // The lamp beside it.
-    f.cyl(0.15, 0.17, 0.03, '#3a2618', { p: [3.12, 0.02, 0.86], seg: 9 });
-    strut(f, [3.12, 0, 0.86], [3.12, 1.5, 0.86], 0.014, TONE.brass, { mat: 'metal' });
-    f.cyl(0.13, 0.24, 0.28, '#ffcf8a', { p: [3.12, 1.6, 0.86], seg: 10, open: true, glow: 1.15 });
+    f.cyl(0.15, 0.17, 0.03, '#3a2618', { p: [3.12, 0.02, 0.95], seg: 9 });
+    strut(f, [3.12, 0, 0.95], [3.12, 1.5, 0.95], 0.014, TONE.brass, { mat: 'metal' });
+    f.cyl(0.13, 0.24, 0.28, '#ffcf8a', { p: [3.12, 1.6, 0.95], seg: 10, open: true, glow: 1.15 });
   }
   if (level) telly(f, level);
+  shoes(f, [1, 3, 4, 5][level]);
   if (level > 2) {
     // A low table: tea for whoever comes.
     f.group([1.35, 0, -0.45], null, () => {
@@ -338,21 +320,47 @@ export function sofa(f, level) {
   }
 }
 
-/** It stands across the corner opposite, so that three on the sofa and one on the floor can see. */
+/** On the north wall beside the coats, turned a little towards the sofa. */
 function telly(f, level) {
-  f.group([-2.72, 0, -2.06], [0, 0.95, 0], () => {
-    const [w, h] = [[0, 0], [0.5, 0.36], [0.86, 0.52], [1.3, 0.76]][level];
-    f.box(w + 0.25, 0.42, 0.4, ['', '#8a6844', '#6e4d33', '#3a2618'][level], { mat: 'wood', p: [0, 0.21, 0], bevel: 0.01 });
-    if (level === 1) f.box(w + 0.1, h + 0.1, 0.4, '#3a3a40', { mat: 'plastic', p: [0, 0.42 + h / 2 + 0.05, 0], bevel: 0.03 });
-    else f.box(w + 0.05, h + 0.05, 0.05, '#101216', { mat: 'plastic', p: [0, 0.47 + h / 2, 0], bevel: 0.01 });
-    f.picture('telly', { p: [0, 0.47 + h / 2, level === 1 ? 0.205 : 0.03], w, h, glow: 0.95 });
-    if (level === 1) for (const s of [-1, 1]) strut(f, [0, 0.88, 0], [s * 0.22, 1.14, -0.05], 0.007, TONE.steel, { mat: 'metal', seg: 3 });
-    if (level > 2) for (const s of [-1, 1]) f.box(0.17, 0.62, 0.2, '#26221f', { mat: 'wood', p: [s * 0.92, 0.31, 0], bevel: 0.01 }).disc(0.06, '#c8a24a', { p: [s * 0.92, 0.42, 0.102], seg: 9 });
+  const [w, h] = [[0, 0], [0.5, 0.36], [0.86, 0.5], [1.32, 0.76]][level];
+  const [x, y] = [[0, 0], [-2.6, 0.72], [-2.5, 0.84], [-2.42, 1.42]][level];
+  north(f, () => {
+    f.box([0, 0.8, 1.3, 1.62][level], 0.44, 0.38, ['', '#8a6844', '#6e4d33', '#3a2618'][level], { mat: 'wood', p: [x, 0.22, 0.2], bevel: 0.01 });
+    if (level > 1) for (let i = 0; i < 14 + level * 4; i++) f.box(0.018, 0.24, 0.24, ['#c8443a', '#e0a02c', '#2f6a86', '#e8dcc0', '#3f7a5a', '#7a4a86'][(i * 5) % 6], { p: [x - (level > 2 ? 0.7 : 0.5) + i * 0.023, 0.16, 0.285], bevel: 0 });
+    f.group([x, y, level > 2 ? 0.34 : 0.22], [0, 0.42, 0], () => {
+      if (level === 1) f.box(w + 0.1, h + 0.1, 0.36, '#3a3a40', { mat: 'plastic', p: [0, 0, 0], bevel: 0.03 });
+      else f.box(w + 0.05, h + 0.05, 0.05, '#101216', { mat: 'plastic', bevel: 0.01 });
+      f.picture('telly', { p: [0, 0, level === 1 ? 0.185 : 0.03], w, h, glow: 0.95 });
+      if (level === 1) for (const s of [-1, 1]) strut(f, [0, 0.22, 0], [s * 0.2, 0.5, -0.05], 0.007, TONE.steel, { mat: 'metal', seg: 3 });
+      if (level === 2) f.box(0.3, 0.16, 0.1, '#101216', { p: [0, -0.32, 0], bevel: 0 });
+    });
+    if (level > 2) {
+      f.box(0.1, 0.1, 0.34, '#2a2e34', { mat: 'metal', p: [x, y, 0.16], bevel: 0 });
+      // A record player, and boxes that make the neighbours move out.
+      f.box(0.4, 0.07, 0.32, '#8a5a34', { mat: 'wood', p: [x + 0.1, 0.475, 0.2], bevel: 0 });
+      f.disc(0.135, '#16161a', { p: [x + 0.07, 0.515, 0.2], r: [-HALF_PI, 0, 0], seg: 14 }).disc(0.045, '#d8322c', { p: [x + 0.07, 0.518, 0.2], r: [-HALF_PI, 0, 0], seg: 8 });
+      for (const s of [-0.62, 0.66]) {
+        f.box(0.26, 0.44, 0.26, '#26221f', { mat: 'wood', p: [x + s, 0.66, 0.2], bevel: 0.01 });
+        f.disc(0.085, '#c8a24a', { p: [x + s, 0.6, 0.332], seg: 10 }).disc(0.045, '#c8a24a', { p: [x + s, 0.78, 0.332], seg: 8 });
+      }
+    }
   });
 }
 
+/** Shoes stay at the door: a pair for each of the crew. */
+function shoes(f, pairs) {
+  for (let i = 0; i < pairs; i++) {
+    const [c, sole] = [['#f4f1e8', '#d8322c'], ['#2f5f9a', '#f4f1e8'], ['#26262c', '#e0a02c'], ['#c84a86', '#f4f1e8'], ['#3f8a6a', '#e8dcc0']][i];
+    for (const s of [-1, 1]) f.group([0.86 + i * 0.3 + s * 0.055, 0, -Z + 0.22], [0, i === 1 && s > 0 ? 0.5 : 0.06 * s, 0], () => {
+      f.box(0.085, 0.03, 0.26, sole, { mat: 'rubber', p: [0, 0.015, 0], bevel: 0 });
+      f.box(0.08, 0.05, 0.24, c, { mat: 'cloth', p: [0, 0.055, 0], bevel: 0.015 });
+      f.box(0.08, 0.06, 0.12, c, { mat: 'cloth', p: [0, 0.1, -0.055], bevel: 0.015 });
+    });
+  }
+}
+
 /** What makes a room somebody's: it comes by itself, the more there is. comfort: all levels together, 0 to 19. */
-export function odds(f, comfort) {
+export function odds(f, comfort, shelves) {
   // The biscuit tin in its corner. Everybody knows what is in it. Nobody says so.
   f.group([2.98, 0, -2.28], [0, -0.5, 0], () => {
     f.box(0.46, 0.4, 0.36, '#8a6844', { mat: 'wood', p: [0, 0.2, 0], bevel: 0 });
@@ -361,12 +369,12 @@ export function odds(f, comfort) {
     f.box(0.12, 0.03, 0.005, '#f4ead2', { p: [0, 0.465, 0.141], bevel: 0 });
   });
   const pictures = [
-    [2, () => east(f, () => f.picture('pic-family', { p: [0.55, 1.55, 0.02], r: [0, 0, 0.03], glow: 0.12 }))],
-    [4, () => south(f, () => f.picture('pic-boxing', { p: [0.18, 1.75, 0.015], r: [0, 0, -0.02], glow: 0.12 }))],
-    [6, () => f.group([-0.86, 0, -2.42], null, () => pot(f, 0.17, { clay: '#c4602c', k: 1.25 }))],
+    [2, () => east(f, () => f.picture('pic-family', { p: [0.34, 1.52, 0.02], r: [0, 0, 0.03], glow: 0.12 }))],
+    [4, () => south(f, () => f.picture('pic-boxing', { p: [0.06, 1.75, 0.015], r: [0, 0, -0.02], glow: 0.12 }))],
+    [6, () => f.group([-1.5, 0, -2.46], null, () => pot(f, 0.17, { clay: '#c4602c', k: 1.25 }))],
     [7, () => east(f, () => f.picture('pic-canal', { p: [-0.5, 1.6, 0.02], w: 0.93, h: 0.63, glow: 0.12 }))],
     [9, () => north(f, () => f.picture('pic-fox', { p: [1.78, 1.56, 0.015], w: 0.52, h: 0.74, glow: 0.12 }))],
-    [11, () => f.group([3.08, 0, 1.12], null, () => pot(f, 0.15, { clay: '#3f6a86', k: 1.3, turn: 1 }))],
+    [11, () => f.group([3.1, 0, -1.76], null, () => pot(f, 0.15, { clay: '#3f6a86', k: 1.3, turn: 1 }))],
     [12, () => east(f, () => f.picture('pic-cat', { p: [-1.32, 1.62, 0.02], w: 0.36, h: 0.46, glow: 0.12 }))],
     [13, () => {
       for (const x of [-1.6, 1.4]) {
@@ -374,15 +382,9 @@ export function odds(f, comfort) {
         f.group([x, 2.08, -2.25], null, () => pot(f, 0.15, { clay: '#d8cbb0', h: 0.13, k: 0.95, turn: x }));
       }
     }],
-    [15, () => f.group([-2.1, 0.44, -2.38], [0, 0.6, 0], () => bush(f, 'blooms-red', 0.5, 0.36))],
-    [16, () => {
-      // Fairy lights all the way round under the ceiling.
-      for (const [side, half] of [[north, X], [east, Z], [west, Z]]) side(f, () => {
-        const n = Math.round(half * 5);
-        for (let i = 0; i < n; i++) f.box(0.035, 0.05, 0.035, ['#ffe2a4', '#ff9a6a', '#ffe2a4', '#8fe0c0'][i % 4], { p: [-half + ((i + 0.5) * half * 2) / n, 2.44 - 0.07 * Math.abs(Math.sin(i * 0.52)), 0.05], bevel: 0, glow: 1.6 });
-      });
-    }],
-    [18, () => f.group([-0.62, 0.0, -2.35], [0, 0.4, 0], () => cat(f, '#26242a'))],
+    [15, () => f.group([1.45, 0.4, -0.2], null, () => { f.cyl(0.045, 0.035, 0.14, '#3f8ac8', { mat: 'glass', p: [0, 0.07, 0], seg: 7 }); f.group([0, 0.1, 0], null, () => bush(f, 'blooms-red', 0.34, 0.24)); })],
+    [16, () => { for (const [side, half] of [[north, X], [east, Z], ...(shelves < 2 ? [[west, Z]] : [])]) side(f, () => fairy(f, -half + 0.05, half - 0.05, 2.5, half > 3 ? 5 : 4)); }],
+    [18, () => f.group([-3.05, 0.44, -2.42], [0, 0.5, 0], () => cat(f, '#26242a'))],
   ];
   for (const [from, draw] of pictures) if (comfort >= from) draw();
 }

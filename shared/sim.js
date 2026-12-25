@@ -1,7 +1,7 @@
 // The fight itself: who hits whom, what a guard or armour stops, what comes off, bullets, thrown weapons,
 // explosions, weapon pads, hazards and the feds. Runs at 60 steps a second on whichever device hosts.
 // There is no randomness in here: the same inputs always give the same fight.
-import { DT, HAND, PART, PARTS, PART_COUNT, SUBSTEPS, clamp, wrapAngle } from './constants.js';
+import { DT, GRAVITY, HAND, PART, PARTS, PART_COUNT, SUBSTEPS, clamp, wrapAngle } from './constants.js';
 import { WEAPONS, WEAPON_LIST, lever } from './weapons.js';
 import { FEDS, Ground, HOME, MAPS, PADS, clearZone, pastTape, hazardVelocity, inHazard, padDelivery } from './maps.js';
 import { Body, Joint, World, segments } from './physics.js';
@@ -46,6 +46,7 @@ export class Sim {
     this.world = new World(this.ground);
     this.world.beforeSubstep = (h) => {
       for (const f of this.fighters) f.drive(h);
+      if (this.open) this.#float(h);
     };
     this.world.afterSubstep = (h, i) => this.#blades(h, (i + 1) / SUBSTEPS);
     this.t = 0; // round clock
@@ -67,6 +68,33 @@ export class Sim {
     this.peace = () => false;
     /** (v, by, blow) => the most blood it costs fighter v to be struck by fighter `by` with the weapon still in the coat. For a mode to fill in. */
     this.onFirst = () => AWAY.first;
+    /** Out in the streets there is water, there are kerbs, and people out for a walk. */
+    this.water = this.map.water ?? [];
+    this.open = this.water.length > 0;
+  }
+
+  /** How high the water stands at this place, or far below everything where there is none. */
+  waterAt(x, z) {
+    for (const w of this.water) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1) return w.y;
+    return -1000;
+  }
+
+  // Whoever does not hold themselves up floats, just under the surface.
+  #float(h) {
+    for (const f of this.fighters) {
+      if (f.controlled || f.pelvis.asleep) continue;
+      for (const b of f.parts) {
+        const deep = clamp((this.waterAt(b.x, b.z) + 0.05 - b.y) / 0.2, 0, 1);
+        if (deep <= 0) continue;
+        const k = 1 - Math.min(1, 3 * deep * h);
+        b.vx *= k;
+        b.vy = b.vy * k + GRAVITY * 1.15 * deep * h;
+        b.vz *= k;
+        b.wx *= k;
+        b.wy *= k;
+        b.wz *= k;
+      }
+    }
   }
 
   emit(e) {
@@ -171,7 +199,7 @@ export class Sim {
       // Out for a walk one steps up on everything that is no higher than the side of a boat (0.4 m).
       const lo = f.gait.on ? f.gait.ride + 0.61 : f.legs ? y - 0.13 : y + 0.1;
       const hi = y + 0.55;
-      for (const box of this.ground.boxes) {
+      for (const box of this.ground.near(x, z, 0.27)) {
         const hit = pushOut(box, x, lo, hi, z, 0.27);
         if (!hit) continue;
         const { nx, ny, nz, pen } = hit;
@@ -1206,6 +1234,10 @@ export class Sim {
       else if (it.fist) b.asleep = it.fist.f.parts[it.fist.part].asleep;
       else if (!it.host && !b.asleep && b.still > 0.4) b.asleep = true;
       else if (b.asleep && !it.host && !it.stuck && this.#undermined(b)) b.wake();
+      if (this.open) {
+        const level = this.waterAt(b.x, b.z);
+        if (b.y < level && it.prev[1] >= level) this.emit({ k: 'splash', p: [b.x, level, b.z], kind: 'canal', v: b.speed, f: -1 });
+      }
       if (b.y < this.map.killY - 3) this.discard(it);
       else set(it.prev, b.x, b.y, b.z);
     }

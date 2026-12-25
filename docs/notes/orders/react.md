@@ -1,4 +1,5 @@
 # Task `react`: the body answers the blow
+**Read `scratchpad/contact/LEAD.md` first: nine faults the lead saw, all of them have to be gone.**
 Folder: the worktree `scratchpad/w/contact` (branch `work-contact`; commit locally often, never push). Read `scratchpad/contact/BODIES.md` (what really happens), `scratchpad/contact/NOW.md` (what the game does today) and use `tools/contact.mjs` (strips, slow films, numbers).
 Your files: `shared/figure.js`, `shared/pose.js`, `shared/sim.js`, `shared/fighter.js` (small, separate changes: another helper changes the same two files in the main folder right now for walking; the lead merges, so keep each change in one place, best in new files), new `shared/contact.js`, `shared/protocol.js` only if a bit is missing (say so loudly), `client/net/timeline.js` if events are needed there, new
 `test/contact.test.js`. Drawing (blood, wounds in the skin, meshes) is the next helper's.

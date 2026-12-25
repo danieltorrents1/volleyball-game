@@ -4,7 +4,7 @@
 //
 // There is no luck in it: who goes where, and when, follows from the number of the person and the order of their errands.
 import { paceOf } from './gait.js';
-import { DOORS, PLACES, ROUNDS, WAYS } from './town.js';
+import { DOORS, PARTS_OF_TOWN, PLACES, WAYS } from './town.js';
 
 /** How fast they go: share of the stick. A stroll, a jog, and somebody who walks about with a weapon out. */
 export const PACE = { stroll: 0.5, jog: 1, prowl: 0.45 };
@@ -22,6 +22,9 @@ export function stickFor(v) {
 /** turn: this near to a corner they go on to the next one. there: this near to the end they stand. slow, sure: seconds without getting anywhere
  *  until they try a step aside, and until they look for another way. side: how long such a step lasts. */
 const WALK = { turn: 0.6, there: 0.4, slow: 0.7, sure: 4, side: 0.55 };
+
+/** Corners of the net by their names, as ROUNDS in town.js and BEATS in jobs.js have them. */
+export const cornersOf = (names) => names.split(' ').map((name) => WAYS.names.indexOf(name));
 
 // ------------------------------------------------------------------------------------------------
 // The shortest way
@@ -196,11 +199,11 @@ export const likeOf = (n) => {
 
 /**
  * Days: where they go one after the other, and for how many seconds they stay. 'run' = fetch a bag from the doner shop and take it to a
- * door, at a jog. The last stop is always the station, and then somebody else comes.
+ * door, at a jog. 'paint' = one of the walls gets the colours of their own crew back. The last stop is always the station, and then somebody else comes.
  */
 const DAYS = [
   ['cafe 14', 'laces 12', 'board 8', 'run', 'barber 16', 'tube'],
-  ['doner 10', 'busk 14', 'run', 'garage 12', 'kicks 10', 'tube'],
+  ['doner 10', 'busk 14', 'paint 5', 'garage 12', 'run', 'kicks 10', 'tube'],
   ['board 7', 'quid 10', 'cafe 16', 'boot 12', 'run', 'tube'],
   ['norf 12', 'gym 18', 'doner 9', 'laces 11', 'board 6', 'tube'],
   ['run', 'cafe 12', 'tools 11', 'run', 'busk 12', 'tube'],
@@ -218,9 +221,16 @@ export function dayOf(n, start = 0) {
 }
 export const nansDay = () => [...NAN];
 
-/** An errand as { what, goal: [x, z], secs, yaw }. door: which address, for a run. n: so that two at one counter stand side by side. */
+/** The crew of those who live here: The Soggy Pigeons. Nobody founded it, it was always there. It wears the colour of the lock. */
+export const LOCALS = { key: 7, name: [3, 3], color: 7 };
+
+/** An errand as { what, goal: [x, z], secs, yaw }. door: which address, for a run; for paint which part of town. n: so that two at one counter stand side by side. */
 export function errandOf(text, n, door = 0) {
   const [what, secs] = text.split(' ');
+  if (what === 'paint') {
+    const { stand, yaw } = PARTS_OF_TOWN[door % PARTS_OF_TOWN.length].wall;
+    return { what, goal: [stand[0], stand[2]], secs: Number(secs), yaw: yaw + Math.PI };
+  }
   if (what === 'run') {
     const to = DOORS[door % DOORS.length];
     return { what, goal: [to.p[0], to.p[2]], secs: 2, yaw: to.yaw };
@@ -232,5 +242,24 @@ export function errandOf(text, n, door = 0) {
   return { what, goal: [place.p[0] + Math.cos(place.yaw) * side, place.p[2] - Math.sin(place.yaw) * side], secs: Number(secs || 4), yaw: place.yaw };
 }
 
-/** The corners of round number n of the passers-by, for whoever walks it from corner `from` on. */
-export const roundOf = (n) => ROUNDS[n % ROUNDS.length].split(' ').map((name) => WAYS.names.indexOf(name));
+// ------------------------------------------------------------------------------------------------
+// Talking
+
+/**
+ * What one can say without typing, and what the hands can say: numbers for `line`. The words are the page's. People have the first ten (SAYINGS), the
+ * rest is for those who live here.
+ */
+export const LINES = { safe: 0, well: 1, follow: 2, leave: 3, swap: 4, trainers: 5, help: 6, sorry: 7, nod: 8, wave: 9, morning: 10, weather: 11, prices: 12, pockets: 13 };
+export const SAYINGS = 10;
+/** What they say when they stand beside each other and nobody has asked. */
+export const SMALL_TALK = [LINES.morning, LINES.weather, LINES.well, LINES.nod, LINES.prices, LINES.trainers, LINES.safe, LINES.wave];
+/** What somebody who lives here says back, line by line: [to somebody of their own crew, to anybody else]. */
+const BACK = [
+  [LINES.nod, LINES.nod], [LINES.safe, LINES.safe], [LINES.safe, LINES.sorry], [LINES.sorry, LINES.sorry], [LINES.leave, LINES.leave], [LINES.safe, LINES.safe],
+  [LINES.safe, LINES.sorry], [LINES.safe, LINES.safe], [LINES.nod, LINES.nod], [LINES.wave, LINES.wave],
+];
+/** hurt: do they need help themselves? */
+export const answerTo = (line, mate, hurt) => (hurt && line === LINES.well ? LINES.help : BACK[line][mate ? 0 : 1]);
+
+/** Does somebody who lives here say yes when they are called out? kind: 0 hands, 1 straight, 2 for keeps. Only the best of them would put their life on it. */
+export const takesOn = (level, kind) => kind < 2 || level >= 3;

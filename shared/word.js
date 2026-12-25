@@ -70,7 +70,7 @@ export const NAMES = [
   { key: 'hands', name: 'Hands', first: ['Big Kev', 3] }, // fair wins in one life with bare hands
   { key: 'gent', name: 'the Gent', first: ['Adeer Farah', 4] }, // let go one after the other
   { key: 'lazarus', name: 'Lazarus', first: ['Shaz', 1] }, // fair wins in one life with less than 15 blood
-  { key: 'wheels', name: 'Hot Wheels', first: ['Moped Mike', 480] }, // the fastest doner run: metres of the way in a hundred seconds
+  { key: 'wheels', name: 'Hot Wheels', first: ['Moped Mike', 560] }, // the fastest doner run: metres of the way in a hundred seconds
   { key: 'skipper', name: 'the Skipper', first: ['Pigeon Pete', 12] }, // trolleys in one life
 ];
 export const MARK = Object.fromEntries(NAMES.map((n, i) => [n.key, i]));
@@ -139,7 +139,7 @@ export function keeps(town, face, secs) {
 
 const whole = (n, most) => (typeof n === 'number' && n > 0 && n <= 2 ** 53 ? Math.min(Math.floor(n), most) : 0);
 const text = (s) => (typeof s === 'string' ? s.slice(0, 24) : '');
-const few = (v, n) => Array.from({ length: n }, (_, i) => whole(Array.isArray(v) ? v[i] : 0, 99));
+const few = (v, n) => Array.from({ length: n }, (_, i) => whole(Array.isArray(v) ? v[i] : 0, 255));
 
 /**
  * walls: as newWalls in jobs.js makes them. fox: the face of whoever had it last, 0 = nobody or a bot; kept: [{ face, secs }] for how long people have had it.
@@ -159,7 +159,10 @@ export function fitTown(v, walls) {
   }
   const s = v.statue;
   if (s && typeof s === 'object' && text(s.who) !== '') {
-    town.statue = { who: text(s.who), face: whole(s.face, 2 ** 53), secs: whole(s.secs, 1e9), color: whole(s.color, 99), hat: whole(s.hat, 99), skin: whole(s.skin, 99), w: whole(s.w, 99), kit: few(s.kit, 4) };
+    town.statue = {
+      who: text(s.who), face: whole(s.face, 2 ** 53), secs: whole(s.secs, 1e9), color: whole(s.color, 99), hat: whole(s.hat, 99), skin: whole(s.skin, 99), w: whole(s.w, 99), kit: few(s.kit, 4),
+      outfit: few(s.outfit, 10),
+    };
   }
   if (Array.isArray(v.walls)) {
     for (const w of town.walls) {

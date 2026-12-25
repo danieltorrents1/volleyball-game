@@ -5,8 +5,8 @@
 // All of it can be done alone and against others, nothing depends on luck: addresses come in the order of DOORS, trolleys
 // sink and strangers turn up by the clock. Somebody who knows the town makes about 50 Ps a minute with any of it, the very
 // best twice that, by cutting corners and by never walking anywhere with empty hands: test/streets-economy.test.js.
-import { DOORS, PARTS_OF_TOWN, PLACES, SUNK } from './town.js';
-import { metresBetween } from './wander.js';
+import { CANAL, DOORS, PARTS_OF_TOWN, PLACES, SUNK, WAYS } from './town.js';
+import { cornerAt, metresBetween } from './wander.js';
 
 /** m/s of somebody at a jog with the weapon in the coat (MOVE in fighter.js), for working out what is fair. */
 export const JOG = 5.4;
@@ -53,10 +53,12 @@ export function shake(bag, much) {
  */
 export const TROLLEY = { flat: 9, metre: 0.36, pace: 0.62, every: 240, apart: 30, near: 1.8, lies: 45 };
 
+/** For every trolley: where one gets out of the water with it ([x, z] on the towpath), how far it is from there to the rack, and what it brings. */
 export const HAULS = SUNK.map(([x, z]) => {
   const to = spot('rack');
-  const metres = metresBetween(x, z, to[0], to[2]);
-  return { metres, pay: Math.round(TROLLEY.flat + metres * TROLLEY.metre) };
+  const bank = WAYS.nodes[cornerAt(x, z, (nx, nz) => nz < CANAL.z0 || nz > CANAL.z1)];
+  const metres = Math.hypot(bank[0] - x, bank[1] - z) + metresBetween(bank[0], bank[1], to[0], to[2]);
+  return { bank: [bank[0], bank[1]], metres, pay: Math.round(TROLLEY.flat + metres * TROLLEY.metre) };
 });
 
 /** When trolley number k was last thrown in, at time t. */

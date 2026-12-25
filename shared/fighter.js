@@ -49,6 +49,11 @@ export const STEP = { hold: 0.12, time: 0.19, speed: 6.2, grip: 120, cool: 0.36,
 export const EDGE = { look: 0.3, ahead: 0.07, holds: 3.4, grip: 80 };
 /** Out of a pit (its floor at least `deep` below that of the arena) by walking at its side for `push` seconds, `lame` with one leg. */
 export const CLIMB = { deep: 0.5, high: 1.35, push: 0.14, lame: 0.5, lasts: 0.75, out: 2.4 };
+/**
+ * Water to the hips. From `deep` metres on it counts in full: pace, step, out: what is left of walking and of a quick step, and what the step costs; drag:
+ * how it brakes a fall (1/s); high: how far up one gets out of it, the side of a boat is 1.65 above the bed.
+ */
+export const WATER = { deep: 0.6, pace: 0.5, step: 0.65, cost: 1.6, drag: 5, high: 1.75 };
 /** With the stick at rest: a duck. */
 export const DUCK = { time: 0.42, down: 0.38, bend: 0.95, stamina: 7, cool: 0.24 };
 /**
@@ -288,6 +293,10 @@ export class Fighter {
     this.stride = 0;
     this.gait = newStroll(id);
     this.gait.way = yaw;
+    this.kerb = 0; // how much higher or lower than the ground under them the hips still are after a step, and how fast that changes
+    this.kerbV = 0;
+    this.wade = 0; // how deep they stand in the water, and seconds until the next splash
+    this.splashes = 0;
     this.list = 0; // how much higher the right hip is (radians)
     this.wq = [0, 0, 0, 1];
     this.wp = [0, 0, 0];
@@ -837,6 +846,7 @@ export class Fighter {
 
   tick(dt) {
     this.#measure();
+    if (this.sim.open) this.#soak(dt);
     if (!this.alive) {
       this.dead += dt;
       this.last = this.input.buttons;
@@ -887,21 +897,42 @@ export class Fighter {
     }
   }
 
+  // How deep in the water are they? Falling in makes a splash, and so does running through it.
+  #soak(dt) {
+    const { ground, pelvis: b, vel } = this;
+    const level = this.sim.waterAt(b.x, b.z);
+    const feet = !this.controlled ? b.y - 0.1 : this.grounded ? ground.y : b.y - MOVE.hip;
+    const deep = clamp(level - feet, 0, 1.3);
+    const v = Math.hypot(vel[0], vel[2]);
+    this.splashes = Math.max(0, this.splashes - dt);
+    if (this.splashes <= 0 && ((this.wade <= 0 && deep > 0 && vel[1] < -1.5) || (deep > 0.3 && this.controlled && this.grounded && v > 1.2))) {
+      this.splashes = 0.42;
+      this.sim.emit({ k: 'splash', p: [b.x, level, b.z], kind: 'canal', v: this.wade <= 0 ? -vel[1] : v, f: this.id });
+    }
+    this.wade = deep;
+  }
+
+  // 1 on dry land, down to `least` in water to the hips.
+  #waded(least) {
+    return this.wade > 0 ? lerp(1, least, Math.min(1, this.wade / WATER.deep)) : 1;
+  }
+
   // What is under our feet.
   #probe() {
     const b = this.pelvis;
+    const stood = this.grounded && !this.gait.on;
     let hit = this.sim.ground.ray([b.x, b.y + 0.15, b.z], DOWN, 3);
     if (this.gait.on) hit = this.#overGaps(hit);
     const stand = this.#standing();
     this.fall = Math.min(this.vel[1], 0);
     // Whoever stands keeps the ground until a leap takes them off it: coming up out of a duck is quick, but it is no jump.
-    const reach = this.gait.on ? EASY.step : this.grounded || this.air > 0.12 || this.vel[1] < 0.5 ? stand + 0.1 : 0;
+    const reach = this.gait.on ? EASY.step : this.grounded || this.air > 0.12 || this.vel[1] < 0.5 ? stand + (stood && this.sim.open ? EASY.high : 0.1) : 0;
     if (hit && hit.t - 0.15 < reach) {
       const y = b.y + 0.15 - hit.t;
       this.sim.ground.velocity(hit.b, [b.x, y, b.z], V1);
       if (!this.grounded && this.limp <= 0) {
         const v = this.vel[1] - V1[1];
-        if (v < -1.5) this.sim.emit({ k: 'land', f: this.id, p: [b.x, y, b.z], v: -v });
+        if (v < -1.5 && this.wade < 0.3) this.sim.emit({ k: 'land', f: this.id, p: [b.x, y, b.z], v: -v });
         this.dash = 0;
         if (this.kicking) {
           // A dropkick that meets nothing ends on the kicker's back.
@@ -909,6 +940,9 @@ export class Fighter {
           this.knockDown(KICK.miss);
         }
       }
+      // In the streets nobody is jerked up or down a kerb: the feet are there at once, the hips come after them.
+      const step = y - this.ground.y;
+      if (stood && this.sim.open && Math.abs(step) > 0.03) this.kerb = clamp(this.kerb - step, -EASY.high, EASY.high);
       this.grounded = true;
       this.air = 0;
       this.ground.y = y;
@@ -1584,7 +1618,7 @@ export class Fighter {
     const { input } = this;
     const m = Math.hypot(input.mx, input.mz);
     const quick = m > 0.3;
-    const cost = quick ? STEP.stamina * (1 + WEIGHT.step * this.load) * this.perks.step : DUCK.stamina;
+    const cost = quick ? STEP.stamina * (1 + WEIGHT.step * this.load) * this.perks.step * this.#waded(WATER.cost) : DUCK.stamina;
     const tired = this.stamina < cost * 0.7;
     this.spend(cost);
     this.guard = 0;
@@ -1592,7 +1626,7 @@ export class Fighter {
     this.dodgeT = 0;
     this.dodged = this.sim.time;
     if (quick) {
-      const k = STEP.speed * this.cond.step * (tired ? 0.6 : 1) * (this.legs === 1 ? 0.7 : 1);
+      const k = STEP.speed * this.cond.step * (tired ? 0.6 : 1) * (this.legs === 1 ? 0.7 : 1) * this.#waded(WATER.step);
       this.step = { x: (input.mx / m) * k, z: (input.mz / m) * k, t: 0 };
       this.leapCool = STEP.time + STEP.cool;
       this.sim.emit({ k: 'dodge', f: this.id, p: [this.pelvis.x, this.ground.y, this.pelvis.z], d: [input.mx / m, 0, input.mz / m] });
@@ -1612,6 +1646,7 @@ export class Fighter {
     this.charge = 0;
     const m = Math.hypot(input.mx, input.mz);
     if (m > 0.25 && this.#climbOut(input.mx / m, input.mz / m, 1)) return;
+    if (this.wade > 0.3) return;
     // Leaping straight at somebody close is a dropkick. It starts with a crouch that can be read.
     if (this.target && m > 0.25 && !this.away && (this.act === null || this.act.kind !== 'draw')) {
       const to = sub(this.target.middle(V1), this.middle(V2), V3);
@@ -1997,27 +2032,31 @@ export class Fighter {
       && !this.step && !this.kicking && (act === null || act.kind === 'tuck');
     if (on && g.on) g.t += dt;
     if (on === g.on) return;
-    g.on = on;
+    if (!on) return this.#tense();
     const vx = this.vel[0] - this.ground.vx;
     const vz = this.vel[2] - this.ground.vz;
-    if (on) {
-      g.t = 0;
-      g.ride = this.ground.y;
-      g.v = g.pace = Math.max(0, vx * this.fr.f[0] + vz * this.fr.f[2]);
-      g.go = Math.min(1, g.v);
-      g.lean = 0;
-      g.still = 0;
-      for (const f of this.feet) {
-        // What a foot was doing it finishes first.
-        f.s0 = -1;
-        f.yaw = this.yaw - f.side * 0.15;
-        f.heel = 0;
-        if (f.p && f.t < 1) this.#again(f, 0.2 * (1 - f.t) + 0.05);
-      }
-      return;
+    g.on = true;
+    g.t = 0;
+    g.ride = this.ground.y + this.kerb;
+    this.kerb = this.kerbV = 0;
+    g.v = g.pace = Math.max(0, vx * this.fr.f[0] + vz * this.fr.f[2]);
+    g.go = Math.min(1, g.v);
+    g.lean = 0;
+    g.still = 0;
+    for (const f of this.feet) {
+      // What a foot was doing it finishes first.
+      f.s0 = -1;
+      f.yaw = this.yaw - f.side * 0.15;
+      f.heel = 0;
+      if (f.p && f.t < 1) this.#again(f, 0.2 * (1 - f.t) + 0.05);
     }
-    // Everything else goes on from where walking has left them.
-    this.hipY += g.ride - this.ground.y;
+  }
+
+  // Everything else goes on from where walking has left them.
+  #tense() {
+    this.gait.on = false;
+    this.kerb = clamp(this.gait.ride - this.ground.y, -EASY.high, EASY.high);
+    this.kerbV = 0;
     for (const f of this.feet) if (f.p && (f.t < 1 || f.heel > 0.1)) this.#again(f, 0.16);
   }
 
@@ -2037,7 +2076,7 @@ export class Fighter {
     const m = this.frozen ? 0 : Math.min(1, Math.hypot(input.mx, input.mz));
     // Round a sharp corner one slows down, and turning back begins on the spot.
     const off = Math.abs(wrapAngle(g.way - this.yaw));
-    g.to = paceOf(m) * this.cond.run * (1 - WEIGHT.run * this.load) * (1 - 0.85 * smooth((off - 0.6) / 1.5));
+    g.to = paceOf(m) * this.cond.run * (1 - WEIGHT.run * this.load) * (1 - 0.85 * smooth((off - 0.6) / 1.5)) * this.#waded(WATER.pace);
     const up = lerp(EASY.up, EASY.off, runs(g.to));
     const down = EASY.stop + EASY.more * g.pace;
     const was = g.pace;
@@ -2046,7 +2085,7 @@ export class Fighter {
     if (g.pace > real + 1) g.pace = Math.max(real + 1, Math.min(g.to, 1)); // something is in the way
     // Nobody walks on the spot in front of a wall: they lean on it a little and stand.
     g.stuck = g.to > 0 && real < 0.2 ? Math.min(0.5, g.stuck + dt) : Math.max(0, g.stuck - 4 * dt);
-    if (g.stuck > 0.35) g.pace = Math.min(g.pace, 0.4);
+    if (g.stuck > 0.35) g.pace = Math.min(g.pace, 0.45);
     g.v += (Math.max(0, real) - g.v) * (1 - Math.exp(-22 * dt));
     g.lean += ((g.pace - was) / dt - g.lean) * (1 - Math.exp(-9 * dt));
     g.go += (smooth(g.v / 0.9) - g.go) * (1 - Math.exp(-(g.v > 0.4 ? 14 : 7) * dt));
@@ -2170,7 +2209,7 @@ export class Fighter {
     else if (this.aid > 0) k *= AID.pace;
     else if (this.duck > 0) k *= 0.55;
     else if (this.act) k *= this.act.kind === 'butt' ? 0.3 : this.act.kind === 'crouch' ? 0.35 : this.act.kind === 'cock' ? CHARGE.pace : this.act.kind === 'gun' ? 0.75 : this.act.kind === 'saw' ? this.w.slow : this.act.phase === 'strike' ? 0.6 : 0.72;
-    k *= this.cond.run * (1 - WEIGHT.run * this.load) * (this.weapon ? 1 - WEIGHT.carry * this.w.mass : 1);
+    k *= this.cond.run * (1 - WEIGHT.run * this.load) * (this.weapon ? 1 - WEIGHT.carry * this.w.mass : 1) * this.#waded(WATER.pace);
     this.want[0] = mx * pace * k + (this.grounded ? this.ground.vx : 0);
     this.want[2] = mz * pace * k + (this.grounded ? this.ground.vz : 0);
     if (this.act?.m) {
@@ -2301,15 +2340,16 @@ export class Fighter {
     const { ground, vel } = this;
     const { x, z } = this.pelvis;
     if (ground.y > -CLIMB.deep) return false;
-    const top = this.sim.ground.floor(x + dx * near, z + dz * near, ground.y + CLIMB.high);
+    const top = this.sim.ground.floor(x + dx * near, z + dz * near, ground.y + (this.wade > 0.3 ? WATER.high : CLIMB.high));
     if (top === null || top.y < ground.y + CLIMB.deep) return false;
+    if (this.gait.on) this.#tense();
     this.against = 0;
     this.climb = CLIMB.lasts;
     set(this.climbTo, dx, 0, dz);
     this.spend(MOVE.leapStamina);
     this.leapCool = MOVE.leapCool;
     this.guard = 0;
-    this.shunt(ground.vx - vel[0], Math.sqrt(2 * GRAVITY * (top.y - ground.y - 0.12)) + ground.vy - vel[1], ground.vz - vel[2]);
+    this.shunt(ground.vx - vel[0], Math.sqrt(2 * GRAVITY * (top.y - ground.y + (this.wade > 0.3 ? 0.16 : -0.12))) + ground.vy - vel[1], ground.vz - vel[2]);
     this.air = 0.001;
     this.grounded = false;
     this.sim.emit({ k: 'leap', f: this.id, p: [x, ground.y, z] });
@@ -2338,10 +2378,17 @@ export class Fighter {
       if (this.duck > 0) dip = DUCK.down;
       else if (this.cond.limping > 0 && this.legs === 2 && this.feet[this.cond.limp > 0 ? 1 : 0].t < 1) dip += 0.06 * this.cond.limping; // weight on the bad leg
       this.hipY += (stand - dip - this.hipY) * Math.min(1, h * (this.duck > 0 || this.slip || this.act?.kind === 'stoop' ? 34 : 16));
-      ay = clamp(1050 * (this.ground.y + this.hipY - b.y) - 58 * (this.vel[1] - this.ground.vy), -120, 260);
+      if (this.kerb !== 0) {
+        this.kerbV += clamp(-clamp(this.kerb * 12, -2.4, 2.4) - this.kerbV, -30 * h, 30 * h);
+        this.kerb += this.kerbV * h;
+        if (Math.abs(this.kerb) < 0.002) this.kerb = this.kerbV = 0;
+      }
+      ay = clamp(1050 * (this.ground.y + this.hipY + this.kerb - b.y) - 58 * (this.vel[1] - this.ground.vy - this.kerbV), -120, 260);
       this.ground.y += this.ground.vy * h;
     } else {
       ay = -GRAVITY;
+      this.kerb = this.kerbV = 0;
+      if (this.wade > 0 && this.climb <= 0) ay -= WATER.drag * Math.min(0, this.vel[1]);
     }
     const grip = this.grounded ? (this.brink ? EDGE.grip : this.step ? STEP.grip : this.shove > 0 ? 9 : MOVE.accel) : this.want[0] || this.want[2] ? MOVE.airAccel : 0;
     const keen = this.step ? 60 : 24;
@@ -3063,6 +3110,11 @@ export class Fighter {
       const phase = side > 0 ? g.phase : (g.phase + 0.5) % 1;
       const bad = this.cond.dangling > 0 && side !== main ? 0.3 : 1;
       const { h, e } = armOf(ARM, phase, g.v, g.go * bad, this.walk, side > 0, idle * side);
+      if (this.wade > 0.3) {
+        // Hands out of the water.
+        h[1] += 0.07;
+        h[2] += 0.3 * (this.wade - 0.3);
+      }
       const right = [-d[2] * side, 0, d[0] * side];
       set(V8, d[0] * h[0] + right[0] * h[1], h[2], d[2] * h[0] + right[2] * h[1]);
       if (fresh) sub(at, V8, off);

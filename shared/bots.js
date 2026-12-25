@@ -126,6 +126,9 @@ export class Bot {
     this.seat = seat;
     this.dice = new Dice(seed * 7919 + level + 1);
     this.body = null;
+    // For the streets (streets.js), where nobody fights just because somebody is there:
+    this.foes = null; // the only ones they fight: a list of body ids, null = everybody
+    this.path = null; // which way they walk while there is nobody to fight: { mx, mz, yaw }
     this.#forget();
   }
 
@@ -205,7 +208,10 @@ export class Bot {
     this.#choose();
     if (f.floor > 0) {
       if (this.dice.chance(this.level.begs * DT)) this.#tap(BTN.GRAB); // any button is a plea
-    } else if ((match.phase === PHASE.FIGHT || this.target) && !this.#judge(f, input, match)) this.#act(f, input);
+    } else if ((match.phase === PHASE.FIGHT || this.target) && !this.#judge(f, input, match)) {
+      if (this.path !== null && this.target === null) this.#stroll(f, input);
+      else this.#act(f, input);
+    }
     input.buttons = this.press;
     this.held = this.press;
   }
@@ -223,7 +229,7 @@ export class Bot {
     let best = null;
     let near = Infinity;
     for (const o of sim.fighters) {
-      if (!o.alive || o.floor > 0 || !sim.enemies(f, o)) continue;
+      if (!o.alive || o.floor > 0 || (this.foes !== null && !this.foes.includes(o.id)) || !sim.enemies(f, o)) continue;
       let d = Math.hypot(o.pelvis.x - f.pelvis.x, o.pelvis.z - f.pelvis.z);
       if (o === this.target) d -= 1.2;
       if (o.target === f && o.act) d -= 0.5;
@@ -244,7 +250,8 @@ export class Bot {
   // Somebody we have beaten lies there and waits: hear them out, then do what our kind does. True while that is all
   // there is to do.
   #judge(f, input, match) {
-    if (match.mode !== 'life' || f.busy) return false;
+    const streets = match.mode === 'streets';
+    if ((match.mode !== 'life' && !streets) || f.busy) return false;
     const { sim } = this;
     const v = sim.fighters.find((o) => o.floor > 0 && o.mercy === f.id);
     if (!v) return false;
@@ -262,10 +269,34 @@ export class Bot {
       input.mz = (dz / d) * 0.7;
     }
     if (d > 1.5 || v.floor > sim.mercy - this.level.listens || f.act) return true;
-    const seat = match.owner(v);
-    if (!seat || letsGo(this.rank, seat.life, v.begs)) this.#tap(BTN.GRAB);
+    const seat = streets ? null : match.owner(v);
+    if (streets ? match.forgives(this.seat, v) : !seat || letsGo(this.rank, seat.life, v.begs)) this.#tap(BTN.GRAB);
     else input.gestures.push({ kind: 'slash', ax: 0.1, ay: 0.9, bx: -0.1, by: -0.1, yaw: input.yaw });
     return true;
+  }
+
+  // Nobody to fight: on their way, wherever that leads them. A wound comes first, and the hands are free for it.
+  #stroll(f, input) {
+    const { path } = this;
+    this.cock = null;
+    this.fire = null;
+    this.spring = null;
+    this.plan = null;
+    input.target = -1;
+    input.yaw = path.yaw;
+    input.ax = 0;
+    input.ay = 0.3;
+    if (f.busy) {
+      this.nursing = 0;
+      return;
+    }
+    input.mx = path.mx;
+    input.mz = path.mz;
+    const job = f.inj.next(f.bleed);
+    if (this.nursing === 0 && job && !f.act && f.hand !== 0 && !(this.held & BTN.GRAB) && !this.sim.reachable(f)) this.nursing = this.now;
+    if (this.nursing === 0) return;
+    if (job || this.now - this.nursing < AID.after + 0.05) this.press |= BTN.GRAB;
+    else this.nursing = 0;
   }
 
   // ---------------------------------------------------------------- the whole of one step

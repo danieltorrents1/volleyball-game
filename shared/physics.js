@@ -199,7 +199,7 @@ export class World {
     const last = this.contacts;
     this.contacts = this.last;
     this.last = last;
-    const boxes = this.ground.boxes;
+    const { ground } = this;
     for (const b of this.bodies) {
       b.hit = 0;
       b.onGround = false;
@@ -220,7 +220,8 @@ export class World {
       const lz = AX[2] * (e1 - e0);
       const long = e1 - e0 > 0.001;
       const g = b.anchor;
-      for (const box of boxes) {
+      const span = b.reach + reachOut + (g ? Math.abs(g.x - b.x) + Math.abs(g.z - b.z) : 0);
+      for (const box of ground.near(b.x, b.z, span)) {
         if (b.ghost && box.src.gate) continue;
         const far = box.r + b.reach + reachOut;
         const dx = b.x - box.c[0];

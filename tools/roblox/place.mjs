@@ -1,0 +1,263 @@
+// Writes the game as a place for Roblox Studio: a double click opens the file, and Play starts a fight.
+//
+//   node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1]
+//   node tools/roblox/place.mjs --folder <folder> [the same]      a project for Rojo instead: one file for every script
+//
+// It needs nothing from the internet and nothing has to be uploaded first: people, weapons and places are put together from plain parts.
+// What goes in: everything translate.mjs makes from shared/ and client/, and the scripts of this place in tools/roblox/place/.
+// How to try it, and what one should see: docs/ROBLOX.md, "The first evening".
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BOT_LEVELS, MAX_PLAYERS } from '../../shared/constants.js';
+import { MAPS } from '../../shared/maps.js';
+import { CLIENT, MODULES, everything } from './translate.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OWN = path.join(HERE, 'place');
+const REFERENCE = JSON.parse(readFileSync(path.join(OWN, 'reference.json'), 'utf8'));
+/** Studio takes no script that is longer: https://devforum.roblox.com/t/3928089 */
+const LONGEST = 199999;
+/** Scripts of the place that both sides or the player's side fetch with require(). */
+const PARTS = ['wire', 'parts', 'people', 'arms', 'arena', 'hands', 'screen', 'models'];
+
+export const DEFAULTS = { map: 'estate', bots: 3, level: 1, mode: 'last', target: 3, arms: 'all', kit: 'none' };
+
+// ---------------------------------------------------------------- what is in the place
+
+const own = (name) => readFileSync(path.join(OWN, `${name}.luau`), 'utf8');
+const script = (cls, name, source) => ({ class: cls, name, props: { Source: fit(name, source) }, kids: [] });
+const thing = (cls, name, props = {}, kids = []) => ({ class: cls, name, props, kids });
+
+/** "]]>" would end the wrapping in which a script lies in the file. In Luau a space there changes nothing. */
+function fit(name, source) {
+  const text = source.replaceAll(']]>', ']] >');
+  if (text.length > LONGEST) throw new Error(`${name} has ${text.length} characters, but a script in Roblox takes ${LONGEST}: split the module it is made from.`);
+  return text;
+}
+
+const luau = (v) => (Array.isArray(v) ? `{ ${v.map(luau).join(', ')} }` : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${k} = ${luau(x)}`).join(', ')} }` : JSON.stringify(v));
+
+/** The whole place as a tree: { class, name, props, kids }. */
+export function tree(settings = {}) {
+  const s = { ...DEFAULTS, ...settings };
+  const shared = Object.entries(everything(MODULES, CLIENT)).map(([name, text]) => script('ModuleScript', name, text));
+  const words = `-- What place.mjs was asked for. Change it here and press Play again, or write the file anew.\nreturn ${luau(s)}\n`;
+  return [
+    thing('Workspace', 'Workspace', { StreamingEnabled: false, FallenPartsDestroyHeight: -50000 }),
+    // No character of Roblox's own comes in: the people are ours, and so are camera and controls.
+    thing('Players', 'Players', { CharacterAutoLoads: false }),
+    // After rain, late in the day. arena.luau says the same again when it builds, so that it also holds in a place of one's own.
+    thing('Lighting', 'Lighting', { TimeOfDay: '17:33:00', GeographicLatitude: 51.5, Brightness: 2, GlobalShadows: true, LightingStyle: 'Soft' }),
+    thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
+      thing('Folder', 'Shared', {}, shared),
+      thing('Folder', 'Place', {}, [...PARTS.map((name) => script('ModuleScript', name, own(name))), script('ModuleScript', 'settings', words)]),
+      thing('Folder', 'Line', {}, [thing('UnreliableRemoteEvent', 'Input'), thing('UnreliableRemoteEvent', 'Picture'), thing('RemoteEvent', 'Say')]),
+    ]),
+    thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', own('server'))]),
+    thing('StarterPlayer', 'StarterPlayer', { DevComputerMovementMode: 'Scriptable', DevTouchMovementMode: 'Scriptable', EnableMouseLockOption: false, CreateDefaultPlayerModule: false }, [
+      thing('StarterPlayerScripts', 'StarterPlayerScripts', {}, [
+        script('LocalScript', 'Client', own('client')),
+        script('ModuleScript', 'PlayerModule', own('player-module')),
+      ]),
+    ]),
+  ];
+}
+
+// ---------------------------------------------------------------- as one file, the way Studio writes it
+
+/** What the reference says about a property of a class or of one it inherits from. */
+function kindOf(cls, prop) {
+  for (let c = cls; c; c = REFERENCE.classes[c].up) {
+    if (!REFERENCE.classes[c]) throw new Error(`${c} is not in reference.json: add it to the list in tools/roblox/place/reference.mjs`);
+    const found = REFERENCE.classes[c].props[prop];
+    if (found) {
+      if (!found[1].includes('s')) throw new Error(`${cls}.${prop} cannot be set in a file`);
+      return found[0];
+    }
+  }
+  throw new Error(`${cls} has no property ${prop}`);
+}
+
+const safe = (text) => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+function property(cls, name, v) {
+  const kind = kindOf(cls, name);
+  const as = (tag, inside) => `<${tag} name="${name}">${inside}</${tag}>`;
+  if (kind === 'boolean') return as('bool', v ? 'true' : 'false');
+  if (kind === 'float' || kind === 'double' || kind === 'int') return as(kind, v);
+  if (kind === 'string') return as('string', safe(v));
+  if (kind === 'ProtectedString') return as('ProtectedString', `<![CDATA[${v}]]>`);
+  if (kind === 'Color3') return as('Color3', v.map((x, i) => `<${'RGB'[i]}>${x}</${'RGB'[i]}>`).join(''));
+  if (REFERENCE.enums[kind]) {
+    if (!(v in REFERENCE.enums[kind])) throw new Error(`Enum.${kind} has no ${v}`);
+    return as('token', REFERENCE.enums[kind][v]);
+  }
+  throw new Error(`${cls}.${name}: no idea how to write a ${kind}`);
+}
+
+export function toXml(roots) {
+  let count = 0;
+  const item = (t, at) => {
+    const tab = '\t'.repeat(at);
+    const props = Object.entries({ Name: t.name, ...t.props }).map(([k, v]) => `${tab}\t\t${property(t.class, k, v)}`);
+    return [`${tab}<Item class="${t.class}" referent="RBX${count++}">`, `${tab}\t<Properties>`, ...props, `${tab}\t</Properties>`, ...t.kids.map((k) => item(k, at + 1)), `${tab}</Item>`].join('\n');
+  };
+  return `<roblox version="4">\n\t<Meta name="ExplicitAutoJoints">true</Meta>\n${roots.map((r) => item(r, 1)).join('\n')}\n</roblox>\n`;
+}
+
+/** Reads such a file again: strict on purpose, because whatever surprises us here could surprise Studio too. */
+export function fromXml(text) {
+  let at = 0;
+  const skip = () => {
+    while (/\s/.test(text[at] || '')) at++;
+  };
+  const eat = (s) => {
+    skip();
+    if (!text.startsWith(s, at)) throw new Error(`${s} expected at ${at}: ${text.slice(at, at + 60)}`);
+    at += s.length;
+  };
+  const ahead = (s) => {
+    skip();
+    return text.startsWith(s, at);
+  };
+  const plain = (s) => s.replaceAll('&quot;', '"').replaceAll('&gt;', '>').replaceAll('&lt;', '<').replaceAll('&amp;', '&');
+  const until = (s) => {
+    const end = text.indexOf(s, at);
+    if (end < 0) throw new Error(`${s} is missing after ${at}`);
+    const piece = text.slice(at, end);
+    at = end + s.length;
+    return piece;
+  };
+  const seen = new Set();
+  const item = () => {
+    eat('<Item ');
+    const [, cls, ref] = /^class="(\w+)" referent="(\w+)"$/.exec(until('>'));
+    if (seen.has(ref)) throw new Error(`two things are called ${ref}`);
+    seen.add(ref);
+    const t = { class: cls, name: '', props: {}, kids: [] };
+    eat('<Properties>');
+    while (!ahead('</Properties>')) {
+      eat('<');
+      const [, tag, name] = /^(\w+) name="(\w+)"$/.exec(until('>'));
+      let v;
+      if (text.startsWith('<![CDATA[', at)) {
+        at += 9;
+        v = until(']]>');
+        eat(`</${tag}>`);
+      } else v = plain(until(`</${tag}>`));
+      if (tag === 'bool') v = v === 'true';
+      else if (['float', 'double', 'int', 'token'].includes(tag)) v = Number(v);
+      else if (tag === 'Color3') v = [...v.matchAll(/<([RGB])>([^<]*)<\/\1>/g)].map((m) => Number(m[2]));
+      if (name === 'Name') t.name = v;
+      else t.props[name] = v;
+    }
+    eat('</Properties>');
+    while (ahead('<Item ')) t.kids.push(item());
+    eat('</Item>');
+    return t;
+  };
+  eat('<roblox version="4">');
+  while (ahead('<Meta ')) until('</Meta>');
+  const roots = [];
+  while (ahead('<Item ')) roots.push(item());
+  eat('</roblox>');
+  skip();
+  if (at !== text.length) throw new Error('something comes after the end');
+  return roots;
+}
+
+// ---------------------------------------------------------------- as a project for Rojo (https://rojo.space/docs/v7/project-format/)
+
+const NAME = 'London Simulator';
+const ENDS = { Script: '.server.lua', LocalScript: '.client.lua', ModuleScript: '.lua' };
+/** Written out with their type, so that no version of Rojo has to know the property. */
+const EXPLICIT = { boolean: 'Bool', float: 'Float32', double: 'Float64', int: 'Int32', string: 'String', Color3: 'Color3' };
+
+export function toFolder(roots, dir) {
+  const main = path.join(dir, 'default.project.json');
+  const src = path.join(dir, 'src');
+  // Nothing is ever deleted, and nobody else's project written over: what is no longer needed is no longer named in the project.
+  if (existsSync(main) ? JSON.parse(readFileSync(main, 'utf8')).name !== NAME : existsSync(dir) && readdirSync(dir).length) throw new Error(`There is something else in ${dir}. Name a new folder.`);
+  mkdirSync(dir, { recursive: true });
+  const value = (cls, name, v) => {
+    const kind = kindOf(cls, name);
+    return REFERENCE.enums[kind] ? { Enum: REFERENCE.enums[kind][v] } : { [EXPLICIT[kind]]: v };
+  };
+  const about = (t, where) => {
+    const o = { $className: t.class };
+    const props = Object.entries(t.props).filter(([k]) => k !== 'Source');
+    if (props.length) o.$properties = Object.fromEntries(props.map(([k, v]) => [k, value(t.class, k, v)]));
+    for (const k of t.kids) {
+      if (k.props.Source !== undefined) {
+        const file = [...where, `${k.name}${ENDS[k.class]}`];
+        mkdirSync(path.join(src, ...where), { recursive: true });
+        writeFileSync(path.join(src, ...file), k.props.Source);
+        o[k.name] = { $path: ['src', ...file].join('/') };
+      } else o[k.name] = about(k, [...where, k.name]);
+    }
+    return o;
+  };
+  const all = { name: NAME, tree: { $className: 'DataModel' } };
+  for (const t of roots) all.tree[t.name] = about(t, [t.name]);
+  writeFileSync(main, `${JSON.stringify(all, null, 2)}\n`);
+}
+
+// ---------------------------------------------------------------- the command
+
+/** ['a.rbxlx', '--bots', '3'] as { out, folder, settings }, or an error that says what is wrong in plain words. */
+export function asked(args) {
+  const settings = { ...DEFAULTS };
+  const o = { out: null, folder: null, settings };
+  const whole = (name, text, most) => {
+    const n = Number(text);
+    if (!Number.isInteger(n) || n < 0 || n > most) throw new Error(`--${name} takes a whole number from 0 to ${most}, not ${text}.`);
+    return n;
+  };
+  for (let i = 0; i < args.length; i++) {
+    const [, name, joined] = /^--(\w+)(?:=(.*))?$/.exec(args[i]) || [];
+    if (!name) {
+      if (o.out) throw new Error(`One file at a time: ${o.out} or ${args[i]}?`);
+      o.out = args[i];
+      continue;
+    }
+    const v = joined ?? args[++i];
+    if (v === undefined) throw new Error(`--${name} needs something after it.`);
+    if (name === 'folder') o.folder = v;
+    else if (name === 'map') {
+      if (v !== 'rotate' && !Object.hasOwn(MAPS, v)) throw new Error(`There is no map called ${v}. There are: ${Object.keys(MAPS).join(', ')}, and rotate for a new one every round.`);
+      settings.map = v;
+    } else if (name === 'bots') settings.bots = whole(name, v, MAX_PLAYERS - 1);
+    else if (name === 'level') settings.level = whole(name, v, BOT_LEVELS.length - 1);
+    else throw new Error(`I do not know --${name}. There are --map, --bots, --level and --folder.`);
+  }
+  if (!o.out && !o.folder) throw new Error('node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1]   or   --folder <folder>');
+  if (o.out && !/\.rbxlx$/i.test(o.out)) throw new Error(`Studio only opens the file if its name ends in .rbxlx: ${o.out}.rbxlx?`);
+  return o;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const { out, folder, settings } = asked(process.argv.slice(2));
+    const roots = tree(settings);
+    const scripts = [];
+    const count = (t) => {
+      if (t.props.Source !== undefined) scripts.push(t.props.Source.length);
+      t.kids.forEach(count);
+    };
+    roots.forEach(count);
+    const what = `${scripts.length} scripts, ${Math.round(scripts.reduce((a, b) => a + b, 0) / 1000)} kB; map ${settings.map}, ${settings.bots} bots (${BOT_LEVELS[settings.level].name})`;
+    if (out) {
+      mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+      writeFileSync(out, toXml(roots));
+      console.log(`${path.resolve(out)}: ${what}.\nDouble click it: Studio opens. Then press Play (F5).`);
+    }
+    if (folder) {
+      toFolder(roots, folder);
+      console.log(`${path.resolve(folder)}: ${what}.\nWith Rojo: rojo serve, or rojo build -o game.rbxlx`);
+    }
+  } catch (e) {
+    console.error(e.message);
+    process.exitCode = 1;
+  }
+}

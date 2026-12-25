@@ -21,13 +21,15 @@ export function build(town) {
   for (const make of [street, west, east]) {
     const f = town.flat(atlas);
     make(f, fine, boxes);
-    // Lamps and cars out here share the mesh of the ground they stand on.
+    // The lamps out here share the mesh of the ground they stand on.
     const detail = { high: 2, medium: 1, low: 0 }[town.quality] ?? 2;
     const out = (x) => (make === west ? x < -7 : make === east && x > 7);
     posts(f, out, detail);
-    CARS.forEach((c, i) => { if (out(c.x)) car(f, i, detail); });
     town.piece(f, { fill: 0.1 }).name = `ground ${make.name}`;
   }
+  const f = town.flat(atlas);
+  CARS.forEach((c, i) => { if (Math.abs(c.x) > 7) car(f, i, { high: 2, medium: 1, low: 0 }[town.quality] ?? 2); });
+  town.piece(f, { fill: 0.12, far: 34 }).name = 'cars';
 }
 
 /** Kerbstones from a to b along x or z, with the pavement on the side `s`; each stone a shade of its own. */
@@ -77,6 +79,8 @@ function street(f, fine, boxes) {
     // The step down to the lanes that lead off the street.
     for (const [z0, z1] of s < 0 ? [[-21, -15], [-10, 4], [14, 17]] : [[-17, -14], [-10, 4], [15, 18], [33.5, 41.4]]) f.group([s * 6, 0, (z0 + z1) / 2], [0, (s * Math.PI) / 2, 0], () => f.card(z1 - z0, KERB, '#77756f', { p: [0, KERB / 2, 0], mat: 'concrete' }));
   }
+  lay(f, 'slab', 6, 6.6, 33, 33.5, KERB, { wet: 0.5, cell: 2 });
+  lay(f, 'slab', 6, 6.6, 41.4, 42, KERB, { wet: 0.5, cell: 2 });
   // The lanes.
   lay(f, 'cobble', -12, -6, -21, -15, 0, { wet: 0.7, cell: 1.2 * fine });
   lay(f, 'cobble', -12, -6, -10, CANAL.z0, 0, { wet: 0.7, cell: 1.2 * fine });
@@ -103,7 +107,7 @@ function street(f, fine, boxes) {
   puddles(f, [
     [-2.2, 14.1, 1.05, 0.55, 1], [1.5, 9.7, 1.3, 0.62, 2], [-2.9, 4.4, 0.5, 1.5, 3], [2.9, 1.8, 0.42, 1.6, 4], [0.2, 19.6, 0.9, 1.3, 5], [-2.95, 33, 0.42, 1.9, 6], [2.95, -8.8, 0.42, 1.9, 7], [-1.2, -4.2, 1.1, 0.7, 8],
     [-2.9, -17.6, 0.5, 1.4, 9], [0.8, -24.6, 0.8, 1.2, 10], [-0.4, 38.6, 1.4, 0.8, 11], [2.8, -33, 0.5, 1.8, 12], [-0.6, -36.6, 1.3, 0.8, 13], [0.9, 13.2, 0.5, 0.35, 14], [-9.6, -18, 1.2, 0.7, 15], [9, 16.8, 1.3, 0.6, 16],
-    [5.3, 13.4, 0.5, 0.8, 17, KERB + 0.004], [-4.6, 21.8, 0.4, 0.9, 18, KERB + 0.004], [-5.3, -11.6, 0.4, 0.8, 19, KERB + 0.004], [5, 35.2, 0.6, 0.6, 20, KERB + 0.004],
+    [5.3, 13.4, 0.5, 0.8, 17, KERB + 0.004], [-4.6, 21.8, 0.4, 0.9, 18, KERB + 0.004], [-5.3, -11.6, 0.4, 0.8, 19, KERB + 0.004],
   ]);
 }
 

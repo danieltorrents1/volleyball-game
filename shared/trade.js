@@ -10,6 +10,7 @@
 // streets.js, and with '' if it can.
 import { BODY, CARE, STEPS, bodySum, newGrind, stepPrice, train, whyNotTrain } from './grind.js';
 import { FIRST, KNIFE, THINGS, fitLife, gain, lose, newLife, nextLife, owns, wear } from './life.js';
+import { fitOutfit, fitWardrobe, keepWear, loseWear, packOutfit } from './wear.js';
 
 // ------------------------------------------------------------------------------------------------
 // The one table of prices
@@ -102,7 +103,7 @@ const none = (n) => Array.from({ length: n }, () => 0);
  *   stash      bits of THINGS at home; shelf: the state each of them is in
  *   pairs, shelfPairs   trainers to trade with, on them and at home; paid: what those on them have cost together
  *   house      levels, in the order of HOUSE
- *   wardrobe, outfit   clothes at home, and those they walk about in: see wear.js
+ *   wardrobe, outfit   their clothes, and which of them they have on (ten numbers): see wear.js. An empty outfit = whatever somebody with their looks comes to town in
  *   crew       null or { key, name: [i, j], color, own: did they found it, with: faces of the others, if they did }, see crews.js
  *   word, run, clean, marks, fair   their name in the streets, see word.js. fox: seconds the fox has kept them company
  *   age        minutes in town
@@ -119,10 +120,6 @@ export const STATS = ['fights', 'floored', 'beaten', 'ended', 'freed', 'lives', 
 
 const whole = (n, most) => (typeof n === 'number' && n > 0 && n <= 2 ** 53 ? Math.min(Math.floor(n), most) : 0);
 const listOf = (v, length, most) => Array.from({ length }, (_, i) => whole(Array.isArray(v) ? v[i] : 0, most));
-
-/** So many clothes at home, and so many numbers for what is worn: wear.js says what they mean. */
-export const CLOTHES = { pieces: 60, worn: 10 };
-const numbers = (v, most) => (Array.isArray(v) ? v.slice(0, most).map((n) => whole(n, 1e6)) : []);
 
 const EVERY = 2 ** THINGS.length - 1;
 const count = (bits) => THINGS.filter((t) => (bits & (1 << t.id)) !== 0).length;
@@ -151,8 +148,8 @@ export function fitStreet(v) {
     places--;
   }
   save.shelfPairs = whole(v.shelfPairs, places * STACK);
-  save.wardrobe = numbers(v.wardrobe, CLOTHES.pieces);
-  save.outfit = numbers(v.outfit, CLOTHES.worn);
+  save.wardrobe = fitWardrobe(v.wardrobe);
+  save.outfit = Array.isArray(v.outfit) && v.outfit.length > 0 ? packOutfit(fitOutfit(v.outfit, save.wardrobe)) : [];
   save.word = Math.max(100, whole(v.word, 3000));
   save.run = whole(v.run, 9999);
   save.clean = whole(v.clean, 5);
@@ -206,13 +203,6 @@ export function weaponId(w) {
 export function spareOf(life) {
   const t = THINGS.find((o) => o.slot < 0 && owns(life, o.id) && o.n !== life.weapon);
   return t ? t.n : FIRST;
-}
-
-/** What somebody has on them, in Ps: how much of a target they are. */
-export function carriedWorth(save) {
-  let sum = save.cash + save.pairs * PAIRS.base;
-  for (const t of THINGS) if (owns(save.life, t.id)) sum += priceOf(t.id);
-  return sum;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -358,7 +348,7 @@ function movePairs(save, n) {
 /** n Ps into the tin, or out of it if n is less than 0: as many as there are and as there is room for. Returns how many went. */
 export function tin(save, n) {
   if (!Number.isInteger(n) || n === 0) return 0;
-  const most = n > 0 ? Math.min(n, save.cash, homeOf(save, 'door') - save.tin) : -Math.min(-n, save.tin, CARRY.cash - save.cash);
+  const most = n > 0 ? Math.min(n, save.cash, homeOf(save, 'door') - save.tin) : -Math.max(0, Math.min(-n, save.tin, CARRY.cash - save.cash));
   if (most === 0) return 0;
   save.cash -= most;
   save.tin += most;
@@ -482,11 +472,11 @@ export function handOver(from, to, id) {
 }
 
 /**
- * Everything they had on them: Ps, weapons, armour, trainers. Returns { cash, got: [things], flogged: [things], ps: what those brought,
- * pairs: that fitted }. to: null = nobody takes it, it is gone.
+ * Everything they had on them: Ps, weapons, armour, trainers, and of their clothes the dearest piece, which remembers whose it was (name). Returns
+ * { cash, got: [things], flogged: [things], ps: what those brought, pairs: that fitted, garm: the piece, or null }. to: null = nobody takes it, it is gone.
  */
-export function strip(from, to) {
-  const out = { cash: empty(from, to), got: [], flogged: [], ps: 0, pairs: 0 };
+export function strip(from, to, name = '') {
+  const out = { cash: empty(from, to), got: [], flogged: [], ps: 0, pairs: 0, garm: loseWear(from, name) };
   for (const t of THINGS) {
     if (!owns(from.life, t.id)) continue;
     if (to === null) {
@@ -512,6 +502,7 @@ export function strip(from, to) {
   }
   from.pairs = 0;
   from.paid = 0;
+  if (to !== null && out.garm !== null) out.ps += keepWear(to, out.garm);
   return out;
 }
 

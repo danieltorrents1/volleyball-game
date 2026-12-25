@@ -46,7 +46,7 @@ export function pools(f, within, levels) {
 
 /** Darkness at the foot of a box: a strip along each long side that is not up against another wall. */
 export function footOf(f, x0, x1, z0, z1, y, sides = 'nesw', deep = 0.6) {
-  const strip = (p, yaw, w) => f.glass.group([p[0], y + 0.005, p[1]], [0, yaw, 0], () => f.glass.group([-w / 2, 0, deep], UP, () => f.glass.tiled('foot', w, deep, { cell: 9 })));
+  const strip = (p, yaw, w) => f.glass.group([p[0], y + 0.005, p[1]], [0, yaw, 0], () => f.glass.picture('foot', { p: [0, 0, deep / 2], r: UP, w, h: deep }));
   if (sides.includes('s')) strip([(x0 + x1) / 2, z1], 0, x1 - x0);
   if (sides.includes('n')) strip([(x0 + x1) / 2, z0], Math.PI, x1 - x0);
   if (sides.includes('e')) strip([x1, (z0 + z1) / 2], Math.PI / 2, z1 - z0);

@@ -2,7 +2,7 @@
 // One table and pure functions on plain data, like trade.js, which keeps the save. docs/CLOTHES.md says where all this comes from.
 //
 // Nothing in here changes a fight: a coat for 4,000 Ps stops no blow, hides nobody and weighs nothing. Clothes are there to be
-// seen in, and whoever loses their life on the road loses what they had on.
+// seen in, and whoever loses their life on the road loses what they had on. Nothing is left to luck, and nothing is for sale for real money.
 //
 // An outfit is a list of five { id, color }, one for each of the SLOTS. id: place in PIECES, color: place in CLOTH. Both lists
 // are only ever added to, at the end, because saves and packets hold these numbers.
@@ -12,6 +12,8 @@ import { GEAR, NO_KIT } from './gear.js';
 
 export const SLOTS = ['head', 'top', 'legs', 'feet', 'extra'];
 const [HEAD, TOP, LEGS, FEET, EXTRA] = [0, 1, 2, 3, 4];
+/** The shops with clothes in them, by the keys of PLACES in town.js. */
+export const RACKS = ['norf', 'vintage', 'bally', 'kicks'];
 
 /** What cloth comes in. The first is no colour of its own but that of whoever wears it: it is how one tells people apart from afar. */
 export const CLOTH = [
@@ -39,11 +41,13 @@ const TRACK = 'main black navy grey red green white';
 const FLEECE = 'grey black navy khaki main';
 const VELOUR = 'pink sky main black burgundy cream';
 const RUSTLE = 'main sky pink orange green';
+const KURTA = 'main white cream navy green burgundy black sky';
+const KAMEEZ = 'main pink sky green red burgundy navy cream';
 const GOWN = 'white cream grey black navy khaki';
 const ABAYA = 'black brown burgundy cream khaki navy tan main';
 
 /**
- * at      where it is sold, a key of PLACES in town.js; nowhere if left out: then it is free, for everybody, at every mirror
+ * at      where it is sold, one of RACKS; if left out it is free, for everybody, at every mirror
  * era     'now' = on road today, 'then' = the noughties and what led up to them
  * colors  what it comes in, the usual one first
  * cut     the pattern it is sewn from; what shares a word here shares a pattern
@@ -55,10 +59,11 @@ const ABAYA = 'black brown burgundy cream khaki navy tan main';
  * hood    'up' = over the head
  * face    what can still be seen of a head in it: 'bare' = everything, 'sides' = the hair under the brim, 'face' = no hair,
  *         'oval' = only the front, 'mouth' = eyes and mouth, 'eyes', 'none'
- * over    a hood goes over it
+ * over    a hood goes over it; over anything else on a head the hood stays down
  * shut    done up to the chin: a chain is underneath
- * needs   the other half of a gown, which reaches from the shoulders to the ankles and so takes up two slots. The lower half alone goes under any coat
- * faith   worn for one's faith, or handed down in the family: free, never sold, lost, taken off somebody, dirtied or joked about, and it goes with everything
+ * needs   the other half of a gown, which reaches from the shoulders to the ankles and so takes up two slots
+ * faith   worn for one's faith, or handed down in the family: free, never sold, lost, taken off somebody, dirtied or joked about. It goes with
+ *         everything: of whatever reaches below the hip there is the lower half on its own, to wear under any coat
  */
 const TABLE = [
   // What everybody has and nobody can lose. The first piece of every slot is the plain one.
@@ -69,7 +74,7 @@ const TABLE = [
   { key: 'joggers', slot: LEGS, name: 'Plain Joggers', colors: 'grey black navy', cut: 'jogger', stuff: 'jersey',
     how: 'cuffs on the ankle, white socks', text: 'Elastic at the top, elastic at the bottom, you in between.' },
   { key: 'plimsolls', slot: FEET, name: 'School Plimsolls', colors: 'black white', cut: 'plimsoll', stuff: 'canvas',
-    how: 'no socks to speak of', text: 'Black canvas, out of the lost property box.' },
+    how: 'no socks to speak of', text: 'Canvas, out of the lost property box. Nearly the same size.' },
   { key: 'nothing', slot: EXTRA, name: 'Nothing Else', colors: 'main', cut: 'none', stuff: 'none',
     how: 'hands in pockets', text: 'Nothing to carry, nothing to lose.' },
   { key: 'hoodieUp', way: 'hoodie', hood: 'up', name: 'Plain Hoodie, Hood Up',
@@ -134,17 +139,17 @@ const TABLE = [
     how: 'collar standing, all buttons open', text: 'The collar is up. No, it is not for the sun.' },
   { key: 'duvet', slot: TOP, at: 'vintage', era: 'then', price: 340, name: 'Duvet Day', colors: 'main white pink silver black sky', cut: 'cropped', stuff: 'gloss', shut: true,
     how: 'ends above the belt, fur hood never up', text: 'Warm to the waist and not a centimetre further.' },
-  { key: 'goggle', slot: TOP, at: 'vintage', era: 'then', price: 1600, name: 'The Lookout', colors: 'navy khaki black cream', cut: 'storm', stuff: 'coated', mark: 'BRACING', shut: true,
-    how: 'badge on the left arm to the front, the lenses looking backwards', text: 'Two lenses in the hood, for people who have seen it all.' },
+  { key: 'goggle', slot: TOP, at: 'vintage', era: 'then', price: 1600, name: 'The Lookout', colors: 'navy khaki black cream main', cut: 'storm', stuff: 'coated', mark: 'BRACING', shut: true,
+    how: 'hood on the back, its window looking at whoever walks behind', text: 'There is a window in the hood. Mostly it has a view of other people\'s faces.' },
   { key: 'goggleUp', way: 'goggle', hood: 'up', name: 'The Lookout, Zipped Right Up', face: 'none',
-    how: 'zip to the crown, lenses over the eyes', text: 'You can see them. They can see a coat.' },
+    how: 'zip to the crown, window over the eyes', text: 'You can see them. They can see a coat.' },
   { key: 'leather', slot: TOP, at: 'vintage', era: 'then', price: 2800, name: 'Garage Leather', colors: 'black brown burgundy red main', cut: 'leather', stuff: 'leather', mark: 'SMART DRESS ONLY',
     how: 'a size too big, open over a white tee', text: 'As heavy as a door. In 2001 people crossed the road for one, in both directions.' },
   { key: 'sheepskin', slot: TOP, at: 'vintage', era: 'then', price: 950, name: 'Motor Trade', colors: 'tan brown main', cut: 'sheepskin', stuff: 'sheepskin',
     how: 'buttoned over a polo neck, collar up in the wind', text: 'Sheepskin. One careful owner, or so he says.' },
   { key: 'jeans', slot: LEGS, at: 'vintage', era: 'then', price: 60, name: 'Straight Jeans', colors: 'navy sky black white', cut: 'straight', stuff: 'denim',
     how: 'sitting on the shoe, turned up once', text: 'No holes, no writing, no story.' },
-  { key: 'check', slot: HEAD, at: 'vintage', era: 'then', price: 70, name: 'Biscuit Tin Cap', colors: 'cream sky pink main', cut: 'cap', stuff: 'cotton', face: 'sides', over: true,
+  { key: 'check', slot: HEAD, at: 'vintage', era: 'then', price: 70, name: 'Biscuit Tin Cap', colors: 'cream sky pink main', cut: 'cap', stuff: 'cotton', face: 'sides',
     how: 'high on the head, peak up and to one side', text: 'The check is off a tin of biscuits. The angle is off a school photo.' },
   { key: 'flatcap', slot: HEAD, at: 'vintage', era: 'then', price: 55, name: 'Flat Cap', colors: 'brown grey green', cut: 'flatcap', stuff: 'wool', face: 'sides',
     how: 'pulled down over one eye', text: 'Adds thirty years and the right to give advice.' },
@@ -209,31 +214,35 @@ const TABLE = [
   { key: 'patka', slot: HEAD, faith: true, name: 'Patka', colors: EVERY_TURBAN, cut: 'patka', stuff: 'cotton', face: 'face', over: true,
     how: 'tight over the hair and the knot, tied at the back', text: 'The small one. Stays where it is, whatever you do.' },
   { key: 'kufi', slot: HEAD, faith: true, name: 'Kufi', colors: 'white cream black', cut: 'kufi', stuff: 'knit', face: 'sides', over: true,
-    how: 'crocheted, straight on the head', text: 'Washed, pressed, and always to hand.' },
+    how: 'crocheted, straight on the head', text: 'Crocheted by hand. Goes with everything there is.' },
   { key: 'koofiyad', slot: HEAD, faith: true, name: 'Koofiyad', colors: 'cream white', cut: 'kufi', stuff: 'cotton', face: 'sides', over: true,
     how: 'embroidered all round, straight sides, flat top', text: 'Stitched by somebody with patience.' },
   { key: 'hijab', slot: HEAD, faith: true, name: 'Hijab', colors: 'main black cream navy grey pink sky burgundy khaki green tan brown white', cut: 'hijab', stuff: 'jersey', face: 'oval', over: true,
     how: 'close round the face, ends tucked into the coat', text: 'Soft jersey, wrapped once, pinned once, good for the whole day.' },
-  { key: 'kurta', slot: TOP, faith: true, name: 'Kurta', colors: 'main white cream navy green burgundy black sky', cut: 'kurta', stuff: 'cotton',
+  { key: 'kurta', slot: TOP, faith: true, name: 'Kurta', colors: KURTA, cut: 'kurta', stuff: 'cotton',
     how: 'to the knee, slit at the sides, a dark gilet over it', text: 'Gold thread at the collar. Trainers welcome.' },
-  { key: 'kameez', slot: TOP, faith: true, name: 'Kameez and Gilet', colors: 'main pink sky green red burgundy navy cream', cut: 'kurta', stuff: 'cotton',
+  { key: 'kameez', slot: TOP, faith: true, name: 'Kameez and Gilet', colors: KAMEEZ, cut: 'kurta', stuff: 'cotton',
     how: 'printed, gold at the hem, the long scarf tucked away under a gilet', text: 'Flowers, gold thread, and pockets where they are needed.' },
   { key: 'thobe', slot: TOP, faith: true, needs: 'thobeSkirt', name: 'Thobe', colors: GOWN, cut: 'gown', stuff: 'cotton',
     how: 'from the shoulders to above the ankle, small stand-up collar', text: 'Pressed this morning. Hangs like a straight line.' },
   { key: 'abaya', slot: TOP, faith: true, needs: 'abayaSkirt', name: 'Abaya', colors: ABAYA, cut: 'gown', stuff: 'jersey',
-    how: 'street cut: wide, big square pockets, over trainers', text: 'Room for everything, also for running after a bus.' },
+    how: 'street cut: wide, big square pockets, over trainers', text: 'Cut for the city: wide, with pockets that hold a book.' },
   { key: 'adeer', slot: TOP, faith: true, name: 'Shirt, Jacket and Scarf', colors: 'main green red navy', cut: 'jacket', stuff: 'wool',
     how: 'white shirt, brown jacket, the scarf over one shoulder', text: 'How the uncles do it. They have done it longer.' },
   { key: 'narrow', slot: LEGS, faith: true, name: 'Narrow Cottons', colors: 'cream white black', cut: 'narrow', stuff: 'cotton',
     how: 'gathered in small folds at the ankle', text: 'Belong under a kurta, go with anything.' },
   { key: 'shalwar', slot: LEGS, faith: true, name: 'Shalwar', colors: 'cream white main', cut: 'shalwar', stuff: 'cotton',
     how: 'wide at the hip, drawn in at the ankle', text: 'Light, wide and cool.' },
+  { key: 'kurtaSkirt', slot: LEGS, faith: true, name: 'Kurta, under a Coat', colors: KURTA, cut: 'tunic', stuff: 'cotton',
+    how: 'knee-long under any coat, narrow cottons below it', text: 'What shows of it below the puffer is the best part.' },
+  { key: 'kameezSkirt', slot: LEGS, faith: true, name: 'Kameez, under a Coat', colors: KAMEEZ, cut: 'tunic', stuff: 'cotton',
+    how: 'knee-long under any coat, shalwar below it', text: 'The coat is warm. The flowers are for everybody else.' },
   { key: 'thobeSkirt', slot: LEGS, faith: true, name: 'Thobe, under a Coat', colors: GOWN, cut: 'skirt', stuff: 'cotton',
     how: 'any hoodie, gilet or puffer over it', text: 'The coat is for the weather. The rest stays as it is.' },
   { key: 'abayaSkirt', slot: LEGS, faith: true, name: 'Abaya, under a Coat', colors: ABAYA, cut: 'skirt', stuff: 'jersey',
     how: 'a puffer or a hoodie over it, trainers under it', text: 'Any coat on top, any trainers underneath.' },
   { key: 'macawiis', slot: LEGS, faith: true, name: 'Macawiis', colors: 'main green navy burgundy', cut: 'skirt', stuff: 'cotton',
-    how: 'folded over in front and rolled down at the waist, to the calf', text: 'One piece of checked cotton, and nothing is ever tight.' },
+    how: 'folded over in front and rolled down at the waist, to the calf', text: 'One length of checked cotton, and nothing is more comfortable.' },
   { key: 'bangle', slot: EXTRA, faith: true, name: 'Steel Bangle', colors: 'silver', cut: 'bangle', stuff: 'metal',
     how: 'on the right wrist, every day', text: 'A plain band of steel.' },
   { key: 'bangles', slot: EXTRA, faith: true, name: 'Gold Bangles', colors: 'gold', cut: 'bangle', stuff: 'metal',
@@ -267,47 +276,52 @@ const isPiece = (id) => Number.isInteger(id) && id >= 0 && id < PIECES.length;
 /** That colour if the piece comes in it, or else its usual one. */
 const dyed = (id, color) => (PIECES[id].colors.includes(color) ? color : PIECES[id].colors[0]);
 
-/** 'bally:black puffer:main ...' in any order; what is not mentioned is plain. */
-function outfitFrom(words) {
+/** An outfit out of words, 'bally:black puffer:main', in any order: for tables, test pages and pictures. What is not mentioned is plain. */
+export function outfitFrom(words) {
   const outfit = SLOTS.map((_, slot) => ({ id: slot, color: PIECES[slot].colors[0] }));
   for (const word of words.split(' ')) {
     const [key, color] = word.split(':');
     const id = placeOf(key);
-    outfit[PIECES[id].slot] = { id, color: dyed(id, clothOf(color)) };
+    if (id >= 0) outfit[PIECES[id].slot] = { id, color: dyed(id, clothOf(color)) };
   }
   return outfit;
 }
 
 /** What is left on somebody who owns nothing. It costs nothing and cannot be lost. */
 export const BASIC = outfitFrom('hoodie:main joggers:grey plimsolls:black');
+const plain = (slot) => ({ id: BASIC[slot].id, color: BASIC[slot].color });
 
 /** The eighteen looks of HATS in constants.js, in their order. */
 const LOOKS = [
   'bally:black puffer:main joggers:black bubbles:white',
-  'bare:main tracktopUp:main trackies:main bubbles:black snood:black',
+  'tracktopUp:main trackies:main bubbles:black snood:black',
   'cap:main retro:main trackies:navy flats:white pouch:black',
   'beanie:black gilet:main joggers:grey bubbles:grey gloves:black',
   'bucket:main shell:main shells:main flats:white',
-  'bare:main parkaUp:main joggers:black boots:tan gloves:black',
-  'bare:main tracktop:main joggers:black flats:white chain:gold',
-  'bare:main duvet:main leggings:black bubbles:white hoops:gold',
+  'parkaUp:main joggers:black boots:tan gloves:black',
+  'tracktop:main joggers:black flats:white chain:gold',
+  'duvet:main leggings:black bubbles:white hoops:gold',
   'helmet:white rider:main cargos:black bubbles:black gloves:black',
   'pigeon:grey tracktop:main joggers:grey suedes:tan',
   'rollers:pink bench:main leggings:tan slippers:pink pearls:cream',
   'flatcap:brown sheepskin:main jeans:black brogues:brown',
   'turban:main puffer:main joggers:grey bubbles:black bangle:silver',
-  'bare:main kurta:main narrow:cream flats:white',
+  'kurta:main narrow:cream flats:white',
   'kufi:white puffer:main thobeSkirt:white bubbles:black',
   'hijab:main bench:cream trackies:black flats:white',
-  'bare:main kameez:main shalwar:cream flats:white bangles:gold',
+  'kameez:main shalwar:cream flats:white bangles:gold',
   'koofiyad:cream adeer:main macawiis:main flats:white',
 ].map(outfitFrom);
 
 const copy = (outfit) => outfit.map((o) => ({ id: o.id, color: o.color }));
 
-/** What one of the eighteen looks wears, by its number in HATS: for bots, passers-by, and fights in which nobody owns anything. The big garment is always in the colour of the person. */
+/**
+ * What one of the eighteen looks wears, by its number in HATS: for bots, passers-by, and fights in which nobody owns anything.
+ * Something big in it is always `main`, so it needs no colour: that comes with the person. A bot has it on without owning it:
+ * its wardrobe stays empty, so nobody can live on taking coats off bots.
+ */
 export const outfitOf = (hat) => copy(LOOKS[Number.isInteger(hat) && hat >= 0 && hat < LOOKS.length ? hat : 0]);
-/** What somebody with that look has on when they come to town: the plain set, and whatever that look wears for its faith. Nobody has to take that off because they are new. */
+/** What somebody with that look comes to town in: the plain set, and whatever that look wears for its faith. Nobody has to take that off because they are new. */
 export const firstOutfit = (hat) => bereft(outfitOf(hat));
 
 /** Whole outfits for shop windows, passers-by and mirrors. */
@@ -316,16 +330,16 @@ export const FITS = [
   { key: 'greyday', name: 'Grey Day', wear: 'ballyRolled:black tech:grey techs:grey bubbles:black pouch:black' },
   { key: 'pirate', name: 'Pirate Radio', wear: 'cap:black tracktopUp:black trackies:black bubbles:black gloves:black' },
   { key: 'rain', name: 'Rain Stopped Play', wear: 'beanie:black stormUp:orange cargos:black boots:tan' },
-  { key: 'league', name: 'Sunday League', wear: 'bare:main bench:navy joggers:grey slides:white snood:black' },
+  { key: 'league', name: 'Sunday League', wear: 'bench:navy joggers:grey slides:white snood:black' },
   { key: 'disco', name: 'School Disco', wear: 'check:cream retro:navy whites:white flats:white chain:gold' },
-  { key: 'cushty', name: 'Cushty', wear: 'bare:main velour:pink velours:pink fluffies:tan hoops:gold' },
+  { key: 'cushty', name: 'Cushty', wear: 'velour:pink velours:pink fluffies:tan hoops:gold' },
   { key: 'rustle', name: 'Nineteen Ninety-One', wear: 'bucket:cream shell:sky shells:sky flats:white chain:gold' },
   { key: 'away', name: 'Away Day', wear: 'bucket:khaki goggle:navy jeans:navy suedes:tan' },
-  { key: 'garage', name: 'No Hats, No Hoods', wear: 'bare:main leather:black jeans:white brogues:black sovs:gold' },
+  { key: 'garage', name: 'Strictly No Trainers', wear: 'leather:black jeans:white brogues:black sovs:gold' },
   { key: 'friday', name: 'Friday Best', wear: 'kufi:white puffer:black thobeSkirt:white bubbles:white' },
   { key: 'tied', name: 'Tied Fresh', wear: 'turban:orange tech:black techs:black bubbles:white bangle:silver' },
   { key: 'lecture', name: 'Late for the Lecture', wear: 'hijab:cream duvet:black abayaSkirt:black bubbles:white pouch:black' },
-  { key: 'family', name: 'Family Do', wear: 'bare:main kurta:green jeans:navy flats:white' },
+  { key: 'family', name: 'Family Do', wear: 'kurta:green jeans:navy flats:white' },
 ].map((f) => ({ key: f.key, name: f.name, outfit: outfitFrom(f.wear) }));
 
 // ------------------------------------------------------------------------------------------------
@@ -419,21 +433,32 @@ export function readOutfit(v) {
   return straighten(outfit);
 }
 
-/** An outfit they may walk out in, out of whatever was saved or asked for: what is not theirs is plain, or in the colour in which they do have it. */
-export function fitOutfit(v, wardrobe) {
-  const outfit = readOutfit(v);
-  for (let slot = 0; slot < SLOTS.length; slot++) {
-    const { id, color } = outfit[slot];
-    if (ownWear(wardrobe, id, color)) continue;
-    const other = wardrobe.find((w) => w.id === PIECES[id].way);
-    outfit[slot] = other ? { id, color: other.color } : { id: BASIC[slot].id, color: BASIC[slot].color };
+/** An outfit they may walk out in, out of whatever was saved or asked for: instead of what is not theirs they wear something plain. */
+export const fitOutfit = (v, wardrobe) => straighten(readOutfit(v).map((o, slot) => (ownWear(wardrobe, o.id, o.color) ? o : plain(slot))));
+
+/**
+ * Puts one thing on: returns the outfit with it. The last thing one puts on is on, and what cannot be worn with it gives way: whoever
+ * takes trousers instead of the lower half of a gown takes the gown off, and for a hood the hat comes off. But nothing pushes off
+ * what somebody wears on their head for their faith: over a turban the hood stays down. Whether it is theirs is not asked: see fitOutfit.
+ */
+export function putOn(outfit, id, color) {
+  const out = copy(outfit);
+  if (!isPiece(id)) return out;
+  const { slot, hood } = PIECES[id];
+  const head = PIECES[out[HEAD].id];
+  out[slot] = { id, color: dyed(id, color) };
+  if (hood === 'up' && !head.over && !head.faith) out[HEAD] = plain(HEAD);
+  if (slot === LEGS) {
+    const { needs } = PIECES[out[TOP].id];
+    if (needs === id) out[TOP].color = out[LEGS].color;
+    else if (needs >= 0) out[TOP] = plain(TOP);
   }
-  return straighten(outfit);
+  return straighten(out);
 }
 
 /** The outfit without anything that can be lost. */
 function bereft(outfit) {
-  return straighten(outfit.map((o, slot) => (PIECES[o.id].faith ? { id: o.id, color: o.color } : { id: BASIC[slot].id, color: BASIC[slot].color })));
+  return straighten(outfit.map((o, slot) => (PIECES[o.id].faith ? { id: o.id, color: o.color } : plain(slot))));
 }
 
 /** The dearest piece they have on, for whoever finishes them: { id, color, from }. null if there is nothing to take. from: the name of whoever is wearing it now. */
@@ -446,7 +471,7 @@ export function trophy(outfit, from = '') {
   return best;
 }
 
-/** Somebody has been finished: what they had on is gone, except what is free. Returns the trophy, or null. name: theirs. */
+/** Somebody has been finished: what they had on is gone, except what is free. Returns the trophy for `keepWear`, or null. name: theirs. */
 export function loseWear(save, name) {
   const outfit = fitOutfit(save.outfit, save.wardrobe);
   const prize = trophy(outfit, name);
@@ -455,24 +480,25 @@ export function loseWear(save, name) {
   return prize;
 }
 
-/** Whoever did it hangs the trophy up at home. If they have the same one already it takes its place, name and all. Without a hanger to spare it goes on the spot, for a third: returns those Ps, or 0. */
+/** Whoever did it hangs the trophy up at home. If they have the same one already, the one with the new name stays and the other goes on the spot, for a third; so does the trophy if there is no hanger left. Returns those Ps, or 0. */
 export function keepWear(save, prize) {
   const i = hangs(save.wardrobe, prize.id, prize.color);
-  if (i >= 0) save.wardrobe[i].from = prize.from;
-  else if (save.wardrobe.length < RAIL) save.wardrobe.push({ id: prize.id, color: prize.color, from: prize.from });
-  else {
-    const ps = Math.floor(PIECES[prize.id].price * FLOGGED);
-    save.cash += ps;
-    return ps;
+  if (i < 0 && save.wardrobe.length < RAIL) {
+    save.wardrobe.push({ id: prize.id, color: prize.color, from: prize.from });
+    return 0;
   }
-  return 0;
+  if (i >= 0) save.wardrobe[i].from = prize.from;
+  const ps = Math.floor(PIECES[prize.id].price * FLOGGED);
+  save.cash += ps;
+  return ps;
 }
 
 // ------------------------------------------------------------------------------------------------
 // What can be seen of it
 
-/** Heads in these leave the ears and the neck free. */
-const FREE = ['bare', 'sides', 'face'];
+/** With these on, ears can be seen; and these come down over the neck. By `face` and by `cut`. */
+const EARS = ['bare', 'sides', 'face'];
+const NECKS = ['bally', 'three', 'bonnet', 'hijab', 'pigeon'];
 
 /**
  * The outfit as it is drawn, for everybody the same: armour sits over clothes, so some things are not to be seen beside it, and
@@ -480,22 +506,20 @@ const FREE = ['bare', 'sides', 'face'];
  */
 export function seen(outfit, kit = NO_KIT) {
   const out = straighten(copy(outfit));
-  const plain = (slot) => { out[slot] = { id: BASIC[slot].id, color: BASIC[slot].color }; };
   const [neck, chest, hands] = [GEAR.head[kit[0]].key, GEAR.body[kit[1]].key, GEAR.arms[kit[2]].key];
   if (neck === 'grille') {
     // The mask is strapped round the head: no hood goes over it, and nothing bigger than wool fits inside.
     out[TOP].id = PIECES[out[TOP].id].way;
-    if (['helmet', 'pigeon'].includes(PIECES[out[HEAD].id].key)) plain(HEAD);
+    if (['helmet', 'pigeon'].includes(PIECES[out[HEAD].id].cut)) out[HEAD] = plain(HEAD);
   }
   const head = PIECES[out[HEAD].id];
   const top = PIECES[out[TOP].id];
-  const { cut } = PIECES[out[EXTRA].id];
-  const free = FREE.includes(head.face);
-  const hidden = (cut === 'hoops' && (!free || top.hood === 'up'))
-    || (cut === 'snood' && (!free || neck === 'collar'))
-    || (cut === 'chain' && ((top.shut && PIECES[out[EXTRA].id].stuff !== 'pearl') || neck === 'collar' || chest !== 'none'))
+  const { cut, stuff } = PIECES[out[EXTRA].id];
+  const hidden = (cut === 'hoops' && (!EARS.includes(head.face) || top.hood === 'up'))
+    || (cut === 'snood' && (NECKS.includes(head.cut) || neck === 'collar'))
+    || (cut === 'chain' && ((top.shut && stuff !== 'pearl') || neck === 'collar' || chest !== 'none'))
     || (cut === 'pouch' && chest !== 'none')
     || (['gloves', 'rings', 'bangle'].includes(cut) && hands !== 'none');
-  if (hidden) plain(EXTRA);
+  if (hidden) out[EXTRA] = plain(EXTRA);
   return out;
 }

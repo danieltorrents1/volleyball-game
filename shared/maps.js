@@ -529,6 +529,12 @@ export function padNext(pad, t, arms = 'all') {
  * Each entry of `boxes`: {c, h, q, ax, ay, az, src, m} with ax/ay/az its unit axes and m its mover (or null).
  * Each mover: {p, q, v, w} position, rotation, velocity and angular velocity.
  */
+/** The grid of a big map: metres that a cell is wide, how far round it its list reaches, and up to how many boxes it is quicker to ask them all. */
+const CELL = 4;
+const NEAR = 2;
+const FEW = 40;
+const HIT = { b: null, t: 0, axis: 0, sign: 1 };
+
 export class Ground {
   constructor(map) {
     this.map = map;
@@ -537,8 +543,9 @@ export class Ground {
     for (const key of Object.keys(map.movers)) {
       this.movers[key] = { key, p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0], w: [0, 0, 0], p1: [0, 0, 0], q1: [0, 0, 0, 1] };
     }
-    this.boxes = map.boxes.map((src) => ({
+    this.boxes = map.boxes.map((src, no) => ({
       src,
+      no,
       tag: src.tag,
       m: src.mover ? this.movers[src.mover] : null,
       c: [...src.c],
@@ -550,6 +557,54 @@ export class Ground {
       r: Math.hypot(...src.h),
     }));
     this.at(0, 0, true);
+    this.#sort();
+  }
+
+  // Nobody should have to ask all the boxes of a whole district what is under their feet. Everything that stands still is sorted into square cells, and
+  // the list of a cell names, in their old order, all boxes that come nearer than NEAR to it, and those that move, because they may be anywhere.
+  #sort() {
+    this.x0 = this.z0 = 0;
+    this.nx = this.nz = 1;
+    this.cells = [this.boxes];
+    if (this.boxes.length <= FEW) return;
+    const spans = this.boxes.map((b) => {
+      const x = Math.abs(b.ax[0]) * b.h[0] + Math.abs(b.ay[0]) * b.h[1] + Math.abs(b.az[0]) * b.h[2] + NEAR + 1e-6;
+      const z = Math.abs(b.ax[2]) * b.h[0] + Math.abs(b.ay[2]) * b.h[1] + Math.abs(b.az[2]) * b.h[2] + NEAR + 1e-6;
+      return b.m ? [-1e9, 1e9, -1e9, 1e9] : [b.c[0] - x, b.c[0] + x, b.c[2] - z, b.c[2] + z];
+    });
+    const still = spans.filter((s) => s[1] < 1e8);
+    if (still.length === 0) return;
+    let [x0, x1, z0, z1] = still[0];
+    for (const s of still) {
+      x0 = Math.min(x0, s[0]);
+      x1 = Math.max(x1, s[1]);
+      z0 = Math.min(z0, s[2]);
+      z1 = Math.max(z1, s[3]);
+    }
+    this.x0 = x0;
+    this.z0 = z0;
+    this.nx = Math.ceil((x1 - x0) / CELL);
+    this.nz = Math.ceil((z1 - z0) / CELL);
+    this.cells = [];
+    for (let j = 0; j < this.nz; j++) {
+      for (let i = 0; i < this.nx; i++) {
+        const x = x0 + i * CELL;
+        const z = z0 + j * CELL;
+        this.cells.push(this.boxes.filter((b, no) => spans[no][0] <= x + CELL && spans[no][1] >= x && spans[no][2] <= z + CELL && spans[no][3] >= z));
+      }
+    }
+  }
+
+  /** The number of the cell at x, z. Out in the empty there is nothing that the cells at the edge do not name. */
+  #cell(x, z) {
+    const i = Math.floor((x - this.x0) / CELL);
+    const j = Math.floor((z - this.z0) / CELL);
+    return (j > 0 ? Math.min(j, this.nz - 1) : 0) * this.nx + (i > 0 ? Math.min(i, this.nx - 1) : 0);
+  }
+
+  /** Every box that comes nearer to x, z than `span` metres on the map, however high or low, and a few more. */
+  near(x, z, span) {
+    return span > NEAR ? this.boxes : this.cells[this.#cell(x, z)];
   }
 
   at(t, dt = 0, all = false) {
@@ -598,11 +653,38 @@ export class Ground {
    * Returns {t, n, b} (distance, surface normal, box) or null. `skip(b)` can leave boxes out.
    */
   ray(o, d, max = 100, skip = null) {
-    let best = null;
-    let bestT = max;
-    let bestAxis = 0;
-    let bestSign = 1;
-    for (const b of this.boxes) {
+    HIT.b = null;
+    HIT.t = max;
+    if (this.cells.length === 1 || (d[0] === 0 && d[2] === 0)) this.#among(this.near(o[0], o[2], 0), o, d, skip);
+    else {
+      // From cell to cell, until the ray has hit something or leaves what the last list knows about.
+      let t = 0;
+      while (t < HIT.t) {
+        const n = this.#cell(o[0] + d[0] * t, o[2] + d[2] * t);
+        this.#among(this.cells[n], o, d, skip);
+        const i = n % this.nx;
+        const j = Math.floor(n / this.nx);
+        let on = 1e9;
+        if (d[0] > 0 && i < this.nx - 1) on = Math.min(on, (this.x0 + (i + 1) * CELL + NEAR - o[0]) / d[0]);
+        if (d[0] < 0 && i > 0) on = Math.min(on, (this.x0 + i * CELL - NEAR - o[0]) / d[0]);
+        if (d[2] > 0 && j < this.nz - 1) on = Math.min(on, (this.z0 + (j + 1) * CELL + NEAR - o[2]) / d[2]);
+        if (d[2] < 0 && j > 0) on = Math.min(on, (this.z0 + j * CELL - NEAR - o[2]) / d[2]);
+        t = Math.max(on, t + 0.5);
+      }
+    }
+    const { b, axis, sign } = HIT;
+    if (!b) return null;
+    const a = axis === 0 ? b.ax : axis === 1 ? b.ay : b.az;
+    return { t: HIT.t, n: [a[0] * sign, a[1] * sign, a[2] * sign], b };
+  }
+
+  // The nearest of these boxes that is nearer than HIT.t. Of two at the same distance it is the one that comes first in the map.
+  #among(list, o, d, skip) {
+    let best = HIT.b;
+    let bestT = HIT.t;
+    let bestAxis = HIT.axis;
+    let bestSign = HIT.sign;
+    for (const b of list) {
       if (b.src.gate) continue;
       const rx = o[0] - b.c[0];
       const ry = o[1] - b.c[1];
@@ -636,15 +718,16 @@ export class Ground {
         }
         if (farT < t1) t1 = farT;
       }
-      if (t0 > t1 || t0 < 0 || t0 >= bestT) continue;
+      if (t0 > t1 || t0 < 0 || t0 > bestT || (t0 === bestT && (best === null || b.no >= best.no))) continue;
       bestT = t0;
       best = b;
       bestAxis = axis;
       bestSign = sign;
     }
-    if (!best) return null;
-    const a = bestAxis === 0 ? best.ax : bestAxis === 1 ? best.ay : best.az;
-    return { t: bestT, n: [a[0] * bestSign, a[1] * bestSign, a[2] * bestSign], b: best };
+    HIT.b = best;
+    HIT.t = bestT;
+    HIT.axis = bestAxis;
+    HIT.sign = bestSign;
   }
 
   /** The highest solid surface at or below height y: {y, n, b} or null over a drop. */

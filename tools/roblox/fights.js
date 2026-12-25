@@ -7,6 +7,7 @@ import { KNIFE, THINGS, choose, due, fitLife, goalsOf, newLife, offerOf, perksOf
 import { Match } from '../../shared/match.js';
 import { address, packInput, packSnapshot, readInput, readSnapshot } from '../../shared/protocol.js';
 import { DEEDS, earn, fitProfile, newProfile, RANKS, stepOf } from '../../shared/progress.js';
+import { Sim } from '../../shared/sim.js';
 
 /** Bots against bots. Returns what happened as one long list of numbers, so that both sides can be compared. */
 export function fight({ map, arms, mode, level, count, kit, seconds }) {
@@ -47,6 +48,64 @@ function watch(match, seconds) {
         told.push(b.x, b.y, b.z, b.qx, b.qy, b.qz, b.qw);
       }
     }
+  }
+  return told;
+}
+
+/**
+ * Out in the town, each after a plan of their own. does: [from which tick on, stick to the east, stick to the south, buttons]; cuts: ticks at
+ * which they strike; falls: when they are knocked off their feet.
+ */
+const OUT = [
+  // Over the footbridge: a stroll with a roll of the shoulders, then down the other side at a jog.
+  { p: [50, 0, -12.5], yaw: 0, weapon: 'knife', walk: 4, does: [[0, 0, 0.5, 0], [330, 0, 1, 0]], cuts: [], falls: -1 },
+  // At a jog into the canal, knocked over in the water, up again and out on the other side.
+  { p: [-10, 0, 4], yaw: 3, weapon: 'bat', walk: 0, does: [[0, 0, -1, 0]], cuts: [], falls: 130 },
+  // Up to the edge of the water, a duck, a step aside, and back over the kerb of the High Street.
+  { p: [14, 0, 3.4], yaw: 3, weapon: 'pike', walk: 1, does: [[0, 0, -0.5, 0], [110, 0, 0, 4], [116, 0, 0, 0], [160, -1, 0.2, 4], [166, -1, 0.2, 0]], cuts: [], falls: -1 },
+  // Across the lock on the plank of its gate, and the weapon comes out on the way and goes back in.
+  { p: [-30, 0, 2.6], yaw: 3, weapon: 'pistol', walk: 2, does: [[0, 0, -0.5, 0], [200, 0, -0.5, 64], [206, 0, -0.5, 0], [330, 0, 0, 64], [336, 0, -0.5, 0]], cuts: [], falls: -1 },
+  // One walks up to another and strikes; that one has the first blow behind them, draws and strikes back.
+  { p: [-4.7, 0, 12], yaw: 0, weapon: 'machete', walk: 0, does: [[0, 0, 0.5, 64], [6, 0, 0.5, 0], [90, 0, 0, 0]], cuts: [60, 95, 150, 190, 240, 300], falls: -1 },
+  { p: [-4.7, 0, 13.9], yaw: 3, weapon: 'sword', walk: 3, does: [[0, 0, -0.1, 0], [20, 0, 0, 0], [420, 0, 0, 64], [426, 0.5, 0, 0]], cuts: [130, 170, 215, 280], falls: -1 },
+];
+
+/** People who stroll, jog, wade, draw and fight in the open district. */
+export function walkabout({ seconds }) {
+  const sim = new Sim({ map: 'town' });
+  const all = OUT.map((o, i) => sim.spawn({ pid: i, p: o.p, yaw: o.yaw, weapon: o.weapon, away: true, walk: o.walk }));
+  const told = [];
+  for (let t = 0; t < seconds * 60; t++) {
+    OUT.forEach((o, i) => {
+      const { input } = all[i];
+      for (const [from, mx, mz, buttons] of o.does) {
+        if (t < from) continue;
+        input.mx = mx;
+        input.mz = mz;
+        input.buttons = buttons;
+      }
+      input.target = i === 4 ? all[5].id : i === 5 ? all[4].id : -1;
+      if (input.mx !== 0 || input.mz !== 0) input.yaw = Math.atan2(input.mx, input.mz);
+      if (o.cuts.includes(t)) input.gestures.push({ n: 1 + (t % 254), kind: 'slash', ax: 0.4, ay: 0.4, bx: -0.4, by: 0, yaw: input.yaw });
+      if (t === o.falls) all[i].knockDown(1);
+    });
+    sim.step();
+    for (const e of sim.events) told.push(e.k.length, e.f ?? -1, e.v ?? -1, e.w ?? -1);
+    sim.events.length = 0;
+    if (t % 20 !== 0) continue;
+    for (const f of all) {
+      const g = f.gait;
+      told.push(f.blood, f.stamina, f.away ? 1 : 0, f.grounded ? 1 : 0, f.wade, f.kerb, g.on ? 1 : 0, g.phase, g.v, g.ride, f.hipY, f.w.dmg);
+      for (const foot of f.feet) told.push(foot.now[0], foot.now[1], foot.now[2], foot.yaw, foot.heel);
+      for (let i = 0; i < PART_COUNT; i++) {
+        const b = f.parts[i];
+        told.push(b.x, b.y, b.z, b.qx, b.qy, b.qz, b.qw);
+      }
+    }
+    // Only what is near: that is all a player in a big town hears about.
+    const near = readSnapshot(packSnapshot(sim, { tick: t, round: 1, phase: 1, clock: 0, birds: [], around: [-10, 0, 0], reach: 25 }));
+    told.push(near.fighters.length);
+    for (const f of near.fighters) told.push(f.id, f.also, f.walk, f.w);
   }
   return told;
 }

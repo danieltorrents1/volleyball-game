@@ -14,7 +14,7 @@
 import { BTN, COLORS, DT, HATS, PART, PHASE } from './constants.js';
 import { Bot } from './bots.js';
 import { personOf } from './cast.js';
-import { CREW_MOST, belongs, found, founderOf, takeIn, walkOut, whyNotAsk, whyNotFound } from './crews.js';
+import { CREW_MOST, belongs, found, founderOf, roomFor, takeIn, walkOut, whyNotAsk, whyNotFound } from './crews.js';
 import { noInput } from './fighter.js';
 import { POINTS, again, countsFor, learned, meeting, stepsAt, takeHome } from './grind.js';
 import { BEATS, DONER, JOG, ROUTES, TROLLEY, TROUBLE, WALL, cool, isSunk, newBag, newTrolley, newWalls, paint, payFor, shake, strangerAt, wallsOf } from './jobs.js';
@@ -22,10 +22,13 @@ import { FIRST, LIFE, THINGS, isAccident, letsGo, owns, perksOf, wear } from './
 import { Sim } from './sim.js';
 import { BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, SUNK, WAYS, partAt, zoneAt } from './town.js';
 import {
-  CARRY, FOOD, PAIR, STALLS, asks, buy, bury, doUp, empty, forget, gives, goodsAt, homeOf, isBroken, kitOf, mend, newMarket, newStreet, put, sell, spareOf, stageOf, strip,
+  CARRY, FOOD, PAIR, STALLS, asks, buy, bury, doUp, empty, forget, gives, goodsAt, homeOf, kitOf, mend, newMarket, newStreet, put, sell, spareOf, stageOf, strip,
   take, tin, trade, weaponId, whyNotBuy, whyNotMend, whyNotPut, whyNotSell, whyNotTake, whyNotTrade, whyNotUp, workOut,
 } from './trade.js';
-import { NANS, PACE, RESIDENTS, dayOf, errandOf, likeOf, nansDay, onward, setOff, stickFor } from './wander.js';
+import {
+  LINES, LOCALS, NANS, PACE, RESIDENTS, SAYINGS, SMALL_TALK, answerTo, cornersOf, dayOf, errandOf, likeOf, nansDay, onward, setOff, stickFor,
+} from './wander.js';
+import { PIECES, buyWear, firstOutfit, fitOutfit, outfitOf, packOutfit, rackOf, readOutfit, sellWear, whyNotBuyWear } from './wear.js';
 import { FOX, LAST_LEGS, MARK, WORD, claim, dirtied, earnsStatue, foxGoesTo, hear, keeps, nameOf, newTown, stakes, walkOf, won } from './word.js';
 import { WEAPON_LIST } from './weapons.js';
 
@@ -43,6 +46,7 @@ export const TOWN = {
   loose: 45, // seconds a weapon lies about before it is gone
   lesson: 240, // seconds with a fight in them that count as one night of One Life: see takeHome in grind.js
   hears: 30, lines: 5, span: 10, // metres one can be heard; so many lines in so many seconds
+  talks: 4, thinks: 0.9, heel: 2.4, // residents answer whoever stands so near, after so many seconds; that near they stay to whom they follow
   beside: 3, asked: 15, // metres and seconds for asking somebody into a crew
   reach: 1.7, // metres to a bed, to the door of a room, to a bag on the ground
 };
@@ -52,20 +56,16 @@ const NEWS = 30; // steps between two words about the town
 const ARRIVES = 7; // seconds between two arrivals at the station
 const NAP = 300; // seconds until Nan, if somebody has been rude enough, is up and about again
 const LATELY = 12; // faces a life remembers, as in grind.js
-
-/** What one can say without typing, and what the hands can say: numbers for `line`. The words are the page's. People have the first ten, the rest is for those who live here. */
-export const LINES = { safe: 0, well: 1, follow: 2, leave: 3, swap: 4, trainers: 5, help: 6, sorry: 7, nod: 8, wave: 9, morning: 10, weather: 11, prices: 12, pockets: 13 };
-const SAYINGS = 10;
-const SMALL_TALK = [LINES.morning, LINES.weather, LINES.well, LINES.nod, LINES.prices, LINES.trainers, LINES.safe, LINES.wave];
+const TURN = 0.1; // how far to move the stick to look somewhere: see GAIT in gait.js
 
 /**
- * Every short word that somebody can be told: `k` of a `tell` message. The page has the sentences.
+ * Every short word that somebody can be told: `k` of a `tell` message. The sentences are in words.js.
  * no: why something did not work. one: news for one person, with what: see where it is said. all: what the whole town talks about.
  */
 export const TOLD = {
   no: [
     'safe', 'fight', 'down', 'far', 'none', 'poor', 'own', 'slot', 'hands', 'pairs', 'top', 'most', 'graft', 'bench', 'weights', 'broken', 'full', 'fit', 'nothome', 'locked', 'busy', 'armed',
-    'taken', 'yours', 'nocrew', 'crew', 'name', 'owner', 'mate', 'other', 'sofa', 'wait', 'hush', 'later',
+    'taken', 'yours', 'nocrew', 'crew', 'name', 'owner', 'mate', 'other', 'sofa', 'unheard', 'wait', 'hush', 'later',
   ],
   one: [
     'bought', 'sold', 'mended', 'trained', 'done', 'slept', 'bag', 'paid', 'broke', 'beaten', 'gone', 'freed', 'mercy', 'took', 'over', 'theirs', 'learned', 'asked', 'joined', 'mates', 'nomore',
@@ -75,6 +75,8 @@ export const TOLD = {
 
 /** Counters out on the road: nobody can hurt or be hurt right beside them. */
 const COUNTERS = PLACES.filter((p) => p.safe > 0 && zoneAt(p.p[0], p.p[1], p.p[2]) === 'road');
+/** Where clothes hang there is a mirror. */
+const MIRRORS = PLACES.filter((p) => rackOf(p.key).length > 0);
 /** How far the stick may go for somebody who pushes a trolley. */
 const PUSH = stickFor(JOG * TROLLEY.pace);
 /** The fields of a `town` message. */
@@ -95,6 +97,13 @@ function alike(a, b) {
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => alike(x, b[i]));
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => alike(a[k], b[k]));
+}
+
+/** The ten numbers of an outfit, with one piece more on. */
+function wearing(outfit, { id, color }) {
+  const next = readOutfit(outfit);
+  next[PIECES[id].slot] = { id, color };
+  return packOutfit(next);
 }
 
 const OUT = [0, 0];
@@ -165,7 +174,7 @@ export class Streets {
     const seat = {
       id, team: -1, bot: null, level: bot ?? -1, kind, body: null, score: 0, stats: newStats(), save: save || newStreet(), face: bot === null ? face : 0,
       input: noInput(), hands: noInput(), // what they press, and what of it the streets let through: see #may
-      who: who || { name: 'Londoner', color: 0, hat: 0, skin: 0 }, gear,
+      who: who || { name: 'Londoner', color: 0, hat: 0, skin: 0 }, gear, looks: [], // looks: what their body has on; that of a dead one stays as it was
       home: bot === null ? this.#freeHome() : -1, // number of their bando in BANDOS
       room: -1, // and of the one they are in
       zone: 'safe', safe: true, // what counts where they stand
@@ -182,8 +191,12 @@ export class Streets {
       asked: null, // into a crew: { by, left }
       secs: 0, still: { x: 0, z: 0, t: 0 }, bored: 0, // seconds of this minute; how long they have been on one spot, and off the road
       fresh: true, dirty: true, // have they never been told about the town? has something of theirs changed?
-      done: false, day: [], errand: null, way: null, stay: 0, door: id, prey: null, hush: 0, lost: 0, beat: [], corner: 0, part: '', // for bots: see #live
+      left: 0, // seconds until they are gone for good, if their line is dead: see goes
+      done: false, day: [], errand: null, way: null, stay: 0, door: id, lost: 0, // for bots: see #live
+      hush: 0, back: { line: -1, left: 0 }, boss: -1, // until they feel like talking; what they are about to answer; whom of their crew they follow
+      helps: -1, prey: null, beat: [], corner: 0, part: '',
     };
+    if (seat.save.outfit.length === 0) seat.save.outfit = packOutfit(bot === null ? firstOutfit(seat.who.hat) : outfitOf(seat.who.hat));
     if (bot !== null) {
       seat.bot = new Bot({ level: bot, seat, seed: id });
       seat.bot.foes = [];
@@ -225,6 +238,26 @@ export class Streets {
     this.version++;
   }
 
+  /**
+   * Their line is dead, or they have had enough. In the middle of a fight the body stays a while and can still be finished: nobody gets out of one by pulling the
+   * plug. Whoever hosts keeps their save until `seat` says that they have gone.
+   */
+  goes(id) {
+    const seat = this.seat(id);
+    if (seat === null) return;
+    if (seat.save.out === 0) this.leave(id);
+    else if (seat.left <= 0) seat.left = TOWN.fight;
+  }
+
+  /** They are back in time. */
+  comes(id) {
+    const seat = this.seat(id);
+    if (seat === null) return;
+    seat.left = 0;
+    seat.fresh = true;
+    seat.dirty = true;
+  }
+
   seat(id) {
     return this.seats.find((s) => s.id === id) || null;
   }
@@ -232,12 +265,6 @@ export class Streets {
   /** The seat a body belongs to, also long after it has died. */
   owner(body) {
     return this.seat(this.bodies.get(body));
-  }
-
-  /** Is somebody in the middle of a fight, so that they cannot simply disappear? */
-  engaged(id) {
-    const seat = this.seat(id);
-    return seat !== null && seat.save.out > 0;
   }
 
   #freeHome() {
@@ -268,6 +295,7 @@ export class Streets {
     f.input = seat.hands;
     f.protect = TOWN.shield;
     seat.body = f;
+    seat.looks = [...save.outfit];
     seat.wait = -1;
     seat.struck = -99;
     seat.hurt = [];
@@ -373,6 +401,7 @@ export class Streets {
   // What somebody presses goes to their body, but for what the streets do not allow.
   #may(seat) {
     const { input, hands, body: f, job, rest } = seat;
+    if (seat.left > 0) Object.assign(input, noInput());
     for (const k of ['mx', 'mz', 'buttons', 'target', 'yaw', 'ax', 'ay', 'guard']) hands[k] = input[k];
     for (const g of input.gestures) hands.gestures.push(g);
     input.gestures.length = 0;
@@ -544,6 +573,7 @@ export class Streets {
     const f = seat.body;
     if (f === null || f.shelter) return; // it was drawn for them
     seat.drew = true;
+    seat.quiet = 0;
     f.protect = 0;
     if (seat.job !== null && seat.job.key === 'trolley') this.#fall(seat, 0);
   }
@@ -707,8 +737,10 @@ export class Streets {
   /** The one place where a life ends. */
   #finished(seat, by, w) {
     const { save } = seat;
-    const got = strip(save, by.save);
+    const got = strip(save, by.save, seat.who.name);
     this.#made('flogged', got.ps);
+    // Whoever lives here puts it on at once. So it can be had back.
+    if (by.bot !== null && got.garm !== null) this.#dresses(by, wearing(by.save.outfit, got.garm), by.save.wardrobe);
     const over = bury(save);
     save.out = 0;
     seat.stats.deaths++;
@@ -720,7 +752,7 @@ export class Streets {
     by.save.marks[MARK.gent] = 0;
     by.dirty = true;
     this.#fall(seat, 0);
-    this.#tell(by, 'took', { who: seat.who.name, cash: got.cash, got: got.got, flogged: got.flogged, pairs: got.pairs, ps: got.ps });
+    this.#tell(by, 'took', { who: seat.who.name, cash: got.cash, got: got.got, flogged: got.flogged, pairs: got.pairs, garm: got.garm, ps: got.ps });
     this.#tell(seat, 'over', { who: by.who.name, w, nights: over.nights, wins: over.wins, kills: over.kills, spared: over.spared, lost: got.cash });
     if (seat.kind === 'trouble') this.#dealtWith(seat, by);
     this.#out(seat);
@@ -762,7 +794,7 @@ export class Streets {
     if (!f.alive) {
       seat.wait -= DT;
       if (seat.wait > 0) return;
-      if (seat.bot !== null) seat.done = true;
+      if (seat.bot !== null || seat.left > 0) seat.done = true;
       else {
         this.#spawn(seat, this.#platform(), -Math.PI / 2);
         if (seat.home >= 0) this.#through(seat, seat.home);
@@ -771,6 +803,10 @@ export class Streets {
         this.version++;
       }
       return;
+    }
+    if (seat.left > 0) {
+      seat.left -= DT;
+      if (seat.left <= 0 || seat.save.out === 0) seat.done = true;
     }
     if (seat.job !== null && seat.job.key === 'doner') cool(seat.job, DT);
     const { rest } = seat;
@@ -1000,7 +1036,7 @@ export class Streets {
       return;
     }
     if (!earnsStatue(town.statue, secs)) return;
-    town.statue = { who: who.name, face: seat.face, secs, color: this.#colorOf(seat), hat: who.hat, skin: who.skin, w: save.life.weapon, kit: [...save.life.kit] };
+    town.statue = { who: who.name, face: seat.face, secs, color: this.#colorOf(seat), hat: who.hat, skin: who.skin, w: save.life.weapon, kit: [...save.life.kit], outfit: [...save.outfit] };
     this.kept++;
     this.#shout('statue', { who: who.name });
   }
@@ -1033,8 +1069,11 @@ export class Streets {
       const { crew } = seat.save;
       if (crew === null) continue;
       const owner = this.seats.find((s) => s.bot === null && s.face === founderOf(crew.key));
-      if (!belongs(seat.save, seat.face, owner ? owner.save : null)) {
+      // Those who live here are in it as long as whoever has asked them is about.
+      if (seat.bot === null ? !belongs(seat.save, seat.face, owner ? owner.save : null) : !owner || owner.save.crew === null || owner.save.crew.key !== crew.key) {
         seat.save.crew = null;
+        seat.boss = -1;
+        seat.helps = -1;
         seat.dirty = true;
         this.#tell(seat, 'nomore');
         continue;
@@ -1132,6 +1171,7 @@ export class Streets {
     });
     seat.day = day;
     seat.door = Math.max(0, n) * 5;
+    seat.corner = Math.max(0, n);
     return seat;
   }
 
@@ -1156,7 +1196,7 @@ export class Streets {
       }
     } else if (living.length > want && !living.some((s) => s.day.length === 1 && s.day[0] === 'tube')) {
       const idle = living.filter((s) => s.job === null && s.save.out === 0 && s.id !== this.fox.id);
-      const seat = idle.findLast((s) => s.kind === 'resident') || idle.find((s) => s.kind === 'nan');
+      const seat = idle.findLast((s) => s.kind === 'resident' && s.save.crew === null) || idle.find((s) => s.kind === 'nan') || idle[0];
       if (seat) this.#goHome(seat);
     }
   }
@@ -1164,6 +1204,8 @@ export class Streets {
   #goHome(seat) {
     if (seat.kind === 'trouble') seat.kind = 'resident';
     seat.prey = null;
+    seat.boss = -1;
+    seat.helps = -1;
     seat.day = ['tube'];
     seat.errand = null;
     seat.way = null;
@@ -1181,7 +1223,7 @@ export class Streets {
     }
     if (n <= stranger.n || stranger.id >= 0 || late) return;
     const it = strangerAt(n);
-    const beat = BEATS[it.beat].split(' ').map((name) => WAYS.names.indexOf(name));
+    const beat = cornersOf(BEATS[it.beat]);
     // They turn up round the corner from everybody.
     let corner = 0;
     let most = -1;
@@ -1228,14 +1270,55 @@ export class Streets {
     if (seat.kind === 'trouble') {
       if (f.away) f.pull();
       if (seat.prey === null) this.#prowl(seat);
-    } else if (this.#since(seat) > 3) this.#errands(seat);
+    } else if (this.#since(seat) > 3) {
+      if (seat.boss < 0 || !this.#follows(seat)) this.#errands(seat);
+    }
+    this.#answers(seat);
   }
 
-  // They defend themselves against whoever has hurt them, as long as that one is near and on their feet.
+  // At the heels of somebody of their crew, until they are told to leave it. In front of a door they wait.
+  #follows(seat) {
+    const { bot, body: f } = seat;
+    const boss = this.seat(seat.boss);
+    if (boss === null || boss.body === null || !boss.body.alive || seat.team < 0 || boss.team !== seat.team) {
+      seat.boss = -1;
+      seat.helps = -1;
+      seat.way = null;
+      return false;
+    }
+    const { x, z } = boss.body.pelvis;
+    const d = far(f, x, z);
+    bot.path.yaw = Math.atan2(x - f.pelvis.x, z - f.pelvis.z);
+    if (boss.room >= 0 || d < TOWN.heel) {
+      seat.way = null;
+      return true;
+    }
+    // Whoever they follow does not stand still.
+    if (seat.way !== null && Math.hypot(seat.way.goal[0] - x, seat.way.goal[1] - z) > 2) seat.way = null;
+    const hurries = d > 6 || Math.hypot(boss.hands.mx, boss.hands.mz) > 0.8;
+    this.#walks(seat, [x, z], hurries ? PACE.jog : PACE.stroll);
+    return true;
+  }
+
+  // Somebody has said something to them.
+  #answers(seat) {
+    const { back } = seat;
+    if (back.line < 0) return;
+    back.left -= SLOW * DT;
+    if (back.left > 0) return;
+    this.#speak(seat, back.line);
+    back.line = -1;
+  }
+
+  // They defend themselves against whoever has hurt them, and somebody of their crew who has asked for it, as long as that one is near and on their feet.
   #mustFight(seat, o) {
     if (o === seat || o.body === null || !o.body.alive || o.body.floor > 0) return false;
-    const fight = this.#between(seat, o);
-    if (fight === null || this.clock - fight.last > TOWN.chase) return false;
+    const friend = seat.helps < 0 ? null : this.seat(seat.helps);
+    const lately = (s) => {
+      const fight = this.#between(s, o);
+      return fight !== null && this.clock - fight.last < TOWN.chase;
+    };
+    if (!lately(seat) && (friend === null || friend === o || !lately(friend))) return false;
     return far(o.body, seat.body.pelvis.x, seat.body.pelvis.z) < TROUBLE.gives && this.sim.enemies(seat.body, o.body);
   }
 
@@ -1331,11 +1414,21 @@ export class Streets {
     const { bot, body: f } = seat;
     if (seat.errand === null) {
       if (seat.day.length === 0) seat.day = seat.kind === 'nan' ? nansDay() : ['tube'];
+      // Nobody goes home while their crew is out.
+      if (seat.day[0] === 'tube' && seat.save.crew !== null) seat.day = dayOf(++seat.corner);
       // Whoever is hurt eats first.
       if ((f.blood < 70 || f.lost.length > 0) && seat.day[0] !== 'doner 6') seat.day = ['doner 6', ...seat.day];
       const [text] = seat.day;
+      let door = seat.door;
+      if (text === 'paint 5') {
+        door = this.town.walls.findIndex((w) => w.how === 'paint' && (w.by === null || w.by.key !== LOCALS.key));
+        if (door < 0 || seat.save.crew !== null) {
+          seat.day = seat.day.slice(1);
+          return;
+        }
+      }
       // For a run: first the shop, then the door.
-      seat.errand = errandOf(text === 'run' && seat.job === null ? 'doner 2' : text, seat.id, seat.door);
+      seat.errand = errandOf(text === 'run' && seat.job === null ? 'doner 2' : text, seat.id, door);
       seat.stay = seat.errand.secs;
       seat.way = null;
     }
@@ -1343,6 +1436,9 @@ export class Streets {
     const running = seat.day[0] === 'run' && errand.what !== 'sent';
     if (!this.#walks(seat, errand.goal, running || errand.what === 'sent' ? PACE.jog : PACE.stroll)) return;
     bot.path.yaw = errand.yaw;
+    // A stick moved this little only turns them round.
+    bot.path.mx = Math.sin(errand.yaw) * TURN;
+    bot.path.mz = Math.cos(errand.yaw) * TURN;
     seat.stay -= SLOW * DT;
     this.#smallTalk(seat);
     if (seat.stay > 0) return;
@@ -1356,7 +1452,10 @@ export class Streets {
       this.#deliver(seat);
       seat.door++;
     } else if (errand.what === 'tube') seat.done = true;
-    else if (seat.day[0] === 'doner 6') this.#feed(f, FOOD[0]);
+    else if (errand.what === 'paint') {
+      const part = partAt(errand.goal[0], errand.goal[1]).key;
+      if (!seat.safe) this.#painted(seat, part, LOCALS);
+    } else if (seat.day[0] === 'doner 6') this.#feed(f, FOOD[0]);
     seat.day = seat.day.slice(1);
   }
 
@@ -1380,7 +1479,7 @@ export class Streets {
     const seat = this.seat(id);
     if (seat === null || seat.bot !== null || !msg || typeof msg !== 'object') return;
     const { a } = msg;
-    if (a === 'say' || a === 'line') return this.#talks(seat, msg);
+    if (a === 'line') return this.#talks(seat, msg);
     if (a === 'call' || a === 'answer' || a === 'step' || a === 'leave') {
       if (this.cage !== null) this.cage.hears(id, msg);
       return;
@@ -1396,7 +1495,7 @@ export class Streets {
     else if (a === 'job') this.#jobs(seat, msg);
     else if (a === 'crew') this.#founds(seat, msg);
     else if (a === 'ask') this.#invites(seat, msg.id);
-    else if (a === 'dress') this.#tell(seat, 'later');
+    else if (a === 'dress') this.#changes(seat, msg.outfit);
     else if (a === 'put' || a === 'take' || a === 'tin' || a === 'up' || a === 'mend' || a === 'train' || a === 'buy' || a === 'sell' || a === 'eat' || a === 'trade' || a === 'wear') {
       // By the time somebody is served the fight is over, and nothing goes over the counter that is not theirs.
       if (!f.away) return this.#tell(seat, 'armed');
@@ -1420,8 +1519,9 @@ export class Streets {
     return seat.room >= 0 ? null : PLACES.find((p) => kinds.includes(p.kind) && this.#at(seat.body, p)) || null;
   }
 
-  #business(seat, a, { thing, n }) {
+  #business(seat, a, { thing, n, wear: garm, color, on }) {
     const { save } = seat;
+    if ((a === 'buy' || a === 'sell') && garm !== undefined && garm !== null) return this.#garms(seat, a, garm, color, on);
     const place = this.#counter(seat, a === 'buy' ? ['arms', 'armour', 'boot'] : a === 'sell' ? ['sell'] : a === 'eat' ? ['food'] : ['trade']);
     if (place === null) return this.#tell(seat, 'far');
     if (a === 'eat') return this.#eats(seat, place, n);
@@ -1451,6 +1551,50 @@ export class Streets {
       this.#tell(seat, 'sold', { thing, ps });
     }
     this.#equip(seat);
+  }
+
+  // Clothes. What is bought hangs at home, unless they walk out in it (on). To sell something they have to come in it.
+  #garms(seat, a, id, color, on) {
+    const { save, body: f } = seat;
+    if (a === 'buy') {
+      if (!MIRRORS.some((p) => this.#at(f, p))) return this.#tell(seat, 'far');
+      const why = MIRRORS.some((p) => this.#at(f, p) && rackOf(p.key).includes(id)) ? whyNotBuyWear(save, id, color) : 'none';
+      if (why !== '') return this.#tell(seat, why);
+      const ps = buyWear(save, id, color);
+      this.#used('garms', ps);
+      if (on === true) this.#dresses(seat, wearing(save.outfit, { id, color }), save.wardrobe);
+      this.#tell(seat, 'bought', { wear: id, color, ps });
+    } else {
+      if (this.#counter(seat, ['sell']) === null) return this.#tell(seat, 'far');
+      if (!readOutfit(save.outfit).some((o) => PIECES[o.id].way === id && o.color === color)) return this.#tell(seat, 'none');
+      const ps = sellWear(save, id, color);
+      if (ps === 0) return this.#tell(seat, 'none');
+      this.#made('sold', ps);
+      seat.looks = [...save.outfit];
+      this.#tell(seat, 'sold', { wear: id, color, ps });
+    }
+    seat.dirty = true;
+  }
+
+  /** From now on they have this on, as far as it is among these pieces or free. */
+  #dresses(seat, outfit, pieces) {
+    seat.save.outfit = packOutfit(fitOutfit(outfit, pieces));
+    seat.looks = [...seat.save.outfit];
+    seat.dirty = true;
+  }
+
+  /**
+   * At home whatever hangs there; at every mirror whatever is free. Out in the street they can only put a hood up or down: nobody saves a coat by taking it off when
+   * somebody comes round the corner.
+   */
+  #changes(seat, outfit) {
+    const { save } = seat;
+    if (seat.room >= 0 && seat.room === seat.home) return this.#dresses(seat, outfit, save.wardrobe);
+    const now = readOutfit(save.outfit);
+    const on = now.map((o) => ({ id: PIECES[o.id].way, color: o.color }));
+    const mirror = seat.room >= 0 || MIRRORS.some((p) => this.#at(seat.body, p));
+    const next = readOutfit(outfit).map((o, i) => (mirror || PIECES[o.id].way === on[i].id ? o : now[i]));
+    this.#dresses(seat, next, on);
   }
 
   #eats(seat, place, n) {
@@ -1594,11 +1738,7 @@ export class Streets {
     seat.dirty = true;
     if (rest.what === 'wall') {
       const c = this.#crewOf(seat);
-      const { name, hat, skin } = seat.who;
-      if (c === null || !paint(this.town.walls, rest.part, { key: c.key, name: [c.name[0], c.name[1]], color: c.color, face: seat.face, who: name, hat, skin })) return;
-      this.kept++;
-      seat.save.stats.murals++;
-      this.#shout('wall', { part: rest.part, who: name, crew: c.name });
+      if (c !== null) this.#painted(seat, rest.part, c);
       return;
     }
     // Slept it off, all of it.
@@ -1716,6 +1856,14 @@ export class Streets {
     seat.dirty = true;
   }
 
+  #painted(seat, part, { key, name, color }) {
+    const { name: who, hat, skin } = seat.who;
+    if (!paint(this.town.walls, part, { key, name: [name[0], name[1]], color, face: seat.face, who, hat, skin })) return;
+    this.kept++;
+    seat.save.stats.murals++;
+    this.#shout('wall', { part, who, crew: [name[0], name[1]] });
+  }
+
   /** Ps for work. Those who live here send theirs home at once: robbing neighbours is no trade. */
   #pay(seat, ps, why) {
     this.#made(why, ps);
@@ -1729,7 +1877,7 @@ export class Streets {
   // ---------------------------------------------------------------- crews, from the inside
 
   #founds(seat, { name, color }) {
-    const why = whyNotFound(seat.save, name, color, COLORS.length, this.crews.map((c) => c.name));
+    const why = whyNotFound(seat.save, name, color, COLORS.length, [LOCALS.name, ...this.crews.map((c) => c.name)]);
     if (why !== '') return this.#tell(seat, why);
     found(seat.save, seat.face, seat.save.age * 60 + Math.floor(this.clock), name, color);
     seat.dirty = true;
@@ -1742,14 +1890,26 @@ export class Streets {
 
   #invites(seat, id) {
     const other = Number.isInteger(id) && id !== seat.id ? this.seat(id) : null;
-    if (other === null || other.bot !== null || other.body === null) return this.#tell(seat, 'none');
+    if (other === null || (other.bot !== null && other.kind !== 'resident') || other.body === null) return this.#tell(seat, 'none');
     if (seat.room !== other.room || far(seat.body, other.body.pelvis.x, other.body.pelvis.z) > TOWN.beside) return this.#tell(seat, 'far');
     const why = whyNotAsk(seat.save, other.save, other.face, this.#here());
     if (why !== '') return this.#tell(seat, why);
+    if (other.bot !== null) return this.#enlists(seat, other);
     if (other.asked !== null) return this.#tell(seat, 'wait');
     other.asked = { by: seat.id, left: TOWN.asked };
     other.dirty = true;
     this.#tell(seat, 'asked', { who: other.who.name });
+  }
+
+  // Somebody who lives here joins whoever has at least as good a name as theirs, for as long as both are about. They sit on the sofa like everybody else.
+  #enlists(seat, other) {
+    const { crew } = seat.save;
+    if (this.seats.filter((s) => s.team === seat.team).length >= roomFor(seat.save)) return this.#tell(seat, 'sofa');
+    if (seat.save.word < WORD.bots[other.level]) return this.#tell(seat, 'unheard');
+    other.save.crew = { key: crew.key, name: [crew.name[0], crew.name[1]], color: crew.color, own: false, with: [] };
+    this.#crewed();
+    this.#tell(seat, 'mates', { who: other.who.name });
+    other.back = { line: LINES.safe, left: TOWN.thinks };
   }
 
   /** id: of whoever asked them. Anything else is a no. */
@@ -1764,6 +1924,13 @@ export class Streets {
     if (!takeIn(boss.save, seat.save, seat.face, this.#here())) return this.#tell(seat, 'sofa');
     boss.dirty = true;
     this.#crewed();
+    // Those who live here get up for them.
+    const crowded = this.seats.filter((s) => s.team === boss.team).length > roomFor(boss.save);
+    const last = crowded ? this.seats.findLast((s) => s.bot !== null && s.team === boss.team) : null;
+    if (last) {
+      last.save.crew = null;
+      this.#crewed();
+    }
     this.#tell(seat, 'joined', { name: seat.save.crew.name });
     this.#tell(boss, 'mates', { who: seat.who.name });
   }
@@ -1781,31 +1948,40 @@ export class Streets {
 
   // ---------------------------------------------------------------- talk
 
-  #talks(seat, { a, text, i, to }) {
+  #talks(seat, { i }) {
     const { clock } = this;
-    if (a === 'say' ? typeof text !== 'string' || text === '' : !Number.isInteger(i) || i < 0 || i >= SAYINGS) return;
+    if (!Number.isInteger(i) || i < 0 || i >= SAYINGS || seat.body === null) return;
     seat.heard = seat.heard.filter((t) => clock - t < TOWN.span);
     if (seat.heard.length >= TOWN.lines) return this.#tell(seat, 'hush');
     seat.heard.push(clock);
-    const crew = to === 'crew';
-    if (crew && seat.team < 0) return this.#tell(seat, 'nocrew');
-    const msg = { m: 'talk', id: seat.id, crew };
-    if (a === 'say') msg.text = text;
-    else msg.line = i;
-    this.#carry(seat, msg);
-  }
-
-  #speak(seat, line) {
-    this.#carry(seat, { m: 'talk', id: seat.id, crew: false, line });
+    this.#speak(seat, i);
+    // Whoever lives here and stands in front of them says something back, and those of their crew do as they are told.
+    const { x, z } = seat.body.pelvis;
+    let next = null;
+    let near = TOWN.talks;
+    for (const o of this.seats) {
+      if (o.bot === null || o.kind === 'trouble' || o.body === null || !o.body.controlled || o.body.floor > 0 || seat.room >= 0) continue;
+      const d = far(o.body, x, z);
+      const mate = seat.team >= 0 && o.team === seat.team;
+      if (mate && d < TOWN.hears && (i === LINES.follow || i === LINES.help || i === LINES.leave)) {
+        o.boss = i === LINES.leave ? -1 : seat.id;
+        o.helps = i === LINES.help ? seat.id : -1;
+        o.way = null;
+      }
+      if (d > near) continue;
+      near = d;
+      next = o;
+    }
+    if (next !== null) next.back = { line: answerTo(i, seat.team >= 0 && next.team === seat.team, next.body.blood < 60), left: TOWN.thinks };
   }
 
   // So far a voice carries, and not through the ceiling of a bando. Nothing of it is kept.
-  #carry(seat, msg) {
+  #speak(seat, line) {
     const f = seat.body;
+    if (f === null) return;
+    const msg = { m: 'talk', id: seat.id, line };
     for (const o of this.seats) {
-      if (o.bot !== null) continue;
-      const near = f !== null && o.body !== null && o.room === seat.room && far(o.body, f.pelvis.x, f.pelvis.z) < TOWN.hears;
-      if (o === seat || (msg.crew ? o.team === seat.team : near)) this.post.push({ to: o.id, msg });
+      if (o.bot === null && o.body !== null && o.room === seat.room && far(o.body, f.pelvis.x, f.pelvis.z) < TOWN.hears) this.post.push({ to: o.id, msg });
     }
   }
 
@@ -1892,7 +2068,7 @@ export class Streets {
       sunk: SUNK.map((_, k) => isSunk(k, this.fetched[k], clock)),
       bags: this.bags.map((b) => ({ id: b.id, key: b.job.key, p: b.p })),
       fox: this.fox.id,
-      statue: s === null ? null : { name: s.who, color: s.color, hat: s.hat, skin: s.skin, w: s.w, kit: s.kit },
+      statue: s === null ? null : { name: s.who, color: s.color, hat: s.hat, skin: s.skin, w: s.w, kit: s.kit, outfit: s.outfit },
       names: town.records.map((r) => r.who),
       houses: BANDOS.map((_, i) => {
         const owner = this.seats.find((o) => o.home === i);
@@ -1908,7 +2084,7 @@ export class Streets {
     const f = seat.body;
     return {
       id: seat.id, crew: seat.team, clean: seat.save.clean, walk: this.#walkOf(seat), nick: nameOf(this.town.records, seat.who.name, seat.face),
-      part: f === null || seat.room >= 0 ? '' : partAt(f.pelvis.x, f.pelvis.z).key, home: seat.home >= 0 ? BANDOS[seat.home].n : 0, load: this.#loadOf(seat), outfit: [...seat.save.outfit],
+      part: f === null || seat.room >= 0 ? '' : partAt(f.pelvis.x, f.pelvis.z).key, home: seat.home >= 0 ? BANDOS[seat.home].n : 0, load: this.#loadOf(seat), outfit: seat.looks,
     };
   }
 }

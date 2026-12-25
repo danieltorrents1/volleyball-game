@@ -63,7 +63,7 @@ export function cutsAt(look, gore) {
  *   lids      name -> corners
  *   plains    places in the picture that a cut shows instead of flesh, see `cutsAt`
  *   fit       how wide they are where armour goes, and `hem`, the lower end of what hangs round both legs (tools/people/street/fit.mjs)
- *   morphs    [{ name, at: vertices, by: how far each of them goes }] }
+ *   morphs    [{ name, at: vertices, by: how far each of them goes }], moving: all of these vertices, in their order }
  */
 async function read(key, buffer, small) {
   const n = new DataView(buffer).getUint32(12, true);
@@ -132,5 +132,5 @@ async function read(key, buffer, small) {
     return { name: file.meshes[0].extras.targetNames[i], at: s ? bytes(s.indices.bufferView, Uint16Array, s.count) : new Uint16Array(0), by: s ? bytes(s.values.bufferView, Int16Array, s.count * 3) : null };
   });
   const [color, tint] = await Promise.all([picture(file.materials[0].pbrMetallicRoughness.baseColorTexture.index, true), picture(mask)]);
-  return { key, attributes, index: new THREE.BufferAttribute(index, 1), ranges, segments, stains: Uint16Array.from(stains), lids: caps, plains, shut: {}, fit, morphs, color, mask: tint };
+  return { key, attributes, index: new THREE.BufferAttribute(index, 1), ranges, segments, stains: Uint16Array.from(stains), lids: caps, plains, shut: {}, fit, morphs, moving: Uint16Array.from(new Set(morphs.flatMap((m) => [...m.at]))).sort(), color, mask: tint };
 }

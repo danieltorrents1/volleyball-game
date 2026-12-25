@@ -1,0 +1,478 @@
+--!strict
+-- The server of the place: whoever joins gets a body, bots fill the rest, and one match after another is played.
+-- All the rules are in ReplicatedStorage.Shared, made from shared/*.js; this script only does what shared/room.js does for the page:
+-- it knows who is there, takes in what they press, plays 60 steps a second and shows everybody the result 30 times a second.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage.Shared
+local Settings = require(ReplicatedStorage.Place.settings)
+local Wire = require(ReplicatedStorage.Place.wire)
+local Constants = require(Shared.constants)
+local Cast = require(Shared.cast)
+local Gear = require(Shared.gear)
+local MatchModule = require(Shared.match)
+local Protocol = require(Shared.protocol)
+local JS = require(Shared.runtime)
+
+local Line = ReplicatedStorage.Line
+local Input: UnreliableRemoteEvent = Line.Input
+local Picture: UnreliableRemoteEvent = Line.Picture
+local Say: RemoteEvent = Line.Say
+
+local PHASE = Constants.PHASE
+local STEP = Constants.DT * 1000
+local MOST_STEPS = 6 -- after a hiccup, catch up on no more than this: a slow server gets slower, but never stuck
+local QUIET = 500 -- ms without a word before a fighter stops doing what they were last told
+local EVERY = 2 -- steps between two pictures: 30 a second
+local NAME_LENGTH = 14
+-- What one player may send and gets sent. A client that says more is not heard; nothing it says costs more than looking at it once.
+local INPUTS = { burst = 40, second = 90 } -- the client sends 60 a second and one more for every new press
+local WORDS = { burst = 6, second = 1 }
+local BYTES = { burst = 5000, second = 25000 } -- the budget in CLAUDE.md
+
+type Bucket = { left: number, at: number }
+type Guest = {
+	id: number,
+	player: Player?, -- nil = a bot
+	bot: number?,
+	name: string,
+	color: number,
+	hat: number,
+	skin: number,
+	ready: boolean, -- has said hello, so somebody is listening
+	packet: any, -- the last input
+	heard: number,
+	pressed: number,
+	gesture: number,
+	queue: { any },
+	inputs: Bucket,
+	words: Bucket,
+	bytes: Bucket,
+	seat: boolean, -- false = came when all places were taken, and watches
+}
+
+local guests: { Guest } = {} -- people and bots, in the order in which they came
+local match: any = nil
+local tick = 0
+local serial = 0 -- counts rounds across all matches, so that old pictures can be told from new ones
+local played = 0
+local lastId = 0
+local owed = 0 -- ms of play still to be worked out
+local dirty = false
+
+local function now(): number
+	return os.clock() * 1000
+end
+
+--- Takes `cost` out of a bucket that fills up steadily, or says no.
+local function pay(b: Bucket, rate: { burst: number, second: number }, cost: number): boolean
+	local t = now()
+	b.left = math.min(rate.burst, b.left + (t - b.at) / 1000 * rate.second)
+	b.at = t
+	if b.left < cost then
+		return false
+	end
+	b.left -= cost
+	return true
+end
+
+-- ---------------------------------------------------------------- who is here
+
+local function guestOf(player: Player): Guest?
+	for _, g in guests do
+		if g.player == player then
+			return g
+		end
+	end
+	return nil
+end
+
+local function people(): number
+	local n = 0
+	for _, g in guests do
+		if g.player and g.ready then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function seated(): number
+	local n = 0
+	for _, g in guests do
+		if g.seat then
+			n += 1
+		end
+	end
+	return n
+end
+
+--- The colour asked for, or the next one that nobody else has.
+local function freeColor(want: number): number
+	local n = JS.len(Constants.COLORS)
+	for i = 0, n - 1 do
+		local c = (want + i) % n
+		local taken = false
+		for _, g in guests do
+			taken = taken or g.color == c
+		end
+		if not taken then
+			return c
+		end
+	end
+	return want % n
+end
+
+--- Fourteen letters at the most, whole ones, and nobody is called like somebody else.
+local function freeName(wanted: string): string
+	local stop = utf8.len(wanted) and utf8.offset(wanted, NAME_LENGTH + 1)
+	local plain = if stop then string.sub(wanted, 1, stop - 1) else wanted
+	if plain == "" then
+		plain = "Londoner"
+	end
+	local best = plain
+	local n = 1
+	while true do
+		local taken = false
+		for _, g in guests do
+			taken = taken or string.lower(g.name) == string.lower(best)
+		end
+		if not taken then
+			return best
+		end
+		n += 1
+		best = `{plain} {n}`
+	end
+end
+
+local function enrol(player: Player?, bot: number?): Guest
+	repeat
+		lastId = lastId % 250 + 1
+		local used = false
+		for _, g in guests do
+			used = used or g.id == lastId
+		end
+	until not used
+	local t = now()
+	local g: Guest = {
+		id = lastId,
+		player = player,
+		bot = bot,
+		name = "",
+		color = freeColor(if player then player.UserId else lastId),
+		hat = 0,
+		skin = 0,
+		ready = bot ~= nil,
+		packet = nil,
+		heard = 0,
+		pressed = 0,
+		gesture = 0,
+		queue = {},
+		inputs = { left = INPUTS.burst, at = t },
+		words = { left = WORDS.burst, at = t },
+		bytes = { left = BYTES.burst, at = t },
+		seat = seated() < Constants.MAX_PLAYERS,
+	}
+	if player then
+		-- Whoever comes back looks the same as last time.
+		local hats, skins = JS.len(Constants.HATS), JS.len(Constants.SKINS)
+		g.name = freeName(player.DisplayName)
+		g.hat = player.UserId % hats
+		g.skin = (player.UserId // hats) % skins
+	else
+		local n = JS.len(Cast.CAST)
+		for i = 0, n - 1 do
+			local who = Cast.CAST[(played * 3 + lastId * 5 + i) % n]
+			local taken = false
+			for _, o in guests do
+				taken = taken or o.name == who.name
+			end
+			if not taken then
+				g.name, g.hat, g.skin = who.name, who.hat, who.skin
+				break
+			end
+		end
+		if g.name == "" then
+			g.name = freeName("Londoner")
+		end
+	end
+	table.insert(guests, g)
+	if match and g.seat then
+		match:join({ id = g.id, team = -1, bot = bot, kit = Gear.NO_KIT })
+	end
+	dirty = true
+	return g
+end
+
+local function remove(g: Guest)
+	local at = table.find(guests, g)
+	if not at then
+		return
+	end
+	table.remove(guests, at)
+	if match and g.seat then
+		match:leave(g.id)
+	end
+	dirty = true
+end
+
+--- As many bots as asked for, but never so many that a person finds no place.
+local function fill()
+	local persons, bots = 0, 0
+	for _, g in guests do
+		if g.bot then
+			bots += 1
+		elseif g.seat then
+			persons += 1
+		end
+	end
+	-- Somebody alone gets one to fight at least.
+	local want = math.min(math.max(Settings.bots, if persons < 2 then 1 else 0), Constants.MAX_PLAYERS - persons)
+	for _ = bots + 1, want do
+		enrol(nil, Settings.level)
+	end
+	for i = #guests, 1, -1 do
+		if bots > want and guests[i].bot then
+			remove(guests[i])
+			bots -= 1
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- what everybody is told
+
+local function tell()
+	dirty = false
+	local list = {}
+	for _, g in guests do
+		if g.seat then
+			local seat = if match then match:seat(g.id) else nil
+			table.insert(list, {
+				id = g.id,
+				name = g.name,
+				color = g.color,
+				hat = g.hat,
+				skin = g.skin,
+				team = -1,
+				bot = g.bot,
+				score = if seat then seat.score else 0,
+				kills = if seat then seat.stats.kills else 0,
+				alive = seat ~= nil and seat.body ~= nil and seat.body.alive == true,
+			})
+		end
+	end
+	local fedsStart = if match and match.sim.fedsStart < 1e6 then match.sim.fedsStart else nil
+	local room = {
+		m = "room",
+		phase = if match then match.phase else PHASE.LOBBY,
+		players = list,
+		serial = serial % 256,
+		round = if match then match.round else 0,
+		map = if match then match.map else Settings.map,
+		arms = if match then match.sim.arms else Settings.arms,
+		target = Settings.target,
+		fedsStart = fedsStart,
+		winner = if match and match.winner then { id = match.winner.id, team = match.winner.team, kind = match.winner.kind } else nil,
+	}
+	for _, g in guests do
+		if g.player and g.ready then
+			Say:FireClient(g.player, room)
+		end
+	end
+end
+
+local function show()
+	local packets = Wire.pack(match.sim, { tick = tick, round = serial % 256, phase = match.phase, clock = match.clock, birds = match:get_birds() })
+	local size = 0
+	for _, p in packets do
+		size += buffer.len(p) + 2
+	end
+	local t = now()
+	for _, g in guests do
+		-- A picture that would cost too much is left out: the next one says it all again.
+		if g.player and g.ready and pay(g.bytes, BYTES, size) then
+			local seat = match:seat(g.id)
+			local body = if seat then seat.body else nil
+			local own = {
+				gesture = g.gesture,
+				time = if g.packet then g.packet.time else 0,
+				held = t - g.heard,
+				body = if body then body.id else -1,
+			}
+			for i, p in packets do
+				Picture:FireClient(g.player, Wire.address(p, own, i - 1, #packets))
+			end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- the fight
+
+local function start()
+	fill()
+	local seats: { [number]: any } = {}
+	local n = 0
+	for _, g in guests do
+		if g.seat then
+			seats[n] = { id = g.id, team = -1, bot = g.bot, kit = Gear.NO_KIT }
+			n += 1
+		end
+	end
+	match = MatchModule.Match.new({ mode = Settings.mode, target = Settings.target, map = Settings.map, arms = Settings.arms, kit = Settings.kit, seats = seats, first = played })
+	played += 1
+	serial += 1
+	owed = 0
+	dirty = true
+end
+
+local function steer(g: Guest, input: any)
+	local i = g.packet
+	if i == nil or now() - g.heard > QUIET then
+		input.mx, input.mz, input.buttons, input.guard = 0, 0, 0, nil
+	else
+		local l = math.max(1, math.sqrt(i.mx * i.mx + i.mz * i.mz))
+		input.mx, input.mz = i.mx / l, i.mz / l
+		input.buttons = bit32.bor(i.buttons, g.pressed)
+		input.target, input.yaw, input.ax, input.ay, input.guard = i.target, i.yaw, i.ax, i.ay, i.guard
+	end
+	g.pressed = 0
+	for _, gesture in g.queue do
+		JS.push(input.gestures, gesture)
+	end
+	table.clear(g.queue)
+end
+
+local function step()
+	for _, g in guests do
+		if g.player and g.seat then
+			steer(g, match:seat(g.id).input)
+		end
+	end
+	local sim, version = match.sim, match.version
+	match:step()
+	tick += 1
+	if match.sim ~= sim then
+		serial += 1
+	end
+	if match.version ~= version then
+		dirty = true
+	end
+	if dirty then
+		tell() -- before anything that refers to it
+	end
+	if match.events[0] ~= nil then
+		local news = { m = "ev", n = tick, e = Wire.out(match.events) }
+		for _, g in guests do
+			if g.player and g.ready then
+				Say:FireClient(g.player, news)
+			end
+		end
+	end
+	if tick % EVERY == 0 then
+		show()
+	end
+end
+
+RunService.Heartbeat:Connect(function(dt: number)
+	if match == nil or people() == 0 then
+		owed = 0 -- the fight waits until somebody is watching
+	else
+		owed = math.min(owed + dt * 1000, MOST_STEPS * STEP)
+		-- Rounding to the nearest step rather than down hides small wobbles of the clock.
+		while owed > STEP / 2 do
+			owed -= STEP
+			step()
+		end
+	end
+	if dirty then
+		tell()
+	end
+end)
+
+-- ---------------------------------------------------------------- what players send. Nothing of it is believed.
+
+Input.OnServerEvent:Connect(function(player: Player, bytes: any)
+	local g = guestOf(player)
+	if g == nil or match == nil or not g.seat or not pay(g.inputs, INPUTS, 1) or typeof(bytes) ~= "buffer" then
+		return
+	end
+	local size = buffer.len(bytes)
+	if size < 18 or size > 66 then
+		return
+	end
+	local ok, i = pcall(Protocol.readInput, bytes)
+	if not ok or i == nil then
+		return
+	end
+	-- One that was overtaken on the way has nothing to add: the newer one repeats all that matters.
+	if g.packet and bit32.band(i.time - g.packet.time, 0xffff) > 0x8000 then
+		return
+	end
+	g.packet = i
+	g.heard = now()
+	g.pressed = bit32.bor(g.pressed, i.buttons) -- a tap can be shorter than a step
+	for _, gesture in JS.each(i.gestures) do
+		if Protocol.newer(gesture.n, g.gesture) then
+			g.gesture = gesture.n
+			if #g.queue < 6 then
+				table.insert(g.queue, gesture)
+			end
+		end
+	end
+end)
+
+Say.OnServerEvent:Connect(function(player: Player, word: any)
+	local g = guestOf(player)
+	if g == nil or not pay(g.words, WORDS, 1) then
+		return
+	end
+	if word == "hello" then
+		g.ready = true
+		Say:FireClient(player, { m = "welcome", id = g.id, watching = not g.seat })
+		dirty = true
+		if match == nil then
+			start()
+		end
+	elseif word == "again" and match and match.phase == PHASE.MATCH_OVER and g.ready then
+		start()
+	end
+end)
+
+local function arrive(player: Player)
+	if guestOf(player) then
+		return
+	end
+	-- A bot goes home when somebody real needs the place.
+	if seated() >= Constants.MAX_PLAYERS then
+		for i = #guests, 1, -1 do
+			if guests[i].bot then
+				remove(guests[i])
+				break
+			end
+		end
+	end
+	enrol(player, nil)
+end
+
+Players.PlayerAdded:Connect(arrive)
+Players.PlayerRemoving:Connect(function(player: Player)
+	local g = guestOf(player)
+	if g then
+		remove(g)
+	end
+	if people() == 0 then
+		-- The last one has gone home: lights out.
+		match = nil
+		for i = #guests, 1, -1 do
+			if guests[i].bot then
+				table.remove(guests, i)
+			end
+		end
+	end
+end)
+-- Whoever was quicker than this script.
+for _, player in Players:GetPlayers() do
+	arrive(player)
+end
