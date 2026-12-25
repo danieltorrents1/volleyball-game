@@ -1,41 +1,26 @@
 # London Simulator
 
-A 3D ragdoll fighting game for phones on the same Wi-Fi or hotspot. Tracksuits, puffer jackets, estates, and whatever was
-lying about: kitchen knives, a samurai sword, a fire axe, Nan's brolly. Two to eight players, bots included.
-Limbs come off. Nothing is left to luck.
+A 3D ragdoll fighting game on today's London streets. Tracksuits, puffer jackets, estates, and whatever was lying about: kitchen knives, a
+samurai sword, a fire axe, Nan's brolly. You hit what you aim at, limbs come off, and nothing is left to luck.
 
-![Fight on the estate](docs/fight.jpg)
+![Some of the people you will meet](docs/cast.jpg)
 
-## Play together
+Made for a PC with mouse and keyboard; phones and gamepads can join in. Two to eight players in the same Wi-Fi or hotspot, bots included, or alone.
 
-Everybody needs only a browser. One device runs the game, all others join it. **All of them have to be in the same Wi-Fi or
-hotspot.**
+- **One Life**: go out with what you own. Lose, and the winner decides whether you keep your things or your life ends there. Then you start again.
+- **Quick fights**: last one standing, sides, rush hour and more, in six places in London.
+- **Learn to fight**: Big Kev shows you how to block, parry, dodge, box and take somebody's knife off them, in ten minutes.
+- **The streets** (being built): an open district to walk about in, with shops, work, crews, and a boarded-up house of your own.
 
-### With a computer (best)
+## Play
 
-1. Install [Node.js](https://nodejs.org) if the computer does not have it. It is free.
+1. Install [Node.js](https://nodejs.org) if the computer does not have it. It is free, and the only thing the game needs.
 2. Download this game (green button "Code", then "Download ZIP") and unpack it.
 3. Double-click **Play on Windows** or **Play on Mac**. On Linux, run `./play.sh`.
-4. A QR code appears. Scan it with the phones, or type in the address below it.
 
-Nothing else has to be installed, and it works without internet.
+A window with the game opens. It works without internet.
 
-### With an Android phone instead of a computer
-
-1. Install [Termux](https://f-droid.org/packages/com.termux/) from F-Droid.
-2. Type these lines, one after the other:
-   ```
-   pkg install nodejs-lts git
-   git clone https://github.com/danieltorrents1/volleyball-game
-   cd volleyball-game && ./play.sh
-   ```
-3. This phone plays along at `http://localhost:3000`. The others scan the QR code.
-
-### With nothing but phones
-
-This needs the game on a web page with `https` (see [Put it on the web](#put-it-on-the-web)). One phone taps **Host a game** and gets a
-code of four letters, the others tap **Join with a code**. The internet is only needed for the moment of joining: after that
-the fight goes straight from phone to phone. The host's screen has to stay on.
+**Others join** from any device in the same Wi-Fi or hotspot: they scan the QR code in the game with a phone, or type the address below it into a browser.
 
 ### If somebody cannot get in
 
@@ -46,50 +31,55 @@ the fight goes straight from phone to phone. The host's screen has to stay on.
 
 ## Controls
 
-| | Phone | Mouse and keys | Gamepad |
+| | Mouse and keys | Phone | Gamepad |
 |---|---|---|---|
-| Walk | left thumb | W A S D | left stick |
-| Cut, along the line you draw | swipe | drag | flick right stick |
-| Stab, or shoot | tap | click | right trigger |
-| Heavy blow | hold, then swipe or let go | hold | hold right trigger |
-| Block; just before the blow lands: parry | Block | right button or Shift | left trigger |
-| Dodge, duck, hop, dropkick | Dodge | Space | A |
-| Grab, headbutt, bandage, throw | Grab | E | X |
-| Hype, when it is full | the bolt | C | B |
+| Walk | W A S D | left thumb | left stick |
+| Stab, or shoot | click | tap | right trigger |
+| Cut, along the line you draw | drag | swipe | flick right stick |
+| Wind up for a heavy blow | hold | hold, then swipe or let go | hold right trigger |
+| Block; just before the blow lands: parry | right button or Shift | Block | left trigger |
+| Step aside, duck, leap | Space with a direction, Space, hold Space | Dodge | A |
+| Pick up, headbutt, bandage, throw | E | Grab | X |
+| Hype, when it is full | C | the bolt | B |
 
-**You hit what you aim at.** The part under your finger lights up and says its name. A blade cuts tendons, a point goes deep, a
-bat breaks bones, and each wound does what it would do: a cut hamstring limps, a broken hand drops things, an open artery has to
-be tied off before it runs out. "How to fight" in the menu explains all of it, and "Learn to fight" lets you try it on somebody who
-has agreed to be hit.
+Every key can be changed under Options.
 
-**How to win against somebody better:** wait. A parry in the last tenth of a second beats any attack, a cut towards the side it comes
-from beats it too, and a dodge at the last moment makes your answer faster. All of it is timing, none of it is chance.
+**You hit what you aim at.** The part you point at lights up and says its name. A blade cuts tendons, a point goes deep, a bat breaks bones, and each
+wound does what it would do: a cut hamstring limps, a broken hand drops things, an open artery has to be tied off before it runs out. Lose the arm and
+the weapon falls with it; to pick it up you have to bend down, with your back open.
 
-## Put it on the web
+**How to win against somebody better:** wait. A parry in the last tenth of a second beats any attack, a cut towards the side it comes from beats it too,
+and a step aside at the last moment makes your answer faster. All of it is timing, none of it is chance.
 
-The game is a folder of plain files without a build step. Any static host with `https` will do, for example GitHub Pages: Settings,
-Pages, "Deploy from a branch", choose the branch and the folder `/ (root)`. Then phones can host for each other with a code.
+## Without a computer
+
+- **An Android phone as the host:** install [Termux](https://f-droid.org/packages/com.termux/) from F-Droid, then type
+  `pkg install nodejs-lts git`, `git clone https://github.com/danieltorrents1/volleyball-game`, `cd volleyball-game && ./play.sh`.
+  This phone plays at `http://localhost:3000`, the others scan the QR code.
+- **Nothing but phones:** this needs the game on a web page with `https`. It is a folder of plain files without a build step, so any static host will do, for example
+  GitHub Pages (Settings, Pages, "Deploy from a branch", folder `/ (root)`). One phone taps **Host a game** and gets a code of four letters, the others tap **Join with
+  a code**. After that the fight goes straight from phone to phone. The host's screen has to stay on.
 
 ## For developers
 
+Start with [CLAUDE.md](CLAUDE.md) and [docs/STATUS.md](docs/STATUS.md): what the game wants to be, where everything is, what is done and what is next. In short:
+
 | | |
 |---|---|
-| `shared/` | The game itself: physics, fighters, injuries, armour, weapons, arenas, bots, rules, packets. No browser, no Node, no randomness from outside. |
-| `client/` | What a browser adds: controls, camera, 3D, sound, menus, smoothing between two pictures of the server. |
-| `server/` | A small web server with WebSockets. No dependencies. |
-| `test/` | `npm test` |
-| `tools/` | `tourney.mjs` lets bots fight thousands of rounds to check the balance; the pages in it show weapons, fighters, sounds and menus. |
-| `tools/roblox/` | Translates `shared/` into Luau and proves that both fight the same fight. The plan is in [docs/ROBLOX.md](docs/ROBLOX.md). |
+| `shared/` | The game itself: physics, fighters, injuries, armour, weapons, places, bots, rules, packets. No browser, no Node, no randomness |
+| `client/` | What a browser adds: controls, camera, 3D, sound, screens |
+| `server/` | A small web server with WebSockets. No dependencies |
+| `test/`, `tools/` | Tests, benches to look at things, bots' tournaments that check the balance |
+| `tools/roblox/` | Turns `shared/` into Luau and proves that both play the same game: [docs/ROBLOX.md](docs/ROBLOX.md) |
 
-The server decides everything, 60 times a second. Phones send what their thumbs want and draw what they are told, a few hundredths of
-a second in the past. One room, `shared/room.js`, runs in Node, in the browser of a phone that hosts, or in your own browser when
-you practise against bots.
+The server decides everything, 60 times a second. Players send what their hands want and draw what they are told, a few hundredths of a second in the past. One room,
+`shared/room.js`, runs in Node, in the browser of a phone that hosts, or in your own browser when you play alone.
 
 ## Small print
 
-This is a cartoon. All people, places, postcodes and brands in it are made up, and E21 does not exist. Real knives are for onions. If
-carrying one ever seems like a good idea, talk to somebody first. In the UK, [Fearless](https://crimestoppers-uk.org/fearless) is
-anonymous, and [Childline](https://www.childline.org.uk) is free on 0800 1111.
+All people, places, postcodes, crews and brands in this game are made up. Real knives are for onions. If carrying one ever seems like a good idea, talk to somebody
+first. In the UK, [Fearless](https://crimestoppers-uk.org/fearless) is anonymous, and [Childline](https://www.childline.org.uk) is free on 0800 1111.
 
-Uses [three.js](https://threejs.org) (MIT licence) and the fonts Archivo Narrow and Cabin (SIL Open Font Licence). The licences are next to
-the files.
+Uses [three.js](https://threejs.org) (MIT licence) and the fonts Archivo Narrow and Cabin (SIL Open Font Licence); the licences are next to the files. Anatomy:
+BodyParts3D, © The Database Center for Life Science (CC BY 4.0), modified by [open-anatomy-3d](https://github.com/MervinR07/open-anatomy-3d) (CC BY 4.0) and by this game; female organs:
+Human Reference Atlas 3D Reference Organs, HuBMAP (CC BY 4.0).
