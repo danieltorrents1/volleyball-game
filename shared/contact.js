@@ -652,7 +652,7 @@ function broken(p, limb4) {
   const i = limb4 * 2 + lower;
   const leg = limb4 >= 2;
   p.crack[i] = 0;
-  p.rest[i] = (leg ? 13 : s.heavy ? 27 : 20) * DEG;
+  p.rest[i] = (leg ? 14 : s.heavy ? 36 : 30) * DEG;
   const { driven } = p;
   // The side that it was driven to, square to the bone, in the part's space.
   let x = s.d[0];
@@ -1144,6 +1144,45 @@ function legTo(f, n, to, k) {
   limb(f.rot, thigh, shin, S0, GOAL, THIGH, SHIN, C, 1);
 }
 
+const KICKED = [HEAD, CHEST, PELVIS, THIGH_R, SHIN_R, THIGH_L, SHIN_L];
+const KNEES = [0, 0, 0];
+const BOOT = [0, 0, 0];
+/** Boots that come flying stay in front of whoever they fly at: the blow only counts once they are well inside. */
+function boots(f, fighters) {
+  for (const g of fighters) {
+    if (g === f) continue;
+    const x = f.pos[PELVIS * 3] - g.pos[PELVIS * 3];
+    const z = f.pos[PELVIS * 3 + 2] - g.pos[PELVIS * 3 + 2];
+    const l = Math.hypot(x, z);
+    if (l > 1.8 || l < 0.05) continue;
+    for (let n = 0; n < 2; n++) {
+      const shin = LEGS[n][1];
+      if (f.off & (1 << shin)) continue;
+      onPart(f.pos, f.rot, shin, PARTS[shin].toJoint, KNEES);
+      onPart(f.pos, f.rot, shin, SOLE, BOOT);
+      let met = false;
+      for (const i of KICKED) {
+        if (g.off & (1 << i)) continue;
+        const skin = SKIN[i];
+        onPart(g.pos, g.rot, i, set(C, 0, skin[0], 0), P0);
+        onPart(g.pos, g.rot, i, set(C, 0, skin[1], 0), P1);
+        nearest(KNEES, BOOT, P0, P1);
+        const r = (skin[2] + skin[3]) / 2 + 0.045;
+        if (NEAR.d >= r) continue;
+        // To their side of it, as far to the left or right as it was.
+        set(X, x / l, 0, z / l);
+        sub(A, B, D);
+        mad(D, X, -dot(D, X), D);
+        mad(B, D, 1, BOOT);
+        mad(BOOT, X, Math.sqrt(Math.max(0, r * r - dot(D, D))), BOOT);
+        met = true;
+      }
+      if (met) legTo(f, n, BOOT, 1);
+    }
+    fk(f.pos, f.rot, f.off);
+  }
+}
+
 /** Weapon at `at`: both arms that hold it go there, as far as they reach. */
 function carry(p, f, at) {
   const main = f.hand < 0 ? 1 : 0;
@@ -1582,7 +1621,7 @@ function bones(p, f, dt) {
     const c = crack[i];
     const bound = f.mended & (WOUND.BONE_ARM_R << (i >> 1)) ? 0.25 : 1;
     // Round what hits it, back, and it swings out.
-    const over = i < 4 ? 17 * DEG : 12 * DEG;
+    const over = i < 4 ? 19 * DEG : 12 * DEG;
     const at = smooth(c / 0.032) * (rest[i] + over * Math.exp(-Math.max(0, c - 0.05) * 13) * Math.cos(Math.max(0, c - 0.05) * 27));
     feel.bend[i] += (at * bound - feel.bend[i]) * (c < 0.5 ? 1 : 1 - Math.exp(-5 * dt));
     // First it goes the way it was struck. Then what is below the break hangs from it: the break is its highest place. A leg that is stood on stays as it is.
@@ -1659,6 +1698,7 @@ export function contact(state, fighters, news, dt) {
   for (const f of fighters) {
     const p = personOf(state, f.id);
     if (p.mode !== 0) strike(p, f, fighters, dt);
+    else if (f.kick) boots(f, fighters);
     giveWay(p, f, dt);
     aside(p, f, fighters, dt);
     nurse(p, f, fighters, dt, p.busy || p.mode !== 0);
