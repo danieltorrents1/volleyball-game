@@ -31,7 +31,15 @@ After that: `play` (somebody plays all of it hard and mends it).
 - Balance again after every change of a weapon: `node tools/balance.mjs` (45 to 55% on average for each; the park railing is weakest now with 43).
 - Sounds for newer events (punches, slip, beg, spare, stoop). First aid by touch, gamepad and WebRTC guests in One Life have not been tried.
 - Speed with eight fighters on an ordinary PC against the budgets in CLAUDE.md. Never tried: real phones, real hotspots, a real graphics card, sound by ear, Roblox Studio.
-- Theme and red lines: `docs/THEME.md`. Open reports: `docs/notes/life.md`, `docs/notes/desk.md`.
+- Theme and red lines: `docs/THEME.md`.
+
+## Small faults that are known
+- One Life: when the only person is out, the bots fight on in `shared/room.js` (the page sends them home with `unbot`); the certificate says only "Finished, by X" if the last event comes late on a very slow machine; two tabs share one life;
+  `offerOf(life, 1)` can repeat something that is on offer now; somebody who joined by code and reloads has to type the code again.
+- A new picture quality needs a restart of the page (button "Use it now"). Some help pages scroll at 1366 x 768. The wardrobe scrolls on small phones.
+- `VALUE` in `shared/bots.js` still ranks axe and sword highest, though all weapons are level. Bots choose their armour in `Bot.kitFor` without much thought.
+- `tools/roblox/translate.mjs` does not refuse a loop whose step is no whole number (Luau counts those differently).
+- Never tried: changing the enemy with wheel and Q/Tab against a person, the prompt for first aid, a real gamepad.
 
 ## Onto your own PC
 1. Install Node 22 and Git. 2. `git clone -b claude/amazing-planck-f77q3c https://github.com/danieltorrents1/volleyball-game`
