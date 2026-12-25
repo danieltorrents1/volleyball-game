@@ -1,6 +1,6 @@
 // The tailor's doll: what armour, bandages and the hats of the birds are cut on. Measures are metres, with the arms and legs
 // hanging straight down (see PARTS): feet at y = 0, facing +z, the right side of the body at -x. The people themselves are
-// files (client/assets/people): how much wider or narrower than the doll each of them is says `fit` in their file.
+// files (client/assets/wear): how much wider or narrower than the doll each of them is says `fit` in their file.
 import { ANKLE, HAND, PARTS } from '../../shared/constants.js';
 import { Form } from './tailor.js';
 

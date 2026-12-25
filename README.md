@@ -43,6 +43,10 @@ the weapon falls with it; to pick it up you have to bend down, with your back op
 **How to win against somebody better:** wait. A parry in the last tenth of a second beats any attack, a cut towards the side it comes from beats it too,
 and a step aside at the last moment makes your answer faster. All of it is timing, none of it is chance.
 
+## Try it in Roblox Studio
+
+`node tools/roblox/place.mjs London.rbxlx` writes a place file. Double-click it, press Play, and the same fight runs in Roblox. What to look at first: [docs/ROBLOX.md](docs/ROBLOX.md), "The first evening".
+
 ## For developers
 
 Start with [CLAUDE.md](CLAUDE.md) and [docs/STATUS.md](docs/STATUS.md): what the game wants to be, where everything is, what is done and what is next. In short:
