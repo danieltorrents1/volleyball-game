@@ -5,8 +5,8 @@ import { WOUND } from './injury.js';
 import { mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, set, setQ, sub } from './math3.js';
 import { fk, onPart, partQ } from './rig.js';
 import {
-  A, C, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, P0, P1, POS, Q, R, S0, S1, X, Z, airTo, between, entryOf, far1, nearest, newPlace, onPlace, place,
-  seenBy, standAs,
+  A, airTo, apart, between, C, entryOf, far1, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, nearest, newPlace, onPlace, P0, P1, place, POS, Q, R, S0, S1,
+  seenBy, standAs, X, Z,
 } from './touch.js';
 import { WEAPON_LIST } from './weapons.js';
 
@@ -66,10 +66,14 @@ export const newPerson = (id) => ({
   n: [0, 0, 0], touch: newPlace(), spring: newPlace(), rel: newPlace(), at: newPlace(), home: 0, last: 0, wound: 0,
   /** What a cut has gone through: which parts, how deep, and out to which side. */
   slits: Array.from({ length: SLITS }, () => ({ part: -1, thin: false, deep: 0, n: [0, 0, 0] })),
-  lunge: 0, backed: 0, turned: [0, 0, 0], // how far the head goes on to where it meets the other one, and how far a weapon is turned aside
+  lunge: 0, backed: 0, room: 0, turned: [0, 0, 0], // how far the head goes on to where it meets the other one, and how far a weapon is turned aside
   // The place that a free hand goes to.
   sore: { part: -1, p: [0, 0, 0], worst: 0, t: 0, lasts: 0, bit: 0, k: 0, arm: -1, off: [0, 0, 0], was: [0, 0, 0] },
-  busy: false, bones: 0, gone: true, driven: new Float64Array(24), stoop: [0, 0], struck: { part: -1, d: [0, 0, 0], heavy: 0 }, crack: new Float64Array(8), rest: new Float64Array(8),
+  busy: false, bones: 0, gone: true, driven: new Float64Array(24), stoop: [0, 0, 0], struck: { part: -1, d: [0, 0, 0], heavy: 0 }, crack: new Float64Array(8), rest: new Float64Array(8),
+  // How much of them stands (0 lying, 1 on their feet), how far each elbow has gone down and out, and whether it has been put up in this picture.
+  tall: 1, dt: 0, fold: [0, 0], armed: [false, false], touched: [false, false],
+  // What was drawn a picture ago, and how far weapon and hips really went since: see `steady` in contact.js.
+  drawn: newPose(), reach: [[0, 0, 0], [0, 0, 0]], holds: -1, pace: 0, spin: 0, stride: 0,
   feel: newFeel(),
 });
 
@@ -110,8 +114,19 @@ export function remember(p, f, dt, fresh) {
     copy(p.now, last);
     p.full = Math.min(PAST, p.full + 1);
   }
-  const { now } = p;
+  const { now, armed } = p;
   p.time += dt;
+  p.dt = dt;
+  for (let k = 0; k < 2; k++) {
+    p.touched[k] = armed[k];
+    armed[k] = false;
+  }
+  p.pace = far1(now.wp, f.wp);
+  p.spin = apart(now.wq, f.wq);
+  p.stride = Math.hypot(f.pos[PELVIS * 3] - now.root[0], f.pos[PELVIS * 3 + 1] - now.root[1], f.pos[PELVIS * 3 + 2] - now.root[2]);
+  if (fresh) p.holds = -1;
+  const upright = f.alive && !f.down ? 1 : 0;
+  p.tall = fresh ? upright : clamp(upright, p.tall - dt / 0.12, p.tall + dt / 0.12);
   now.t = p.time;
   for (let i = 0; i < PART_COUNT * 4; i++) now.rot[i] = f.rot[i];
   set(now.root, f.pos[PELVIS * 3], f.pos[PELVIS * 3 + 1], f.pos[PELVIS * 3 + 2]);
@@ -166,6 +181,7 @@ function land(p, f, foe, v, e) {
   if (kind === 'saw') {
     if (p.mode !== SAW) for (const s of p.slits) s.part = -1;
     p.mode = SAW;
+    p.arm = -1;
     p.t = 0;
     p.foe = v.id;
     p.part = part;
@@ -448,7 +464,8 @@ export function broken(p, limb4) {
   const i = limb4 * 2 + lower;
   const leg = limb4 >= 2;
   p.crack[i] = 0;
-  p.rest[i] = (leg ? 14 : s.heavy ? 36 : 30) * DEG;
+  // More than in life: limbs are short and sleeves wide, and it has to be seen from the other side of the street.
+  p.rest[i] = (leg ? 20 : s.heavy ? 48 : 40) * DEG;
   const { driven } = p;
   // The side that it was driven to, square to the bone, in the part's space.
   let x = s.d[0];

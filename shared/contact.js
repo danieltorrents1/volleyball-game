@@ -19,7 +19,7 @@ import { BONES, BUTT, CUT, KICK, ONE, SAW, SOLE, STAB, STOP, broken, copy, earli
 import { cross, dot, len, mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, set, setQ, sub } from './math3.js';
 import { FOREARM, SHIN, THIGH, UPPER_ARM, fk, onPart, partQ } from './rig.js';
 import {
-  A, ARMS, B, C, D, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, P0, P1, POS, Q, R, S0, S1, SKIN, UP, X, Y, Z, about, airTo, between, entryOf, far1, limb,
+  A, ARMS, B, C, D, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, P0, P1, POS, Q, R, S0, S1, SKIN, UP, X, Y, Z, about, airTo, apart, between, entryOf, far1, limb,
   nearest, newPlace, onPlace, place, putQ, swell, turnPart, wide,
 } from './touch.js';
 import { WEAPON_LIST } from './weapons.js';
@@ -63,8 +63,18 @@ function wave(p, f) {
   feel.shut = 0;
   feel.shrug = 0;
   let drop = 0;
+  let sawn = 0;
   for (const b of p.blows) {
     if (b.t > 1.6) continue;
+    if (b.kind === 'saw') {
+      // It bites again and again: as long as it does they are pulled about and strain away from it.
+      const bites = swell(b.t, 0.07, 0.13, 0.35);
+      if (bites > sawn) {
+        sawn = bites;
+        const flat = Math.hypot(b.d[0], b.d[2]) || 1;
+        set(GOAL, b.d[0] / flat, 0, b.d[2] / flat);
+      }
+    }
     const { t, d, force, part, kind } = b;
     const flat = Math.hypot(d[0], d[2]) || 1;
     set(A, d[0] / flat, 0, d[2] / flat);
@@ -147,6 +157,21 @@ function wave(p, f) {
     WHIP[0] += 10 * DEG * swell(t - 0.09, 0.12, 0.25, 0.5) * Math.min(1, force);
     WHIP[1] += -right * 16 * DEG * swell(t - 0.22, 0.16, 0.3, 0.4) * Math.min(1, force); // looks at it
   }
+  if (sawn > 0) {
+    const shake = Math.sin(p.time * 190) * 0.004;
+    mad(LEAN, GOAL, 0.065 * sawn, LEAN);
+    LEAN[0] += GOAL[2] * shake * sawn;
+    LEAN[1] += Math.cos(p.time * 171) * 0.003 * sawn;
+    LEAN[2] -= GOAL[0] * shake * sawn;
+    tip(FOLD, GOAL, 9 * DEG * sawn);
+    partQ(p.base.rot, CHEST, R);
+    qRotInv(R, GOAL, C);
+    WHIP[0] -= 8 * DEG * sawn;
+    WHIP[1] += clamp(C[0] * 30 + 14, -34, 34) * DEG * sawn; // looks away
+    feel.shut = Math.max(feel.shut, 0.75 * sawn);
+    feel.shrug = Math.max(feel.shrug, 0.8 * sawn);
+    drop += 0.03 * sawn;
+  }
   LEAN[1] -= Math.min(drop, 0.105);
 }
 
@@ -154,12 +179,26 @@ function wave(p, f) {
 function carriage(p, f, dt, busy) {
   const bad = f.wounds & ~f.mended;
   const calm = f.alive && !f.down && !f.stun && !busy;
-  const to0 = calm ? (bad & WOUND.GUT ? 11 : bad & (WOUND.RIBS | WOUND.LUNG) ? 6 : f.blood < 30 ? 5 : 0) * DEG : 0;
+  const to0 = calm ? (bad & WOUND.GUT ? 15 : bad & WOUND.LUNG ? 11 : bad & WOUND.RIBS ? 8 : f.blood < 30 ? 5 : 0) * DEG : 0;
   const lame = f.gush & 96 || bad & (WOUND.BONE_LEG_R | WOUND.BONE_LEG_L);
   const to1 = calm && lame ? 0.03 : 0;
+  // A broken leg: the weight on the other one, only the toes on the floor. More than 0: the right one.
+  const right = bad & WOUND.BONE_LEG_R ? 1 : 0;
+  const stands = f.alive && !f.down && !f.stun && !f.kick && !f.duck;
+  const to2 = stands && right !== (bad & WOUND.BONE_LEG_L ? 1 : 0) ? (right ? 1 : -1) * (busy ? 0.7 : 1) : 0;
   const k = 1 - Math.exp(-(busy ? 9 : 4) * dt);
   p.stoop[0] += (to0 - p.stoop[0]) * k;
   p.stoop[1] += (to1 - p.stoop[1]) * k;
+  p.stoop[2] += (to2 - p.stoop[2]) * k;
+  const spare = p.stoop[2];
+  if (Math.abs(spare) > 0.01) {
+    partQ(p.base.rot, PELVIS, R);
+    qRot(R, XX, C);
+    mad(LEAN, C, spare * 0.06, LEAN);
+    qRot(R, FRONT, C);
+    mad(TIP, C, spare * 7 * DEG, TIP);
+    mad(FOLD, C, -spare * 8 * DEG, FOLD);
+  }
   if (p.stoop[0] > 0.002) {
     set(A, Math.sin(f.yaw), 0, Math.cos(f.yaw));
     tip(FOLD, A, p.stoop[0]);
@@ -197,7 +236,6 @@ const BEHIND = PARTS.map((_, i) => PARTS.map((__, j) => {
 /** Puts them up as they are to be seen: held, then after the truth part by part, bent by the wave. */
 function body(p, f, dt, busy) {
   const { base, now, held } = p;
-  const standing = f.alive && !f.down;
   p.since += dt;
   const { since, stand, rise } = p;
   const still = since < stand + rise + 0.09;
@@ -207,7 +245,8 @@ function body(p, f, dt, busy) {
   } else if (still) {
     for (let i = 0; i < PART_COUNT; i++) {
       const wait = p.first < 0 ? stand : BEHIND[i][p.first] === 0 ? 0 : stand * 0.7 + BEHIND[i][p.first] * 0.022;
-      between(held.rot, now.rot, i, smooth((since - wait) / rise), base.rot);
+      // The legs of somebody who is knocked off them trail behind.
+      between(held.rot, now.rot, i, smooth((since - wait) / (i >= THIGH_R && p.tall < 1 ? rise * 1.7 : rise)), base.rot);
     }
     const arm = f.hand < 0 ? FORE_L : FORE_R;
     const wait = p.first < 0 ? stand : BEHIND[arm][p.first] === 0 ? 0 : stand * 0.7 + BEHIND[arm][p.first] * 0.022;
@@ -251,13 +290,13 @@ function body(p, f, dt, busy) {
 
   wave(p, f);
   carriage(p, f, dt, busy);
-  if (!standing) mad(NIL, LEAN, 0, LEAN);
+  if (p.tall < 1) mad(NIL, LEAN, p.tall, LEAN);
   const quiet = !still && p.delay <= 0 && len(LEAN) < 0.0005 && len(FOLD) < 0.0005 && len(TIP) < 0.0005 && len(TILT) < 0.0005 && len(WHIP) < 0.0005 && len(lag) < 0.0005;
   if (quiet) return; // most of the time nobody has just been hit
   // Never too far from where they can be hit.
   let k = 1;
   for (let n = 0; n < 4; n++) {
-    show(p, f, k, standing);
+    show(p, f, k);
     let far = 0;
     for (let i = 0; i <= PELVIS; i++) {
       onPart(TRUE, now.rot, i, NIL, A);
@@ -271,8 +310,8 @@ function body(p, f, dt, busy) {
 const NIL = [0, 0, 0];
 const TRUE = new Float64Array(PART_COUNT * 3);
 
-function show(p, f, k, standing) {
-  const { base, now } = p;
+function show(p, f, k) {
+  const { base, now, tall } = p;
   const { rot, pos } = f;
   if (k === 1) for (let i = 0; i < PART_COUNT; i++) if (f.off & (1 << i)) for (let n = 0; n < 3; n++) TRUE[i * 3 + n] = pos[i * 3 + n];
   for (let n = 0; n < 3; n++) TRUE[PELVIS * 3 + n] = now.root[n];
@@ -302,7 +341,7 @@ function show(p, f, k, standing) {
   }
   fk(pos, rot, f.off);
   // The feet stay where they stand while the hips move over them.
-  if (standing) for (let n = 0; n < 2; n++) {
+  if (tall > 0) for (let n = 0; n < 2; n++) {
     const [thigh, shin] = LEGS[n];
     if (f.off & ((1 << thigh) | (1 << shin))) continue;
     onPart(TRUE, now.rot, shin, ANKLE, GOAL);
@@ -313,6 +352,17 @@ function show(p, f, k, standing) {
       const left = Math.min(1 - late, 0.35 / Math.max(way, 0.01));
       mix(GOAL, p.soles[n], left, GOAL);
       GOAL[1] += Math.min(0.07, way * 0.5) * Math.sin(Math.PI * late);
+    }
+    const spare = (n === 0 ? p.stoop[2] : -p.stoop[2]) * k;
+    if (spare > 0) {
+      // Heel up, and a little nearer to the other foot.
+      GOAL[1] += 0.08 * spare;
+      onPart(TRUE, now.rot, LEGS[1 - n][1], ANKLE, S1);
+      for (let m = 0; m < 3; m += 2) GOAL[m] += (S1[m] - GOAL[m]) * 0.2 * spare;
+    }
+    if (tall < 1) {
+      onPart(pos, rot, shin, ANKLE, S1);
+      mix(S1, GOAL, tall, GOAL);
     }
     onPart(pos, rot, PELVIS, PARTS[thigh].fromParent, S0);
     // The knee points where it pointed.
@@ -326,7 +376,7 @@ function show(p, f, k, standing) {
   }
   fk(pos, rot, f.off);
   grip(f);
-  if (standing) driveOff(p, f, k);
+  if (tall > 0) driveOff(p, f, k * tall);
 }
 
 /** Arms that were hit. If both hands are on a weapon, all of it goes along. */
@@ -350,7 +400,7 @@ function driveOff(p, f, k) {
       const air = airTo(GOAL, ONE, 0, 0, 0.055, f.pos, f.rot, i);
       if (air < 0) mad(GOAL, N, -air, GOAL);
     }
-    armTo(f, n, GOAL);
+    armTo(p, f, n, GOAL);
     fk(f.pos, f.rot, f.off);
   }
 }
@@ -382,7 +432,7 @@ function clear(p, foe, at, most) {
 }
 
 /** Puts arm k's hand onto point `to`. The elbow stays on the side where it is. */
-function armTo(f, k, to) {
+function armTo(p, f, k, to) {
   const [upper, fore] = ARMS[k];
   if (f.off & ((1 << upper) | (1 << fore))) return;
   onPart(f.pos, f.rot, CHEST, PARTS[upper].fromParent, SHOULDER);
@@ -392,11 +442,20 @@ function armTo(f, k, to) {
   qRot(R, FRONT, C);
   for (let m = 0; m < 3; m++) C[m] = (S1[m] - (SHOULDER[m] + P1[m]) / 2) * 6 - C[m] * 0.2;
   // An arm that has to fold, or that is somewhere else altogether, has its elbow down and out.
-  const fold = Math.max(smooth((far1(SHOULDER, P1) - far1(SHOULDER, to) - 0.05) / 0.15), smooth((far1(P1, to) - 0.16) / 0.25));
+  let fold = Math.max(smooth((far1(SHOULDER, P1) - far1(SHOULDER, to) - 0.05) / 0.15), smooth((far1(P1, to) - 0.16) / 0.25));
+  if (!p.armed[k]) {
+    // It takes an elbow a moment to get there.
+    p.armed[k] = true;
+    fold = p.fold[k] = clamp(fold, p.fold[k] - p.dt / 0.12, p.fold[k] + p.dt / 0.12);
+  }
   if (fold > 0) {
+    // For a hand that goes to the face the elbow comes to the front.
+    const high = smooth((to[1] - SHOULDER[1]) / 0.2);
     partQ(f.rot, CHEST, R);
     qRot(R, XX, D);
-    for (let m = 0; m < 3; m++) C[m] = C[m] * (1 - fold * 0.8) + D[m] * (k ? 0.6 : -0.6) * fold;
+    for (let m = 0; m < 3; m++) C[m] = C[m] * (1 - fold * 0.8) + D[m] * (k ? 0.6 : -0.6) * fold * (1 - high * 0.4);
+    qRot(R, FRONT, D);
+    mad(C, D, high * 0.9 * fold, C);
     C[1] -= 0.9 * fold;
   }
   limb(f.rot, upper, fore, SHOULDER, to, UPPER_ARM, FOREARM, C, -1);
@@ -455,12 +514,11 @@ function boots(f, fighters) {
         nearest(KNEES, BOOT, P0, P1);
         const r = (skin[2] + skin[3]) / 2 + 0.045;
         if (NEAR.d >= r) continue;
-        // To their side of it, as far to the left or right as it was.
+        // To their side of it, as far to the left or right as it was: what is missing at the shin, the boot moves by.
         set(X, x / l, 0, z / l);
         sub(A, B, D);
-        mad(D, X, -dot(D, X), D);
-        mad(B, D, 1, BOOT);
-        mad(BOOT, X, Math.sqrt(Math.max(0, r * r - dot(D, D))), BOOT);
+        const in1 = dot(D, X);
+        mad(BOOT, X, Math.sqrt(Math.max(0, r * r - dot(D, D) + in1 * in1)) - in1, BOOT);
         met = true;
       }
       if (met) legTo(f, n, BOOT, 1);
@@ -484,14 +542,14 @@ function carry(p, f, at) {
     at.p[k] += by;
     GOAL[k] += by;
   }
-  armTo(f, main, GOAL);
+  armTo(p, f, main, GOAL);
   if (both) {
     qRot(at.q, HANDS[1], HANDS[0]);
     mad(at.p, HANDS[0], 1, HANDS[0]);
     onPart(f.pos, f.rot, CHEST, PARTS[ARMS[1 - main][0]].fromParent, SHOULDER);
     d = far1(HANDS[0], SHOULDER);
     if (d > most) for (let k = 0; k < 3; k++) HANDS[0][k] += ((SHOULDER[k] - HANDS[0][k]) * (d - most)) / d;
-    armTo(f, 1 - main, HANDS[0]);
+    armTo(p, f, 1 - main, HANDS[0]);
   }
   fk(f.pos, f.rot, f.off);
   setQ(f.wq, at.q[0], at.q[1], at.q[2], at.q[3]);
@@ -575,22 +633,36 @@ function strike(p, f, fighters, dt) {
   const want = Math.max(smooth((t - begin) / (mode === STAB ? 0.17 : 0.3)), anew);
   let k = want;
   if (t < 0.36 && !anew) {
-    for (let n = 0; n < 5; n++) {
+    let free = false;
+    for (let n = 0; n < 5 && !free; n++) {
       k = p.home + (want - p.home) * (1 - n / 4);
-      if (clear(p, foe, place(p.at, REAL, part1(p.home, k), SEE), p.deep + 0.006)) break;
+      free = clear(p, foe, backBy(place(p.at, REAL, part1(p.home, k), SEE), p.room), p.deep + 0.006);
+      if (free && n > 0) free = k - p.home > 0.3 * (want - p.home); // held up all the same
+      if (free) break;
     }
-  }
+    // Held up behind somebody's arm: it is drawn back along its own line until the way is free.
+    p.room = clamp(p.room + (free ? -1.6 : 2.6) * dt, 0, 0.26);
+  } else p.room = Math.max(0, p.room - 1.6 * dt);
   // Never faster than an arm: held up behind somebody it does not jump when the way is free.
   k = clamp(Math.min(k, p.home + dt / (p.arm < 0 ? 0.16 : 0.2)), 0, 1);
   place(p.at, REAL, part1(p.home, k), SEE);
   place(SEE, SEE, 0, p.at);
   p.home = k;
+  if (mode === STAB) {
+    // The elbow goes back first. Whoever sinks to the floor in front of it gets the room.
+    const x = p.now.root[0] - foe.pos[PELVIS * 3];
+    const z = p.now.root[2] - foe.pos[PELVIS * 3 + 2];
+    if (p.room > 0) backBy(SEE, p.room);
+    const out = ((foe.alive && !foe.down ? 0.05 : 0.17) * Math.sin(Math.PI * k)) / (Math.hypot(x, z) || 1);
+    SEE.p[0] += x * out;
+    SEE.p[2] += z * out;
+  }
   if (p.arm < 0) carry(p, f, SEE);
   else {
     // From the knuckles back to the palm.
     partQ(f.rot, ARMS[p.arm][1], R);
     qRot(R, set(C, 0, 0.05, 0), C);
-    armTo(f, p.arm, mad(SEE.p, C, 1, GOAL));
+    armTo(p, f, p.arm, mad(SEE.p, C, 1, GOAL));
     fk(f.pos, f.rot, f.off);
     if (f.w > 0) grip(f);
   }
@@ -630,7 +702,7 @@ function aside(p, f, fighters, dt) {
   const { turned } = p;
   let deepest = 0;
   set(TIP, 0, 0, 0);
-  const passes = p.mode === CUT || (p.mode === STAB && !p.freed) || (p.mode === 0 && f.strike);
+  const passes = (p.mode === CUT && p.t < p.stand + 0.07) || (p.mode === STAB && !p.freed) || (p.mode === 0 && f.strike);
   if (f.w > 0 && f.hand !== 0 && f.alive && !f.down && !passes) {
     const w = WEAPON_LIST[f.w];
     const thick = thickOf(w);
@@ -689,13 +761,54 @@ function aside(p, f, fighters, dt) {
     if (!deepest) return;
   }
   if (f.w === 0 || f.hand === 0 || !f.alive || f.down) return;
+  if (!passes) {
+    // On its way from one side of somebody to the other it would go through them: then rather less of it.
+    let least = inside(p, f, fighters, 1);
+    let best = 1;
+    for (let n = 1; n >= 0 && least > 0.01; n--) {
+      const deep = inside(p, f, fighters, n * 0.5);
+      if (deep > least - 0.01) continue;
+      least = deep;
+      best = n * 0.5;
+    }
+    if (best < 1) mad(NIL, turned, best + (1 - best) * Math.exp(-dt / (0.025 * Math.min(1, WEAPON_LIST[f.w].tip))), turned); // a short one is round quickly
+  }
+  turnedBy(p, f, 1, AT);
+  carry(p, f, AT);
+}
+
+/** The weapon, turned about the hand by k times what `aside` wants. */
+function turnedBy(p, f, k, at) {
   qRot(f.wq, LONG, Z);
   mad(f.wp, Z, f.slide, SHOULDER);
-  vectorQ(turned, 1, Q);
-  qMul(Q, f.wq, AT.q);
-  qRot(AT.q, LONG, Z);
-  mad(SHOULDER, Z, -f.slide, AT.p);
-  carry(p, f, AT);
+  vectorQ(p.turned, k, Q);
+  qMul(Q, f.wq, at.q);
+  qRot(at.q, LONG, Z);
+  mad(SHOULDER, Z, -f.slide, at.p);
+}
+
+/** How deep (m) it would then be in anybody. */
+function inside(p, f, fighters, k) {
+  const w = WEAPON_LIST[f.w];
+  const thick = thickOf(w);
+  turnedBy(p, f, k, SEE);
+  let most = 0;
+  for (const g of fighters) {
+    if (g === f) continue;
+    const x = g.pos[PELVIS * 3] - SHOULDER[0];
+    const z = g.pos[PELVIS * 3 + 2] - SHOULDER[2];
+    if (x * x + z * z > (w.tip + 0.5) * (w.tip + 0.5)) continue;
+    for (let i = 0; i < PART_COUNT; i++) {
+      if (!(g.off & (1 << i))) most = Math.max(most, -airTo(SEE.p, SEE.q, 0.03, w.tip, thick, g.pos, g.rot, i));
+    }
+  }
+  return most;
+}
+
+/** The same place, only so many metres back along the weapon's own line. */
+function backBy(at, m) {
+  if (m > 0) mad(at.p, qRot(at.q, LONG, Z), -m, at.p);
+  return at;
 }
 
 /** Somebody has gone `from` of a way: which part of the rest brings them to `to`? */
@@ -733,7 +846,7 @@ function shallow(p, f, foe, dt) {
   let back = 0;
   for (let i = HEAD; i <= PELVIS; i++) {
     if (foe.off & (1 << i)) continue;
-    let deep = saw ? 0.02 : -1;
+    let deep = saw ? 0.02 : p.t < p.stand + 0.07 ? 0 : -1; // what it has not hit it does not go into
     for (const s of p.slits) if (s.part === i && !s.thin) deep = s.deep;
     if (deep < 0 || airTo(AT.p, AT.q, w.edge[0], w.tip, 0, foe.pos, foe.rot, i) > -deep) continue;
     const entry = entryOf(AT, foe.rot, i, -deep);
@@ -746,9 +859,20 @@ function shallow(p, f, foe, dt) {
     moved = true;
     mad(AT.p, qRot(AT.q, LONG, Z), -back * (saw ? 1 - lets : 1), AT.p);
   }
+  if (saw) {
+    // A disc is round: a limb stops its rim, wherever along it.
+    back = 0;
+    for (const s of p.slits) if (s.part >= 0 && s.thin && !(foe.off & (1 << s.part))) back = Math.max(back, rim(AT, foe, s.part) - s.deep);
+    back = Math.min(back, 0.3);
+    if (back > 0) {
+      moved = true;
+      if (lets < 1) p.wound = 0.03;
+      mad(AT.p, qRot(AT.q, LONG, Z), -back * (1 - lets), AT.p);
+    }
+  }
   // Into a limb, and after the stand on through it.
   for (const s of p.slits) {
-    if (s.part < 0 || !s.thin || foe.off & (1 << s.part)) continue;
+    if (s.part < 0 || saw || !s.thin || foe.off & (1 << s.part)) continue;
     const air = airTo(AT.p, AT.q, w.edge[0], w.tip, 0, foe.pos, foe.rot, s.part);
     // Which way out: the side it came in on, and never through to the other one.
     if (Math.abs(s.n[0]) + Math.abs(s.n[1]) + Math.abs(s.n[2]) < 0.5) set(s.n, N[0], N[1], N[2]);
@@ -763,6 +887,23 @@ function shallow(p, f, foe, dt) {
 const copy3 = (a, out) => {
   for (let i = 0; i < PART_COUNT * 3; i++) out[i] = a[i];
 };
+
+const HUB = [-0.012, 0.61]; // of the disc: metres above the hand, and in front of it
+const RIM = 0.25;
+/** So far has the disc cutter at `at` to be drawn back until its rim only just touches part i, less than 0: there is so much air. */
+function rim(at, foe, i) {
+  const skin = SKIN[i];
+  const r = (skin[2] + skin[3]) / 2;
+  let most = -1;
+  for (let n = 0; n <= 6; n++) {
+    onPart(foe.pos, foe.rot, i, set(C, 0, skin[0] + ((skin[1] - skin[0]) * n) / 6, 0), P0);
+    qRotInv(at.q, sub(P0, at.p, D), C);
+    const up = C[1] - HUB[0];
+    if (Math.abs(C[0]) > r + 0.01 || Math.abs(up) >= RIM + r) continue; // beside it, above or below
+    most = Math.max(most, Math.sqrt((RIM + r) * (RIM + r) - up * up) - (C[2] - HUB[1]));
+  }
+  return most;
+}
 
 /** What was held in the way is beaten back, and comes again. */
 function giveWay(p, f, dt) {
@@ -789,6 +930,12 @@ function threatened(f, fighters) {
   return false;
 }
 
+/** Is what has hit them still between them and the one who holds it? No hand goes to a wound through a blade. */
+function pinned(state, f) {
+  for (const p of state.people) if (p.foe === f.id && p.mode !== 0 && p.mode !== BUTT && p.mode !== KICK && p.t < 0.5 && p.seen === state.frame) return true;
+  return false;
+}
+
 /** Everything that hurts, as one number: the worst of it. */
 function painOf(f, ouch) {
   const { wounds, mended } = f;
@@ -809,7 +956,7 @@ function painOf(f, ouch) {
 
 const SORE = [0, 0, 0];
 const OUTWARD = [0, 0, 0];
-function nurse(p, f, fighters, dt, busy) {
+function nurse(p, f, dt, busy) {
   const { sore, feel } = p;
   sore.t += dt;
   // Bandaged or healed it needs no hand any more. News of a wound comes a frame or two before the snapshot that has it.
@@ -875,7 +1022,7 @@ function nurse(p, f, fighters, dt, busy) {
     if (k === 0) set(off, 0, 0, 0);
     return;
   }
-  armTo(f, sore.arm, mad(GOAL, off, 1, GOAL));
+  armTo(p, f, sore.arm, mad(GOAL, off, 1, GOAL));
   fk(f.pos, f.rot, f.off);
 }
 
@@ -905,9 +1052,9 @@ function bones(p, f, dt) {
     }
     crack[i] += dt;
     const c = crack[i];
-    const bound = f.mended & (WOUND.BONE_ARM_R << (i >> 1)) ? 0.25 : 1;
+    const bound = f.mended & (WOUND.BONE_ARM_R << (i >> 1)) ? 0.2 : 1;
     // Round what hits it, back, and it swings out.
-    const over = i < 4 ? 19 * DEG : 12 * DEG;
+    const over = i < 4 ? 26 * DEG : 16 * DEG;
     const at = smooth(c / 0.032) * (rest[i] + over * Math.exp(-Math.max(0, c - 0.05) * 13) * Math.cos(Math.max(0, c - 0.05) * 27));
     feel.bend[i] += (at * bound - feel.bend[i]) * (c < 0.5 ? 1 : 1 - Math.exp(-5 * dt));
     // First it goes the way it was struck. Then what is below the break hangs from it: the break is its highest place. A leg that is stood on stays as it is.
@@ -923,6 +1070,44 @@ function bones(p, f, dt) {
     feel.side[i * 3 + 1] = D[1];
     feel.side[i * 3 + 2] = D[2];
   }
+}
+
+/**
+ * Whatever happens at once, a second blow while the first one still comes back, say: from one picture to the next nothing that is held, and no hand,
+ * goes much further than it really does, or than an arm can throw it.
+ */
+function steady(p, f, dt) {
+  const { drawn, armed, touched, reach } = p;
+  const same = f.alive && f.hand !== 0 && p.holds === f.w * 2 + (f.hand < 0 ? 1 : 0);
+  const main = f.hand < 0 ? 1 : 0;
+  if (same && f.w > 0 && (armed[main] || touched[main])) {
+    const d = far1(f.wp, drawn.wp);
+    const a = apart(f.wq, drawn.wq);
+    const k = Math.min(1, (Math.max(p.pace * 2.2, 12 * dt) + p.stride) / Math.max(d, 1e-6), Math.max(p.spin * 2.2, 28 * dt) / Math.max(a, 1e-6));
+    if (k < 0.99) {
+      mix(drawn.wp, f.wp, k, AT.p);
+      qMix(drawn.wq, f.wq, k, AT.q);
+      carry(p, f, AT);
+    }
+  }
+  for (let k = 0; k < 2; k++) {
+    const [upper, fore] = ARMS[k];
+    if (f.off & ((1 << upper) | (1 << fore))) continue;
+    onPart(f.pos, f.rot, fore, HAND, GOAL);
+    if (same && (f.w === 0 || k !== main) && (armed[k] || touched[k])) {
+      const d = far1(GOAL, reach[k]);
+      const most = 13 * dt + p.stride;
+      if (d > most) {
+        armTo(p, f, k, mix(reach[k], GOAL, most / d, GOAL));
+        fk(f.pos, f.rot, f.off);
+        onPart(f.pos, f.rot, fore, HAND, GOAL);
+      }
+    }
+    set(reach[k], GOAL[0], GOAL[1], GOAL[2]);
+  }
+  set(drawn.wp, f.wp[0], f.wp[1], f.wp[2]);
+  setQ(drawn.wq, f.wq[0], f.wq[1], f.wq[2], f.wq[3]);
+  p.holds = f.alive && f.hand !== 0 ? f.w * 2 + (f.hand < 0 ? 1 : 0) : -1;
 }
 
 /**
@@ -960,7 +1145,17 @@ export function contact(state, fighters, news, dt) {
     else if (f.kick) boots(f, fighters);
     giveWay(p, f, dt);
     aside(p, f, fighters, dt);
-    nurse(p, f, fighters, dt, p.busy || p.mode !== 0);
+    nurse(p, f, dt, p.busy || p.mode !== 0 || pinned(state, f));
+    for (let k = 0; k < 2; k++) {
+      if (p.armed[k] || p.fold[k] <= 0) continue;
+      if (f.off & ((1 << ARMS[k][0]) | (1 << ARMS[k][1]))) p.fold[k] = 0;
+      else {
+        onPart(f.pos, f.rot, ARMS[k][1], HAND, GOAL);
+        armTo(p, f, k, GOAL);
+        fk(f.pos, f.rot, f.off);
+      }
+    }
+    steady(p, f, dt);
     const { feel } = p;
     feel.pain = f.alive ? painOf(f, p.ouch) : 0;
     if (f.stun) feel.dazed = 1;

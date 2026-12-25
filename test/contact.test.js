@@ -220,8 +220,8 @@ test('a broken arm bends at the break and stays bent, a bandage straightens it, 
     most = Math.max(most, ...b.feel.bend);
     still = Math.max(...b.feel.bend);
   });
-  assert.ok(most * DEG > 35 && most * DEG < 60, `${(most * DEG).toFixed(0)} degrees`);
-  assert.ok(still * DEG > 24, `${(still * DEG).toFixed(0)} degrees a second later`);
+  assert.ok(most * DEG > 45 && most * DEG < 75, `${(most * DEG).toFixed(0)} degrees`);
+  assert.ok(still * DEG > 34, `${(still * DEG).toFixed(0)} degrees a second later`);
   let bound = 0;
   goOn('bat-forearm', 1.2, 240, ([, b], n) => {
     if (n > 60) b.mended = b.wounds;

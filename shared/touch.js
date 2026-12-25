@@ -204,3 +204,9 @@ export function seenBy(f, i, p, out) {
   set(C, p[0] - f.pos[i * 3], p[1] - f.pos[i * 3 + 1], p[2] - f.pos[i * 3 + 2]);
   return qRotInv(R, C, out);
 }
+
+/** Radians between two directions in space. */
+export function apart(a, b) {
+  const c = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
+  return c < 1 ? 2 * Math.acos(c) : 0;
+}
