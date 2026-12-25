@@ -7,9 +7,9 @@ const STICK = { reach: 54, dead: 0.16, full: 0.86 }; // px, and parts of that
 const GUARD_DRAG = 15; // px from where Block was pressed before it means a side
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'leap', KeyE: 'grab', KeyF: 'grab', ShiftLeft: 'block', ShiftRight: 'block', KeyQ: 'next', Tab: 'next', KeyR: 'flop',
+  Space: 'dodge', KeyE: 'grab', KeyF: 'grab', ShiftLeft: 'block', ShiftRight: 'block', KeyC: 'bottle', KeyQ: 'next', Tab: 'next', KeyR: 'flop',
 };
-const BIT = { leap: BTN.LEAP, grab: BTN.GRAB, block: BTN.BLOCK, flop: BTN.FLOP };
+const BIT = { dodge: BTN.LEAP, grab: BTN.GRAB, block: BTN.BLOCK, bottle: BTN.NERVE, flop: BTN.FLOP };
 /** Flicks of a gamepad's right stick, as lines on the enemy (see aim.js), by eighths of a turn from "right" upwards. */
 const FLICKS = [
   [-0.5, 0.3, 0.5, 0.3], [-0.5, 0.56, 0.5, 0.56], [0, -0.4, 0, 0.6], [0.5, 0.56, -0.5, 0.56],
@@ -21,6 +21,7 @@ export class Controls {
   constructor(node, { place, options }) {
     Object.assign(this, { node, place, options });
     this.on = false;
+    this.brave = false; // is the Bottle button there? Only when it is full
     this.device = 'touch';
     this.size = { w: 844, h: 390 };
     this.fingers = new Map(); // pointer id -> what it is doing
@@ -52,7 +53,7 @@ export class Controls {
     const mirror = this.options.leftHanded;
     const side = mirror ? left : right;
     const at = (dx, dy, r) => ({ x: mirror ? side + dx * u : w - side - dx * u, y: h - bottom - dy * u, r: r * u });
-    this.buttons = { block: at(66, 66, 45), leap: at(158, 48, 33), grab: at(56, 164, 31) };
+    this.buttons = { block: at(66, 66, 45), dodge: at(160, 50, 35), grab: at(56, 165, 31), bottle: at(148, 134, 28) };
     this.split = mirror ? w * 0.6 : w * 0.4;
     const far = mirror ? w - right - 108 * u : left + 108 * u;
     this.stick = { x: far, y: h - bottom - 96 * u, r: STICK.reach * u };
@@ -88,7 +89,7 @@ export class Controls {
       // It has already been lifted.
     }
     let role = null;
-    for (const [name, b] of Object.entries(this.buttons)) if (Math.hypot(x - b.x, y - b.y) < b.r + 7) role = name;
+    for (const [name, b] of Object.entries(this.buttons)) if ((name !== 'bottle' || this.brave) && Math.hypot(x - b.x, y - b.y) < b.r + 7) role = name;
     const walks = this.options.leftHanded ? x > this.split : x < this.split;
     role ||= walks && ![...this.fingers.values()].some((f) => f.role === 'move') ? 'move' : 'fight';
     this.#press(e.pointerId, role, x, y, e.timeStamp);
@@ -197,6 +198,7 @@ export class Controls {
     const guarding = on(6) || on(4);
     if (guarding) wish.buttons |= BTN.BLOCK;
     if (on(0)) wish.buttons |= BTN.LEAP;
+    if (on(1)) wish.buttons |= BTN.NERVE;
     if (on(2) || on(3)) wish.buttons |= BTN.GRAB;
     if (on(5) && !this.pad.next) wish.next = true;
     this.pad.next = on(5);

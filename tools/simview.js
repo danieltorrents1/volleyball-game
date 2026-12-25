@@ -1,6 +1,8 @@
 // Turns a running Sim straight into the `view` the renderer draws, for the dev tools. The game itself
 // goes through snapshots and interpolation instead.
 import { PART_COUNT, PHASE } from '../shared/constants.js';
+import { GEAR, SLOTS } from '../shared/gear.js';
+import { BOTTLE, REGION_COUNT } from '../shared/injury.js';
 
 export function simView(sim, { me = 0, map = sim.map.key } = {}) {
   return {
@@ -20,7 +22,10 @@ export function simView(sim, { me = 0, map = sim.map.key } = {}) {
         blood: f.blood, puff: f.puff, w: f.w.id, wp: [...f.wp], wq: [...f.wq], hand: f.hand, ammo: f.weapon?.ammo || 0, fuel: 1,
         alive: f.alive, down: f.limp > 0, stun: f.stun > 0, frozen: f.frozen, protect: f.protect > 0, guard: f.guard, charge: f.charge,
         strike: act?.phase === 'strike', heavy: !!act?.heavy, dash: f.dash > 0, running: act?.kind === 'saw' && act.phase === 'strike',
-        vel: [...f.vel], yaw: f.yaw, look: [...f.look], dead: f.dead,
+        vel: [...f.vel], yaw: f.yaw, look: [...f.look], dead: f.dead, air: !f.grounded, windup: act?.phase === 'windup' || act?.kind === 'cock',
+        stepping: !!f.step, duck: f.duck > 0, butt: act?.kind === 'butt', kick: f.kicking, low: f.aimsLow, slack: f.cond.slack, riposte: f.riposte > 0,
+        aiding: !!f.job, aid: f.aid, nerve: f.nerve / BOTTLE.lasts, bottle: f.bottle, wounds: f.inj.wounds, mended: f.inj.mended, gush: f.inj.gush,
+        doll: Array.from({ length: REGION_COUNT }, (_, r) => f.inj.state(r, f.off, f.hurt)), kit: [...f.kit], worn: f.kit.map((n, k) => n > 0 && f.life[k] < GEAR[SLOTS[k]][n].life * 0.5),
       };
     }),
     items: sim.items.map((it) => ({ id: it.id, w: it.w.id, p: [it.body.x, it.body.y, it.body.z], q: [it.body.qx, it.body.qy, it.body.qz, it.body.qw], flying: it.flying, stuck: !!it.stuck || !!it.host, fuse: it.fuse, near: false })),

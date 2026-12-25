@@ -1,11 +1,13 @@
 // The game in the browser: opens the right door (server, room code, practice), and once a frame carries the player's
 // wishes to the room and the room's picture to the screen.
 import { PHASE } from '../shared/constants.js';
+import { BOTTLE } from '../shared/injury.js';
 import { Room } from '../shared/room.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { Sound } from './audio.js';
 import { Camera } from './camera.js';
 import { Controls } from './input/controls.js';
+import { Marks } from './input/mark.js';
 import { Lock } from './lock.js';
 import { localLine, socketLine } from './net/lines.js';
 import { Session } from './net/session.js';
@@ -24,6 +26,7 @@ const touch = matchMedia('(pointer: coarse)').matches || params.has('touch');
 const IDLE = { move: [0, 0], buttons: 0, guard: null, at: null, strokes: [], next: false };
 const RESULTS_AFTER = 2.4; // seconds the winner is admired before the table comes up
 const HUD_EVERY = 90; // ms
+const REACH = 1.35; // how far Grab reaches: the same as in shared/sim.js
 
 /** Remembers for this visit who we are, so that a reload brings us back to our place. */
 function token() {
@@ -59,8 +62,9 @@ class Game {
     this.controls = new Controls($('touch'), { place: (x, y) => this.#place(x, y), options });
     this.overlay = new Overlay($('touch'));
     this.lock = new Lock();
+    this.marks = new Marks();
     this.parade = new Parade();
-    this.news = new News({ ui: this.ui, sound: this.sound, options });
+    this.news = new News({ ui: this.ui, sound: this.sound, options, call: (text, p, tone) => this.overlay.call(text, p, tone) });
     this.#layout();
     this.#listen();
   }
@@ -158,6 +162,7 @@ class Game {
       addBot: (level) => this.session?.say('bot', { level }),
       removeBot: (id) => this.session?.say('unbot', { id }),
       kick: (id) => this.session?.say('kick', { id }),
+      team: tell('team'),
       start: tell('start'),
       stop: tell('stop'),
       leave: () => this.#leave(),
@@ -243,6 +248,7 @@ class Game {
     }
     if (newRound) {
       this.camera.cut();
+      this.overlay.forget();
       this.lock = new Lock();
       this.news.stop = -1;
     }
@@ -334,7 +340,10 @@ class Game {
     const wish = controls.on ? controls.poll(now) : IDLE;
     const target = this.lock.update(view, me, wish, camera, size);
     const alive = me?.alive ? me : null;
-    session.steer(pilot(wish, { me: alive, target, cam: camera, size }));
+    controls.brave = !!alive && alive.bottle >= BOTTLE.max && alive.nerve <= 0;
+    const input = pilot(wish, { me: alive, target, cam: camera, size });
+    session.steer(input);
+    const mark = controls.on ? this.marks.update(input, input.hover, { me: alive, target, now }) : null;
 
     const bird = view.birds.find((b) => b.pid === session.id) || null;
     camera.fight(view, { me, target, bird, winner: room.winner?.id, size, dt });
@@ -350,14 +359,21 @@ class Game {
     if (playing) {
       const near = alive && target && Math.hypot(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
       const w = WEAPON_LIST[me?.w || 0];
-      const useful = !!alive && (view.items.some((i) => i.near) || view.pads.some((p) => p.w >= 0 && Math.hypot(p.p[0] - me.pos[6], p.p[2] - me.pos[8]) < 1.35));
-      this.overlay.draw({ view, cam: camera, me, target, controls, wish, help: this.options.help, now, useful, inReach: near !== null && near !== false && near <= (w.kind === 'gun' ? 12 : w.reach[1]) });
+      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, help: this.options.help, now, dt, hands: alive && this.#hands(alive, view), inReach: near !== null && near !== false && near <= (w.kind === 'gun' ? 12 : w.reach[1]) });
       if (now - this.hudAt > HUD_EVERY) {
         this.hudAt = now;
         this.#hud(view, me, target, room);
       }
       if (view.phase === PHASE.FIGHT) this.sound.music(view.t > view.fogStart ? 'sudden' : 'fight');
     } else this.overlay.clear();
+  }
+
+  // What Grab would do now, in the order in which the fight decides it.
+  #hands(me, view) {
+    if (view.items.some((i) => i.near) || view.pads.some((p) => p.w >= 0 && Math.hypot(p.p[0] - me.pos[6], p.p[2] - me.pos[8]) < REACH)) return 'grab';
+    if (me.face) return 'butt';
+    if (me.sore) return 'aid';
+    return me.w > 0 ? 'throw' : null;
   }
 
   #happen(news, view) {
@@ -382,13 +398,13 @@ class Game {
     this.ui.hud({
       clock: view.phase === PHASE.FIGHT ? (timed ? Math.max(0, 360 - view.clock) : view.t) : '',
       fogIn: timed || view.phase !== PHASE.FIGHT ? null : view.fogStart - view.t,
-      me: me && { blood: me.blood, puff: me.puff, weapon: w.key, ammo: me.ammo, maxAmmo: w.ammo || 0, hurt: me.hurt, off: me.off, alive: me.alive },
+      me: me && { blood: me.blood, puff: me.puff, weapon: w.key, ammo: me.ammo, maxAmmo: w.ammo || 0, hurt: me.hurt, off: me.off, alive: me.alive, doll: me.doll, wounds: me.wounds, mended: me.mended, gush: me.gush, bottle: me.bottle, nerve: me.nerve, aid: me.aid, slack: me.slack, kit: me.kit, worn: me.worn },
       players: room.players.map((p) => {
         const f = view.fighters.find((o) => o.pid === p.id && o.alive);
         return { id: p.id, blood: f ? f.blood : 0, alive: !!f };
       }),
       watching: null,
-      target: target && { name: target.name, color: target.color, blood: target.blood, puff: target.puff, guardless: target.stun },
+      target: target && { name: target.name, color: target.color, blood: target.blood, puff: target.puff, guardless: target.stun, off: target.off, doll: target.doll, gush: target.gush, bottle: target.bottle, nerve: target.nerve, kit: target.kit },
     });
   }
 

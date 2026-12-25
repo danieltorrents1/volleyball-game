@@ -1,9 +1,13 @@
-// Drawn on top of the fight: thumb controls, the trail of a swipe, whom we are locked on to, names, and arrows to
-// whoever is out of sight. Purely a picture: it is told everything and decides nothing.
-import { COLORS } from '../shared/constants.js';
+// Drawn on top of the fight: thumb controls, the trail of a swipe, the part of the enemy it is meant for, whom we are
+// locked on to, names, short words where something happens, and arrows to whoever is out of sight. Purely a picture: it is
+// told everything and decides nothing.
+import { COLORS, PART, clamp } from '../shared/constants.js';
+import { FATAL } from '../shared/injury.js';
 import { qRot } from '../shared/math3.js';
+import { onPart } from '../shared/rig.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { onScreen } from './input/aim.js';
+import { capsuleOf } from './input/mark.js';
 
 const INK = '#15131d';
 const ENAMEL = '#f4f1e8';
@@ -11,11 +15,17 @@ const RED = '#e8363c';
 const BRASS = '#ffc83d';
 const FONT = "'Cabin', sans-serif";
 const TRAIL = 150; // ms a swipe stays visible
+const CALL = { ms: 950, most: 5, rise: 30, gap: 21 }; // words at a wound: how long, how many, how far they rise, px apart
+const TONES = { good: BRASS, bad: '#ff6a5c', plain: ENAMEL };
 
 const PATHS = {
   // Drawn in a box from -1 to 1.
   block: 'M0 -.82 C.28 -.62 .5 -.56 .74 -.54 C.76 .1 .52 .58 0 .86 C-.52 .58 -.76 .1 -.74 -.54 C-.5 -.56 -.28 -.62 0 -.82Z M0 -.56 L0 .58 M-.5 -.1 L.5 -.1',
-  leap: 'M-.62 .62 C-.3 .1 .02 -.2 .5 -.42 M.5 -.42 L.12 -.58 M.5 -.42 L.36 -.02 M-.7 .86 L.7 .86',
+  dodge: 'M.2 -.78 A.17 .17 0 1 1 .19 -.78 M.02 -.36 L-.14 .14 L.22 .4 L.1 .86 M-.14 .14 L-.42 .5 L-.8 .5 M.02 -.36 L.34 -.1 L.66 -.22 M.02 -.36 L-.36 -.2 L-.46 .06 M-.9 -.5 L-.5 -.5 M-1 -.14 L-.7 -.14',
+  butt: 'M-.36 -.62 A.4 .42 0 1 0 -.35 -.62 M.36 -.62 A.4 .42 0 1 1 .35 -.62 M0 -.5 L0 -.9 M-.24 -.62 L-.46 -.94 M.24 -.62 L.46 -.94 M-.62 .62 C-.6 .44 -.5 .34 -.36 .3 M.62 .62 C.6 .44 .5 .34 .36 .3',
+  throw: 'M-.7 .7 L.32 -.32 M.62 -.62 L.1 -.52 L.52 -.1 Z M-.86 .3 L-.56 .56 M-.3 .86 L-.56 .56 M-.1 .66 C.3 .7 .7 .5 .84 .16',
+  aid: 'M-.3 -.8 L.3 -.8 L.3 -.3 L.8 -.3 L.8 .3 L.3 .3 L.3 .8 L-.3 .8 L-.3 .3 L-.8 .3 L-.8 -.3 L-.3 -.3 Z',
+  bottle: 'M-.16 -.92 L.16 -.92 L.16 -.5 C.18 -.3 .4 -.24 .4 .04 L.4 .9 L-.4 .9 L-.4 .04 C-.4 -.24 -.18 -.3 -.16 -.5 Z M-.4 .2 L.4 .2 M-.4 .62 L.4 .62',
   grab: 'M-.42 .1 L-.42 -.42 M-.14 0 L-.14 -.66 M.14 0 L.14 -.62 M.42 .12 L.42 -.4 M-.42 .1 C-.44 .66 -.2 .82 .06 .82 C.4 .82 .44 .5 .42 .12 M-.42 .3 C-.7 .1 -.78 .02 -.7 -.12',
 };
 
@@ -27,7 +37,21 @@ export class Overlay {
     this.g = this.canvas.getContext('2d');
     this.icons = Object.fromEntries(Object.entries(PATHS).map(([k, d]) => [k, new Path2D(d)]));
     this.trail = [];
+    this.calls = [];
     this.pulse = 0;
+  }
+
+  /** A word or two at a place in the arena, rising and gone within a second. tone: 'good', 'bad' or 'plain'. */
+  call(text, p, tone = 'plain') {
+    const old = this.calls.find((c) => c.text === text && c.age < CALL.ms * 0.4);
+    if (old) return;
+    this.calls.push({ text, p: [p[0], p[1], p[2]], tone, age: 0 });
+    if (this.calls.length > CALL.most) this.calls.shift();
+  }
+
+  /** Another round, another place: nothing of the old one stays on the screen. */
+  forget() {
+    this.calls.length = this.trail.length = 0;
   }
 
   resize({ w, h }) {
@@ -43,7 +67,10 @@ export class Overlay {
     this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  /** o = { view, cam, me, target, controls, wish, help, inReach, useful (something to grab), now } */
+  /**
+   * o = { view, cam, me, target, controls, wish, help, inReach, mark (what the finger is on, see input/mark.js), hands (what
+   * Grab would do: 'grab', 'butt', 'aid', 'throw' or null), now, dt }
+   */
   draw(o) {
     const { g } = this;
     this.clear();
@@ -51,9 +78,12 @@ export class Overlay {
     g.lineJoin = g.lineCap = 'round';
     this.pulse = o.now / 1000;
     this.#people(o);
+    if (o.mark) this.#mark(o);
     if (o.help && o.me?.alive) this.#threats(o);
+    this.#words(o);
     if (o.controls.on) {
       this.#swipe(o);
+      if (o.me?.charge > 0) this.#drawn(o);
       if (o.controls.device === 'touch') this.#thumbs(o);
       else if (o.wish.guard !== null) this.#side(o);
     }
@@ -61,7 +91,7 @@ export class Overlay {
 
   // ---------------------------------------------------------------- people
 
-  #people({ view, cam, me, target, inReach }) {
+  #people({ view, cam, me, target, inReach, mark }) {
     const { g, size } = this;
     const crowd = view.fighters.filter((f) => f.alive).length > 2;
     for (const f of view.fighters) {
@@ -76,7 +106,8 @@ export class Overlay {
       const [x, y] = [at[0], Math.max(at[1], 84)];
       const foe = !me || me.team < 0 || f.team !== me.team;
       if (f === target) this.#lock(x, y - 7, inReach);
-      if (crowd || !foe) this.#name(f.name, x, y - (f === target ? 21 : 6), foe ? ENAMEL : '#bfe8c5', color);
+      // The name of what the finger is on goes there instead.
+      if ((crowd || !foe) && !(mark && f === target)) this.#name(f.name, x, y - (f === target ? 21 : 6), foe ? ENAMEL : '#bfe8c5', color);
     }
     // Where am I? Only asked in the first seconds.
     if (me && me.alive && me.frozen) {
@@ -141,13 +172,135 @@ export class Overlay {
     g.fill();
   }
 
-  // A wedge beside the player on the side from which a blow is coming: help for beginners.
+  // ---------------------------------------------------------------- what the finger is on
+
+  // The outline of a part of the enemy, and its name next to the finger.
+  #mark({ mark, target, cam, wish, controls }) {
+    const { g, size } = this;
+    const r = capsuleOf(target, mark.part, P, Q);
+    const a = onScreen(P, cam, size);
+    const b = onScreen(Q, cam, size);
+    if (!a || !b) return;
+    const made = mark.fresh > 0;
+    const fat = (r * (made ? 1.12 : 1.02)) * a[2];
+    g.globalAlpha = made ? Math.min(1, mark.fresh * 1.8) : 0.85;
+    for (const [w, c] of [[made ? 6.5 : 5, INK], [made ? 3.5 : 2.2, mark.heart ? RED : BRASS]]) {
+      this.#pill(a[0], a[1], b[0], b[1], fat);
+      g.lineWidth = w;
+      g.strokeStyle = c;
+      g.stroke();
+    }
+    g.fillStyle = mark.heart ? 'rgba(232,54,60,.28)' : 'rgba(255,200,61,.2)';
+    g.fill();
+    if (mark.heart) {
+      onPart(target.pos, target.rot, PART.CHEST, [FATAL.heart.x, FATAL.heart.y, 0], P);
+      const h = onScreen(P, cam, size);
+      if (h) this.#heart(h[0], h[1], 7 + Math.sin(this.pulse * 14) * 1.6);
+    }
+    // Beside a mouse, above a thumb.
+    const free = controls.device === 'touch' ? 64 : 20;
+    const x = wish.at && !made ? wish.at[0] : (a[0] + b[0]) / 2;
+    let y = wish.at && !made ? wish.at[1] - free : Math.min(a[1], b[1]) - fat - 9;
+    // Not across the arrow over the enemy's head.
+    const top = onScreen([target.pos[0], target.pos[1] + 0.36, target.pos[2]], cam, size);
+    if (top && Math.abs(top[0] - x) < 44 && y > top[1] - 26 && y < top[1] + 16) y = top[1] - 24;
+    this.#word(mark.name, clamp(x, 44, size.w - 44), Math.max(y, 62), mark.heart ? '#ff6a5c' : BRASS, 15);
+    g.globalAlpha = 1;
+  }
+
+  /** The outline of a capsule. */
+  #pill(x0, y0, x1, y1, r) {
+    const { g } = this;
+    const a = Math.hypot(x1 - x0, y1 - y0) < 0.5 ? 0 : Math.atan2(y1 - y0, x1 - x0);
+    g.beginPath();
+    g.arc(x0, y0, r, a + Math.PI / 2, a + Math.PI * 1.5);
+    g.arc(x1, y1, r, a - Math.PI / 2, a + Math.PI / 2);
+    g.closePath();
+  }
+
+  #heart(x, y, s) {
+    const { g } = this;
+    g.beginPath();
+    g.moveTo(x, y + s);
+    g.bezierCurveTo(x - s * 1.7, y - s * 0.1, x - s * 0.8, y - s * 1.3, x, y - s * 0.45);
+    g.bezierCurveTo(x + s * 0.8, y - s * 1.3, x + s * 1.7, y - s * 0.1, x, y + s);
+    g.closePath();
+    g.lineWidth = 3;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = RED;
+    g.fill();
+  }
+
+  // How far a heavy blow is drawn back: a ring round the finger, or at the player's own weapon with a mouse.
+  #drawn({ me, wish, controls, cam }) {
+    const { g } = this;
+    let [x, y, r] = [0, 0, 30];
+    if (controls.device === 'touch' && wish.at) [x, y, r] = [wish.at[0], wish.at[1], 38];
+    else {
+      const at = onScreen(me.wp, cam, this.size);
+      if (!at) return;
+      [x, y, r] = [at[0], at[1], 17];
+    }
+    const k = Math.min(1, me.charge);
+    const ready = k >= 1;
+    for (const [w, c] of [[ready ? 9 : 7, INK], [ready ? 5.5 : 3.5, ready ? BRASS : ENAMEL]]) {
+      g.beginPath();
+      g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
+      g.lineWidth = w;
+      g.strokeStyle = c;
+      g.stroke();
+    }
+  }
+
+  // ---------------------------------------------------------------- words where something happens
+
+  #words({ cam, dt }) {
+    const { g, size, calls } = this;
+    for (const c of calls) c.age += dt * 1000;
+    while (calls.length && calls[0].age > CALL.ms) calls.shift();
+    const taken = [];
+    for (let i = calls.length - 1; i >= 0; i--) {
+      const c = calls[i];
+      const at = c.age < CALL.ms && onScreen(c.p, cam, size);
+      if (!at) continue;
+      const k = c.age / CALL.ms;
+      const x = clamp(at[0], 60, size.w - 60);
+      let y = clamp(at[1] - 14 - CALL.rise * Math.sqrt(k), 66, size.h - 60);
+      while (taken.some((t) => Math.abs(t[0] - x) < 90 && Math.abs(t[1] - y) < CALL.gap)) y -= CALL.gap;
+      taken.push([x, y]);
+      g.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+      this.#word(c.text, x, y, TONES[c.tone], 17 + 7 * Math.max(0, 1 - c.age / 110));
+    }
+    g.globalAlpha = 1;
+  }
+
+  #word(text, x, y, color, px) {
+    const { g } = this;
+    g.font = `700 ${px.toFixed(1)}px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    g.lineWidth = px * 0.3;
+    g.strokeStyle = INK;
+    g.strokeText(text, x, y);
+    g.fillStyle = color;
+    g.fillText(text, x, y);
+  }
+
+  // Help for beginners: a wedge beside the player on the side from which a blow is coming, and a warning over somebody who
+  // is about to use their head or their boots.
   #threats({ view, cam, me }) {
     const { g, size } = this;
     const at = onScreen([me.pos[3], me.pos[4], me.pos[5]], cam, size);
     if (!at) return;
     for (const f of view.fighters) {
-      if (!f.alive || f.me || f.target !== me.pid || !(f.windup || f.strike)) continue;
+      if (!f.alive || f.me || f.target !== me.pid) continue;
+      if (f.butt || f.kick) {
+        const p = onScreen([f.pos[0], f.pos[1] + 0.3, f.pos[2]], cam, size);
+        if (p) this.#word(f.butt ? 'Head!' : 'Boots!', p[0], Math.max(p[1] - 22, 84), '#ff6a5c', 18);
+        continue;
+      }
+      if (!(f.windup || f.strike)) continue;
       const w = WEAPON_LIST[f.w];
       const d = Math.hypot(f.pos[6] - me.pos[6], f.pos[8] - me.pos[8]);
       if (d > (w.kind === 'gun' ? 12 : w.reach[1] + 0.9)) continue;
@@ -203,7 +356,7 @@ export class Overlay {
 
   #thumbs(o) {
     const { g } = this;
-    const { controls, me, useful, wish } = o;
+    const { controls, me, hands, wish } = o;
     const { stick, buttons } = controls;
     const walk = [...controls.fingers.values()].find((f) => f.role === 'move');
     const [x, y] = walk ? [walk.x0, walk.y0] : [stick.x, stick.y];
@@ -221,18 +374,29 @@ export class Overlay {
     const bird = !me || !me.alive;
     const pressed = new Set([...controls.fingers.values()].map((f) => f.role));
     for (const [name, b] of Object.entries(buttons)) {
-      if (bird && name !== 'leap') continue;
+      if (bird ? name !== 'dodge' : name === 'bottle' && !controls.brave) continue;
       const down = pressed.has(name);
-      const ready = name !== 'leap' || bird || me.puff >= 20;
-      g.globalAlpha = down ? 0.95 : ready ? (name === 'grab' && useful ? 0.92 : 0.62) : 0.28;
-      this.#disc(b.x, b.y, b.r * (down ? 0.94 : 1), down || (name === 'grab' && useful) ? BRASS : ENAMEL, INK, 3);
+      const ready = name === 'dodge' ? bird || me.puff >= 10 : name !== 'grab' || hands !== null;
+      const calls = name === 'bottle' || (name === 'grab' && hands !== null && hands !== 'throw');
+      g.globalAlpha = down ? 0.95 : ready ? (calls ? 0.92 : 0.62) : 0.28;
+      const beat = name === 'bottle' ? 1 + Math.sin(this.pulse * 7) * 0.05 : 1;
+      this.#disc(b.x, b.y, b.r * (down ? 0.94 : beat), down || calls ? BRASS : ENAMEL, INK, 3);
       g.save();
       g.translate(b.x, b.y);
       g.scale(b.r * 0.55, b.r * 0.55);
       g.lineWidth = 0.17;
       g.strokeStyle = INK;
-      g.stroke(this.icons[name]);
+      g.stroke(this.icons[name === 'grab' ? hands || 'grab' : name]);
       g.restore();
+      if (name === 'grab' && me?.aid > 0) {
+        for (const [w, c] of [[8, INK], [4.5, ENAMEL]]) {
+          g.beginPath();
+          g.arc(b.x, b.y, b.r + 7, -Math.PI / 2, -Math.PI / 2 + me.aid * Math.PI * 2);
+          g.lineWidth = w;
+          g.strokeStyle = c;
+          g.stroke();
+        }
+      }
     }
     g.globalAlpha = 1;
     if (wish.guard !== null) this.#arc(buttons.block.x, buttons.block.y, buttons.block.r + 9, wish.guard);
@@ -266,3 +430,6 @@ export class Overlay {
     g.stroke();
   }
 }
+
+const P = [0, 0, 0];
+const Q = [0, 0, 0];

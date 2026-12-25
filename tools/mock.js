@@ -15,7 +15,8 @@ const put = (arr, i, v) => arr.set(v, i * v.length);
  * One fighter in a named pose.
  *   pose: 'ready' | 'guard' | 'guardLeft' | 'guardHigh' | 'windup' | 'slash' | 'follow' | 'stab' | 'aim' | 'throw'
  *       | 'run' | 'leap' | 'down' | 'cheer'
- *   o: {id, p: [x,y,z] feet, yaw, w: weapon key, color, hat, skin, name, line: [ax, ay, bx, by], off: [part keys], u}
+ *   o: {id, p: [x,y,z] feet, yaw, w: weapon key, color, hat, skin, name, line: [ax, ay, bx, by], off: [part keys], u,
+ *       kit: [head, body, arms, legs], worn: [4 x bool], wounds, mended, gush (bits, see shared/injury.js), nerve: 0..1}
  */
 export function mockFighter(pose, o = {}) {
   const w = WEAPONS[o.w || 'sword'];
@@ -120,7 +121,9 @@ export function mockFighter(pose, o = {}) {
     pos, rot, off, hurt: new Float32Array(11).fill(o.hurt || 0), blood: o.blood ?? 100, puff: o.puff ?? 80, charge: pose === 'windup' ? 1 : 0,
     w: w.id, wp, wq, hand: 1, ammo: w.ammo || 0, fuel: 1,
     alive: pose !== 'down', down: pose === 'down', guard: pose.startsWith('guard') ? 1 : 0, stun: !!o.stun, strike: pose === 'slash' || pose === 'stab', heavy: !!o.heavy,
-    dash: pose === 'leap', running: !!o.running, protect: false, frozen: false, vel: pose === 'run' ? yawDir(yaw).map((v) => v * 5) : [0, 0, 0], yaw, look: target, dead: 0,
+    dash: pose === 'leap', running: !!o.running, protect: false, frozen: false, vel: pose === 'run' ? yawDir(yaw).map((v) => v * 5) : [0, 0, 0], yaw, look: target, dead: 0, air: pose === 'leap', windup: pose === 'windup',
+    stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, aiding: !!o.aid, aid: o.aid ?? 0, nerve: o.nerve ?? 0, bottle: o.bottle ?? 0,
+    wounds: o.wounds ?? 0, mended: o.mended ?? 0, gush: o.gush ?? 0, doll: o.doll || [0, 0, 0, 0, 0, 0, 0], kit: o.kit || [0, 0, 0, 0], worn: o.worn || [false, false, false, false],
   };
 }
 

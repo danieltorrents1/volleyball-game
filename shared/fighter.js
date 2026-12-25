@@ -6,6 +6,7 @@
 import { BTN, GRAVITY, HAND, PART, PARTS, PART_COUNT, TARGETS, clamp, lerp, smooth, wrapAngle } from './constants.js';
 import { WEAPONS, blowOf } from './weapons.js';
 import { AID, BOTTLE, Injuries, REGION_OF, condition } from './injury.js';
+import { meant, newIntent } from './intent.js';
 import { GEAR, NO_KIT, SLOTS, WEIGHT, weightOf } from './gear.js';
 import { Body, Joint } from './physics.js';
 import { BRANCH, FOREARM, ORDER, SHIN, THIGH, UPPER_ARM, limb } from './rig.js';
@@ -68,7 +69,7 @@ const RIGHT_LEG = (1 << PART.THIGH_R) | (1 << PART.SHIN_R);
 const LEFT_LEG = (1 << PART.THIGH_L) | (1 << PART.SHIN_L);
 /** Where the free hand goes to press on a wound, by region. */
 const SORE = [PART.CHEST, PART.CHEST, PART.PELVIS, PART.ARM_R, PART.ARM_L, PART.THIGH_R, PART.THIGH_L];
-const TRUNK = (1 << PART.HEAD) | (1 << PART.CHEST) | (1 << PART.PELVIS) | (1 << PART_COUNT); // the last is the neck
+const INTENT = newIntent();
 
 export const noInput = () => ({ mx: 0, mz: 0, buttons: 0, target: -1, yaw: 0, ax: 0, ay: 0, guard: null, gestures: [] });
 
@@ -931,84 +932,21 @@ export class Fighter {
     set(act.fix, act.a[0] - x, act.a[1] - y, act.a[2] - z);
   }
 
-  // Fingers are clumsy: a line or tap that nearly touches the neck or a limb is nudged onto it.
+  // A line or tap that nearly touches the neck or a limb is nudged onto it: see intent.js.
   #assist(act) {
     const foe = this.target;
     act.aimed = -1;
     act.marks = 0; // parts that take the full force: the one aimed at and the trunk behind the line
     act.aimedAt = foe ? foe.id : -1;
     if (!foe) return;
-    let best = 0.16;
+    meant(act.kind, act.a, act.b, act.g.yaw, (i, p, q) => foe.capsule(i, p, q), (i) => foe.isOff(i), INTENT);
+    act.aimed = INTENT.part;
+    act.marks = INTENT.marks;
+    if (act.aimed < 0) return;
     if (act.kind === 'slash') {
-      sub(act.b, act.a, V1);
-      const l = len(V1) || 1;
-      scale(V1, 1 / l, V1);
-      for (let i = 0; i <= PART_COUNT; i++) {
-        if (foe.isOff(i === PART_COUNT ? 0 : i)) continue;
-        const r = foe.capsule(i, V2, V3);
-        const cx = (V2[0] + V3[0]) / 2 - act.a[0];
-        const cy = (V2[1] + V3[1]) / 2 - act.a[1];
-        const cz = (V2[2] + V3[2]) / 2 - act.a[2];
-        const along = cx * V1[0] + cy * V1[1] + cz * V1[2];
-        if (along < -0.15 || along > l + 0.15) continue;
-        const off = [cx - V1[0] * along, cy - V1[1] * along, cz - V1[2] * along];
-        // Distance on the screen plane only.
-        const c = Math.cos(act.g.yaw);
-        const s = Math.sin(act.g.yaw);
-        const side = off[0] * -c + off[2] * s;
-        const d = Math.hypot(side, off[1]) * (i === PART_COUNT ? 0.8 : 1);
-        if (d < r + 0.02 && TRUNK & (1 << i)) act.marks |= 1 << i;
-        // The middle of the line is what the player means.
-        const score = d + Math.abs(along - l / 2) * 0.12;
-        if (score < best) {
-          best = score;
-          act.aimed = i;
-          act.nudge = [-c * side, off[1], s * side];
-        }
-      }
-      if (act.aimed >= 0) {
-        if (!(TRUNK & (1 << act.aimed))) act.marks = 0;
-        act.marks |= 1 << act.aimed;
-        const k = act.aimed === PART_COUNT || act.aimed > 2 ? 1 : 0.5;
-        mad(act.a, act.nudge, k, act.a);
-        mad(act.b, act.nudge, k, act.b);
-      }
-      return;
-    }
-    best = 0.2;
-    const c = Math.cos(act.g.yaw);
-    const s = Math.sin(act.g.yaw);
-    for (let i = 0; i <= PART_COUNT; i++) {
-      if (foe.isOff(i === PART_COUNT ? 0 : i)) continue;
-      const r = foe.capsule(i, V2, V3);
-      // Nearest point of the part to the tap, on the screen plane.
-      const x0 = -c * (V2[0] - act.a[0]) + s * (V2[2] - act.a[2]);
-      const y0 = V2[1] - act.a[1];
-      const x1 = -c * (V3[0] - act.a[0]) + s * (V3[2] - act.a[2]);
-      const y1 = V3[1] - act.a[1];
-      const ex = x1 - x0;
-      const ey = y1 - y0;
-      const t = clamp(-(x0 * ex + y0 * ey) / (ex * ex + ey * ey + 1e-9), 0, 1);
-      // Arms that happen to be in front of the chest are not what is meant.
-      const d = Math.hypot(x0 + ex * t, y0 + ey * t) - r * 0.8 + (i > 2 && i < 7 ? 0.03 : 0);
-      if (d < best) {
-        best = d;
-        act.aimed = i;
-        V4[0] = V2[0] + (V3[0] - V2[0]) * t;
-        V4[1] = V2[1] + (V3[1] - V2[1]) * t;
-        V4[2] = V2[2] + (V3[2] - V2[2]) * t;
-        // A point on the chest or the belly stays where it was put: hearts are not in the middle.
-        if (d < 0 && (i === PART.CHEST || i === PART.PELVIS)) {
-          V4[0] += c * (x0 + ex * t);
-          V4[1] -= y0 + ey * t;
-          V4[2] -= s * (x0 + ex * t);
-        }
-      }
-    }
-    if (act.aimed >= 0) {
-      set(act.a, V4[0], V4[1], V4[2]);
-      act.marks = TRUNK & (1 << act.aimed) ? TRUNK : 1 << act.aimed;
-    }
+      add(act.a, INTENT.nudge, act.a);
+      add(act.b, INTENT.nudge, act.b);
+    } else set(act.a, INTENT.at[0], INTENT.at[1], INTENT.at[2]);
   }
 
   // Where the hand and weapon are at progress u of an attack.

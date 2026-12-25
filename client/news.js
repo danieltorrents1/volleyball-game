@@ -1,6 +1,8 @@
-// What the game says about what has just happened: feed, banners, the announcer and a buzz in the hand. The events
-// themselves come from the host; this is only the commentary.
-import { MODES, PHASE, TEAMS } from '../shared/constants.js';
+// What the game says about what has just happened: feed, banners, words at the wound, the hospital chart, the announcer
+// and a buzz in the hand. The events themselves come from the host; this is only the commentary.
+import { MODES, PART, PHASE, TEAMS } from '../shared/constants.js';
+import { GEAR, SLOTS } from '../shared/gear.js';
+import { ARTERY, INJURIES, REGION, placeName } from '../shared/injury.js';
 import { stopsOf } from '../shared/match.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { colorOf } from './net/timeline.js';
@@ -15,15 +17,31 @@ const WARNINGS = {
 };
 const BEHEADED = ['Off with their head!', 'Heads up!', 'Short back and sides!', 'Mind your head!', 'Lost your head, love?'];
 const FIRST = ['First blood!', 'And we are off!', 'Bit rude!'];
-const BUZZ = { hit: 14, hurt: 34, parry: [18, 30, 18], clash: 12, guard: 60, die: 110 };
+const BUZZ = { hit: 14, hurt: 34, parry: [18, 30, 18], clash: 12, guard: 60, die: 110, heave: 22, spot: [30, 20, 45] };
+/** One part to name each region by, and what bleeds there. */
+const PART_OF = [PART.HEAD, PART.CHEST, PART.PELVIS, PART.ARM_R, PART.ARM_L, PART.THIGH_R, PART.THIGH_L];
+const NECK = 11;
+const BLED = { [REGION.HEAD]: 'throat', [REGION.BELLY]: 'gut', [REGION.ARM_R]: 'arm', [REGION.ARM_L]: 'arm', [REGION.LEG_R]: 'leg', [REGION.LEG_L]: 'leg' };
+const CHART = 6; // lines on the hospital chart
 const HUSH = 2600; // ms between two lines of the announcer that are not important
 
 const nameOf = (p) => (p ? { name: p.name, color: colorOf(p) } : null);
 
+/** The cause of death in a word or two, where the picture of the weapon does not say it. */
+function causeOf(e) {
+  if (e.how === 'bled') return BLED[e.r] ? `Bled out: ${BLED[e.r]}` : 'Bled out';
+  if (e.how === 'heart') return 'Through the heart';
+  if (e.how === 'brain') return 'Through the head';
+  if (e.how === 'cold') return 'Out cold';
+  if (e.head) return e.how === 'blunt' ? 'Hit for six' : 'Off with the head';
+  return undefined;
+}
+
 export class News {
-  /** ui, sound: the real ones. options: live options of the player. */
-  constructor({ ui, sound, options }) {
-    Object.assign(this, { ui, sound, options });
+  /** ui, sound: the real ones. options: live options of the player. call(text, place, tone): words in the arena. */
+  constructor({ ui, sound, options, call }) {
+    Object.assign(this, { ui, sound, options, call });
+    this.chart = []; // what has happened to the player this round
     this.spoke = -1e9;
     this.line = 0;
     this.reset();
@@ -56,7 +74,8 @@ export class News {
       const victim = timeline.who(e.f);
       const killer = e.by >= 0 && e.by !== e.f ? timeline.who(e.by) : null;
       if (e.how === 'left' || !victim) return;
-      this.ui.feed({ killer: nameOf(killer), victim: nameOf(victim), icon: PICTURES.has(e.how) ? e.how : WEAPON_LIST[e.w].key, head: !!e.head });
+      this.ui.feed({ killer: nameOf(killer), victim: nameOf(victim), icon: PICTURES.has(e.how) ? e.how : WEAPON_LIST[e.w].key, head: !!e.head, how: causeOf(e) });
+      if (mine(e.f)) this.#chart(view, e.head ? NECK : e.part, causeOf(e) || 'the last straw', killer, e.w);
       this.deaths++;
       if (e.head) this.#say(BEHEADED[this.line++ % BEHEADED.length]);
       else if (this.deaths === 1 && killer && room.players.length > 2) this.#say(FIRST[this.line++ % FIRST.length]);
@@ -65,9 +84,40 @@ export class News {
       if (mine(e.f)) this.#buzz('hurt');
       else if (mine(e.by)) this.#buzz('hit');
     } else if (e.k === 'parry') {
-      if (mine(e.f)) this.#buzz('parry');
+      if (mine(e.f)) this.#buzz(e.s ? 'spot' : 'parry');
+      if (e.s && (mine(e.f) || mine(e.by))) this.call('Spot on!', e.p, mine(e.f) ? 'good' : 'bad');
     } else if (e.k === 'clash' || e.k === 'guard') {
       if (mine(e.f)) this.#buzz(e.k);
+      if (e.k === 'guard' && (mine(e.f) || mine(e.by))) this.call('Guard broken!', e.p, mine(e.by) ? 'good' : 'bad');
+    } else if (e.k === 'heave') {
+      const foe = view.fighters.find((f) => f.id === e.f);
+      if (foe && !foe.me && foe.target === timeline.meId) this.#buzz('heave');
+    } else if (e.k === 'injury') {
+      const j = e.j ? INJURIES.find((o) => o.bit === e.j) : ARTERY;
+      if (mine(e.f) || mine(e.by)) this.call(e.s ? 'Bandage off!' : j.call, e.p, mine(e.f) ? 'bad' : 'good');
+      if (mine(e.f) && !e.s) this.#chart(view, j.key === 'throat' ? NECK : PART_OF[e.r], j.name.toLowerCase(), timeline.who(e.by), view.fighters.find((f) => f.id === e.by)?.w);
+    } else if (e.k === 'sever') {
+      if (e.part === PART.HEAD) return;
+      const arm = e.part <= PART.FORE_L;
+      if (mine(e.f) || mine(e.by)) this.call(arm ? 'Armless!' : 'Legless!', e.p, mine(e.f) ? 'bad' : 'good');
+      if (mine(e.f)) this.#chart(view, e.part, 'gone', timeline.who(e.by), e.w);
+    } else if (e.k === 'counter' || e.k === 'shave') {
+      if (mine(e.f) || mine(e.by)) this.call(e.k === 'counter' ? 'Counter!' : 'Close shave!', e.p, mine(e.f) ? 'good' : 'bad');
+      if (mine(e.f)) this.#buzz('parry');
+    } else if (e.k === 'butt') {
+      if (mine(e.f) || mine(e.by)) this.#buzz('hurt');
+      if (e.s && (mine(e.f) || mine(e.by))) this.call(e.s === 2 ? 'Clonk!' : 'Straight through!', e.p, e.s === 2 ? 'plain' : mine(e.by) ? 'good' : 'bad');
+    } else if (e.k === 'disarm') {
+      const hot = mine(e.f) || view.fighters.find((f) => f.id === e.f)?.target === timeline.meId;
+      if (hot) this.call(mine(e.f) ? 'Dropped it!' : 'Disarmed!', e.p, mine(e.f) ? 'bad' : 'good');
+    } else if (e.k === 'gear') {
+      if (mine(e.f) || mine(e.by)) this.call(`${GEAR[SLOTS[e.r]][e.w].name} gone!`, e.p, mine(e.f) ? 'bad' : 'good');
+    } else if (e.k === 'winded') {
+      if (mine(e.f) || mine(e.by)) this.call('Winded!', e.p, mine(e.f) ? 'bad' : 'good');
+    } else if (e.k === 'nerve') {
+      this.call('Stiff upper lip!', [e.p[0], e.p[1] + 0.9, e.p[2]], mine(e.f) ? 'good' : 'plain');
+    } else if (e.k === 'aid') {
+      if (mine(e.f)) this.call('Patched up', [e.p[0], e.p[1] + 0.5, e.p[2]], 'plain');
     } else if (e.k === 'fog') {
       this.ui.banner('Fog', { sub: 'Get to the middle', tone: 'small', ms: 2600 });
       this.#say('Fog!');
@@ -75,6 +125,12 @@ export class News {
       const [text, sub] = WARNINGS[e.key];
       this.ui.banner(text, { sub, tone: 'small', ms: 1500 });
     }
+  }
+
+  // A line on the chart of the hospital across the river: where, what, who and with what.
+  #chart(view, part, name, by, w) {
+    const hand = view.fighters.find((f) => f.me)?.hand || 1;
+    this.chart.push({ place: part >= 0 ? placeName(part, hand) : 'All over', name, by: by ? by.name : '', weapon: w > 0 ? WEAPON_LIST[w].name : '' });
   }
 
   /** Every frame: counting down, and what a change of phase means. */
@@ -91,7 +147,13 @@ export class News {
     if (view.phase !== this.phase) {
       const was = this.phase;
       this.phase = view.phase;
-      if (view.phase === PHASE.COUNTDOWN) this.deaths = 0;
+      if (view.phase === PHASE.COUNTDOWN) {
+        this.deaths = 0;
+        this.chart.length = 0;
+      }
+      // Whoever has just lost can read what it was that did it.
+      const lost = view.phase === PHASE.ROUND_OVER && !view.fighters.some((f) => f.me && f.alive);
+      ui.chart(lost && this.chart.length ? this.chart.slice(-CHART).reverse() : null);
       if (view.phase === PHASE.FIGHT && was === PHASE.COUNTDOWN) {
         ui.countdown(0);
         sound.ui('fight');
