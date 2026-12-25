@@ -2,7 +2,7 @@
 import { Batch, INK, THREE, blend, shade } from '../kit.js';
 import { smooth } from '../../../shared/constants.js';
 import { nextTrain, trainAt } from '../../../shared/maps.js';
-import { Halos, haloMaterial, vanish } from './tube-tools.js';
+import { DANGER, Halos, haloMaterial, vanish } from './tube-tools.js';
 
 const RED = '#cf2f31';
 const CREAM = '#f1e6c9';
@@ -198,7 +198,7 @@ function spill(side) {
   h.lamp([side * 13.6, 0.7, 0], 3.4, WARM, 0.62);
   h.pool([side * 9, -1.05, 0], [side * 7, 0, 0], [0, 0, 2.2], WARM, 0.6);
   for (const s of [1, -1]) h.pool([side * 10.6, 0.02, s * 2.1], [side * 5, 0, 0], [0, 0, 1.2], WARM, 0.4);
-  return h.mesh(haloMaterial());
+  return h.mesh(haloMaterial(), DANGER);
 }
 
 export class Train {
@@ -214,11 +214,11 @@ export class Train {
     picture('blind', { p: [HALF + 0.05, 1.98, 0], r: [0, Math.PI / 2, 0], glow: 1 });
     this.group.add(paint.mesh(kit, { receive: false }));
     this.wake = haloMaterial();
-    this.group.add(rush().mesh(this.wake));
+    this.group.add(rush().mesh(this.wake, DANGER));
     vanish(this.group, (x, y, z) => Math.abs(x - this.x) < HALF + 0.35 && y > LOW - 0.2 && y < HIGH + 0.2 && Math.abs(z) < SIDE + 0.15);
 
     // The lamps are seen long before the train is in play, so they travel on their own.
-    this.lamps = glare().mesh(haloMaterial());
+    this.lamps = glare().mesh(haloMaterial(), DANGER);
     this.lamps.frustumCulled = false;
     this.tail = new THREE.Color('#ff4a34');
     this.warm = new THREE.Color(WARM);

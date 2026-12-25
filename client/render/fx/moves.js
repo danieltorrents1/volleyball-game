@@ -61,7 +61,7 @@ export function splash(box, e) {
 function river(box, p) {
   const { sprites } = box;
   // A crown of water: an outer ring of leaning tongues, a taller one inside it, and one great spout.
-  for (const [n, r, lean, tall] of [[9, 0.75, 0.62, 1.5], [6, 0.35, 0.28, 2.5], [1, 0, 0, 3.7]]) {
+  for (const [n, r, lean, tall] of [[10, 0.7, 0.66, 1.5], [7, 0.34, 0.3, 2.4], [3, 0.12, 0.1, 3.4]]) {
     const turn = box.rnd() * 6.28;
     for (let i = 0; i < n; i++) {
       const a = turn + ((i + box.rnd() * 0.4) / n) * 6.283;

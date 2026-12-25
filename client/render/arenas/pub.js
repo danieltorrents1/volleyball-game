@@ -77,7 +77,11 @@ export function build(kit, map, { quality = 'high' } = {}) {
     update: live.update,
     event: live.event,
     sides,
-    menu: { p: [0.2, 1.62, 2.5], look: [-0.35, 1.45, -4], fov: 42, stand: [1.25, 0, -1.7, -0.12] },
+    // `portrait` replaces the camera on an upright phone: the fighter in the upper half, floor below for the menu.
+    menu: {
+      p: [0.2, 1.62, 2.5], look: [-0.35, 1.32, -4], fov: 42, stand: [1.25, 0, -1.7, -0.3],
+      portrait: { p: [0.95, 1.5, 3.6], look: [1.22, 0.3, -1.7], fov: 42, stand: [1.25, 0, -1.7, -0.12] },
+    },
   };
 }
 

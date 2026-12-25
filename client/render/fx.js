@@ -11,7 +11,7 @@ import { Trails } from './fx/trails.js';
 
 const HEALING = 1.1; // seconds that a cup of tea sparkles
 /** Light of each gun going off: power, seconds. */
-const GUN_LIGHT = { pistol: [9, 0.06], smg: [6, 0.045], shotgun: [17, 0.08], musket: [20, 0.11], rocket: [16, 0.12] };
+const GUN_LIGHT = { pistol: [5, 0.06], smg: [3.5, 0.045], shotgun: [8, 0.08], musket: [9, 0.1], rocket: [8, 0.12] };
 const STILL = [0, 0, 0];
 
 export class Fx {
@@ -95,12 +95,12 @@ export class Fx {
         break;
       case 'parry':
         bangs.parry(box, e);
-        this.#flash(e.p, '#cfe8ff', 14, 0.16);
+        this.#flash(e.p, '#cfe8ff', 4, 0.12);
         this.#knock(0.045, e.p, e.d, mine, 0.01);
         break;
       case 'clash':
         bangs.clash(box, e.p);
-        this.#flash(e.p, '#ffc46a', 7, 0.09);
+        this.#flash(e.p, '#ffc46a', 3.5, 0.08);
         this.#knock(0.02, e.p, box.eye.f, mine, 0.006);
         break;
       case 'guard':
@@ -164,7 +164,7 @@ export class Fx {
     bangs.blow(this.box, e);
     this.gore.wound(e.p, e.d, e.dmg, e.kind, f, e.neck);
     const weight = Math.min(1, e.dmg / 70);
-    const hurt = e.f === view.me ? 1.25 : 1; // taking one is worse than giving one
+    const hurt = (e.f === view.me ? 1.25 : 1) * (e.kind === 'kick' ? 1.6 : 1); // taking one is worse than giving one
     this.#knock((0.008 + 0.04 * weight + (e.h ? 0.012 : 0)) * hurt * (e.kind === 'saw' ? 0.3 : 1), e.p, e.d, mine, 0.012 * weight * hurt);
   }
 
@@ -183,7 +183,7 @@ export class Fx {
   #boom(e) {
     const kettle = WEAPON_LIST[e.w]?.key === 'kettle';
     bangs.boom(this.box, e);
-    this.#flash(e.p, kettle ? '#eaf6ff' : '#ffb35c', kettle ? 26 : 60, kettle ? 0.16 : 0.3);
+    this.#flash(e.p, kettle ? '#eaf6ff' : '#ffb35c', kettle ? 12 : 26, kettle ? 0.14 : 0.24);
     const near = 1 / (1 + (this.box.away(e.p) / 5) ** 2);
     this.shake.kick(0.13 * near, null, 0.03 * near);
     this.shake.roar(0.12 * near);

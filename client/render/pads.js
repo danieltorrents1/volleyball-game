@@ -3,9 +3,9 @@
 // However many pads an arena has, three things draw all of it:
 //   solids   plinths, waiting weapons, cups of tea, the arrow: one skinned mesh and its outline. Every object hangs on
 //            a bone of its own, and the buffers are refilled only when something is delivered or taken
-//   ghosts   what comes next, see-through. The same trick, drawn three times: depth, colour, outline
+//   ghosts   what comes next, as a small line drawing in light. The same trick, drawn three times: depth, fill, lines
 //   lights   rings, beams, steam and marks: flat panels in one small mesh, with the drawing done in the shader
-import { Batch, INK, THREE } from './kit.js';
+import { Batch, THREE } from './kit.js';
 import { showpiece } from './weapons.js';
 import { PART, TAU, clamp, smooth } from '../../shared/constants.js';
 import { PADS } from '../../shared/maps.js';
@@ -21,9 +21,19 @@ const REACH = 1.35; // how far Grab reaches: the same rule as reachable() in sha
  */
 const KINDS = {
   side: { r: 0.36, ring: [0.339, 0.027], hover: 0.76, show: 0.46, beam: [0.3, 1.45], glow: 0.55, color: new THREE.Color('#79dcff'), period: PADS.side.period },
-  power: { r: 0.46, ring: [0.43, 0.036], hover: 0.86, show: 0.56, beam: [0.42, 2.1], glow: 0.85, color: new THREE.Color('#ffc22e'), period: PADS.power.period },
+  power: { r: 0.46, ring: [0.43, 0.036], hover: 0.8, show: 0.56, beam: [0.42, 2.1], glow: 0.85, color: new THREE.Color('#ffc22e'), period: PADS.power.period },
   tea: { r: 0.3, ring: [0.29, 0.025], hover: 0.14, show: 0, beam: [0.27, 1.25], glow: 0.5, color: new THREE.Color('#86f0a0'), period: PADS.tea.period },
 };
+/**
+ * What comes next is drawn like a label on the pad, so that nobody can take it for a weapon in the air:
+ *   size    metres from its middle to its end     high    height above an empty pad
+ *   aside   [height, how many radii to the right] while something is still waiting to be taken
+ *   solid   how clear the lines are, and how much is added over the last `soon` seconds, while it grows by `swell`
+ */
+const COMING = { size: 0.19, high: 0.27, aside: [0.2, 1.5], solid: [0.5, 0.45], soon: 1.5, swell: 0.6 };
+/** With somebody standing on the pad the weapon ducks to their knees, or it would seem to be in their hands. */
+const DUCK = { near: 0.3, hover: 0.34, size: 0.62, glow: 0.45 }; // near: metres beyond the edge of the plinth
+const CUP = 0.2; // half the width of a cup of tea
 const GOLD = new THREE.Color('#ffd23c');
 const WHITE = new THREE.Color('#ffffff');
 
@@ -119,7 +129,7 @@ function arrow(b) {
 
 const shapes = new Map();
 
-/** The shape called `name`, or a weapon by its key: {body, hull}, plus `half` for weapons. */
+/** The shape called `name`, or a weapon by its key: {body, hull}, plus `reach` for weapons, from the middle to the end. */
 function shape(kit, name) {
   let s = shapes.get(name);
   if (!s) {
@@ -128,7 +138,10 @@ function shape(kit, name) {
       const b = new Batch();
       draw(b);
       s = { body: kit.geometry(b), hull: kit.hullGeometry(b) };
-    } else s = showpiece(kit, name);
+    } else {
+      const { body, hull, half } = showpiece(kit, name);
+      s = { body, hull, reach: Math.max(...half) };
+    }
     shapes.set(name, s);
   }
   return s;
@@ -216,20 +229,19 @@ function pour(g, list, part) {
   g.setDrawRange(0, n);
 }
 
-/** See-through skins for things that are not there yet. `fade` holds how solid each bone's object is. */
-function ghostSkin(kit, fade, { ink = false, depth = false }) {
+/** Skins for things that are not there yet. `ghost` holds four numbers for each bone: a colour and how clear it is. */
+function ghostSkin(kit, ghost, { lines = false, depth = false }) {
   const m = new THREE.ShaderMaterial({
     transparent: true,
-    vertexColors: !ink,
-    side: ink ? THREE.BackSide : THREE.FrontSide,
+    side: lines ? THREE.BackSide : THREE.FrontSide,
     colorWrite: !depth,
     depthWrite: depth,
-    defines: ink ? { OUTLINE: 1, BONES: fade.length } : { BONES: fade.length },
-    uniforms: { fade: { value: fade }, ink: { value: new THREE.Color(INK) } },
+    defines: { BONES: ghost.length / 4, ...(lines && { LINES: 1 }) },
+    uniforms: { ghost: { value: ghost } },
     vertexShader: `
       #include <common>
       #include <skinning_pars_vertex>
-      uniform float fade[BONES];
+      uniform vec4 ghost[BONES];
       uniform float pixel;
       varying vec4 tint;
       varying vec3 facing;
@@ -241,27 +253,24 @@ function ghostSkin(kit, fade, { ink = false, depth = false }) {
         #include <begin_vertex>
         #include <skinning_vertex>
         #include <project_vertex>
-        tint = vec4(1.0, 1.0, 1.0, fade[int(skinIndex.x)]);
-        #ifdef OUTLINE
-          float d = max(0.1, -mvPosition.z);
-          mvPosition.xyz -= normalize(transformedNormal) * clamp(0.011, pixel * d * 1.1, pixel * d * 5.0);
+        #ifdef LINES
+          mvPosition.xyz -= normalize(transformedNormal) * pixel * max(0.1, -mvPosition.z) * 1.5;
           gl_Position = projectionMatrix * mvPosition;
-        #else
-          tint.rgb = color;
         #endif
+        tint = ghost[int(skinIndex.x)];
         facing = transformedNormal;
       }`,
     fragmentShader: `
-      uniform vec3 ink;
       varying vec4 tint;
       varying vec3 facing;
       void main() {
-        #ifdef OUTLINE
-          gl_FragColor = vec4(ink, tint.a);
+        #ifdef LINES
+          gl_FragColor = vec4(mix(tint.rgb, vec3(1.0), 0.45), tint.a);
         #else
-          float light = dot(normalize(facing), normalize(vec3(-0.35, 0.8, 0.5)));
-          vec3 c = tint.rgb * (light > 0.35 ? 1.15 : 0.75);
-          gl_FragColor = vec4(mix(c, vec3(0.55, 0.75, 1.0), 0.35), tint.a);
+          // Hatched, and clearer where a surface turns away: a drawing of the thing and not the thing.
+          float turned = 1.0 - abs(normalize(facing).z);
+          float hatch = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) * 0.125));
+          gl_FragColor = vec4(tint.rgb, tint.a * (0.1 + 0.14 * hatch + 0.5 * turned * turned));
         #endif
         #include <colorspace_fragment>
       }`,
@@ -420,6 +429,8 @@ const Y = new THREE.Vector3();
 const across = new THREE.Vector3(); // the camera's own right and up, for things that always face it
 const above = new THREE.Vector3();
 
+const mix = (a, b, k) => a + (b - a) * k;
+
 /** Springs past its full size and settles: k runs from 0 to 1. */
 const pop = (k) => (k >= 1 ? 1 : 1 - (1 - k) ** 3 + 0.28 * Math.sin(k * Math.PI));
 
@@ -462,7 +473,7 @@ export class Pads {
     this.slots = Array.from({ length: n }, (_, i) => {
       const kind = i < pads.length ? KINDS[pads[i].set] : KINDS.tea;
       const src = i < pads.length ? pads[i] : tea[i - pads.length];
-      return { i, tea: i - pads.length, kind, src, now: -2, next: -2, since: 9, high: 0, used: false, ...footing(view.ground, src.p, kind.r) };
+      return { i, tea: i - pads.length, kind, src, now: -2, next: -2, since: 9, high: 0, duck: 0, used: false, ...footing(view.ground, src.p, kind.r) };
     });
     if (this.solids?.bones.length !== n * 3 + 1) this.#build(n);
   }
@@ -472,15 +483,15 @@ export class Pads {
     const { kit, scene } = this;
     this.solids?.dispose(scene);
     this.ghosts?.dispose(scene);
-    this.fade = new Float32Array(n * 3 + 1);
+    this.ghost = new Float32Array((n * 3 + 1) * 4);
     this.solids = new Rack(scene, n * 3 + 1, [
       ['body', kit.toon({ rim: 0.5 }), { castShadow: true, receiveShadow: true, name: 'pads' }],
       ['hull', kit.ink(0.011), { name: 'pads-ink' }],
     ]);
     this.ghosts = new Rack(scene, n * 3 + 1, [
-      ['body', ghostSkin(kit, this.fade, { depth: true }), { renderOrder: 3, name: 'ghost-depth' }],
-      ['body', ghostSkin(kit, this.fade, {}), { renderOrder: 4, name: 'ghost' }],
-      ['hull', ghostSkin(kit, this.fade, { ink: true }), { renderOrder: 5, name: 'ghost-ink' }],
+      ['body', ghostSkin(kit, this.ghost, { depth: true }), { renderOrder: 3, name: 'ghost-depth' }],
+      ['body', ghostSkin(kit, this.ghost, {}), { renderOrder: 4, name: 'ghost' }],
+      ['hull', ghostSkin(kit, this.ghost, { lines: true }), { renderOrder: 5, name: 'ghost-lines' }],
     ]);
   }
 
@@ -492,7 +503,11 @@ export class Pads {
     const next = s.tea < 0 ? src.next : src.on ? -1 : 1;
     s.since += view.dt;
     if (now === s.now && next === s.next) return false;
-    if (now !== s.now && now >= 0) s.since = 0;
+    if (now !== s.now && now >= 0 && s.now !== -2) s.since = 0; // no fanfare for what lay there from the start
+    if (s.now === -2) {
+      s.high = now >= 0 ? 1 : 0;
+      s.duck = s.tea < 0 && this.#crowded(s, view.fighters) ? 1 : 0;
+    }
     s.now = now;
     s.next = next;
     s.used = now >= 0 || next >= 0;
@@ -508,7 +523,8 @@ export class Pads {
       const k = s.i * 3;
       const isTea = s.kind === KINDS.tea;
       solid.push([shape(kit, isTea ? 'tea' : s.src.set), k]);
-      if (isTea) (s.now > 0 ? solid : ghost).push([shape(kit, 'cup'), k + 1], [shape(kit, 'heart'), k + 2]);
+      if (isTea && s.now > 0) solid.push([shape(kit, 'cup'), k + 1], [shape(kit, 'heart'), k + 2]);
+      else if (isTea) ghost.push([shape(kit, 'cup'), k + 1]);
       else {
         if (s.now > 0) solid.push([shape(kit, WEAPON_LIST[s.now].key), k + 1]);
         if (s.next > 0) ghost.push([shape(kit, WEAPON_LIST[s.next].key), k + 1]);
@@ -542,41 +558,53 @@ export class Pads {
     const t = view.time + i * 1.7;
     const waiting = s.now > 0;
     s.high += ((waiting ? 1 : 0) - s.high) * Math.min(1, view.dt * 9);
-    const soon = s.next > 0 ? 1 - smooth(clamp(s.src.in / 1.5, 0, 1)) : 0;
     // It turns, but lingers side on to the camera, which is how one tells an axe from a pike.
     const turn = t * 1.15 - 0.42 * Math.sin(t * 2.3);
+    s.duck += ((this.#crowded(s, view.fighters) ? 1 : 0) - s.duck) * Math.min(1, view.dt * 10);
     if (waiting) {
-      const { half } = shape(this.kit, WEAPON_LIST[s.now].key);
-      const size = Math.min(1.75, kind.show / Math.max(...half));
-      this.#hang(this.solids, i * 3 + 1, kind.hover + Math.sin(t * 2.2) * 0.035, s.yaw + turn, size * pop(s.since / 0.4));
+      const size = Math.min(1.75, kind.show / shape(this.kit, WEAPON_LIST[s.now].key).reach) * mix(1, DUCK.size, s.duck);
+      this.#hang(this.solids, i * 3 + 1, mix(kind.hover, DUCK.hover, s.duck) + Math.sin(t * 2.2) * 0.035, s.yaw + turn, size * pop(s.since / 0.4));
       this.#shine(s, view.time);
     }
-    if (s.next > 0) {
-      const { half } = shape(this.kit, WEAPON_LIST[s.next].key);
-      const size = Math.min(1.75, kind.show / Math.max(...half));
-      const high = s.high * (1 - soon);
-      this.#hang(this.ghosts, i * 3 + 1, kind.hover + high * (kind.show + 0.36) + Math.sin(t * 1.6) * 0.02, s.yaw + turn, size * (0.78 - 0.26 * high + 0.18 * soon));
-      this.fade[i * 3 + 1] = 0.42 + 0.35 * soon;
-    }
+    if (s.next > 0) this.#coming(s, i * 3 + 1, shape(this.kit, WEAPON_LIST[s.next].key).reach);
     this.#countdown(s);
+  }
+
+  #crowded(s, fighters) {
+    const { p } = s.src;
+    const k = PART.PELVIS * 3;
+    const near = s.kind.r + DUCK.near;
+    for (const { pos, alive } of fighters) {
+      const x = pos[k] - p[0];
+      const y = pos[k + 1] - p[1];
+      const z = pos[k + 2] - p[2];
+      if (alive && x * x + z * z < near * near && y > 0 && y < 1.6) return true;
+    }
+    return false;
+  }
+
+  /** The drawing of what comes next, `half` metres from its middle to its end when life-size. */
+  #coming(s, bone, half) {
+    const { kind, high } = s;
+    const soon = s.now > 0 ? 0 : 1 - smooth(clamp(s.src.in / COMING.soon, 0, 1));
+    at.copy(base).addScaledVector(normal, COMING.high + (COMING.aside[0] - COMING.high) * high).addScaledVector(right, COMING.aside[1] * kind.r * high);
+    this.ghosts.place(bone, at, spin.setFromAxisAngle(UP, s.yaw).premultiply(lean), (COMING.size / half) * (1 - 0.3 * high + COMING.swell * soon));
+    kind.color.toArray(this.ghost, bone * 4);
+    this.ghost[bone * 4 + 3] = COMING.solid[0] + COMING.solid[1] * soon;
   }
 
   #tea(s, view) {
     const { kind, i } = s;
     const t = view.time + i * 1.7;
-    const there = s.now > 0;
-    const soon = there ? 0 : 1 - smooth(clamp(s.src.in / 1.5, 0, 1));
-    const rack = there ? this.solids : this.ghosts;
-    const size = there ? 1.15 * pop(s.since / 0.4) : 1.05;
-    // The heart on the mug stays in sight, with the handle to the right.
-    this.#hang(rack, i * 3 + 1, kind.hover, s.yaw + Math.sin(t * 0.9) * 0.3, size);
-    this.#hang(rack, i * 3 + 2, 0.98 + Math.sin(t * 2.4) * 0.04, s.yaw + Math.sin(t * 1.3) * 0.55, size * (1 + 0.09 * Math.max(0, Math.sin(t * 5)) ** 3));
-    this.fade[i * 3 + 1] = this.fade[i * 3 + 2] = 0.3 + 0.45 * soon;
-    if (there) {
+    if (s.now > 0) {
+      const size = 1.15 * pop(s.since / 0.4);
+      // The heart on the mug stays in sight, with the handle to the right.
+      this.#hang(this.solids, i * 3 + 1, kind.hover, s.yaw + Math.sin(t * 0.9) * 0.3, size);
+      this.#hang(this.solids, i * 3 + 2, 0.98 + Math.sin(t * 2.4) * 0.04, s.yaw + Math.sin(t * 1.3) * 0.55, size * (1 + 0.09 * Math.max(0, Math.sin(t * 5)) ** 3));
       this.#shine(s, view.time);
       at.copy(base).addScaledVector(normal, 0.63);
       this.lights.add(FIGURE.steam, t * 3.2, WHITE, 0.92, at, X.copy(right).multiplyScalar(0.14), Y.copy(normal).multiplyScalar(0.21));
-    }
+    } else this.#coming(s, i * 3 + 1, CUP);
     this.#countdown(s);
   }
 
@@ -585,7 +613,7 @@ export class Pads {
     const { kind } = s;
     const [w, h] = kind.beam;
     at.copy(base).addScaledVector(normal, h / 2 + 0.03);
-    this.lights.add(FIGURE.beam, time * 0.12 + s.i * 0.4, kind.color, kind.glow, at, X.copy(right).multiplyScalar(w), Y.copy(normal).multiplyScalar(h / 2));
+    this.lights.add(FIGURE.beam, time * 0.12 + s.i * 0.4, kind.color, kind.glow * mix(1, DUCK.glow, s.duck), at, X.copy(right).multiplyScalar(w), Y.copy(normal).multiplyScalar(h / 2));
     at.copy(base).addScaledVector(normal, 0.05 * s.fit);
     this.lights.add(FIGURE.pool, 0, kind.color, 0.75, at, X.copy(right).multiplyScalar(kind.r * s.fit), Y.copy(away).multiplyScalar(kind.r * s.fit));
     if (kind !== KINDS.power) return;
@@ -677,7 +705,7 @@ export class Pads {
     m.p.set(best.src.p[0], best.src.p[1], best.src.p[2]);
     m.q.set(best.q[0], best.q[1], best.q[2], best.q[3]);
     m.r = best.kind.r * best.fit * 1.42;
-    m.top = best.kind.hover + best.kind.show + 0.16;
+    m.top = mix(best.kind.hover + best.kind.show, DUCK.hover + best.kind.show * DUCK.size, best.duck) + 0.16;
     return true;
   }
 }

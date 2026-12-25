@@ -17,7 +17,7 @@ export const PLAYER = COLORS.map((c) => tint(c.hex));
 export const WHITE = tint('#ffffff');
 export const PAPER = tint('#fff8ea');
 export const BLOOD = tint('#e3141f');
-export const DARK_BLOOD = tint('#8d0a18');
+export const DARK_BLOOD = tint('#b00e1c');
 export const WATER = tint('#d4f0fb');
 export const BRASS = tint('#ffc24a');
 export const CARTRIDGE = tint('#e23a34');
@@ -60,11 +60,20 @@ const TURN = [-0.5, 0.5]; // smoke is never upside down: its shadow stays undern
 export const LOOK = {
   // Blows ---------------------------------------------------------------------------------------
   bang: look({ pic: ['burstA', 'burstB'], life: 0.1, size: [0.55, 1], grow: 4, turn: 'any', fade: 0.12, lift: 0.8, layer: 'front' }),
-  coolBang: look({ pic: 'burstC', life: 0.1, size: [0.55, 1], grow: 4, turn: 'any', fade: 0.12, lift: 0.8, layer: 'front' }),
+  // Behind the fighters, so that the biggest moments frame them instead of hiding them.
+  halo: look({ pic: ['burstA', 'burstB'], life: 0.17, size: [0.5, 1], grow: 4, turn: 'any', fade: 0.3, lift: -0.8, layer: 'back' }),
+  coolHalo: look({ pic: 'burstC', life: 0.16, size: [0.5, 1], grow: 4, turn: 'any', fade: 0.3, lift: -0.8, layer: 'back' }),
+  coolPop: look({ pic: 'burstC', life: 0.06, size: [0.8, 1], grow: 4, turn: 'any', fade: 0.1, lift: 0.3, layer: 'front' }),
+  farRay: look({ pic: 'streak', way: 'along', life: [0.16, 0.26], size: [0.07, 0.015], long: [0.3, 0.8], grow: 3, drag: 7, fade: 0.4, lift: -0.6, layer: 'back', color: on('#fff6d8') }),
+  flare: look({ pic: 'glow', life: 0.14, size: [1, 0.7], heat: 0.8, fade: 0.8, lift: -1, layer: 'back' }),
+  held: look({ pic: 'shield', life: 0.3, size: [0.5, 1], grow: 7, turn: [-0.1, 0.1], fade: 0.25, lift: 0.7, layer: 'front' }),
+  brokenL: look({ pic: 'shieldL', life: 0.62, size: [0.9, 1], grow: 5, turn: 0, spin: [1.6, 2.6], fall: 7, drag: 1.2, fade: 0.2, lift: 0.7, layer: 'front' }),
+  brokenR: look({ pic: 'shieldR', life: 0.62, size: [0.9, 1], grow: 5, turn: 0, spin: [-2.6, -1.6], fall: 7, drag: 1.2, fade: 0.2, lift: 0.7, layer: 'front' }),
   cut: look({ pic: 'slash', way: 'along', life: 0.1, size: [0.15, 0.03], long: [0.62, 1], grow: 2.5, fade: 0.1, lift: 0.8, layer: 'front' }),
   crescent: look({ pic: 'crescent', way: 'along', life: 0.14, size: [0.5, 0.62], long: [0.8, 1.15], grow: 4, fade: 0.25, lift: 0.8, layer: 'front' }),
   ray: look({ pic: 'streak', way: 'along', life: [0.1, 0.17], size: [0.05, 0.012], long: [0.16, 0.42], grow: 3, drag: 9, fade: 0.4, lift: 0.7, layer: 'front', color: on('#fff6d8') }),
   ring: look({ pic: 'ring', life: 0.2, size: [0.15, 1], grow: 3.5, k: [0.34, 0.05], fade: 0.4, lift: 0.7, layer: 'front', color: on('#ffffff') }),
+  fineRing: look({ pic: 'ring', life: 0.24, size: [0.3, 1], grow: 3.5, k: [0.14, 0.03], fade: 0.5, lift: 0.7, layer: 'front', color: on('#ffffff') }),
   glint: look({ pic: 'glint', life: 0.11, size: [0.5, 1], grow: 4, turn: [-0.12, 0.12], fade: 0.3, heat: 0.35, lift: 0.9, layer: 'front' }),
   glow: look({ pic: 'glow', life: 0.12, size: [1, 0.7], heat: 0.8, fade: 0.8, lift: 0.4, layer: 'back' }),
   spark: look({ pic: 'streak', way: 'along', life: [0.12, 0.42], size: [0.045, 0.01], long: [0.05, 0.03], stretch: 0.032, fall: 15, drag: 2.6, fade: 0.35, heat: 0.1, lift: 0.15, color: on('#ffd15a') }),
@@ -87,22 +96,21 @@ export const LOOK = {
 
   // Air and ground ------------------------------------------------------------------------------
   dust: look({ pic: PUFFS, life: [0.3, 0.6], size: [0.1, 0.34], grow: 2.6, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], drag: 5, fall: -0.4, fade: 0.15, alpha: 0.9, matte: 1, layer: 'back', lift: 0.35 }),
-  smoke: look({ pic: PUFFS, life: [0.6, 1.05], size: [0.4, 1], grow: 2.6, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], drag: 3.4, fall: -1.3, fade: 0.2, alpha: 0.86, matte: 1, layer: 'back', lift: 0.3 }),
-  steam: look({ pic: PUFFS, life: [0.45, 0.85], size: [0.35, 1], grow: 3, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], drag: 5, fall: -1.6, fade: 0.2, alpha: 0.92, matte: 1, layer: 'back', color: on('#ffffff'), lift: 0.3 }),
-  fire: look({ pic: PUFFS, life: [0.3, 0.5], size: [0.4, 1], grow: 4, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], heat: 1, drag: 6, fall: -2, fade: 0.05, layer: 'mid', color: on('#ff5a1f'), lift: 0.3 }),
+  smoke: look({ pic: PUFFS, life: [0.6, 1.05], size: [0.4, 1], grow: 2.6, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], drag: 3.4, fall: -1.3, fade: 0.2, alpha: 0.86, matte: 1, layer: 'back', lift: -1 }),
+  steam: look({ pic: PUFFS, life: [0.45, 0.85], size: [0.35, 1], grow: 3, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], drag: 5, fall: -1.6, fade: 0.2, alpha: 0.92, matte: 1, layer: 'back', color: on('#ffffff'), lift: -1 }),
+  fire: look({ pic: PUFFS, life: [0.3, 0.5], size: [0.4, 1], grow: 4, turn: TURN, spin: [-0.7, 0.7], k: [0, 1], heat: 1, drag: 6, fall: -2, fade: 0.05, layer: 'mid', color: on('#ff5a1f'), lift: -1 }),
   ember: look({ pic: 'streak', way: 'along', life: [0.5, 1], size: [0.12, 0.03], long: [0.16, 0.05], stretch: 0.05, fall: 4.5, drag: 5.2, fade: 0.3, lift: 0.2 }),
   comet: look({ pic: 'twinkle', life: [0.7, 1.3], size: [0.36, 0.14], turn: 'any', spin: [-5, 5], fall: 4.5, drag: 5.2, fade: 0.1, twinkle: 9, lift: 0.25 }),
   shock: look({ pic: 'ring', way: 'flat', life: 0.42, size: [0.3, 2], grow: 5, k: [0.3, 0.035], fade: 0.45, lift: 0.12, layer: 'back' }),
   sphere: look({ pic: 'ring', life: 0.3, size: [0.4, 2], grow: 5, k: [0.22, 0.012], fade: 0.5, lift: 0.1, layer: 'front' }),
   ripple: look({ pic: 'ring', way: 'flat', life: 0.9, size: [0.3, 1], grow: 2.4, k: [0.24, 0.03], fade: 0.7, lift: 0.05, layer: 'back', color: on('#eefaff') }),
-  jet: look({ pic: 'jet', way: 'along', life: [0.5, 0.75], size: [0.1, 0.55], long: [0.2, 1], grow: 0, fade: 0.08, lift: 0.05, layer: 'mid', matte: 1 }),
+  jet: look({ pic: 'jet', way: 'along', life: [0.5, 0.75], size: [0.08, 0.3], long: [0.2, 1], grow: 0, fade: 0.08, lift: 0.05, layer: 'mid', matte: 1 }),
   feather: look({ pic: 'feather', life: [1.3, 2.3], size: [0.17, 0.17], turn: 'any', spin: [-1, 1], fall: 1.5, drag: 2.6, sway: 0.1, floor: 1, fade: 0.2, lift: 0.05, matte: 1 }),
   bowler: look({ pic: 'bowler', life: 1.7, size: 0.4, turn: [-0.3, 0.3], spin: 3.2, fall: 7, drag: 0.7, fade: 0.1, lift: 0.5, matte: 1 }),
 
   // Kindness ------------------------------------------------------------------------------------
   twinkle: look({ pic: 'twinkle', life: [0.35, 0.7], size: [0.15, 0.04], turn: [-0.2, 0.2], fall: -1.2, drag: 1.5, fade: 0.2, lift: 0.3, color: on('#ffe27a') }),
   heart: look({ pic: 'heart', life: [0.6, 0.9], size: [0.05, 0.15], grow: 4, turn: [-0.25, 0.25], fall: -1.4, drag: 1.5, sway: 0.05, fade: 0.25, lift: 0.4, color: on('#ff7f9f') }),
-  mote: look({ pic: 'glint', life: [0.12, 0.2], size: [0.16, 0.05], turn: [-0.2, 0.2], fade: 0.4, heat: 0.4, lift: 0.2 }),
 };
 
 /** Lettering, for the biggest moments only. */
@@ -120,7 +128,7 @@ export const DROP = {
 };
 
 export const CHIP = {
-  paper: solid({ life: [1.6, 3], size: [0.075, 0.008, 0.05], vary: 0.25, fall: 5, drag: 2.7, sway: 1.4, spin: 11, bounce: 0, lands: 'stain' }),
+  paper: solid({ life: [1.6, 3], size: [0.105, 0.008, 0.075], vary: 0.25, fall: 5, drag: 2.7, sway: 1.4, spin: 11, bounce: 0, lands: 'stain' }),
   chip: solid({ life: [0.7, 1.5], size: [0.05, 0.036, 0.062], vary: 0.55, spin: 17, bounce: 0.34 }),
   splinter: solid({ life: [0.7, 1.4], size: [0.026, 0.02, 0.12], vary: 0.5, spin: 19, bounce: 0.3 }),
   shard: solid({ life: [0.6, 1.2], size: [0.085, 0.014, 0.12], vary: 0.5, spin: 16, bounce: 0.3, drag: 0.8 }),

@@ -3,14 +3,14 @@ import { Dial } from './desk.js';
 import { TUNES } from './tunes.js';
 
 // What each track plays, and how loud next to the others. Sudden death is the fight tune with the whips out.
-const TRACKS = {
+export const TRACKS = {
   title: { tune: 'tune.title', level: 1 },
   fight: { tune: 'tune.fight', level: 0.85 },
   sudden: { tune: 'tune.fight', level: 0.95, push: true },
 };
 // Pushed, the tune runs faster and with it higher: exactly two semitones, so that it lands in a proper key.
-const PUSH = 2 ** (2 / 12);
-const BLOCK = 4; // bars per letter of a layer's plan
+export const PUSH = 2 ** (2 / 12);
+export const BLOCK = 4; // bars per letter of a layer's plan
 const AHEAD = 0.3; // seconds before a block begins at which its changes are scheduled
 
 /** One tune being played. */

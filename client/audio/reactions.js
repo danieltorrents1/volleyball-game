@@ -54,7 +54,7 @@ const D = [0, 0, 0];
 /** What the surface at p, with its normal n, is made of. */
 function fabric(view, p, n) {
   const usual = FABRIC[view.map] || 'stone';
-  if (!view.ground || !n) return usual;
+  if (!view.ground || !p || !n) return usual;
   for (let i = 0; i < 3; i++) {
     O[i] = p[i] + n[i] * 0.3;
     D[i] = -n[i];
@@ -87,7 +87,7 @@ function wound(s, e, view, hard) {
       break;
     case 'kick': s.at('hit.kick', e.p, hard, about(1), 1.2); break;
     case 'shot':
-      s.at('hit.shot', e.p, hard, about(1.08 - 0.004 * Math.min(60, e.dmg)), 1);
+      s.at('hit.shot', e.p, hard, about(1.08 - 0.004 * Math.min(60, e.dmg || 0)), 1);
       if (e.dmg >= 40) s.at('hit.deep', e.p, hard * 0.8, about(1), 1);
       break;
     case 'blast': s.at('hit.blast', e.p, hard, about(1), 1); break;
@@ -125,7 +125,7 @@ const REACTIONS = {
     if (p) s.at('glint', p, 1, 1, 1.5);
   },
   hit(s, e, view) {
-    const hard = clamp(0.6 + e.dmg / 55, 0.65, 1.3);
+    const hard = clamp(0.6 + (e.dmg || 0) / 55, 0.65, 1.3);
     wound(s, e, view, hard);
     if (e.neck) s.at('hit.neck', e.p, 1, about(1), 1);
     if (view.me >= 0 && e.f === view.me && e.kind !== 'saw') s.dip(0.55, 0.25);
@@ -144,6 +144,7 @@ const REACTIONS = {
     const kind = e.w === 0 && GUARD[w] === 'steel' ? 'soft' : GUARD[w];
     const gain = (e.h ? 1.2 : 1) * (e.s ? 1.05 : 0.9);
     s.at(`block.${kind}`, e.p, gain, about((e.h ? 0.92 : 1) * (e.s ? 1.1 : 0.94)), 1);
+    if (e.h) s.at('hit.fall', e.p, 0.7, about(0.9), 1); // you feel it in your boots
     if (e.s && kind !== 'soft') s.at(kind === 'steel' ? 'chip.metal' : 'chip.wood', e.p, 0.9, about(1.1), 1);
   },
   parry(s, e, view) {

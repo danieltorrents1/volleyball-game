@@ -728,6 +728,56 @@ function dropping(seed) {
   };
 }
 
+/** A knight's shield, for guards that hold. */
+function shield(c, w, h) {
+  const path = (k) => {
+    const x = (v) => w * (0.5 + v * k);
+    const y = (v) => h * (0.47 + v * k);
+    c.beginPath();
+    c.moveTo(x(-0.42), y(-0.36));
+    c.quadraticCurveTo(x(-0.2), y(-0.32), x(0), y(-0.43));
+    c.quadraticCurveTo(x(0.2), y(-0.32), x(0.42), y(-0.36));
+    c.bezierCurveTo(x(0.46), y(0.08), x(0.3), y(0.36), x(0), y(0.49));
+    c.bezierCurveTo(x(-0.3), y(0.36), x(-0.46), y(0.08), x(-0.42), y(-0.36));
+    c.closePath();
+  };
+  for (const [k, fill] of [[1, INK], [0.88, '#ffffff'], [0.72, '#3f8ff0']]) {
+    path(k);
+    c.fillStyle = fill;
+    c.fill();
+  }
+  c.save();
+  c.clip();
+  c.fillStyle = '#7fc0ff';
+  c.fillRect(0, 0, w / 2, h);
+  c.fillStyle = '#ffffff';
+  c.fillRect(w * 0.43, 0, w * 0.14, h);
+  c.fillRect(0, h * 0.34, w, h * 0.13);
+  c.restore();
+}
+
+/** What is left of it on one side of a zigzag crack, for guards that do not. */
+function halfShield(side) {
+  return (c, w, h) => {
+    const crack = [[0.5, -0.1], [0.42, 0.2], [0.6, 0.36], [0.4, 0.56], [0.57, 0.72], [0.48, 1.1]];
+    c.save();
+    c.beginPath();
+    c.moveTo(side < 0 ? 0 : w, -h * 0.1);
+    for (const [x, y] of crack) c.lineTo(x * w, y * h);
+    c.lineTo(side < 0 ? 0 : w, h * 1.1);
+    c.closePath();
+    c.clip();
+    shield(c, w, h);
+    c.beginPath();
+    for (const [x, y] of crack) c.lineTo(x * w, y * h);
+    c.lineWidth = w * 0.1;
+    c.strokeStyle = INK;
+    c.globalCompositeOperation = 'source-atop';
+    c.stroke();
+    c.restore();
+  };
+}
+
 // ------------------------------------------------------------------------------------------------
 // Laying the pictures out
 
@@ -741,7 +791,7 @@ const spriteList = {
   burstA: [208, 208, burst(11, 4)],
   burstB: [208, 208, burst(9, 15)],
   burstC: [176, 176, burst(7, 31, '#e8f6ff', '#6fb4ff')],
-  crescent: [256, 144, crescent],
+  crescent: [256, 128, crescent],
   slash: [256, 40, slashLine],
   glint: [128, 128, (c, w, h) => glint(c, w, h)],
   twinkle: [64, 64, (c, w, h) => glint(c, w, h, w * 0.4, w * 0.13)],
@@ -753,7 +803,15 @@ const spriteList = {
   muzzleB: [192, 176, muzzle([[-1.05, 0.46, 0.055], [1.05, 0.46, 0.055], [-0.62, 0.78, 0.06], [0.62, 0.78, 0.06], [-0.27, 0.92, 0.06], [0.27, 0.92, 0.06], [0, 1, 0.07]])],
   feather: [48, 112, feather],
   bowler: [128, 88, bowler],
-  jet: [72, 176, jet],
+  jet: [176, 72, (c, w, h) => {
+    // Drawn standing up, stored lying down: things that fly along a direction point to the right.
+    c.translate(w, 0);
+    c.rotate(Math.PI / 2);
+    jet(c, h, w);
+  }],
+  shield: [96, 112, shield],
+  shieldL: [96, 112, halfShield(-1)],
+  shieldR: [96, 112, halfShield(1)],
   clang: [280, 112, word('CLANG!', '#ffffff', '#8fe0ff', 5)],
   nope: [256, 112, word('NOPE!', '#ffffff', '#ffd935', 9)],
   bonce: [280, 112, word('BONCE!', '#fff3b0', '#ff9a2e', 3)],

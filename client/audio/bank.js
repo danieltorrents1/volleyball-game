@@ -12,6 +12,7 @@ export class Bank {
   constructor() {
     this.ready = new Map(); // key -> AudioBuffer[] for a sound, layers for a tune
     this.queue = []; // keys still to be made, next one first
+    this.making = []; // keys being made right now
     this.busy = false;
     this.onready = null; // told the key of everything that becomes ready
   }
@@ -22,7 +23,7 @@ export class Bank {
 
   /** Puts sounds on the list to be made. With `first` they jump the queue. */
   want(keys, first = false) {
-    const fresh = keys.filter((key) => !this.ready.has(key) && (SOUNDS[key] || TUNES[key]) && (first || !this.queue.includes(key)));
+    const fresh = keys.filter((key) => !this.ready.has(key) && !this.making.includes(key) && (SOUNDS[key] || TUNES[key]) && (first || !this.queue.includes(key)));
     if (first) this.queue = [...fresh, ...this.queue.filter((key) => !fresh.includes(key))];
     else this.queue.push(...fresh);
     if (!this.busy && this.queue.length) this.#work();
@@ -43,8 +44,10 @@ export class Bank {
 
   async #work() {
     this.busy = true;
+    await pause(); // whoever is ordering may have something more urgent to add
     while (this.queue.length) {
       const batch = this.#take();
+      this.making = batch;
       let made = [];
       try {
         made = await this.#make(batch);
@@ -55,6 +58,7 @@ export class Bank {
         this.ready.set(key, made[i] || []);
         this.onready?.(key);
       });
+      this.making = [];
       await pause(BREATHER_MS);
     }
     this.busy = false;

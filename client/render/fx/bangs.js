@@ -11,7 +11,7 @@ const P = [0, 0, 0];
 const BLOW = {
   blunt: [0.62, 8, 3],
   punch: [0.44, 5, 1],
-  kick: [0.6, 7, 2],
+  kick: [0.72, 12, 5],
   train: [1.5, 14, 7],
   hand: [0.85, 9, 4],
   sign: [0.95, 9, 4],
@@ -26,7 +26,7 @@ const flat = (d, y) => {
 };
 
 /** Bright lines bursting out of p, square to the view: `n` of them starting `r` metres from the middle. */
-function rays(box, n, p, r, k, color) {
+function rays(box, n, p, r, k, color, look = LOOK.ray) {
   const { eye, sprites } = box;
   const count = box.count(n);
   const turn = box.rnd() * 6.28;
@@ -38,7 +38,7 @@ function rays(box, n, p, r, k, color) {
     const y = eye.r[1] * c + eye.u[1] * s;
     const z = eye.r[2] * c + eye.u[2] * s;
     const v = k * box.range(4, 6.5);
-    sprites.add(LOOK.ray, p[0] + x * r, p[1] + y * r, p[2] + z * r, x * v, y * v, z * v, k * box.range(0.8, 1.3), color).aim(x, y, z);
+    sprites.add(look, p[0] + x * r, p[1] + y * r, p[2] + z * r, x * v, y * v, z * v, k * box.range(0.8, 1.3), color).aim(x, y, z);
   }
 }
 
@@ -81,12 +81,25 @@ export function blow(box, e) {
     sprites.add(LOOK.bang, p[0], p[1], p[2], 0, 0, 0, size * k);
     rays(box, lines, p, size * k * 0.42, k, GOLD.screen);
     box.spray(LOOK.star, stars * k, p, flat(d, 0.8), 0.8, 2, 4.5, k);
-    if (kind === 'kick' || kind === 'train') box.spray(LOOK.dust, 4, p, d, 0.7, 1, 3, 0.9, [WHITE]);
+    if (kind === 'train') box.spray(LOOK.dust, 4, p, d, 0.7, 1, 3, 0.9, [WHITE]);
+    if (kind === 'kick') boots(box, p, d, k);
   }
   if (kind === 'blunt' && e.h && WEAPON_LIST[e.w]?.key === 'bat' && dmg >= 30) say(box, box.rnd() < 0.6 ? 'six' : 'howzat', p, 1.1);
   if (kind === 'train') say(box, 'gap', p, 1.3);
   if (kind === 'hand') say(box, 'bong', p, 1);
   if (kind === 'sign') say(box, 'duck', p, 1.1);
+}
+
+/** Two boots at once: a burst behind the poor soul, a ring driven through them and dust off their coat. */
+function boots(box, p, d, k) {
+  const { sprites } = box;
+  sprites.add(LOOK.halo, p[0], p[1], p[2], 0, 0, 0, 2 * k);
+  sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, 1.3 * k, WHITE.screen);
+  for (let i = box.count(5); i > 0; i--) {
+    const c = box.cone(d, 0.3);
+    sprites.add(LOOK.farRay, p[0] + c[0] * 0.4, p[1] + c[1] * 0.4, p[2] + c[2] * 0.4, d[0] * 7, d[1] * 7, d[2] * 7, 1.1, WHITE.screen).aim(c[0], c[1], c[2]);
+  }
+  box.spray(LOOK.dust, 6, p, d, 0.8, 1.5, 4.5, 0.9, [WHITE]);
 }
 
 /** A part coming off: a moon of light along the cut. */
@@ -115,19 +128,26 @@ export function block(box, e) {
   D[0] = -d[0] * 0.5;
   D[1] = 0.5;
   D[2] = -d[2] * 0.5;
-  box.spray(LOOK.dullSpark, 7 * k, p, D, 1, 1.5, 4, k);
+  if (!e.s) {
+    box.spray(LOOK.dullSpark, 7 * k, p, D, 1, 1.5, 4, k);
+    return;
+  }
+  // Guarded on exactly the right side: it costs next to nothing, and it shows.
+  box.sprites.add(LOOK.held, p[0], p[1], p[2], 0, 0.3, 0, 0.42 * k);
+  box.spray(LOOK.spark, 9 * k, p, D, 1, 2, 5, k, [GOLD, WHITE]);
 }
 
 /** The best thing you can do with a sword. */
 export function parry(box, e) {
   const { p, d } = e;
   const { sprites } = box;
-  sprites.add(LOOK.glow, p[0], p[1], p[2], 0, 0, 0, 1.7, STEEL.screen);
-  sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, 1.75, STEEL.screen);
-  sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, 1.15, GOLD.screen).wait(0.05);
-  sprites.add(LOOK.coolBang, p[0], p[1], p[2], 0, 0, 0, 0.72);
-  sprites.add(LOOK.glint, p[0], p[1], p[2], 0, 0, 0, 1.15).wait(0.02);
-  rays(box, 16, p, 0.42, 1.5, WHITE.screen);
+  // Only the first few frames are solid. After that it is all outlines, because both fighters must be seen:
+  // the answer has to be aimed.
+  sprites.add(LOOK.coolPop, p[0], p[1], p[2], 0, 0, 0, 1);
+  rays(box, 18, p, 0.72, 1.5, WHITE.screen, LOOK.farRay);
+  sprites.add(LOOK.fineRing, p[0], p[1], p[2], 0, 0, 0, 2.2, STEEL.screen);
+  sprites.add(LOOK.fineRing, p[0], p[1], p[2], 0, 0, 0, 1.4, GOLD.screen).wait(0.05);
+  sprites.add(LOOK.glint, p[0], p[1], p[2], 0, 0, 0, 0.8);
   // The attacker gets it back in the face.
   D[0] = -d[0];
   D[1] = -d[1] * 0.5 + 0.25;
@@ -140,10 +160,15 @@ export function parry(box, e) {
 /** A guard knocked to pieces: it falls off like glass. */
 export function guardBreak(box, p) {
   box.under(p);
-  box.sprites.add(LOOK.coolBang, p[0], p[1], p[2], 0, 0, 0, 0.95);
-  box.sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, 1.2, STEEL.screen);
-  rays(box, 8, p, 0.3, 1, STEEL.screen);
-  box.scatter(box.chips, CHIP.shard, 15, p, UP, 1.3, 2, 5.5, 1, [STEEL, WHITE, PLAYER[1]]);
+  const { eye, sprites } = box;
+  sprites.add(LOOK.halo, p[0], p[1], p[2], 0, 0, 0, 1.7);
+  sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, 1.2, STEEL.screen);
+  // Its two halves fall away to either side of whoever was hiding behind it.
+  const side = 2.2;
+  sprites.add(LOOK.brokenL, p[0], p[1], p[2], -eye.r[0] * side, 1.7, -eye.r[2] * side, 0.62);
+  sprites.add(LOOK.brokenR, p[0], p[1], p[2], eye.r[0] * side, 1.7, eye.r[2] * side, 0.62);
+  rays(box, 9, p, 0.5, 1.2, GOLD.screen);
+  box.scatter(box.chips, CHIP.shard, 18, p, UP, 1.3, 2, 5.5, 1.15, [STEEL, WHITE, PLAYER[1]]);
 }
 
 export function disarm(box, p) {
@@ -249,10 +274,10 @@ function firework(box, p, r, low) {
   const { sprites } = box;
   const set = FIREWORKS[Math.floor(box.rnd() * FIREWORKS.length) % FIREWORKS.length];
   // Hot core, over in a blink; flames that boil away; dark smoke left hanging.
-  sprites.add(LOOK.glow, p[0], p[1], p[2], 0, 0, 0, r * 2.3, GOLD.screen);
+  sprites.add(LOOK.flare, p[0], p[1], p[2], 0, 0, 0, r * 2.3, GOLD.screen);
   box.spray(LOOK.smoke, 8, p, UP, 2, r * 0.7, r * 1.9, r * 0.3, [SOOT]);
   box.spray(LOOK.fire, 10, p, UP, 2.4, r * 0.8, r * 3, r * 0.42);
-  sprites.add(LOOK.bang, p[0], p[1], p[2], 0, 0, 0, r * 1.25);
+  sprites.add(LOOK.halo, p[0], p[1], p[2], 0, 0, 0, r * 1.35);
   sprites.add(LOOK.sphere, p[0], p[1], p[2], 0, 0, 0, r, GOLD.screen);
   // Stars fly out to the edge of the blast, hang there and fall. Drag stops them at speed / drag metres.
   const { drag } = LOOK.comet;
@@ -273,7 +298,7 @@ function firework(box, p, r, low) {
 
 function kettle(box, p, r, low) {
   const { sprites } = box;
-  sprites.add(LOOK.coolBang, p[0], p[1], p[2], 0, 0, 0, r * 1.05);
+  sprites.add(LOOK.coolHalo, p[0], p[1], p[2], 0, 0, 0, r * 1.15);
   sprites.add(LOOK.sphere, p[0], p[1], p[2], 0, 0, 0, r, WHITE.screen);
   box.spray(LOOK.steam, 11, p, UP, 2.2, r * 1.2, r * 3.6, r * 0.34);
   box.spray(LOOK.steam, 6, p, UP, 0.6, r * 0.8, r * 2.4, r * 0.4);

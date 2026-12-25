@@ -1,334 +1,28 @@
 // The characters. One fighter is one skinned mesh plus one outline mesh, moved by a table of matrices
 // that this file writes itself: the eleven body parts come straight from the view, everything else
 // (hands, boots, face, coat tails, stumps) is posed here. No allocation per frame.
-import { ANKLE, COLORS, HAND, HATS, PARTS, PART_COUNT, SKINS, TEAMS, clamp, lerp } from '../../shared/constants.js';
+import { ANKLE, HAND, PARTS, PART_COUNT, clamp, lerp } from '../../shared/constants.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
-import { THREE, blend, shade } from './kit.js';
-import { BONE, BONES, ORIGIN, stumps } from './doll.js';
-import { MOUTH, MOUTHS, expression, facePalette, head } from './faces.js';
-import { hat } from './hats.js';
-import { OUTFITS } from './outfits.js';
-import { FACES } from './cast.js';
-import { Cloth, LINE, dye } from './tailor.js';
+import { THREE } from './kit.js';
+import { BONE, BONES, ORIGIN } from './doll.js';
+import { MOUTH, expression } from './faces.js';
+import { materials } from './fighter-paint.js';
+import { dress, undress } from './fighter-looks.js';
+import { L, Rig, copy, hanger, hide, place, rigged, turn } from './fighter-rig.js';
 
-// ------------------------------------------------------------------------------------------------
-// Materials: the kit's own toon paint and ink, with two changes. Every vertex follows exactly one bone,
-// which costs a quarter of three's usual skinning, and the unused bottom row of each bone's matrix
-// carries that body part's state: how hurt it is, how dead, and how brightly it flashes.
+export { BirdView } from './pigeon.js';
+export { portrait } from './portrait.js';
 
-const RIGID = [
-  ['#include <skinbase_vertex>', 'mat4 boneMatX = getBoneMatrix(skinIndex.x);'],
-  ['#include <skinnormal_vertex>', 'objectNormal = mat3(boneMatX) * objectNormal;'],
-  ['#include <skinning_vertex>', 'transformed = (boneMatX * vec4(transformed, 1.0)).xyz;'],
-];
-const rigid = (text) => RIGID.reduce((t, [a, b]) => t.replace(a, b), text);
-
-// Wounds are drawn by formula in the cloth's own coordinates: p.x metres round the limb, p.y metres
-// down from the joint where it would come off. The nearer h is to 1, the nearer the part is to falling off.
-const SHAPES = `
-  float slash(vec2 p, vec2 c, vec2 d, float l, float w) {
-    p -= c;
-    float t = dot(p, d) / l;
-    return abs(dot(p, vec2(-d.y, d.x))) - w * (1.0 - t * t);
-  }
-  float strip(vec2 p, vec2 c, vec2 d, vec2 s) {
-    p -= c;
-    vec2 q = abs(vec2(dot(p, d), dot(p, vec2(-d.y, d.x)))) - s + 0.006;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.006;
-  }`;
-const BLOOD = `
-  vec3 wounds(vec3 base, vec2 p, float h) {
-    float jag = 0.5 + 0.32 * sin(p.x * 71.0 + 0.6) + 0.22 * sin(p.x * 173.0);
-    float soak = p.y - (h - 0.22) * 0.23 * jag;
-    float cut = slash(p, vec2(0.055, 0.12), vec2(0.8, 0.6), 0.06, 0.013);
-    float drip = abs(p.x - 0.066) - 0.0055 + max(0.0, p.y - 0.12 - h * 0.08) + step(p.y, 0.12);
-    if (h > 0.3) {
-      cut = min(cut, slash(p, vec2(-0.075, 0.165), vec2(0.86, -0.5), 0.062, 0.014));
-      drip = min(drip, abs(p.x + 0.09) - 0.005 + max(0.0, p.y - 0.17 - h * 0.05) + step(p.y, 0.17));
-    }
-    if (h > 0.55) cut = min(cut, slash(p, vec2(0.17, 0.2), vec2(0.6, 0.8), 0.06, 0.015));
-    if (h > 0.7) cut = min(cut, slash(p, vec2(-0.17, 0.1), vec2(0.9, 0.43), 0.06, 0.015));
-    float wet = min(soak, drip);
-    float line = max(0.0035, fwidth(p.y) * 0.8);
-    vec3 c = base;
-    if (wet < line) c = vec3(0.055, 0.004, 0.01);
-    if (wet < 0.0) c = vec3(0.42, 0.008, 0.016);
-    if (cut < line * 1.5) c = vec3(0.055, 0.004, 0.01);
-    if (cut < 0.0) c = vec3(0.62, 0.03, 0.03);
-    if (soak < -0.085) c = mix(c, vec3(0.2, 0.003, 0.012), 0.75);
-    return c;
-  }`;
-const BANDAGE = `
-  vec3 wounds(vec3 base, vec2 p, float h) {
-    float line = max(0.0035, fwidth(p.y) * 0.8);
-    float patch1 = min(strip(p, vec2(0.05, 0.125), vec2(0.8, 0.6), vec2(0.034, 0.0115)), strip(p, vec2(0.05, 0.125), vec2(-0.6, 0.8), vec2(0.034, 0.0115)));
-    if (h > 0.3) patch1 = min(patch1, strip(p, vec2(-0.08, 0.17), vec2(0.86, -0.5), vec2(0.038, 0.0125)));
-    if (h > 0.45) patch1 = min(patch1, strip(p, vec2(0.17, 0.2), vec2(0.5, 0.86), vec2(0.036, 0.0125)));
-    float wrap = p.y - (h - 0.3) * 0.25 - 0.012 * sin(p.x * 21.0);
-    vec3 c = base;
-    if (patch1 < line) c = vec3(0.02, 0.012, 0.016);
-    if (patch1 < 0.0) c = patch1 < -0.0085 ? vec3(0.93, 0.7, 0.48) : vec3(0.8, 0.47, 0.27);
-    if (h > 0.3) {
-      if (wrap < line) c = vec3(0.02, 0.012, 0.016);
-      if (wrap < 0.0) c = fract((p.y + p.x * 0.22) / 0.03) < 0.14 + line * 4.0 ? vec3(0.42, 0.38, 0.36) : vec3(0.9, 0.86, 0.76);
-    }
-    return c;
-  }`;
-
-const paint = new WeakMap(); // kit -> materials
-
-function materials(kit, gore) {
-  let set = paint.get(kit);
-  if (!set) {
-    set = {};
-    paint.set(kit, set);
-  }
-  if (set[gore]) return set[gore];
-  const base = kit.toon({ rim: 0.5 });
-  const body = base.clone();
-  body.onBeforeCompile = (s, renderer) => {
-    base.onBeforeCompile(s, renderer);
-    s.vertexShader = rigid(s.vertexShader)
-      .replace('#include <common>', '#include <common>\nattribute vec2 wear;\nvarying vec2 vWear;\nvarying vec3 vState;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWear = wear;\nvState = vec3(boneMatX[0][3], boneMatX[1][3], boneMatX[2][3]);');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vWear;\nvarying vec3 vState;\n${SHAPES}${gore === 'red' ? BLOOD : BANDAGE}`)
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        if (vState.x > 0.04 && vWear.y < 8.0) diffuseColor.rgb = wounds(diffuseColor.rgb, vWear, vState.x);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.24, 0.6, 0.16))) * vec3(0.86, 0.84, 0.92), vState.y);`,
-      )
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.97, 0.9), vState.z * (0.35 + 0.65 * edge));\n#include <opaque_fragment>');
-  };
-  body.customProgramCacheKey = () => `${base.customProgramCacheKey()},fighter,${gore === 'red'}`;
-  const pen = (color) => {
-    const m = kit.ink(LINE, color).clone();
-    m.uniforms.pixel = kit.pixel;
-    m.vertexShader = rigid(m.vertexShader);
-    return m;
-  };
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  depth.onBeforeCompile = (s) => {
-    s.vertexShader = rigid(s.vertexShader);
-  };
-  depth.customProgramCacheKey = () => 'fighter-depth';
-  set[gore] = { body, line: pen(), halo: pen('#fff6dc'), depth };
-  return set[gore];
-}
-
-// ------------------------------------------------------------------------------------------------
-// Looks: the cut of a costume depends only on the hat, so it is made once and dyed for each player.
-
-const cuts = new Map();
-const dyed = new Map();
-
-function cut(key, stuffed, quality) {
-  const id = `${key},${stuffed},${quality}`;
-  let made = cuts.get(id);
-  if (made) return made;
-  const c = new Cloth(quality === 'low' ? 0.75 : 1);
-  head(c, FACES[key]);
-  hat(c, key);
-  const torn = OUTFITS[key](c);
-  // Stumps are a separate piece, drawn only for those who need them.
-  const s = new Cloth(quality === 'low' ? 0.75 : 1);
-  stumps(s, { stuffed, ...torn });
-  made = { whole: sew(c), stumps: sew(s) };
-  cuts.set(id, made);
-  return made;
-}
-
-function sew(c) {
-  c.settle(ORIGIN);
-  const line = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(c.hullAttributes())) line.setAttribute(name, a);
-  line.setIndex(c.hull.idx);
-  return { attributes: c.attributes(), index: new THREE.Uint16BufferAttribute(c.idx, 1), dyes: c.dyes, col: c.col, line, triangles: [c.idx.length / 3, c.hull.idx.length / 3] };
-}
-
-/** A sewn piece in the colours of a palette. */
-function colored(piece, colors) {
-  const g = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(piece.attributes)) g.setAttribute(name, a);
-  g.setAttribute('color', new THREE.Float32BufferAttribute(dye(piece, colors), 3));
-  g.setIndex(piece.index);
-  return g;
-}
-
-const NEUTRAL = {
-  ink: '#15131d', white: '#fbf7ee', cream: '#f3e8d2', waistcoat: '#4a4560', tie: '#2c3157', lining: '#2a2433',
-  slate: '#5d6182', slateMid: '#50547a', slateLo: '#3c3f60', boot: '#2f2a36', bootHi: '#544f60', sole: '#8a694c', soleDark: '#5b5462', rubber: '#d9cfc0',
-  creamLo: '#c9b795', creamMid: '#dfd0b2', denim: '#3f4a6e', denimMid: '#353f60', denimLo: '#272e4a', tartan: '#c9a63a', tartanLo: '#5a3b2a', oxblood: '#6a2a38', oxbloodHi: '#944354',
-  cocoa: '#7d5c48', cocoaMid: '#6b4d3d', cocoaLo: '#4e372e', yoke: '#3b3340', yokeHi: '#857a86', flash: '#e9f0f0', flashEdge: '#dfe96a',
-  ash: '#8b8795', ashMid: '#787484', ashLo: '#5c586a', charcoal: '#3a3646', petal: '#f7a8bd', leather: '#3a2a28', leatherHi: '#6b4a38', tan: '#c08a50', tanLo: '#8a5c34',
-  brass: '#f2bf3f', brassLo: '#b97e22', brassHi: '#ffe38a', silver: '#e6ebf2', silverLo: '#9aa3b4', pearl: '#fdf8ee', ruby: '#c22a4d',
-  felt: '#2b2836', feltHi: '#4e4a60', fur: '#3a3346', furLo: '#211d2a', furMid: '#2f2938', furHi: '#5d5470', navy: '#414978', navyMid: '#363d68', navyLo: '#262b4c', navyHi: '#545d92',
-  tweed: '#a89175', tweedMid: '#8d7862', tweedLo: '#6f5c4c', tweedLine: '#54443c', check: '#b59a6e', checkLo: '#836a48', checkLine: '#5c4634', ermine: '#d9d2c8',
-  helmet: '#fbf6ea', helmetLo: '#c9c3b8', canvas: '#efe4c4', canvasLo: '#bfb08c', canvasLine: '#8f8262',
-  mouth: '#4a0f1c', tongue: '#f0788a', tooth: '#fffbf0', pupil: '#17141f', lash: '#1b1722', glove: '#f7f2e8', gloveLo: '#c9c0b8',
-};
-const RAW = { flesh: '#c02436', fleshLo: '#7d1424', bone: '#fff3d6', boneLo: '#d3bd92' };
-const STUFFING = { flesh: '#fffaf0', fleshLo: '#d8cdbb', bone: '#ffffff', boneLo: '#cfc4b2' };
-
-function palette(f, hatKey, stuffed) {
-  const own = COLORS[f.color % COLORS.length].hex;
-  const main = f.team >= 0 ? TEAMS[f.team].hex : own;
-  const skin = SKINS[f.skin % SKINS.length];
-  const deep = (hex, k) => blend(shade(hex, k), '#2a1846', 0.1);
-  return {
-    ...NEUTRAL,
-    ...(stuffed ? STUFFING : RAW),
-    ...facePalette(hatKey, f.skin % SKINS.length, skin, { shade, blend }),
-    main, mainMid: deep(main, 0.78), mainLo: deep(main, 0.5), mainLine: deep(main, 0.28), mainHi: shade(main, 1.25),
-    own, ownLo: deep(own, 0.5), ownHi: shade(own, 1.25),
-    shaved: blend(skin, '#3a3340', 0.42),
-  };
-}
-
-function dress(f, gore, quality) {
-  const key = HATS[f.hat % HATS.length].key;
-  const stuffed = gore !== 'red';
-  const id = `${key},${f.color},${f.skin},${f.team},${stuffed},${quality}`;
-  let made = dyed.get(id);
-  if (made) return made;
-  const model = cut(key, stuffed, quality);
-  const colors = palette(f, key, stuffed);
-  made = {
-    face: FACES[key],
-    body: colored(model.whole, colors),
-    line: model.whole.line,
-    stumps: colored(model.stumps, colors),
-    stumpLine: model.stumps.line,
-    size: { body: model.whole.triangles, stumps: model.stumps.triangles },
-  };
-  dyed.set(id, made);
-  return made;
-}
-
-// ------------------------------------------------------------------------------------------------
-// The table of matrices, shaped so that three.js accepts it as a skeleton.
-
-class Rig {
-  constructor(n) {
-    const size = Math.ceil(Math.sqrt(n * 4) / 4) * 4;
-    this.boneMatrices = new Float32Array(size * size * 4);
-    this.boneTexture = new THREE.DataTexture(this.boneMatrices, size, size, THREE.RGBAFormat, THREE.FloatType);
-    this.boneTexture.needsUpdate = true;
-  }
-
-  update() {}
-
-  dispose() {
-    this.boneTexture.dispose();
-  }
-}
-
-const PIVOT = ORIGIN.map(() => [0, 0, 0]);
 const HOST = new Int8Array(BONES);
-const hang = (bone, host) => {
-  HOST[bone] = host;
-  PIVOT[bone] = ORIGIN[bone].map((v, i) => v - ORIGIN[host][i]);
-};
-for (let b = BONE.EYE; b <= BONE.HAT; b++) hang(b, BONE.HEAD);
-hang(BONE.TIE, BONE.CHEST);
-hang(BONE.CAPE, BONE.CHEST);
-hang(BONE.TAIL, BONE.PELVIS);
-hang(BONE.TAIL + 1, BONE.PELVIS);
+for (let b = BONE.EYE; b <= BONE.HAT; b++) HOST[b] = BONE.HEAD;
+HOST[BONE.TIE] = HOST[BONE.CAPE] = BONE.CHEST;
+HOST[BONE.TAIL] = HOST[BONE.TAIL + 1] = BONE.PELVIS;
 PARTS.forEach((p, i) => {
   if (p.parent < 0) return;
-  hang(BONE.STUMP + i, i);
-  hang(BONE.SOCKET + i, p.parent);
+  HOST[BONE.STUMP + i] = i;
+  HOST[BONE.SOCKET + i] = p.parent;
 });
-
-const IDENTITY = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-const L = new Float64Array(9); // a local rotation, by columns
-const V = [0, 0, 0];
-const Q = [0, 0, 0, 1];
-const FACE = {};
-
-/** Writes a rotation and a position into matrix `bone`. */
-function place(m, bone, x, y, z, w, px, py, pz) {
-  const o = bone * 16;
-  const x2 = x + x;
-  const y2 = y + y;
-  const z2 = z + z;
-  const xx = x * x2;
-  const xy = x * y2;
-  const xz = x * z2;
-  const yy = y * y2;
-  const yz = y * z2;
-  const zz = z * z2;
-  const wx = w * x2;
-  const wy = w * y2;
-  const wz = w * z2;
-  m[o] = 1 - yy - zz;
-  m[o + 1] = xy + wz;
-  m[o + 2] = xz - wy;
-  m[o + 4] = xy - wz;
-  m[o + 5] = 1 - xx - zz;
-  m[o + 6] = yz + wx;
-  m[o + 8] = xz + wy;
-  m[o + 9] = yz - wx;
-  m[o + 10] = 1 - xx - yy;
-  m[o + 12] = px;
-  m[o + 13] = py;
-  m[o + 14] = pz;
-  m[o + 15] = 1;
-}
-
-/** Hangs `bone` on its host, turned by the local matrix `l` and moved by dx, dy, dz in the host's space. */
-function attach(m, bone, l = IDENTITY, dx = 0, dy = 0, dz = 0) {
-  const o = bone * 16;
-  const h = HOST[bone] * 16;
-  const p = PIVOT[bone];
-  const x = p[0] + dx;
-  const y = p[1] + dy;
-  const z = p[2] + dz;
-  for (let c = 0; c < 3; c++) {
-    const a = l[c * 3];
-    const b = l[c * 3 + 1];
-    const d = l[c * 3 + 2];
-    for (let r = 0; r < 3; r++) m[o + c * 4 + r] = m[h + r] * a + m[h + 4 + r] * b + m[h + 8 + r] * d;
-  }
-  for (let r = 0; r < 3; r++) m[o + 12 + r] = m[h + 12 + r] + m[h + r] * x + m[h + 4 + r] * y + m[h + 8 + r] * z;
-  m[o + 3] = m[h + 3];
-  m[o + 7] = m[h + 7];
-  m[o + 11] = m[h + 11];
-  m[o + 15] = 1;
-}
-
-/** Shrinks a bone to nothing, far under the floor. */
-function hide(m, bone) {
-  const o = bone * 16;
-  m.fill(0, o, o + 16);
-  m[o] = m[o + 5] = m[o + 10] = 1e-4;
-  m[o + 13] = -900;
-  m[o + 15] = 1;
-}
-
-/** Copies a bone's matrix. */
-const copy = (m, to, from) => m.copyWithin(to * 16, from * 16, from * 16 + 16);
-
-/** Local rotation: first about z, then x, then y, with a scale per axis. */
-function turn(rx, ry, rz, sx = 1, sy = 1, sz = 1) {
-  const a = Math.cos(rx);
-  const b = Math.sin(rx);
-  const c = Math.cos(ry);
-  const d = Math.sin(ry);
-  const e = Math.cos(rz);
-  const f = Math.sin(rz);
-  L[0] = (c * e + d * b * f) * sx;
-  L[1] = a * f * sx;
-  L[2] = (-d * e + c * b * f) * sx;
-  L[3] = (-c * f + d * b * e) * sy;
-  L[4] = a * e * sy;
-  L[5] = (d * f + c * b * e) * sy;
-  L[6] = d * a * sz;
-  L[7] = -b * sz;
-  L[8] = c * a * sz;
-  return L;
-}
+const attach = hanger(ORIGIN, HOST);
 
 /** Weapons whose main grip hangs down like a pistol's. */
 const PISTOL = WEAPON_LIST.map((w) => w.kind === 'gun' && w.key !== 'musket');
@@ -360,19 +54,63 @@ function floorUnder(ground, x, y, z) {
 }
 
 const LIMBS = [0, 3, 4, 5, 6, 7, 8, 9, 10];
-const STILL = new THREE.Matrix4();
+
+/**
+ * How cloth hangs. lo and hi: how far it can swing forwards (-) and back (+), so that it stays out of the body;
+ * side: the same to the sides; drag: how much speed lifts it; pull and calm: how fast it follows and settles.
+ */
+const CLOTH = {
+  tie: { lo: -1.1, hi: 0, side: 0.45, drag: 0.16, pull: 130, calm: 7 },
+  tail: { lo: 0, hi: 1.15, side: 0.16, drag: 0.15, pull: 110, calm: 8 },
+  cape: { lo: 0, hi: 1.05, side: 0.12, drag: 0.13, pull: 80, calm: 8 },
+  hat: { hi: 0.13, drag: 0.55, pull: 190, calm: 11 },
+};
+const SURGE = new Float32Array(9); // how much the speeds of head, chest and pelvis changed in this frame
+
+/** One step of a damped spring at s[i] (angle) and s[i + 1] (speed). */
+function settle(s, i, goal, c, push, h) {
+  s[i + 1] += push + ((goal - s[i]) * c.pull - s[i + 1] * c.calm) * h;
+  s[i] += s[i + 1] * h;
+}
+
+/** Swings a cloth that hangs from body part `host` (chest or pelvis) towards where gravity and speed drag it. */
+function swing(s, m, host, go, c, lo, hi, h) {
+  const o = host * 16;
+  const x = -go[host * 3] * c.drag;
+  const y = -1 - go[host * 3 + 1] * c.drag;
+  const z = -go[host * 3 + 2] * c.drag;
+  const dx = m[o] * x + m[o + 1] * y + m[o + 2] * z;
+  const dy = Math.max(0.3, -(m[o + 4] * x + m[o + 5] * y + m[o + 6] * z));
+  const dz = m[o + 8] * x + m[o + 9] * y + m[o + 10] * z;
+  settle(s, 0, clamp(Math.atan2(-dz, dy), lo, hi), c, 0, h);
+  settle(s, 2, clamp(Math.atan2(dx, dy), -c.side, c.side), c, 0, h);
+  if (s[0] < lo || s[0] > hi) {
+    s[0] = clamp(s[0], lo, hi);
+    s[1] *= -0.2;
+  }
+}
+
+/** How far a thigh points back from the pelvis, in radians. */
+function behind(m, thigh) {
+  const t = thigh * 16 + 4;
+  const p = BONE.PELVIS * 16;
+  return Math.atan2(m[t] * m[p + 8] + m[t + 1] * m[p + 9] + m[t + 2] * m[p + 10], Math.max(0.1, m[t] * m[p + 4] + m[t + 1] * m[p + 5] + m[t + 2] * m[p + 6]));
+}
+
+const FACE = {};
+const MOOD = {};
 
 export class FighterView {
   constructor(kit, f, { gore = 'red', quality = 'high' } = {}) {
     this.id = f.id;
     this.mats = materials(kit, gore);
     const look = dress(f, gore, quality);
-    this.face = look.face;
+    this.look3d = look;
     this.size = look.size;
+    this.top = look.top; // of the hat, in metres, standing straight
     this.rig = new Rig(BONES);
     this.group = new THREE.Group();
     this.sphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
-    this.look3d = look;
     this.body = this.#mesh(look.body, this.mats.body);
     this.body.customDepthMaterial = this.mats.depth;
     this.body.castShadow = this.body.receiveShadow = true;
@@ -398,14 +136,18 @@ export class FighterView {
     this.flash = new Float32Array(PART_COUNT);
     this.blink = 1 + this.seed * 0.3;
     this.open = [-1, -1];
+    this.hair = look.key === 'mohawk';
+    // Swinging cloth, each as angle and speed about x and then z.
+    this.tie = new Float32Array(4);
+    this.cape = new Float32Array(4);
+    this.tails = [new Float32Array(4), new Float32Array(4)];
+    this.hat = new Float32Array(6); // the same, then height and speed of a hop
+    this.was = new Float32Array(9).fill(NaN); // last places of head, chest and pelvis
+    this.go = new Float32Array(9); // their speeds, smoothed
   }
 
   #mesh(geometry, material) {
-    const m = new THREE.SkinnedMesh(geometry, material);
-    m.bindMode = THREE.DetachedBindMode;
-    m.bind(this.rig, STILL);
-    m.boundingSphere = this.sphere;
-    m.matrixAutoUpdate = false;
+    const m = rigged(this.rig, this.sphere, geometry, material);
     this.group.add(m);
     return m;
   }
@@ -415,6 +157,7 @@ export class FighterView {
     if (e.k === 'hit' && e.part >= 0) {
       this.flash[e.part] = 1;
       this.wince = 0.42;
+      if (e.part === 0 && !this.hair) this.hat[5] = 0.75;
     }
   }
 
@@ -694,10 +437,18 @@ export class FighterView {
     this.wince = Math.max(0, this.wince - dt);
     if (this.blood - f.blood > 40 * dt && f.blood < this.blood - 0.3) this.wince = 0.42;
     this.blood = f.blood;
-    const e = expression(FACE, {
-      alive: f.alive, dead: f.dead, down: f.down, flying: f.dash, stun: f.stun, guard: f.guard > 0, fierce: f.strike || f.charge > 0.12, wince: this.wince > 0,
-      tired: f.puff < 14, happy: false, sever: f.off & 1 ? 1.1 : 0.35,
-    });
+    MOOD.alive = f.alive;
+    MOOD.dead = f.dead;
+    MOOD.down = f.down;
+    MOOD.flying = f.dash;
+    MOOD.stun = f.stun;
+    MOOD.guard = f.guard > 0;
+    MOOD.fierce = f.strike || f.charge > 0.12;
+    MOOD.wince = this.wince > 0;
+    MOOD.tired = f.puff < 14;
+    MOOD.happy = !!f.happy;
+    MOOD.sever = f.off & 1 ? 1.1 : 0.35;
+    const e = expression(FACE, MOOD);
     const k = 1 - Math.exp(-dt * 22);
     this.lid += (e.lid - this.lid) * k;
     this.bag += (e.bag - this.bag) * k;
@@ -756,30 +507,57 @@ export class FighterView {
     }
     const gape = e.mouth === MOUTH.SNARL ? 1 + 0.08 * Math.sin(time * 31) : 1;
     attach(m, BONE.MOUTH + e.mouth, turn(0, 0, 0, 1, gape, 1));
-    attach(m, BONE.HAT);
   }
 
-  #cloth(f, m) {
-    attach(m, BONE.TIE);
-    attach(m, BONE.CAPE);
-    attach(m, BONE.TAIL);
-    attach(m, BONE.TAIL + 1);
+  /** Coat tails, capes, ties and hats lag behind the body. */
+  #cloth(f, m, dt) {
+    const h = Math.min(dt, 0.05);
+    const { was, go, hat } = this;
+    const k = 1 - Math.exp(-h * 16);
+    for (let i = 0; i < 9; i++) {
+      const at = m[((i / 3) | 0) * 16 + 12 + (i % 3)];
+      const step = at - was[i];
+      was[i] = at;
+      // Somebody who just appeared, or was put somewhere else, does not count as fast.
+      const v = h > 0 && Math.abs(step) < 0.8 ? clamp(step / h, -9, 9) : go[i];
+      const more = (v - go[i]) * k;
+      go[i] += more;
+      SURGE[i] = more;
+    }
+    const limp = f.down || !f.alive;
+    swing(this.tie, m, BONE.CHEST, go, CLOTH.tie, limp ? -0.15 : CLOTH.tie.lo, 0, h);
+    attach(m, BONE.TIE, turn(this.tie[0], 0, this.tie[2]));
+    let kick = 0;
+    for (let s = 0; s < 2; s++) {
+      // A thigh that swings back takes the coat tail along instead of poking through it.
+      const push = f.off & (1 << (7 + s * 2)) ? 0 : clamp(behind(m, 7 + s * 2), 0, 1.2);
+      kick = Math.max(kick, push);
+      swing(this.tails[s], m, BONE.PELVIS, go, CLOTH.tail, push * 0.9, limp ? Math.max(0.12, push) : CLOTH.tail.hi, h);
+      attach(m, BONE.TAIL + s, turn(this.tails[s][0], 0, this.tails[s][2]));
+    }
+    swing(this.cape, m, BONE.CHEST, go, CLOTH.cape, kick * 0.22, limp ? 0.12 : CLOTH.cape.hi, h);
+    attach(m, BONE.CAPE, turn(this.cape[0], 0, this.cape[2]));
+
+    // The hat leans against every change of speed, and jumps when its owner is hit on the head.
+    const give = this.hair ? 0.4 : 1;
+    const dx = m[0] * SURGE[0] + m[1] * SURGE[1] + m[2] * SURGE[2];
+    const dz = m[8] * SURGE[0] + m[9] * SURGE[1] + m[10] * SURGE[2];
+    settle(hat, 0, 0, CLOTH.hat, -dz * CLOTH.hat.drag * give, h);
+    settle(hat, 2, 0, CLOTH.hat, dx * CLOTH.hat.drag * give, h);
+    hat[0] = clamp(hat[0], -CLOTH.hat.hi, CLOTH.hat.hi);
+    hat[2] = clamp(hat[2], -CLOTH.hat.hi, CLOTH.hat.hi);
+    hat[5] -= 9.8 * h;
+    hat[4] += hat[5] * h;
+    if (hat[4] <= 0) {
+      hat[4] = 0;
+      hat[5] = Math.max(0, hat[5] * -0.3 - 0.1);
+    }
+    attach(m, BONE.HAT, turn(hat[0], 0, hat[2]), 0, hat[4], 0);
   }
 
-  /** The cut and the dye are shared and stay cached for the next fighter who looks the same. */
+  /** The look is shared with whoever dresses the same, and only borrowed. */
   dispose() {
     this.rig.dispose();
+    undress(this.look3d);
   }
-}
-
-export class BirdView {
-  constructor(kit) {
-    this.group = new THREE.Group();
-  }
-
-  update(b) {
-    this.group.position.set(b.p[0], b.p[1], b.p[2]);
-  }
-
-  dispose() {}
 }

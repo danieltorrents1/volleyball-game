@@ -2,7 +2,7 @@
 // their wheels, four cabs and four cyclists cost four draw calls between them.
 import { Batch, INK, THREE, blend, shade } from '../kit.js';
 import { ROAD, SPEED } from './bus-city.js';
-import { Halos, face, haloMaterial } from './tube-tools.js';
+import { Halos, SCENERY, face, haloMaterial } from './tube-tools.js';
 
 const RED = '#c9302f';
 const CREAM = '#f3e7cc';
@@ -52,7 +52,9 @@ const patch = (b, x0, x1, z0, z1, y, color, o) => face(b, [[x0, y, z1], [x1, y, 
 
 function roof(b, { roof: color, edge }) {
   const [x, z] = HALF;
-  b.box(x * 2, 0.42, z * 2, color, { p: [0, -0.21, 0], bevel: 0.05 });
+  // Dark below the lip: from another roof this is all one sees of the gap, and it has to say so.
+  b.box(x * 2, 0.1, z * 2, color, { p: [0, -0.05, 0], bevel: 0.035 });
+  b.box(x * 2 - 0.08, 0.34, z * 2 - 0.08, blend(INK, color, 0.1), { p: [0, -0.25, 0], bevel: 0, ink: false });
   const dim = shade(color, 0.8);
   // It curves away at the sides, as far as the eye is concerned.
   patch(b, -x + 0.06, x - 0.06, 0.5, z - 0.06, 0.003, dim, { to: color });
@@ -120,7 +122,7 @@ function front(b, look) {
     b.box(0.24, 0.34, 0.1, DARK, { p: [x + 0.14, -2.4, s * 1.33], bevel: 0.03 });
   }
   b.box(0.2, 0.2, 2.46, DARK, { p: [x + 0.02, -3.82, 0], bevel: 0.04 });
-  b.box(11.62, 0.1, 2.58, shade(look.roof, 0.86), { p: [0, -0.4, 0], bevel: 0.03, ink: false });
+  b.box(11.62, 0.1, 2.58, INK, { p: [0, -0.43, 0], bevel: 0.03, ink: false });
 }
 
 function back(b) {
@@ -137,11 +139,14 @@ function back(b) {
   b.box(0.2, 0.2, 2.46, DARK, { p: [x - 0.02, -3.82, 0], bevel: 0.04 });
 }
 
+/** Windows that look out on another bus are dimmer, so that the way down stays darker than the roofs. */
+const gap = (i, s) => (i === 1 || (i === 0) === s > 0 ? '#a87a8c' : null);
+
 function busPictures(picture, i) {
   const { blind, ads } = BUSES[i];
   for (const s of [1, -1]) {
     const r = [0, s > 0 ? 0 : Math.PI, 0];
-    picture('topDeck', { p: [0, -0.98, s * 1.262], r, glow: 0.9, bone: i });
+    picture('topDeck', { p: [0, -0.98, s * 1.262], r, glow: 0.9, tint: gap(i, s), bone: i });
     picture('lowDeck', { p: [0, -2.6, s * 1.262], r, glow: 0.9, bone: i });
     picture(ads[0], { p: [-2.8, -1.765, s * 1.262], r, glow: 0.25, bone: i }, 0.8);
     picture(ads[1], { p: [2.8, -1.765, s * 1.262], r, glow: 0.25, bone: i }, 0.8);
@@ -149,6 +154,15 @@ function busPictures(picture, i) {
   picture(blind, { p: [5.826, -1.77, 0], r: [0, Math.PI / 2, 0], glow: 1, bone: i });
   picture(blind, { p: [-5.806, -2.22, 0], r: [0, -Math.PI / 2, 0], glow: 1, bone: i }, 0.55);
   picture('rear', { p: [-5.772, -1.77, 0], r: [0, -Math.PI / 2, 0], glow: 0.2, bone: i }, 0.7);
+}
+
+/** The bus's letter twice, each the right way up for whoever is looking at it from the far end of the roof. */
+function busStencils(stencil, i) {
+  const { letter } = BUSES[i];
+  for (const s of [1, -1]) {
+    stencil(letter, { p: [s * 2.25, 0.013, 0], r: [-Math.PI / 2, 0, (-s * Math.PI) / 2], bone: i });
+    stencil(`say${letter}`, { p: [-s * 2.2, 0.013, s * 1.02], r: [-Math.PI / 2, 0, s > 0 ? 0 : Math.PI], bone: i });
+  }
 }
 
 function busLights(h, i) {
@@ -286,11 +300,11 @@ export class Fleet {
     this.bones = this.puppet.bones;
     const b = new Batch();
     const h = new Halos();
-    BUSES.forEach((bus, i) => {
+    BUSES.forEach((_, i) => {
       coach(b, i);
       busPictures(picture, i);
       busLights(h, i);
-      stencil(bus.letter, i);
+      busStencils(stencil, i);
     });
     this.traffic = TRAFFIC.map(({ make, z, v, x }, i) => {
       const bone = first + i;
@@ -300,11 +314,13 @@ export class Fleet {
       this.bones[bone].position.set(x, ROAD, z);
       return { bone: this.bones[bone], v: v - SPEED, z, phase: i * 1.7, wheels: make !== cab };
     });
-    this.puppet.batch(kit, b, 0.02);
+    this.puppet.batch(kit, b, 0.02).receiveShadow = true;
     this.puppet.add(signs.geometry({ skin: true }), signs.material(kit, false));
-    this.puppet.add(stencils.geometry({ skin: true }), stencils.material(kit, false));
+    const letters = this.puppet.add(stencils.geometry({ skin: true }), stencils.material(kit, true));
+    letters.renderOrder = 1;
+    letters.receiveShadow = true;
     this.glow = haloMaterial();
-    this.puppet.add(h.geometry({ skin: true }), this.glow).renderOrder = 5;
+    this.puppet.add(h.geometry({ skin: true }), this.glow).renderOrder = SCENERY;
     this.turn = 0;
   }
 

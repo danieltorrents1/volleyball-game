@@ -163,6 +163,10 @@ export function face(b, corners, color, { to = null, glow = 0, bone = b.boneInde
   b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
+/** When light is drawn: the fog that ends a round goes in between, so that only lamps on things that kill get through it. */
+export const SCENERY = 3.5;
+export const DANGER = 5;
+
 const HALO_VERTEX = `
   attribute vec2 off;
   attribute vec4 tint;
@@ -254,9 +258,9 @@ export class Halos {
   }
 
   /** `material` lets several meshes blink and dim together. */
-  mesh(material = haloMaterial()) {
+  mesh(material = haloMaterial(), order = SCENERY) {
     const m = new THREE.Mesh(this.geometry(), material);
-    m.renderOrder = 5;
+    m.renderOrder = order;
     return m;
   }
 }

@@ -75,7 +75,7 @@ export function readInput(bytes) {
 }
 
 /** Gestures are numbered 1 to 255 and then from 1 again. Is number a newer than b? 0 = none yet. */
-export const newer = (a, b) => a !== b && (a - b + 255) % 255 < 128;
+export const newer = (a, b) => b === 0 || (a !== b && (a - b + 255) % 255 < 128);
 export const nextNumber = (n) => (n % 255) + 1;
 
 // ------------------------------------------------------------------------------------------------

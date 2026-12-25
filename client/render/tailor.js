@@ -9,6 +9,8 @@ const TAU = Math.PI * 2;
 
 /** Metres that the ink material pushes a hull outwards. A shape asks for a thinner line with `ink: 0.007`. */
 export const LINE = 0.016;
+/** Lines up to this wide are left out at low quality. */
+const FINE = 0.008;
 
 const NM = new THREE.Matrix3();
 const C = new THREE.Color();
@@ -142,6 +144,11 @@ export class Cloth extends Batch {
     this.dyes = [];
   }
 
+  /** Coarse cuts do without the finest lines. */
+  inked(ink = LINE) {
+    return ink !== false && (this.detail >= 0.8 || ink > FINE);
+  }
+
   sides(n) {
     return Math.max(4, Math.round(n * this.detail));
   }
@@ -203,7 +210,7 @@ export class Cloth extends Batch {
         y1 = Math.max(y1, row[c * 3 + 1]);
       }
     }
-    const hullN = o.ink === false ? null : new Float64Array((R * cols + 2) * 3);
+    const hullN = !this.inked(o.ink) ? null : new Float64Array((R * cols + 2) * 3);
     const P = (r, c) => {
       const k = (o.closed ? (c + cols) % cols : Math.max(0, Math.min(cols - 1, c))) * 3;
       return [rows[r][k], rows[r][k + 1], rows[r][k + 2]];

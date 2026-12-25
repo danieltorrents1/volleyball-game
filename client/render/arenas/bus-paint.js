@@ -332,19 +332,20 @@ export const SIGNS = {
 // ------------------------------------------------------------------------------------------------
 // Painted on the roofs, for the benefit of helicopters
 
-const letter = (text, back, ink) => (c, w, h) => {
-  plain(c, w, h, back);
+const letter = (text, ink) => (c, w, h) => {
   c.save();
   c.scale(1.12, 1);
   words(c, text, w / 2.24, h * 0.5, w * 0.9, h * 0.86, ink);
   c.restore();
 };
-const line_ = (text, back, ink) => (c, w, h) => {
-  plain(c, w, h, back);
-  words(c, text, w / 2, h / 2, w * 0.96, h * 0.7, ink);
-};
+const notice = (text, ink) => (c, w, h) => words(c, text, w / 2, h / 2, w * 0.96, h * 0.7, ink);
 
+/** `N`, `M`, `S`: the bus's own letter. `sayN`...: a word of advice along its edge. No background: the roof shows. */
 export const STENCILS = {
-  N: [1.7, 1.7, letter('N', '#e4dac0', '#c59a86'), 145],
+  N: [1.5, 1.5, letter('N', '#bd8672'), 150],
+  M: [1.5, 1.5, letter('M', '#8f2430'), 150],
+  S: [1.5, 1.5, letter('S', '#4b8fa8'), 150],
+  sayN: [3.4, 0.24, notice('N 2901   NO STANDING UPSTAIRS', '#a8604f'), 150],
+  sayM: [3.4, 0.24, notice('M 2902   PLEASE MOVE RIGHT DOWN INSIDE', '#84202c'), 150],
+  sayS: [3.4, 0.24, notice('S 2903   NO STANDING ANYWHERE REALLY', '#3a7690'), 150],
 };
-

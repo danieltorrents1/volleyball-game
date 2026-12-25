@@ -822,6 +822,8 @@ export function weaponMesh(kit, key) {
   root.add(body, glint);
   const veil = key === 'umbrella' ? sheerCloth(kit) : null;
   if (veil) root.add(veil);
+  // The bones' matrices live in a small texture. It goes when the weapon leaves the scene and is remade if it returns.
+  if (m.joints) root.addEventListener('removed', () => body.skeleton.dispose());
   root.userData.rig = {
     key, body, line, bones, glint, veil, half: m.half, joints: m.joints,
     dark, gold: kit.ink(0.017, '#ffd96b'), white: kit.ink(0.02, '#ffffff'),
@@ -920,7 +922,7 @@ const MOVES = {
 
   /** Up in a tenth of a second with a snap, because the parry window is no longer than that. */
   umbrella(r, view, f) {
-    r.open = clamp(r.open + (f && f.guard > 0 ? view.dt / 0.11 : -view.dt / 0.16), 0, 1);
+    r.open = clamp(r.open + (f && (f.guard > 0 || f.gliding) ? view.dt / 0.11 : -view.dt / 0.16), 0, 1);
     const k = r.open;
     const [, furled, sheet, ribs] = r.bones;
     const up = k >= 0.22;

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Menu bench</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<link rel="stylesheet" href="../client/style.css">
+</head>
+<body>
+<div id="stage"><canvas id="game"></canvas><div id="touch"></div><div id="ui"></div></div>
+<script type="module">
+// Every screen with made-up data, without a match behind it. Everything is set in the address:
+//   ?screen=title|lobby|game|results   &kind=server|static|demo   &host=0|1   &players=1..8 (long names from 3 up)
+//   &mode=last|teams|rush|ladder  &map=pub|...  (what stands behind the menus)   &tab=invite|players|rules   &tray=hat|color|skin
+//   &sheet=options|help|practice|code|pause|leave   &touch=0|1   &join=lan|code|none   &fresh=1 (first visit)
+//   &banner=text|sub  &small=1  &count=3  &lesson=text  &fog=9  &toast=text  &lost=1  &out=1 (watching)   &hurt=1
+//   &notch=1 pretends the phone has a notch and a home bar     &art=0 plain stand-ins instead of the 3D scene (fast)
+// From the console, bench({ screen: 'lobby', players: 8 }) changes the scene without a reload.
+import { UI } from '../client/ui.js';
+import { HATS, SKINS, COLORS, MODES } from '../shared/constants.js';
+
+const q = Object.fromEntries(new URLSearchParams(location.search));
+const NAMES = ['Big Nige', 'Doris', 'Wwwwwwwwwwwwww', 'Sir Cumbrance W', 'Mad Maureen IV', 'Lord Biscuit 2', 'Dodgy Dave 999', 'Auntie Pamela!'].map((n) => n.slice(0, 14));
+const log = (name) => (...a) => console.info('action', name, JSON.stringify(a));
+const quiet = new Set(['sound', 'window', 'busy']);
+const $ = (id) => document.getElementById(id);
+
+await Promise.all(['700 20px Cabin', '600 20px Cabin', '600 20px "Archivo Narrow"', '700 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
+if (q.fresh) localStorage.clear();
+
+const plain = (draw) => (px) => {
+  const c = document.createElement('canvas');
+  c.width = c.height = px * 2;
+  draw(c.getContext('2d'), px * 2);
+  return c;
+};
+let stage = null;
+let icons = {};
+let portrait = (look, px) => plain((c, n) => {
+  c.fillStyle = COLORS[look.color].hex;
+  c.fillRect(0, 0, n, n);
+  c.fillStyle = SKINS[look.skin];
+  c.fillRect(n * 0.3, n * 0.3, n * 0.4, n * 0.5);
+  c.fillStyle = '#15131d';
+  c.fillRect(n * 0.2, n * 0.18, n * 0.6, n * 0.16);
+})(px);
+
+if (q.art !== '0') {
+  const [{ Stage }, { weaponIcons }, { mockView }] = await Promise.all([import('../client/render/stage.js'), import('../client/render/weapons.js'), import('./mock.js')]);
+  stage = new Stage($('game'), { quality: 'low', dpr: 1 });
+  icons = weaponIcons(stage.kit, stage.renderer, 88);
+  stage.mock = mockView;
+  const cache = {};
+  portrait = (look, px) => (cache[[look.color, look.hat, look.skin]] ??= shootHead(look, px));
+}
+
+/** A head and shoulders in front of a plain wall, photographed with the real renderer. */
+function shootHead(look) {
+  const n = 128;
+  stage.setMap('studio');
+  stage.resize(n, n);
+  const view = stage.mock({ map: 'pub', t: 1, fighters: [['ready', { p: [0, 0, 0], yaw: 0.35, w: 'fists', ...look }]] });
+  Object.assign(view, { map: 'studio', pads: [], tea: [] });
+  stage.draw(view, { p: [0, 1.78, 2.4], look: [0, 1.72, 0], fov: 25 });
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  c.getContext('2d').drawImage(stage.renderer.domElement, 0, 0, n, n);
+  return c;
+}
+
+function backdrop(s) {
+  if (!stage) {
+    $('game').style.background = 'linear-gradient(#9aa7a0 60%, #7a4a3c 0)';
+    return;
+  }
+  stage.resize($('stage').clientWidth, $('stage').clientHeight);
+  const map = s.map || 'pub';
+  stage.setMap(map);
+  const look = ui.look;
+  const fight = s.screen === 'game';
+  const view = stage.mock({ map, t: 5, fighters: fight
+    ? [['guard', { p: [-1.1, 0, 0], yaw: 1.57, w: 'sword', color: 0, hat: 0 }], ['slash', { p: [1.1, 0, 0], yaw: -1.57, w: 'axe', color: 1, hat: 1 }]]
+    : [['ready', { p: [1.25, 0, -1.7], yaw: -0.12, w: 'sword', ...look }]] });
+  const m = stage.arena.menu || { p: [0.2, 1.62, 2.5], look: [-0.35, 1.45, -4], fov: 42 };
+  stage.draw(view, fight ? { p: [-3.4, 1.95, 1.15], look: [0.9, 1.05, -0.35], fov: 50 } : m);
+}
+
+const ui = new UI({
+  root: $('ui'),
+  touch: q.touch !== '0',
+  portrait: (look, px) => portrait(look, px),
+  icon: (key, px) => icons[key] || plain((c, n) => { c.fillStyle = '#d9a441'; c.fillRect(n * 0.2, n * 0.4, n * 0.6, n * 0.2); })(px),
+  actions: new Proxy({}, { get: (_, k) => (quiet.has(k) ? () => {} : k === 'settings' ? (p) => { Object.assign(room.settings, p); ui.setRoom({ ...room }, meId); } : k === 'look' ? () => backdrop(now) : log(k)) }),
+});
+window.ui = ui;
+
+let room;
+let meId;
+let now;
+const LIMBS = 11;
+function makeRoom(s) {
+  const n = +(s.players || 2);
+  const mode = s.mode || 'last';
+  const players = Array.from({ length: n }, (_, i) => ({
+    id: i + 1, name: NAMES[i], color: i, hat: i % HATS.length, skin: i % SKINS.length, team: mode === 'teams' ? i % 2 : -1,
+    bot: i > 2 && i % 2 ? i % 4 : null, score: [3, 1, 4, 0, 2, 2, 1, 0][i], kills: 5 - (i % 5), deaths: i, ping: 20 + i * 37, connected: i !== 6, alive: i % 3 !== 2,
+  }));
+  return {
+    phase: 0, hostId: s.host === '0' ? 2 : 1, players, settings: { mode, target: +(s.target || MODES[mode].target), map: 'rotate', arms: 'all' }, round: 2, map: 'pub',
+    winner: { id: 3 <= n ? 3 : 1, team: mode === 'teams' ? 1 : -1, kind: 'match' },
+    stats: Object.fromEntries(players.map((p) => [p.id, { kills: p.kills, deaths: p.deaths, limbs: 9 - p.id, lost: p.id, heads: p.id % 3, parries: 12 - p.id, damage: 1234 - p.id * 77.7 }])),
+    awards: [{ id: 1, title: 'Armless fun', text: 'Took 7 arms' }, { id: Math.min(n, 3), title: 'Off with her head', text: 'Lost her own 4 times' }, { id: 2, title: 'Human pincushion', text: 'Stabbed 19 times' }],
+  };
+}
+
+window.bench = (s) => {
+  now = s;
+  room = makeRoom(s);
+  meId = 1;
+  $('stage').style.cssText = s.notch === '1' ? (innerWidth > innerHeight ? '--sl:47px;--sr:47px;--sb:21px' : '--st:47px;--sb:34px') : '';
+  ui.fit();
+  ui.closeSheet(true);
+  ui.screen = null;
+  const join = { lan: { kind: 'lan', best: 'http://192.168.43.12:3000', urls: ['http://192.168.43.12:3000', 'http://10.0.0.17:3000'] }, code: { kind: 'code', code: 'KXQP', url: 'https://someone.github.io/london-simulator/#KXQP' }, none: null }[s.join || 'lan'];
+  ui.toasts.replaceChildren();
+  ui.boot({ kind: s.kind || 'server' });
+  ui.setRoom(room, meId);
+  ui.setJoin(join);
+  ui.show(s.screen || 'title');
+  if (s.tab) ui.screens.lobby.pick(s.tab);
+  if (s.tray) { ui.wardrobe.open = s.tray; ui.wardrobe.update(); }
+  if (s.screen === 'game') {
+    const hurt = new Float32Array(LIMBS);
+    if (s.hurt) hurt.set([0.1, 0.3, 0, 0.9, 0, 0, 0, 0.5, 0.2, 0.7, 0]);
+    ui.hud({
+      clock: 43.2, fogIn: s.fog ? +s.fog : null, watching: s.out ? NAMES[1] : null,
+      me: s.out ? null : { blood: s.hurt ? 26 : 82, puff: 55, weapon: s.weapon || 'pistol', ammo: 4, maxAmmo: s.weapon ? 0 : 6, hurt, off: s.hurt ? 1 << 5 : 0, alive: true },
+      players: room.players.map((p) => ({ id: p.id, blood: 100 - p.id * 11, alive: p.alive })),
+      target: { name: NAMES[2], color: 1, blood: 60, puff: 22, guardless: !!s.hurt },
+    });
+    for (let i = 0; i < +(s.feed ?? 3); i++) ui.feed({ killer: i === 1 ? null : { name: NAMES[2 + i], color: 2 + i }, victim: { name: NAMES[4 + i], color: 4 + i }, icon: ['sword', 'thames', 'rocket'][i], head: i === 2 });
+  }
+  if (s.banner) ui.banner(...((b) => [b[0], { sub: b[1], ms: 60000, tone: s.small ? 'small' : 'big', color: 2 }])(s.banner.split('|')));
+  if (s.count) ui.countdown(+s.count);
+  if (s.lesson) ui.lesson(s.lesson, { step: 2, steps: 5 });
+  if (s.toast) ui.toast(s.toast);
+  ui.connection(s.lost ? 'retrying' : 'ok');
+  if (s.sheet) ui.open(s.sheet);
+  backdrop(s);
+  return ui.window();
+};
+bench(q);
+addEventListener('resize', () => backdrop(now));
+window.ready = true;
+</script>
+</body>
+</html>

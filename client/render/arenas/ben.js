@@ -129,7 +129,7 @@ function dial(b) {
   // Panes of opal glass, no two poured from quite the same pot.
   const rnd = seeded(4);
   const pane = (pts, tone) => patch(b, pts, DEEP, shade(tone, 0.965 + rnd() * 0.07), 0.5);
-  ring(b, 0, CHAPTER, DEEP - 0.004, GLASS, 0.5, 48);
+  ring(b, 1, CHAPTER, DEEP - 0.004, GLASS, 0.5, 48); // not from 0: a ring without a hole has no normals there
   for (let h = 0; h < 12; h++) {
     pane(lancet(h, 0), GLASS_BRIGHT);
     band(b, arc(FIELD, h - 0.5, h + 0.5, 6), arc(CHAPTER, h - 0.5, h + 0.5, 6), DEEP, shade(GLASS_BRIGHT, 0.985 + rnd() * 0.05), { glow: 0.55 });
@@ -139,7 +139,7 @@ function dial(b) {
   // Gothic tracery: a rose window that stays out of the way.
   for (let h = 0; h < 12; h++) {
     ribbon(b, lancet(h, 0).slice(1), 0.055, 0, LEAD, { glow: 0.3 });
-    ribbon(b, arc(3.72, h + 0.5 - 0.0001, h + 0.5, 1).slice(0, 0).concat(roundel(3.82, h + 0.5, 0.25, 14)), 0.05, 0, LEAD, { closed: true, glow: 0.3 });
+    ribbon(b, roundel(3.82, h + 0.5, 0.25, 14), 0.05, 0, LEAD, { closed: true, glow: 0.3 });
     ribbon(b, roundel(2.62, h, 0.3, 14), 0.045, 0, LEAD, { closed: true, glow: 0.3 });
     ribbon(b, [at(FIELD, h + 0.5), at(CHAPTER, h + 0.5)], 0.06, 0, LEAD, { glow: 0.3 });
   }
@@ -312,7 +312,7 @@ function gearShape(r, teeth) {
   const n = teeth * 4;
   for (let i = 0; i < n; i++) {
     const a = ((i + 0.5) / n) * TAU;
-    const q = r + (i % 4 < 2 ? 0.1 : -0.1) + (i % 2 ? 0 : 0);
+    const q = r + (i % 4 < 2 ? 0.1 : -0.1);
     s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q);
   }
   for (let i = 0; i < 5; i++) {
@@ -400,7 +400,6 @@ class DialLight {
         attribute vec4 tint;
         uniform vec2 yaw, sweep, wave, struck;
         varying vec4 paint;
-        varying float out_;
         void main() {
           vec3 p = position;
           float on = 1.0;
@@ -419,7 +418,7 @@ class DialLight {
           }
           paint = tint * vec4(1.0, 1.0, 1.0, on);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-        }`.replaceAll('varying float out_;\n', ''),
+        }`,
       fragmentShader: `
         varying vec4 paint;
         void main() {

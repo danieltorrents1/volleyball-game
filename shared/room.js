@@ -1,0 +1,417 @@
+// One game that people join: who is here, what the host has chosen, and the match itself. It runs inside a server,
+// inside the browser of the phone that hosts, or all alone for practice, and does not know which of them it is.
+//
+// Players and host talk in two ways. Bytes: inputs in, snapshots out (see protocol.js). Text: JSON objects with the
+// kind of message in `m`.
+//   to the host   hello { protocol, look, token }, look { ... }, settings { ... }, bot { level }, unbot { id },
+//                 kick { id }, team { id, team }, start, stop, bye
+//   to a player   welcome { id }, room { ... }, join { join }, ev { n: tick, e: [events] }, no { why }
+import { BOT_LEVELS, COLORS, DT, HATS, MAX_PLAYERS, MODES, PHASE, PROTOCOL, SKINS } from './constants.js';
+import { MAPS } from './maps.js';
+import { Match, firstMap } from './match.js';
+import { address, newer, packSnapshot, readInput } from './protocol.js';
+import { ARMOURY } from './weapons.js';
+
+const STEP = DT * 1000;
+const MAX_STEPS = 6; // after a hiccup, catch up on no more than this
+const QUIET = 500; // ms without a word before a fighter stops doing what they were last told
+const GRACE = 20000; // ms in which somebody who dropped out can come back to their place
+const HANDOVER = 4000; // ms until somebody else becomes the host
+const FULL_RATE = 4; // up to this many people get 60 snapshots a second; more get 30
+const CLOGGED = 16384; // bytes still waiting: this line is too slow for yet another snapshot
+const TALK = { burst: 40, perSecond: 12, length: 2000 };
+const NAME_LENGTH = 14;
+const BOT_NAMES = ['Barry', 'Big Sue', 'Nigel', 'Auntie Pat', 'Colin', 'Shaz', 'Terry', 'Mad Maureen', 'Keith', 'Doris'];
+
+export class Room {
+  /** log: gets a line of text when somebody comes or goes. clock: the time in ms, running steadily. */
+  constructor({ log = () => {}, clock = () => performance.now() } = {}) {
+    this.log = log;
+    this.clock = clock;
+    this.clients = new Set();
+    this.players = []; // people and bots, in the order in which they came
+    this.hostId = -1;
+    this.settings = { mode: 'last', target: MODES.last.target, map: 'rotate', arms: 'all' };
+    this.match = null;
+    this.tickNo = 0;
+    this.serial = 0; // counts rounds across all matches, so that old snapshots can be told from new ones
+    this.played = 0;
+    this.lastId = 0;
+    this.banned = new Set();
+    this.join = null;
+    this.now = null;
+    this.owed = 0; // ms of play still to be worked out
+    this.checked = 0;
+    this.dirty = false;
+  }
+
+  /** People, not bots. */
+  get playerCount() {
+    return this.players.filter((p) => p.client).length;
+  }
+
+  get joinInfo() {
+    return this.join;
+  }
+
+  set joinInfo(join) {
+    this.join = join;
+    for (const c of this.clients) if (c.player) say(c, { m: 'join', join });
+  }
+
+  // ---------------------------------------------------------------- coming and going
+
+  /** Somebody has opened a line: { send(text or bytes), buffered(), rtt(), close(code, reason) }. */
+  connect(link) {
+    const client = { link, player: null, words: TALK.burst, spoke: this.clock() };
+    this.clients.add(client);
+    return client;
+  }
+
+  disconnect(client) {
+    this.clients.delete(client);
+    const p = client.player;
+    if (!p) return;
+    client.player = null;
+    p.client = null;
+    p.gone = this.clock();
+    this.dirty = true;
+    this.log(`${p.name} has dropped out`);
+  }
+
+  #hello(client, { protocol, token, look }) {
+    if (client.player) return;
+    if (protocol !== PROTOCOL) return refuse(client, 'old');
+    token = typeof token === 'string' ? token.slice(0, 64) : '';
+    if (token && this.banned.has(token)) return refuse(client, 'kicked');
+    let p = token ? this.players.find((o) => o.token === token) : null;
+    if (p?.client) {
+      // The same player on a new line: the old one is dead or about to be.
+      const old = p.client;
+      old.player = null;
+      refuse(old, 'moved');
+    }
+    if (!p) {
+      if (this.players.length >= MAX_PLAYERS) this.#remove(this.players.findLast((o) => o.bot !== null));
+      if (this.players.length >= MAX_PLAYERS) return refuse(client, 'full');
+      p = this.#enrol({ token, bot: null });
+      this.log(`${this.#cleanName(look?.name, p)} has joined`);
+    }
+    Object.assign(p, { client, gone: 0, packet: null, heard: 0, pressed: 0, gesture: 0, queue: [] });
+    client.player = p;
+    this.#dress(p, look);
+    if (!this.players.some((o) => o.id === this.hostId)) this.hostId = p.id;
+    say(client, { m: 'welcome', id: p.id });
+    if (this.join) say(client, { m: 'join', join: this.join });
+    this.dirty = true;
+  }
+
+  #enrol({ token, bot }) {
+    do this.lastId = (this.lastId % 250) + 1;
+    while (this.players.some((p) => p.id === this.lastId));
+    const id = this.lastId;
+    const north = this.players.filter((p) => p.team === 0).length;
+    const p = {
+      id, token, bot, name: '', color: this.#freeColor(0), hat: (id * 7) % HATS.length, skin: (id * 5) % SKINS.length, team: north * 2 > this.players.length ? 1 : 0,
+      client: null, gone: 0, ping: 0, packet: null, heard: 0, pressed: 0, gesture: 0, queue: [],
+    };
+    this.players.push(p);
+    this.match?.join({ id, team: this.#teamOf(p), bot });
+    this.dirty = true;
+    return p;
+  }
+
+  #remove(p) {
+    if (!p) return;
+    this.players = this.players.filter((o) => o !== p);
+    this.match?.leave(p.id);
+    if (p.client) {
+      p.client.player = null;
+      p.client = null;
+    }
+    this.dirty = true;
+    if (!this.players.some((o) => o.bot === null)) {
+      // The last one has gone home: chairs on the tables.
+      this.players = [];
+      this.match = null;
+      this.hostId = -1;
+    } else if (p.id === this.hostId) this.#newHost();
+  }
+
+  #newHost() {
+    const next = this.players.find((p) => p.client);
+    if (next) this.hostId = next.id;
+    this.dirty = true;
+  }
+
+  #addBot(level) {
+    if (this.players.length >= MAX_PLAYERS) return;
+    const p = this.#enrol({ token: '', bot: level });
+    const taken = new Set(this.players.map((o) => o.name));
+    p.name = BOT_NAMES.map((_, i) => BOT_NAMES[(p.id + i) % BOT_NAMES.length]).find((n) => !taken.has(n)) || 'Trevor';
+  }
+
+  // ---------------------------------------------------------------- names, colours, teams
+
+  #dress(p, look) {
+    if (!look || typeof look !== 'object') look = {};
+    if (look.name !== undefined || !p.name) p.name = this.#cleanName(look.name, p);
+    if (isIndex(look.color, COLORS)) p.color = this.#freeColor(look.color, p);
+    if (isIndex(look.hat, HATS)) p.hat = look.hat;
+    if (isIndex(look.skin, SKINS)) p.skin = look.skin;
+    this.dirty = true;
+  }
+
+  #cleanName(name, p) {
+    const cut = (s, n) => [...s].slice(0, n).join('').trim();
+    const plain = cut(String(name ?? '').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim(), NAME_LENGTH) || 'Londoner';
+    const taken = new Set(this.players.filter((o) => o !== p).map((o) => o.name.toLowerCase()));
+    let best = plain;
+    for (let n = 2; taken.has(best.toLowerCase()); n++) best = `${cut(plain, NAME_LENGTH - 2)} ${n}`;
+    return best;
+  }
+
+  /** The colour asked for, or the next one that nobody else has. */
+  #freeColor(want, p = null) {
+    const taken = new Set(this.players.filter((o) => o !== p).map((o) => o.color));
+    for (let i = 0; i < COLORS.length; i++) if (!taken.has((want + i) % COLORS.length)) return (want + i) % COLORS.length;
+    return want;
+  }
+
+  #teamOf(p) {
+    return this.settings.mode === 'teams' ? p.team : -1;
+  }
+
+  // ---------------------------------------------------------------- messages
+
+  receive(client, data) {
+    if (typeof data !== 'string') return this.#input(client, data);
+    if (data.length > TALK.length) return;
+    // So many words a second, and no more.
+    const now = this.clock();
+    client.words = Math.min(TALK.burst, client.words + ((now - client.spoke) / 1000) * TALK.perSecond);
+    client.spoke = now;
+    if (client.words < 1) return;
+    client.words--;
+    let msg;
+    try {
+      msg = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.m === 'hello') return this.#hello(client, msg);
+    const p = client.player;
+    if (!p) return;
+    if (msg.m === 'look') this.#dress(p, msg);
+    else if (msg.m === 'bye') {
+      this.log(`${p.name} has left`);
+      this.#remove(p);
+    } else if (msg.m === 'team') this.#changeTeam(p, msg);
+    else if (p.id === this.hostId) this.#hostSays(msg);
+  }
+
+  #hostSays(msg) {
+    const other = this.players.find((p) => p.id === msg.id);
+    if (msg.m === 'settings') this.#set(msg);
+    else if (msg.m === 'bot') {
+      if (isIndex(msg.level, BOT_LEVELS)) this.#addBot(msg.level);
+    } else if (msg.m === 'unbot') {
+      if (other && other.bot !== null) this.#remove(other);
+    } else if (msg.m === 'kick') {
+      if (!other || other.bot !== null || other.id === this.hostId) return;
+      if (other.token) this.banned.add(other.token);
+      const { client } = other;
+      this.#remove(other);
+      if (client) refuse(client, 'kicked');
+    } else if (msg.m === 'start') this.#start();
+    else if (msg.m === 'stop') {
+      this.match = null;
+      this.dirty = true;
+    }
+  }
+
+  /** Nothing can be changed under a running match. */
+  get playing() {
+    return this.match !== null && this.match.phase !== PHASE.MATCH_OVER;
+  }
+
+  #set({ mode, target, map, arms }) {
+    if (this.playing) return;
+    const s = this.settings;
+    if (Object.hasOwn(MODES, mode ?? '') && mode !== s.mode) {
+      s.mode = mode;
+      s.target = MODES[mode].target;
+    }
+    if (MODES[s.mode].targets.includes(target)) s.target = target;
+    if (map === 'rotate' || Object.hasOwn(MAPS, map ?? '')) s.map = map;
+    if (Object.hasOwn(ARMOURY, arms ?? '')) s.arms = arms;
+    this.dirty = true;
+  }
+
+  #changeTeam(p, { id, team }) {
+    const who = this.players.find((o) => o.id === (id ?? p.id));
+    if (this.playing || !who || (who !== p && p.id !== this.hostId) || (team !== 0 && team !== 1)) return;
+    who.team = team;
+    this.dirty = true;
+  }
+
+  #start() {
+    if (this.playing) return;
+    for (const p of [...this.players]) if (p.bot === null && !p.client) this.#remove(p);
+    this.match = null;
+    if (this.players.length < 2) this.#addBot(1);
+    const { players } = this;
+    // A river needs two banks.
+    if (this.settings.mode === 'teams' && players.every((p) => p.team === players[0].team)) players.forEach((p, i) => (p.team = i % 2));
+    this.match = new Match({ ...this.settings, first: this.played, seats: players.map((p) => ({ id: p.id, team: this.#teamOf(p), bot: p.bot })) });
+    this.played++;
+    this.dirty = true;
+  }
+
+  // ---------------------------------------------------------------- inputs
+
+  #input(client, bytes) {
+    const p = client.player;
+    if (!p || !this.match) return;
+    const i = readInput(bytes);
+    // One that was overtaken on the way has nothing to add: the newer one repeats all that matters.
+    if (!i || (p.packet && ((i.time - p.packet.time) & 0xffff) > 0x8000)) return;
+    p.packet = i;
+    p.heard = this.clock();
+    p.pressed |= i.buttons; // a tap can be shorter than a step
+    for (const g of i.gestures) {
+      if (!newer(g.n, p.gesture)) continue;
+      p.gesture = g.n;
+      if (p.queue.length < 6) p.queue.push(g);
+    }
+  }
+
+  #steer(p, input) {
+    const i = p.packet;
+    if (!i || this.clock() - p.heard > QUIET) Object.assign(input, { mx: 0, mz: 0, buttons: 0, guard: null });
+    else {
+      const l = Math.max(1, Math.hypot(i.mx, i.mz));
+      Object.assign(input, { mx: i.mx / l, mz: i.mz / l, buttons: i.buttons | p.pressed, target: i.target, yaw: i.yaw, ax: i.ax, ay: i.ay, guard: i.guard });
+    }
+    p.pressed = 0;
+    input.gestures.push(...p.queue.splice(0));
+  }
+
+  // ---------------------------------------------------------------- time
+
+  /** Plays on up to the time `now` (ms, any steady clock). To be called about 60 times a second. */
+  tick(now) {
+    const passed = this.now === null ? STEP : Math.max(0, now - this.now);
+    this.now = now;
+    if (now - this.checked > 1000) {
+      this.checked = now;
+      this.#lookAround();
+    }
+    if (!this.match || !this.playerCount) this.owed = 0; // the fight waits until somebody is watching
+    else {
+      this.owed = Math.min(this.owed + passed, MAX_STEPS * STEP);
+      // Rounding to the nearest step rather than down hides small wobbles of the caller's timer.
+      while (this.owed > STEP / 2 && this.match) {
+        this.owed -= STEP;
+        this.#step();
+      }
+    }
+    if (this.dirty) this.#tell();
+  }
+
+  // Once a second: who has gone for good, and who is slow?
+  #lookAround() {
+    const now = this.clock();
+    for (const p of [...this.players]) {
+      if (p.bot !== null) continue;
+      if (!p.client) {
+        if (now - p.gone > GRACE) this.#remove(p);
+        else if (p.id === this.hostId && now - p.gone > HANDOVER) this.#newHost();
+        continue;
+      }
+      const ping = Math.round(p.client.link.rtt() ?? 0);
+      if (Math.abs(ping - p.ping) > 5 + p.ping * 0.3) {
+        p.ping = ping;
+        this.dirty = true;
+      }
+    }
+  }
+
+  #step() {
+    const { match } = this;
+    for (const p of this.players) if (p.bot === null) this.#steer(p, match.seat(p.id).input);
+    const { sim, version } = match;
+    match.step();
+    this.tickNo++;
+    if (match.sim !== sim) this.serial++;
+    if (match.version !== version) this.dirty = true;
+    if (this.dirty) this.#tell(); // before anything that refers to it
+    if (match.events.length) this.#broadcast(JSON.stringify({ m: 'ev', n: this.tickNo, e: match.events.map(tidy) }));
+    if (this.playerCount <= FULL_RATE || this.tickNo % 2 === 0) this.#show();
+  }
+
+  #show() {
+    const { match } = this;
+    const now = this.clock();
+    const snapshot = packSnapshot(match.sim, { tick: this.tickNo, round: this.serial & 255, phase: match.phase, clock: match.clock, birds: match.birds });
+    for (const p of this.players) {
+      if (!p.client || p.client.link.buffered() > CLOGGED) continue;
+      const body = match.seat(p.id).body;
+      p.client.link.send(address(snapshot, { gesture: p.gesture, time: p.packet ? p.packet.time : 0, held: now - p.heard, body: body ? body.id : -1 }));
+    }
+  }
+
+  // ---------------------------------------------------------------- the notice board
+
+  #tell() {
+    this.dirty = false;
+    const { match, settings } = this;
+    const phase = match ? match.phase : PHASE.LOBBY;
+    const over = phase === PHASE.MATCH_OVER;
+    const first = firstMap(settings.map, this.played);
+    this.#broadcast(JSON.stringify({
+      m: 'room',
+      phase,
+      hostId: this.hostId,
+      settings,
+      players: this.players.map((p) => {
+        const seat = match?.seat(p.id);
+        return {
+          id: p.id, name: p.name, color: p.color, hat: p.hat, skin: p.skin, team: this.#teamOf(p), bot: p.bot, ping: p.ping, connected: p.bot !== null || p.client !== null,
+          score: seat ? seat.score : 0, kills: seat ? seat.stats.kills : 0, deaths: seat ? seat.stats.deaths : 0, alive: !!seat?.body?.alive,
+        };
+      }),
+      serial: this.serial & 255,
+      round: match ? match.round : 0,
+      map: match ? match.map : 'pub',
+      next: match && !over ? match.next : first,
+      arms: match ? match.sim.arms : settings.arms,
+      fogStart: match && match.sim.fogStart < 1e6 ? match.sim.fogStart : null,
+      winner: match ? match.winner : null,
+      stats: over ? Object.fromEntries(match.seats.map((s) => [s.id, tidy(s.stats)])) : null,
+      awards: over ? match.awards : null,
+    }));
+  }
+
+  #broadcast(text) {
+    for (const c of this.clients) if (c.player) c.link.send(text);
+  }
+}
+
+const isIndex = (i, list) => Number.isInteger(i) && i >= 0 && i < list.length;
+
+const say = (client, msg) => client.link.send(JSON.stringify(msg));
+
+function refuse(client, why) {
+  say(client, { m: 'no', why });
+  client.link.close(4000, why);
+}
+
+/** A copy with numbers cut to three decimals: nobody can see a tenth of a millimetre. */
+function tidy(v) {
+  if (typeof v === 'number') return Math.round(v * 1000) / 1000;
+  if (Array.isArray(v) || ArrayBuffer.isView(v)) return Array.from(v, tidy);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x)]));
+  return v;
+}

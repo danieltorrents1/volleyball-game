@@ -13,6 +13,8 @@
 //   &bg=%23223          background    &zoom=1.5    &from=-0.3,0.2,1  one view only, from this direction
 //   ?icons=96           every icon, drawn at that many pixels, then shown at several sizes on light and dark
 //   &live=1             keep running
+//   ?export=1&k=sword   saves the model as sword.glb, or the whole rack as one weapons.glb with k=all. Metres, +y up,
+//                       +z to the tip, colours on the vertices, one node for each moving part, hung at its pivot
 import { Stage } from '../client/render/stage.js';
 import { THREE } from '../client/render/kit.js';
 import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
@@ -83,6 +85,72 @@ if (key === 'all') {
   looks.push([0.5, 0, 0.25, 0.5, from(-0.05, 1, 0.01), look, fov / 1.15]);
   looks.push([0.75, 0, 0.25, 0.5, from(-0.4, -1, 0.3), look, fov / 1.15]);
   }
+}
+
+/** The triangles of `mesh` that hang on bone `part` (all of them if it has none), with `pivot` as their origin. */
+function piece(mesh, part, pivot) {
+  const { position, normal, color, skinIndex } = mesh.geometry.attributes;
+  const place = new Map();
+  const [pos, nor, col, index] = [[], [], [], []];
+  for (const i of mesh.geometry.index.array) {
+    if (skinIndex && skinIndex.getX(i) !== part) continue;
+    if (!place.has(i)) {
+      place.set(i, place.size);
+      pos.push(position.getX(i) - pivot[0], position.getY(i) - pivot[1], position.getZ(i) - pivot[2]);
+      nor.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      col.push(color.getX(i), color.getY(i), color.getZ(i));
+    }
+    index.push(place.get(i));
+  }
+  return { pos, nor, col, index };
+}
+
+/** A binary glTF file with one node for each weapon and, under it, one for each of its parts. */
+function glb(keys) {
+  const chunks = [];
+  let size = 0;
+  const doc = {
+    asset: { version: '2.0', generator: 'London Simulator weapon rack' }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [],
+    materials: [{ name: 'paint', pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.8 }, doubleSided: true }],
+    accessors: [], bufferViews: [], buffers: [],
+  };
+  const store = (list, type, target, bounds) => {
+    const data = target === 34963 ? new Uint32Array(list) : new Float32Array(list);
+    const width = type === 'VEC3' ? 3 : 1;
+    const a = { bufferView: doc.bufferViews.length, componentType: target === 34963 ? 5125 : 5126, count: list.length / width, type };
+    if (bounds) {
+      const axis = (k) => data.filter((_, i) => i % 3 === k);
+      a.min = [0, 1, 2].map((k) => axis(k).reduce((x, y) => Math.min(x, y)));
+      a.max = [0, 1, 2].map((k) => axis(k).reduce((x, y) => Math.max(x, y)));
+    }
+    doc.bufferViews.push({ buffer: 0, byteOffset: size, byteLength: data.byteLength, target });
+    chunks.push(data);
+    size += data.byteLength;
+    return doc.accessors.push(a) - 1;
+  };
+  for (const k of keys) {
+    const { body, joints } = weaponMesh(kit, k).userData.rig;
+    const parts = (joints || [[0, 0, 0]]).flatMap((pivot, i) => {
+      const { pos, nor, col, index } = piece(body, i, pivot);
+      if (!index.length) return [];
+      const attributes = { POSITION: store(pos, 'VEC3', 34962, true), NORMAL: store(nor, 'VEC3', 34962), COLOR_0: store(col, 'VEC3', 34962) };
+      const mesh = doc.meshes.push({ name: `${k}-${i}`, primitives: [{ attributes, indices: store(index, 'SCALAR', 34963), material: 0 }] }) - 1;
+      return [doc.nodes.push({ name: `${k}-${i}`, mesh, translation: [...pivot] }) - 1];
+    });
+    doc.scenes[0].nodes.push(doc.nodes.push({ name: k, children: parts }) - 1);
+  }
+  doc.buffers.push({ byteLength: size });
+  let json = JSON.stringify(doc);
+  json += ' '.repeat(-json.length & 3);
+  const head = new Uint32Array([0x46546c67, 2, 28 + json.length + size, json.length, 0x4e4f534a]);
+  return new Blob([head, json, new Uint32Array([size, 0x004e4942]), ...chunks], { type: 'model/gltf-binary' });
+}
+
+if (q.get('export')) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(glb(key === 'all' ? WEAPON_LIST.slice(1).map((w) => w.key) : [key]));
+  a.download = `${key === 'all' ? 'weapons' : key}.glb`;
+  a.click();
 }
 
 const fighter = { ammo: WEAPONS[key]?.ammo || 0, fuel: 1, guard: 0, charge: 0, running: false, strike: false, vel: [0, 0, 0], me: false, hand: 1 };

@@ -6,7 +6,7 @@ import { nextTrain } from '../../../shared/maps.js';
 import { Boards } from './tube-board.js';
 import { PICTURES } from './tube-posters.js';
 import { BAY, Cladding, GROUND, WALL, cut, groundTiles, wallTiles } from './tube-tiles.js';
-import { Halos, Paint, face, haloMaterial } from './tube-tools.js';
+import { Halos, Paint, face, haloMaterial, vanish } from './tube-tools.js';
 import { MOUTH, Train } from './tube-train.js';
 
 const VOID = '#17111c'; // what lies beyond the walls: London clay, unlit
@@ -323,10 +323,27 @@ function hangings(b) {
 }
 const HANG = [0, 3.1, 4.35]; // the double-sided board over each platform
 
-function columns() {
+const COLUMN = [4.2, 4.5]; // either side of the middle, along and across
+const ELBOW = 1.35; // metres: a column this near the camera would be all anybody saw
+
+/** Four of them, apart, so that the one the camera is leaning on can step out of the way. */
+function columns(kit) {
   const b = new Batch();
-  for (const sx of [1, -1]) for (const sz of [1, -1]) column(b, sx * 4.2, sz * 4.5);
-  return b;
+  column(b, 0, COLUMN[1]);
+  const first = kit.mesh(b, { ink: 0.018 });
+  const group = new THREE.Group();
+  for (const sx of [1, -1]) {
+    for (const sz of [1, -1]) {
+      const x = sx * COLUMN[0];
+      const z = sz * COLUMN[1];
+      const m = first.clone();
+      m.position.x = x;
+      m.rotation.y = sz > 0 ? 0 : Math.PI;
+      vanish(m, (cx, cy, cz) => Math.hypot(cx - x, cz - z) < ELBOW);
+      group.add(m);
+    }
+  }
+  return group;
 }
 function column(b, x, z) {
   const dark = shade(IRON, 0.75);
@@ -445,7 +462,7 @@ export function build(kit) {
   const still = track();
   hangings(still);
   group.add(flat(still));
-  group.add(kit.mesh(columns(), { fixed: true, ink: 0.018 }));
+  group.add(columns(kit));
   group.add(new THREE.Mesh(kit.geometry(clay()), new THREE.MeshBasicMaterial({ color: VOID })));
 
   const tiles = wallTiles();

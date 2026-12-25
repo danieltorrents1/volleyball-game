@@ -1,0 +1,240 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Sound bench</title>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>
+  body { margin: 0; padding: 12px 16px 40px; background: #20242e; color: #eee; font: 600 14px Cabin, sans-serif }
+  h2 { font: 700 15px 'Archivo Narrow', sans-serif; margin: 16px 0 6px; color: #ffc928 }
+  button, select { font: inherit; color: #fff; background: #3a4154; border: 0; border-radius: 6px; padding: 8px 10px; margin: 0 5px 5px 0 }
+  button:active { background: #e8363c }
+  #top { position: sticky; top: 0; background: #20242e; padding: 8px 0; z-index: 1 }
+  label { margin-right: 12px; white-space: nowrap }
+  input[type=range] { vertical-align: middle; width: 130px }
+  pre { font-size: 12px; user-select: text }
+</style>
+<div id="top">
+  <label>Arena <select id="map"><option value="">none</option></select></label>
+  <label>Round clock <input id="t" type="range" min="0" max="80" step="0.1" value="0"> <span id="clock"></span></label>
+  <label>From the camera <input id="far" type="range" min="1" max="28" step="0.5" value="3"> <span id="metres"></span></label>
+  <label>Side <input id="side" type="range" min="-1" max="1" step="0.1" value="0"></label>
+  <button id="save">Save all as WAV</button> <span id="state">Tap anywhere to start</span>
+</div>
+<div id="list"></div><pre id="out"></pre>
+<script type="module">
+// Every sound and tune at the press of a button, every event as the game sends it, and the arenas running
+// on their timetables. "Save all as WAV" writes one file per take, named by its key, into a .zip.
+// tools/wav.js does the writing. window.bench is there for scripts:
+//   bench.sound     the Sound of the page        bench.EVENTS   sample events by name
+//   bench.all()     makes every sound            bench.view()   the state of the stand-in game
+//   bench.measure() -> [{ name, seconds, peak, rms, dc, bad, join }] in dB, after bench.all()
+//   bench.files()   -> [{ name, data }]          everything as .wav files
+import { Sound } from '../client/audio.js';
+import { Bank } from '../client/audio/bank.js';
+import { SOUNDS } from '../client/audio/sounds.js';
+import { TUNES } from '../client/audio/tunes.js';
+import { TRACKS } from '../client/audio/jukebox.js';
+import { MAPS } from '../shared/maps.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { mockView } from './mock.js';
+import { mixTrack, wav, zip } from './wav.js';
+
+const $ = (id) => document.getElementById(id);
+const sound = new Sound({ music: 1 });
+const all = new Bank(); // keeps the sounds of all arenas, which the game does not
+const w = (key) => WEAPONS[key].id;
+
+// `f: 0` is the local player, `f: 1` the enemy. `p` is filled in from the sliders.
+const EVENTS = {
+  'quick swing': { k: 'swing', f: 0, w: w('sword'), h: 0 },
+  'heavy swing': { k: 'swing', f: 1, w: w('axe'), h: 1 },
+  'fully charged': { k: 'charged', f: 1 },
+  'quick cut': { k: 'hit', f: 1, by: 0, part: 1, w: w('sword'), kind: 'cut', dmg: 18, h: 0 },
+  'heavy cut': { k: 'hit', f: 1, by: 0, part: 1, w: w('axe'), kind: 'cut', dmg: 60, h: 1 },
+  'cut to the neck': { k: 'hit', f: 1, by: 0, part: 0, w: w('sword'), kind: 'cut', dmg: 40, h: 0, neck: 1 },
+  stab: { k: 'hit', f: 1, by: 0, part: 1, w: w('pike'), kind: 'stab', dmg: 25, h: 0 },
+  'bat for six': { k: 'hit', f: 1, by: 0, part: 0, w: w('bat'), kind: 'blunt', dmg: 45, h: 1 },
+  'bat tap': { k: 'hit', f: 1, by: 0, part: 1, w: w('bat'), kind: 'blunt', dmg: 16, h: 0 },
+  punch: { k: 'hit', f: 1, by: 0, part: 0, w: 0, kind: 'punch', dmg: 8, h: 0 },
+  dropkick: { k: 'hit', f: 1, by: 0, part: 1, w: 0, kind: 'kick', dmg: 20, h: 1 },
+  'arm off': { k: 'sever', f: 1, by: 0, part: 3 },
+  'head off': { k: 'sever', f: 1, by: 0, part: 0 },
+  block: { k: 'block', f: 0, by: 1, w: w('sword'), h: 0, s: 0 },
+  'block, right side': { k: 'block', f: 0, by: 1, w: w('sword'), h: 0, s: 1 },
+  'heavy block': { k: 'block', f: 0, by: 1, w: w('axe'), h: 1, s: 0 },
+  parry: { k: 'parry', f: 0, by: 1 },
+  clash: { k: 'clash', f: 0, by: 1 },
+  'guard broken': { k: 'guard', f: 0 },
+  disarmed: { k: 'disarm', f: 1, w: w('sword') },
+  revolver: { k: 'shot', f: 0, w: w('pistol') },
+  'sawn-off': { k: 'shot', f: 0, w: w('shotgun') },
+  'tommy gun': { k: 'shot', f: 0, w: w('smg') },
+  musket: { k: 'shot', f: 0, w: w('musket') },
+  'firework launcher': { k: 'shot', f: 0, w: w('rocket') },
+  click: { k: 'dry', f: 0 },
+  'bullet on wall': { k: 'spark', n: [0, 1, 0], w: w('pistol'), kind: 'shot' },
+  'blade on wall': { k: 'spark', n: [0, 1, 0], w: w('sword'), kind: 'blade' },
+  firework: { k: 'boom', r: 2.6, w: w('rocket') },
+  kettle: { k: 'boom', r: 2.6, w: w('kettle') },
+  throw: { k: 'throw', f: 0, w: w('axe') },
+  stick: { k: 'stick', w: w('axe') },
+  grab: { k: 'grab', f: 0, w: w('sword') },
+  tea: { k: 'tea', f: 0 },
+  leap: { k: 'leap', f: 0 },
+  land: { k: 'land', f: 0, v: 6 },
+  step: { k: 'step', f: 1, v: 5 },
+  down: { k: 'down', f: 1 },
+  'into the Thames': { k: 'splash', kind: 'thames' },
+  'into the road': { k: 'splash', kind: 'road' },
+  'long fall': { k: 'splash', kind: 'fall' },
+  kill: { k: 'die', f: 1, by: 0, w: w('sword'), how: 'cut', head: 1 },
+  'you die': { k: 'die', f: 0, by: 1, w: w('sword'), how: 'cut', head: 0 },
+  spawn: { k: 'spawn', f: 0 },
+  'side pad': { k: 'pad', w: w('bat'), set: 'side' },
+  'power pad': { k: 'pad', w: w('rocket'), set: 'power' },
+  'tea pad': { k: 'pad', w: -1, set: 'tea' },
+  fog: { k: 'fog' },
+  poop: { k: 'poop' },
+  splat: { k: 'splat' },
+  ...Object.fromEntries(['train-soon', 'train', 'bridge-soon', 'bridge-up', 'bridge-down', 'hands', 'bong'].map((key) => [key, { k: 'cue', key }])),
+  'low bridge, middle': { k: 'cue', key: 'sign-soon', lanes: [1] },
+  'low bridge, outside': { k: 'cue', key: 'sign-soon', lanes: [0, 2] },
+};
+
+const group = (title, buttons) => {
+  const h = document.createElement('h2');
+  h.textContent = title;
+  $('list').append(h);
+  for (const [name, action] of buttons) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.onclick = action;
+    $('list').append(b);
+  }
+};
+
+const place = () => [+$('side').value * +$('far').value, 1.3, Math.sqrt(1 - Math.min(1, $('side').value ** 2)) * +$('far').value];
+const ears = { p: [0, 1.3, 0], right: [1, 0, 0] };
+let view = mockView({ map: 'pub', fighters: [['ready', {}], ['ready', { p: [0, 0, 3] }]] });
+
+function playEvent(e) {
+  const p = place();
+  view.fighters.forEach((f) => f.pos.set(p, 3)); // the chest is where swings come from
+  sound.event({ p, ...e }, view);
+}
+
+group('Music', [...Object.keys(TRACKS), null].map((track) => [track || 'silence', () => sound.music(track)]));
+group('Announcer', ['Fight!', 'Last orders!', 'Mind the gap. The next train does not stop here.'].map((line) => [line, () => sound.say(line)]));
+group('Events, as the game sends them', Object.entries(EVENTS).map(([name, e]) => [name, () => playEvent(e)]));
+group('Menus', Object.keys(SOUNDS).filter((k) => k.startsWith('ui.')).map((k) => [k.slice(3), () => sound.ui(k.slice(3))]));
+
+let looping = '';
+const raw = {};
+for (const key of Object.keys(SOUNDS)) (raw[key.split('.')[0]] ||= []).push(key);
+for (const kind in raw) {
+  group(`Raw: ${kind}`, raw[kind].map((key) => [key, () => {
+    const takes = all.get(key);
+    if (!takes?.length || !sound.desk) return;
+    if (SOUNDS[key].loop) looping = looping === key ? '' : key;
+    else sound.desk.play(key, takes, 1);
+  }]));
+}
+
+for (const key in MAPS) $('map').append(new Option(MAPS[key].name, key));
+$('map').onchange = () => { $('t').value = 0; };
+
+let last = performance.now();
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  $('metres').textContent = `${$('far').value} m`;
+  $('clock').textContent = `${(+$('t').value).toFixed(0)} s`;
+  if ($('map').value) {
+    const t = $('t').matches(':active') ? +$('t').value : +$('t').value + dt;
+    // The slider only knows tenths, so the clock is kept beside it.
+    clock = Math.abs(clock - t) > 0.3 ? t : (clock + dt) % 80;
+    $('t').value = clock;
+    view = mockView({ map: $('map').value, t: clock, fighters: [['ready', {}], ['ready', { p: [0, 0, 3] }]] });
+    view.time = now / 1000;
+    ears.p = [0, 1.3, -2.5];
+  } else ears.p = [0, 1.3, 0];
+  if (looping && sound.desk) sound.desk.sustain(looping, 0, all.get(looping), 1);
+  if ($('map').value) sound.frame(view, ears, dt);
+  else if (sound.desk) {
+    sound.desk.settle();
+    sound.jukebox.frame();
+  }
+}
+let clock = 0;
+requestAnimationFrame(tick);
+
+const make = () => new Promise((resolve) => {
+  const keys = [...Object.keys(SOUNDS), ...Object.keys(TUNES)];
+  const check = () => {
+    const left = keys.filter((k) => !all.get(k)).length;
+    $('state').textContent = left ? `Making sounds: ${left} to go` : `${keys.length} sounds and tunes ready, ${(all.size / 1e6).toFixed(1)} MB`;
+    if (!left) resolve();
+  };
+  all.onready = check;
+  all.want(keys);
+  check();
+});
+
+const dB = (v) => +(20 * Math.log10(v + 1e-9)).toFixed(1);
+
+function numbers(name, buffer, loop) {
+  const x = buffer.getChannelData(0);
+  let peak = 0;
+  let sum = 0;
+  let mean = 0;
+  let bad = 0;
+  let steps = 0;
+  for (let i = 0; i < x.length; i++) {
+    if (!Number.isFinite(x[i])) bad++;
+    peak = Math.max(peak, Math.abs(x[i]));
+    sum += x[i] * x[i];
+    mean += x[i];
+    if (i) steps += (x[i] - x[i - 1]) ** 2;
+  }
+  // How big the step across the join is next to an ordinary step from one sample to the next.
+  const join = loop ? +(Math.abs(x[0] - x[x.length - 1]) / Math.sqrt(steps / x.length)).toFixed(1) : null;
+  return { name, seconds: +buffer.duration.toFixed(2), peak: dB(peak), rms: dB(Math.sqrt(sum / x.length)), dc: +(mean / x.length).toFixed(5), bad, join };
+}
+
+const layersOf = (key) => all.get(key).map((l, i) => ({ ...l, name: TUNES[key].layers[i].name }));
+
+function measure() {
+  const rows = Object.keys(SOUNDS).flatMap((key) => all.get(key).map((b, i) => numbers(`${key}#${i + 1}`, b, SOUNDS[key].loop)));
+  for (const key in TUNES) for (const l of layersOf(key)) rows.push(numbers(`${key}.${l.name}`, l.buffer, true));
+  return rows;
+}
+
+/** A sound with several takes becomes key.1.wav, key.2.wav, ...; a tune is one stereo loop per track. */
+async function files() {
+  const list = Object.keys(SOUNDS).flatMap((key) => {
+    const takes = all.get(key);
+    return takes.map((b, i) => ({ name: `${key}${takes.length > 1 ? `.${i + 1}` : ''}.wav`, data: wav(b) }));
+  });
+  for (const track in TRACKS) list.push({ name: `music.${track}.wav`, data: wav(await mixTrack(track, all.get(TRACKS[track].tune))) });
+  return list;
+}
+
+$('save').onclick = async () => {
+  await make();
+  $('state').textContent = 'Writing files';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(zip(await files()));
+  a.download = 'london-simulator-sounds.zip';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  $('state').textContent = 'Saved';
+};
+
+addEventListener('click', () => {
+  sound.unlock();
+  make();
+});
+window.bench = { sound, bank: all, EVENTS, all: make, measure, files, playEvent, view: () => view };
+window.ready = true;
+</script>

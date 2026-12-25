@@ -12,6 +12,11 @@ const FLATS = [[3.4, 4.6, 0.96], [1.5, 3.3, 0.84], [0, 2.3, 0.66]];
 /** Across the floor: metres outside the edge. */
 const FLOOR = [-0.5, 0.35, 9];
 const ROWS = FLOOR.length + FLATS.length * 2;
+/** Every row of corners: metres outwards, metres up, the same again for the shader, and which surface it belongs to. */
+const ROW = new Float32Array([
+  ...FLOOR.flatMap((out) => [out, 0.035, out, 0]),
+  ...FLATS.flatMap(([out, top], i) => [out, -0.6, -0.6, i + 1, out, top, top, i + 1]),
+]);
 const PER = 6; // x, y, z, metres round the edge, metres up (or outwards on the floor), which surface
 const TILE = 4.5; // metres that one repeat of the cloud pattern covers
 const LOOKUPS = 5; // floor heights looked up per frame
@@ -112,7 +117,8 @@ export class Fog {
       const hit = ground.floor(x, z, 5);
       // Tables, rails and passing trains are not floor.
       const ok = hit && hit.n[1] > 0.8 && Math.min(hit.b.h[0], hit.b.h[2]) > 0.9 && hit.b.tag !== 'train' && !hit.b.tag.startsWith('wall');
-      this.floor[this.cursor] = ok ? hit.y : 0;
+      // Where there is none, over the river, it carries on at the height it had.
+      this.floor[this.cursor] = ok ? hit.y : this.floor[(this.cursor || COLUMNS - 1) - 1];
     }
     this.floor[COLUMNS - 1] = this.floor[0];
   }
@@ -134,19 +140,15 @@ export class Fog {
       px = x;
       pz = z;
       const y = this.floor[c];
-      const put = (row, out, up, at, surface) => {
+      for (let row = 0; row < ROWS; row++) {
+        const r = row * 4;
         const k = (row * COLUMNS + c) * PER;
-        o[k] = x + nx * out;
-        o[k + 1] = y + up;
-        o[k + 2] = z + nz * out;
+        o[k] = x + nx * ROW[r];
+        o[k + 1] = y + ROW[r + 1];
+        o[k + 2] = z + nz * ROW[r];
         o[k + 3] = girth;
-        o[k + 4] = at;
-        o[k + 5] = surface;
-      };
-      for (let r = 0; r < FLOOR.length; r++) put(r, FLOOR[r], 0.035, FLOOR[r], 0);
-      for (let f = 0; f < FLATS.length; f++) {
-        put(FLOOR.length + f * 2, FLATS[f][0], -0.6, -0.6, f + 1);
-        put(FLOOR.length + f * 2 + 1, FLATS[f][0], FLATS[f][1], FLATS[f][1], f + 1);
+        o[k + 4] = ROW[r + 2];
+        o[k + 5] = ROW[r + 3];
       }
     }
     this.uniforms.girth.value = girth;
@@ -154,28 +156,34 @@ export class Fog {
   }
 }
 
-/** Overlapping cloud lumps that repeat without a seam: red = depth inside the nearest lump, green = light on it. */
+/**
+ * Heaped cloud lumps that repeat without a seam: red = how far the nearest lump bulges, green = light on it.
+ * The light is taken from the lump whose middle is lowest, as if each stood in front of the ones above it: that is
+ * what makes round billows out of circles.
+ */
 function cloudTexture(size) {
   const rnd = seeded(1952);
-  const lumps = Array.from({ length: 30 }, (_, i) => [((i % 6) + rnd()) / 6, (Math.floor(i / 6) + rnd()) / 5, 0.1 + rnd() * 0.095]);
+  const lumps = Array.from({ length: 30 }, (_, i) => [((i % 6) + rnd()) / 6, (Math.floor(i / 6) + rnd()) / 5, 0.1 + rnd() * 0.08]);
   const data = new Uint8Array(size * size * 4);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
-      let best = -1;
-      let tone = 0;
+      let bulge = 0;
+      let front = -1;
+      let tone = 0.3;
       for (const [x, y, r] of lumps) {
         let dx = (i + 0.5) / size - x;
         let dy = (j + 0.5) / size - y;
         dx -= Math.round(dx);
         dy -= Math.round(dy);
-        const inside = r - Math.sqrt(dx * dx + dy * dy);
-        if (inside > best) {
-          best = inside;
-          tone = 0.5 + ((dy * 0.9 - dx * 0.42) / r + 0.22) * 0.8;
-        }
+        const inside = r * r - dx * dx - dy * dy;
+        if (inside <= 0) continue;
+        bulge = Math.max(bulge, inside);
+        if (dy < front) continue;
+        front = dy;
+        tone = 0.5 + (0.9 - Math.hypot(dx + r * 0.3, dy - r * 0.5) / r) * 0.8;
       }
       const at = (j * size + i) * 4;
-      data[at] = Math.max(0, Math.min(255, 40 + (best / 0.19) * 215));
+      data[at] = (Math.sqrt(bulge) / 0.18) * 255;
       data[at + 1] = Math.max(0, Math.min(255, tone * 255));
       data[at + 3] = 255;
     }
@@ -218,9 +226,9 @@ vec2 cloud(vec2 p, vec2 shift, float squeeze) {
 }
 
 void main() {
-  vec3 pale = vec3(0.90, 0.85, 0.62) * light;
-  vec3 murk = vec3(0.70, 0.63, 0.40) * light;
-  vec3 line = vec3(0.33, 0.28, 0.15) * light;
+  vec3 pale = vec3(0.95, 0.90, 0.68) * light;
+  vec3 murk = vec3(0.80, 0.73, 0.50) * light;
+  vec3 line = vec3(0.42, 0.36, 0.20) * light;
   vec3 c;
   float a;
   // Keep a clear view of our own fighter, whatever is between them and the camera.
@@ -230,17 +238,19 @@ void main() {
     vec2 t = cloud(vec2(vAt.x, o), vec2(time * 0.2, time * -0.15), 1.0);
     float fine = fwidth(o);
     float lick = smoothstep(-0.02, 0.02, t.r * 0.62 - 0.12 + o);
-    float edge = smoothstep(0.075 + fine, 0.075, abs(o - 0.05));
-    float beat = 0.8 + 0.2 * sin(time * 5.0);
-    c = mix(mix(murk, pale, smoothstep(0.46, 0.54, t.g)), vec3(1.0, 0.83, 0.12) * beat, edge);
+    // The line: sulphur yellow between two of ink, so that it shows on a dark road and on a white clock face.
+    float edge = smoothstep(0.15 + fine, 0.15, abs(o));
+    float beat = 0.85 + 0.15 * sin(time * 5.0);
+    c = mix(murk, pale, smoothstep(0.46, 0.54, t.g));
+    c = mix(c, mix(vec3(0.1, 0.09, 0.13), vec3(1.0, 0.83, 0.12) * beat, smoothstep(0.1 + fine, 0.1, abs(o))), edge);
     a = o < 0.0 ? 0.42 * lick : mix(0.55, 0.92, smoothstep(0.0, 2.5, o));
-    a = max(a, edge) * mix(0.45, 1.0, clear);
+    a = max(a * mix(0.45, 1.0, clear), edge * mix(0.8, 1.0, clear));
   } else {
     float n = vAt.z;
     float top = n < 1.5 ? ${FLATS[0][1].toFixed(1)} : n < 2.5 ? ${FLATS[1][1].toFixed(1)} : ${FLATS[2][1].toFixed(1)};
     float way = n < 1.5 ? 0.22 : n < 2.5 ? -0.3 : 0.4;
     vec2 t = cloud(vAt.xy, vec2(time * way + n * 1.7, n * 0.9 - time * 0.16), 1.0);
-    float slope = max(length(vec2(dFdx(t.r), dFdy(t.r))), 0.002);
+    float slope = clamp(length(vec2(dFdx(t.r), dFdy(t.r))), 0.002, 0.08);
     float turn = fwidth(t.g) + 0.001;
     float water = mix(-0.2, 1.02, smoothstep(top - 1.7, top, vAt.y));
     float cover = smoothstep(water - slope, water + slope, t.r);

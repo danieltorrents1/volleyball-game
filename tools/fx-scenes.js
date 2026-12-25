@@ -58,6 +58,7 @@ export const SCENES = {
 
   clash: { f: (t) => [strike(t), foe('slash', { u: 0.6 })], ev: [[LANDS, { k: 'clash', p: [0.1, 1.45, 0], f: 1, by: 2 }]] },
   block: { f: (t) => [strike(t), foe('guard')], ev: [[LANDS, { k: 'block', p: [0.62, 1.4, 0], d: ACROSS, f: 2, by: 1, w: id('sword'), h: 0 }]] },
+  cheapblock: { f: (t) => [strike(t), foe('guard')], ev: [[LANDS, { k: 'block', p: [0.62, 1.4, 0], d: ACROSS, f: 2, by: 1, w: id('sword'), h: 0, s: 1 }]] },
   heavyblock: { f: (t) => [strike(t, { w: 'axe', heavy: true }), foe('guard', { w: 'sword' })], ev: [[LANDS, { k: 'block', p: [0.62, 1.4, 0], d: ACROSS, f: 2, by: 1, w: id('axe'), h: 1 }]] },
   parry: { f: (t) => [me('guard'), foe('slash', { u: 0.04 + 0.5 * slashEase((t - 0.12) / 0.2) })], ev: [[LANDS, { k: 'parry', p: [-0.45, 1.45, 0], d: [-0.6, -0.3, 0.74], f: 1, by: 2 }]] },
   guard: { f: (t) => [strike(t, { w: 'axe', heavy: true }), foe(t < LANDS ? 'guard' : 'ready', { stun: t > LANDS, w: 'sword' })], ev: [[LANDS, { k: 'guard', p: [0.7, 1.4, 0], f: 2 }]], length: 2 },

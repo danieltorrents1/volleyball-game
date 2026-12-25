@@ -8,6 +8,7 @@ import {
   Halos, acorn, archBridge, block, cardCloud, cathedral, crane, farMesh, fixed, flats, inward, mirrorMap, office, onSky, pane, patch,
   powerStation, pyramidTower, river, skyDome, splinter, stars, steeple, terrace, topHeavy, warehouse, wedge,
 } from './skyline.js';
+import { SUNK, letSink, markSinking, sinkable, sinking } from './bridge-open.js';
 
 // Stone is lit from below by floodlights: warm at the foot, fading as it climbs.
 const STONE = '#e9cd98';
@@ -503,22 +504,24 @@ function surface(b, x0, x1, rnd = null) {
   }
 }
 
-/** Cast-iron parapet along x from x0 to x1 at z = 4.6 (or -4.6), filling the collision box exactly. */
+/** Cast-iron parapet along x from x0 to x1 at z = 4.6 (or -4.6), filling the collision box exactly. All but its foot can sink. */
 function parapet(b, art, x0, x1, z, bays) {
   const mid = (x0 + x1) / 2;
   const len = x1 - x0;
   const step = len / bays;
   b.box(len, 0.16, 0.4, BLUE_LOW, { p: [mid, 0.08, z], bevel: 0.02 });
-  b.box(len, 0.74, 0.18, BLUE_LOW, { p: [mid, 0.53, z], bevel: 0, ink: false });
-  b.box(len + 0.04, 0.11, 0.44, WHITE, { p: [mid, 0.945, z], bevel: 0.03 });
-  for (let i = 0; i <= bays; i++) {
-    const end = i === 0 || i === bays;
-    const x = x0 + step * i + (i === 0 ? 0.13 : i === bays ? -0.13 : 0);
-    b.box(end ? 0.26 : 0.16, 0.8, 0.34, end ? BLUE : WHITE, { p: [x, 0.5, z], bevel: 0.02, to: end ? '#a9c8e8' : undefined });
-  }
-  for (let i = 0; i < bays; i++) {
-    for (const s of [-1, 1]) art.add(step - 0.14, 0.74, paintPanel, { p: [x0 + step * (i + 0.5), 0.53, z + s * 0.094], r: [0, s > 0 ? 0 : Math.PI, 0], name: 'panel' });
-  }
+  sinking([b, b.hull, art], () => {
+    b.box(len, 0.74, 0.18, BLUE_LOW, { p: [mid, 0.53, z], bevel: 0, ink: false });
+    b.box(len + 0.04, 0.11, 0.44, WHITE, { p: [mid, 0.945, z], bevel: 0.03 });
+    for (let i = 0; i <= bays; i++) {
+      const end = i === 0 || i === bays;
+      const x = x0 + step * i + (i === 0 ? 0.13 : i === bays ? -0.13 : 0);
+      b.box(end ? 0.26 : 0.16, 0.8, 0.34, end ? BLUE : WHITE, { p: [x, 0.5, z], bevel: 0.02, to: end ? '#a9c8e8' : undefined });
+    }
+    for (let i = 0; i < bays; i++) {
+      for (const s of [-1, 1]) art.add(step - 0.14, 0.74, paintPanel, { p: [x0 + step * (i + 0.5), 0.53, z + s * 0.094], r: [0, s > 0 ? 0 : Math.PI, 0], name: 'panel' });
+    }
+  });
 }
 
 /** One leaf of the bridge in its own frame: hinge at the origin, tip at x = 9. */
@@ -535,7 +538,7 @@ function leaf(b, art, rnd) {
   for (let i = 0; i < 9; i++) b.box(0.1, 0.4, 0.5, '#8f98ad', { p: [LEAF + 0.02, -0.3, -4 + i + (i % 2) * 0.06], bevel: 0.02 });
   for (const s of [-1, 1]) {
     parapet(b, art, 0.2, RAIL_END, s * 4.6, 6);
-    brokenEdge(b, s);
+    sinking([b, b.hull], () => brokenEdge(b, s));
   }
   ironwork(b);
 }
@@ -605,12 +608,14 @@ function roadEnd(b, art, halos, s) {
     for (let i = 0; i < 2; i++) strip(b, -13.4 + i * 2.2, -12.2 + i * 2.2, -0.08, 0.08, 0.005, '#d5d7df');
     for (const q of [-1, 1]) {
       parapet(b, art, -GATE, -9.2, q * 4.6, 5);
-      lampPost(b, LAMP_POST, q * 4.6);
-      halos.add(place([LAMP_POST, 3.18, q * 4.6]), 0.95, '#ffcf7a', { power: 0.85 });
+      sinking([b, b.hull], () => {
+        lampPost(b, LAMP_POST, q * 4.6);
+        signalPost(b, -HINGE, q * 5.02);
+      });
+      halos.add(place([LAMP_POST, 3.18, q * 4.6]), 0.95, '#ffcf7a', { power: 0.85, end: 2 });
       halos.pool(place([LAMP_POST, 0.02, q * 4.38]), [2.7, 0, 0], [0, 0, s * q * 3], '#ffb95c', { power: 0.42, part: [-1, 1, 0, 1] });
-      signalPost(b, -HINGE, q * 5.02);
     }
-    lifebuoy(b, -13.52, 4.43);
+    sinking([b, b.hull], () => lifebuoy(b, -13.52, 4.43));
     b.box(4.6, 6.6, 8.2, '#4d5570', { p: [-11.9, -4.3, 0], bevel: 0, to: '#9d9aa8' });
     b.box(4.9, 0.5, 8.6, '#b4b0b8', { p: [-11.8, -1.25, 0], bevel: 0.05 });
   });
@@ -1110,7 +1115,7 @@ class Tape {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(count).fill(0.35), 1));
     g.setIndex(idx);
-    this.mesh = new THREE.Mesh(g, kit.toon({ side: THREE.DoubleSide }));
+    this.mesh = letSink(kit, new THREE.Mesh(g, kit.toon({ side: THREE.DoubleSide })));
     this.mesh.frustumCulled = false;
   }
 
@@ -1160,9 +1165,11 @@ function warningTimes(map) {
 /** Cuts the one painted sheet into several meshes, so that moving parts can share its texture. */
 function sheetParts(kit, art, cuts) {
   const whole = art.mesh(kit);
+  whole.material = sinkable(kit, whole.material);
+  markSinking(whole.geometry, art);
   return cuts.map(([from, to]) => {
     const g = new THREE.BufferGeometry();
-    for (const key of ['position', 'normal', 'uv', 'color', 'glow']) g.setAttribute(key, whole.geometry.attributes[key]);
+    for (const key of ['position', 'normal', 'uv', 'color', 'glow', 'sinks']) g.setAttribute(key, whole.geometry.attributes[key]);
     g.setIndex(art.idx.slice(from, to));
     const m = new THREE.Mesh(g, whole.material);
     m.receiveShadow = true;
@@ -1173,6 +1180,7 @@ function sheetParts(kit, art, cuts) {
 export function build(kit, map) {
   const group = new THREE.Group();
   const halos = new Halos();
+  halos.sunk = SUNK;
   const rnd = seeded(5);
   const art = new Sheet(1024, 220);
   const cuts = [];
@@ -1228,7 +1236,7 @@ export function build(kit, map) {
   });
 
   const [artLeaf, artStill, artW, artE] = sheetParts(kit, art, cuts);
-  const leafMesh = kit.mesh(leafBatch, { ink: 0.022 });
+  const leafMesh = letSink(kit, kit.mesh(leafBatch, { ink: 0.022 }), leafBatch);
   const leaves = [-1, 1].map((s) => {
     const g = new THREE.Group();
     const body = s < 0 ? leafMesh : leafMesh.clone();
@@ -1237,7 +1245,7 @@ export function build(kit, map) {
     group.add(g);
     return g;
   });
-  const deck = kit.mesh(still, { ink: 0.022, fixed: true });
+  const deck = letSink(kit, kit.mesh(still, { ink: 0.022, fixed: true }), still);
   group.add(deck, fixed(artStill));
   const sides = ends.map((b, i) => {
     const g = new THREE.Group();
@@ -1250,14 +1258,14 @@ export function build(kit, map) {
   const bell = new Batch();
   bell.lathe([[0.16, -0.36], [0.17, -0.33], [0.12, -0.26], [0.1, -0.12], [0.06, -0.05], [0.001, -0.04]], '#d99a2b', { seg: 12 });
   bell.ball(0.04, IRON, { p: [0, -0.37, 0], seg: 6 });
-  const bells = kit.instances(bell, 4, { ink: 0.014 });
+  const bells = letSink(kit, kit.instances(bell, 4, { ink: 0.014 }));
   const bellSpots = [];
   for (const s of [-1, 1]) {
     for (const q of [-1, 1]) {
       const p = [s * HINGE, 2.72, q * 5.02];
       bellSpots.push(p);
-      halos.add([p[0] - 0.46, 2.51, p[2]], 0.85, '#ff2a2a', { channel: 2, power: 1.3, pull: 0.2 });
-      halos.add([p[0] + 0.46, 2.51, p[2]], 0.85, '#ff2a2a', { channel: 3, power: 1.3, pull: 0.2 });
+      halos.add([p[0] - 0.46, 2.51, p[2]], 0.85, '#ff2a2a', { channel: 2, power: 1.3, pull: 0.2, end: 2 });
+      halos.add([p[0] + 0.46, 2.51, p[2]], 0.85, '#ff2a2a', { channel: 3, power: 1.3, pull: 0.2, end: 2 });
     }
   }
   group.add(bells);

@@ -203,6 +203,8 @@ export class Halos {
     this.level = { value: new THREE.Vector4(1, 1, 1, 1) };
     /** Halos with `end` 1 or -1 vanish while the camera is beyond x = cut on that side (see `sides`). */
     this.cut = { value: 1e6 };
+    /** GLSL for float sunk(float z): how far gone the lamps at depth z are. Only asked for halos with `end` 2. */
+    this.sunk = 'float sunk(float z) { return 0.0; }';
     this.time = { value: 0 };
   }
 
@@ -279,6 +281,7 @@ export class Halos {
         uniform float cut;
         varying vec2 at;
         varying vec3 light;
+        ${this.sunk}
         void main() {
           vec3 p = position + spread.xyz * spread.w;
           #ifdef MOVING
@@ -287,7 +290,7 @@ export class Halos {
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           float d = length(mv.xyz);
           float on = spec.x < 0.5 ? level.x : spec.x < 1.5 ? level.y : spec.x < 2.5 ? level.z : level.w;
-          on *= step(cameraPosition.x * spec.z, cut);
+          on *= spec.z > 1.5 ? 1.0 - sunk(position.z) : step(cameraPosition.x * spec.z, cut);
           // A lamp right beside the camera must not wash out the fight.
           on *= mix(smoothstep(1.5, 5.0, d), 1.0, spread.w);
           mv.xyz *= max(0.1, (d - spec.y) / d);

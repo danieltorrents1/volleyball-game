@@ -47,7 +47,7 @@ export function build(kit, map, { quality = 'high' } = {}) {
       glow.uniforms.time.value = time;
       city.drive(t, dt);
       fleet.update(time, dt, movers);
-      bridge.update(t, time);
+      bridge.update(t, time, roofs);
       warning.update(t);
       rain.update(time, roofs);
     },

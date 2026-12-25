@@ -48,7 +48,8 @@ const FACE = 0; // square to the camera
 const ALONG = 1; // long side along a direction
 const FLAT = 2; // lies on a surface
 const PER = 16; // numbers per sprite in the instance buffer
-const LIFT_UNIT = 4; // metres that a lift of 1 stands for in the shader
+const LIFT_RANGE = 6; // the lift is packed into the fraction of a number: this many metres,
+const LIFT_LEAST = -3; // starting here
 
 const LAYERS = ['back', 'mid', 'now', 'front'];
 const NOW = 2;
@@ -68,7 +69,8 @@ const between = (v, d) => (v === undefined ? [d, d] : Array.isArray(v) ? v : [v,
  *   fall, drag, sway, floor   metres per second squared, per second, metres, 1 = lies down when it lands
  *   way     'face' | 'along' its flight or a given direction | 'flat' on a surface
  *   stretch seconds of flight added to its length        twinkle  flickers per second
- *   lift    metres nearer than it is, for the depth test: shows flashes in front of the body they hit
+ *   lift    metres nearer than it is, for the depth test: shows flashes in front of the body they hit.
+ *           Less than 0 puts them behind it, so that big ones frame the fighters instead of hiding them
  *   matte   1 = takes the light of the arena (smoke and dust), 0 = shines
  *   layer   'back' | 'mid' | 'now' | 'front', drawn in that order. 'now' = shown for a single frame
  */
@@ -415,7 +417,7 @@ export class Sprites {
     o[at] = x;
     o[at + 1] = y;
     o[at + 2] = z;
-    o[at + 3] = pic + Math.min(0.99, d[a + LIFT] / LIFT_UNIT);
+    o[at + 3] = pic + Math.min(0.99, (d[a + LIFT] - LIFT_LEAST) / LIFT_RANGE);
     o[at + 4] = ux;
     o[at + 5] = uy;
     o[at + 6] = uz;
@@ -476,7 +478,7 @@ void main() {
   vKind = vec3(kind, a2.w - kind * 2.0, a3.w);
   vec4 p = viewMatrix * vec4(a0.xyz + a1.xyz * vAt.x + a2.xyz * vAt.y, 1.0);
   gl_Position = projectionMatrix * p;
-  float z = min(p.z + (a0.w - cell) * ${LIFT_UNIT.toFixed(1)}, -0.1);
+  float z = min(p.z + (a0.w - cell) * ${LIFT_RANGE.toFixed(1)} + ${LIFT_LEAST.toFixed(1)}, -0.1);
   if (p.z < -0.1) gl_Position.z = (projectionMatrix[2][2] * z + projectionMatrix[3][2]) / -z * gl_Position.w;
 }`;
 

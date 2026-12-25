@@ -1,10 +1,10 @@
 // The low bridge. One railway bridge with a board for every lane, let down over the lanes it means to sweep and drawn
 // up out of the way over the others. It is bolted to the street, so it arrives exactly as fast as the houses do.
 import { Batch, INK, THREE, shade } from '../kit.js';
-import { busAt, nextSign, signAt } from '../../../shared/maps.js';
+import { nextSign, signAt } from '../../../shared/maps.js';
 import { ROAD, SPEED } from './bus-city.js';
 import { Puppet } from './bus-fleet.js';
-import { Halos, haloMaterial, vanish } from './tube-tools.js';
+import { DANGER, Halos, haloMaterial, vanish } from './tube-tools.js';
 
 const IRON = '#3f7468';
 const RUST = '#8a4650';
@@ -81,7 +81,7 @@ function lights(h) {
   for (let i = 0; i < 3; i++) {
     for (const x of [1, -1]) {
       for (const z of [1, -1]) {
-        h.lamp([x * 0.3, 0.74, z * 1.2], 0.95, '#ff3b2c', 1.25, { bone: BOARD + i, beat: z > 0 ? 0.25 : 0.75 });
+        h.lamp([x * 0.3, 0.74, z * 1.2], 0.8, '#ff3b2c', 1, { bone: BOARD + i, beat: z > 0 ? 0.25 : 0.75 });
         h.lamp([x * 0.2, -0.82, z * 1.28], 0.4, '#ffd36a', 1, { bone: BOARD + i, beat: 0.1 + ((i + x + z) % 3 + 3) * 0.13 });
       }
       h.lamp([x * 1.25, 0, 0], 1.5, '#ff3b2c', 1.1, { bone: RED_LAMP + i, beat: 0.25 });
@@ -123,7 +123,7 @@ export class Bridge {
     body.castShadow = true;
     this.puppet.add(signs.geometry({ skin: true }), signs.material(kit, false));
     this.glow = haloMaterial();
-    this.puppet.add(h.geometry({ skin: true }), this.glow).renderOrder = 5;
+    this.puppet.add(h.geometry({ skin: true }), this.glow).renderOrder = DANGER;
     this.x = 0;
     this.z = [0, 0, 0];
     this.down = [false, false, false];
@@ -140,7 +140,8 @@ export class Bridge {
     return x < SEEN ? { x, lanes: next.lanes } : null;
   }
 
-  update(t, time) {
+  /** `roofs` = where the three roofs are: x and z. */
+  update(t, time, roofs) {
     const at = this.#place(t);
     this.group.visible = !!at;
     if (!at) return;
@@ -149,7 +150,7 @@ export class Bridge {
     const bones = this.puppet.bones;
     bones[0].position.x = at.x;
     for (let i = 0; i < 3; i++) {
-      const z = busAt(i, t)[1];
+      const z = roofs[i].y;
       const down = at.lanes.includes(i);
       this.z[i] = z;
       this.down[i] = down;

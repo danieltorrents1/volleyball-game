@@ -15,6 +15,7 @@ const OPEN = 20000; // a low-pass set this high does nothing
 // Levels before the limiter. A single sound passes through it untouched; only a crowd of them is held back.
 const SFX = 0.5;
 const MUSIC = 0.27;
+const SPEECH_DUCK = 0.4; // what is left of the music while the announcer talks
 
 /** Volume sliders feel even when the level goes with the square of their position. */
 export const taper = (v) => v * v;
@@ -162,6 +163,7 @@ export class Desk {
     this.haze = new Dial(haze.frequency);
     this.duckUntil = 0;
     this.duckLevel = 1;
+    this.talking = false;
     this.#echo(sfx, master);
     this.strips = Array.from({ length: VOICES + SPARES }, () => new Strip(ctx, sfx));
     this.loops = Array.from({ length: LOOPS }, () => new Strip(ctx, sfx));
@@ -169,11 +171,13 @@ export class Desk {
     this.setVolumes(volumes);
   }
 
-  setVolumes({ master, sfx, music }) {
+  setVolumes(volumes) {
+    const { master, sfx, music } = volumes;
     const now = this.ctx.currentTime;
+    this.volumes = volumes;
     this.master.glide(taper(master), now, 0.03);
     this.sfx.glide(taper(sfx) * SFX, now, 0.03);
-    this.music.glide(taper(music) * MUSIC, now, 0.03);
+    this.music.glide(taper(music) * MUSIC * (this.talking ? SPEECH_DUCK : 1), now, 0.08);
   }
 
   // Two echoes that feed each other from side to side.
@@ -219,6 +223,7 @@ export class Desk {
 
   /** Plays a one-shot. `takes` are the variations of sound `key`. */
   play(key, takes, gain, rate = 1, pan = 0, cut = OPEN) {
+    if (!(gain > 0 && rate > 0)) return; // also catches a number that is none, which an AudioParam refuses
     const now = this.ctx.currentTime;
     let strip = null;
     let weakest = null;
@@ -257,6 +262,7 @@ export class Desk {
    * `id` tells apart several loops of the same sound.
    */
   sustain(key, id, takes, gain, rate = 1, pan = 0, cut = OPEN) {
+    if (!(gain > 0 && rate > 0)) return;
     const now = this.ctx.currentTime;
     let strip = null;
     let free = null;
@@ -296,12 +302,10 @@ export class Desk {
     this.duck.setTargetAtTime(1, now + seconds, 0.25);
   }
 
-  /** Ends a dip early. */
-  undip() {
-    const now = this.ctx.currentTime;
-    this.duckUntil = now;
-    this.duck.cancelScheduledValues(now);
-    this.duck.setTargetAtTime(1, now, 0.25);
+  /** Holds the music back for as long as somebody is speaking. Dips come on top of this. */
+  talk(on) {
+    this.talking = on;
+    this.setVolumes(this.volumes);
   }
 
   /** Muffles the music while time runs slowly. */
