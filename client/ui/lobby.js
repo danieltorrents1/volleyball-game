@@ -1,5 +1,6 @@
 // The lobby: invite people, see who is here, agree on the rules, start.
 import { BOT_LEVELS, COLORS, MAX_PLAYERS, MODES, TEAMS } from '../../shared/constants.js';
+import { KITS } from '../../shared/gear.js';
 import { MAPS } from '../../shared/maps.js';
 import { encodeQR } from '../../shared/qr.js';
 import { ARMOURY } from '../../shared/weapons.js';
@@ -87,8 +88,9 @@ class Players {
   make(p) {
     const r = { id: p.id, face: el('span.portrait'), name: el('b'), info: el('small'), bars: signal() };
     r.star = glyph('crown', 'star');
+    r.swap = el('button.swap', { onclick: () => { this.ui.sound('ui.toggle'); this.ui.actions.team({ id: r.id, team: r.other }); } }, glyph('swap'));
     r.out = el('button.out', { 'aria-label': 'Remove', onclick: () => this.remove(r) }, glyph('close'), el('span', null, 'Sure?'));
-    r.node = el('li.person', null, r.face, el('span.who', null, r.name, r.info), r.star, r.bars, r.out);
+    r.node = el('li.person', null, r.face, el('span.who', null, r.name, r.info), r.star, r.bars, r.swap, r.out);
     return r;
   }
 
@@ -127,6 +129,14 @@ class Players {
     r.bars.toggleAttribute('hidden', r.bot || host || !(p.ping >= 0));
     r.bars.dataset.n = pingBars(p.ping);
     show(r.out, ui.isHost && !me);
+    const moves = !!team && (me || ui.isHost) && 'team' in ui.actions;
+    show(r.swap, moves);
+    if (moves && r.other !== 1 - p.team) {
+      r.other = 1 - p.team;
+      r.swap.style.setProperty('--c', TEAMS[r.other].hex);
+      r.swap.title = `Move to ${TEAMS[r.other].name}`;
+    }
+    if (moves) r.swap.setAttribute('aria-label', `Move ${p.name} to ${TEAMS[r.other].name}`);
   }
 
   refresh() {
@@ -160,11 +170,16 @@ class Rules {
     this.armsBox = el('div');
     this.arms = choice({ label: 'Weapons', choices: pairs(ARMOURY), onpick: change('arms'), cls: 'two' });
     this.armsBox.append(el('h3', null, 'Weapons'), this.arms.node);
-    this.host = el('div.board', null, el('h3', null, 'Game'), this.mode.node, this.blurb, this.targetHead, this.targetBox, this.armsBox, el('h3', null, 'Where'), this.map.node);
+    this.kit = choice({ label: 'Armour', choices: KITS.map((k) => [k.key, k.name]), onpick: change('kit'), cls: 'three' });
+    this.kitBlurb = el('p.blurb');
+    const wardrobe = () => el('button.btn.plain.slim.own', { onclick: () => ui.openWardrobe('armour') }, glyph('armour'), 'Choose your armour');
+    this.own = [wardrobe(), wardrobe()]; // one for the host's board and one for the guests'
+    this.host = el('div.board', null, el('h3', null, 'Game'), this.mode.node, this.blurb, this.targetHead, this.targetBox, this.armsBox,
+      el('h3', null, 'Armour'), this.kit.node, this.kitBlurb, this.own[0], el('h3', null, 'Where'), this.map.node);
     this.gMode = el('strong');
     this.gBlurb = el('p.blurb');
     this.gList = el('ul');
-    this.guest = el('div.board.read', null, el('h3', null, 'Tonight'), this.gMode, this.gBlurb, this.gList);
+    this.guest = el('div.board.read', null, el('h3', null, 'Tonight'), this.gMode, this.gBlurb, this.gList, this.own[1]);
     this.node = el('div', null, this.host, this.guest);
   }
 
@@ -173,6 +188,8 @@ class Rules {
     const mode = MODES[s.mode] || MODES.last;
     show(this.host, isHost);
     show(this.guest, !isHost);
+    const kit = KITS.find((k) => k.key === s.kit) || KITS[0];
+    for (const b of this.own) show(b, kit.budget > 0);
     if (isHost) {
       this.mode.set(s.mode);
       setText(this.blurb, mode.blurb);
@@ -185,12 +202,14 @@ class Rules {
       this.target.set(s.target);
       this.map.set(s.map);
       this.arms.set(s.arms);
+      this.kit.set(kit.key);
+      setText(this.kitBlurb, kit.budget ? `Everybody may wear up to ${kit.budget} of weight.` : 'Shirt sleeves for everybody.');
       show(this.armsBox, s.mode !== 'ladder');
       return;
     }
     setText(this.gMode, mode.name);
     setText(this.gBlurb, mode.blurb);
-    const lines = [`First to ${s.target} ${mode.unit}`, `Where: ${mapName(s.map)}`, s.mode !== 'ladder' && `Weapons: ${ARMOURY[s.arms]?.name || s.arms}`].filter(Boolean);
+    const lines = [`First to ${s.target} ${mode.unit}`, `Where: ${mapName(s.map)}`, s.mode !== 'ladder' && `Weapons: ${ARMOURY[s.arms]?.name || s.arms}`, kit.budget ? `Armour: ${kit.name}, up to ${kit.budget} of weight` : 'Armour: none'].filter(Boolean);
     if (this.lines !== lines.join()) {
       this.lines = lines.join();
       this.gList.replaceChildren(...lines.map((t) => el('li', null, t)));

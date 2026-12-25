@@ -25,8 +25,12 @@ export const BONE = {
   JOINT: 42, // the ball that fills each joint, hidden when it is cut: one per part, 0 to 10
   STUMP: 53, // the wound on the severed part's side of the cut, one per part
   SOCKET: 64, // the wound on the side of the parent, one per part
+  COLLAR: 75, // a stiff collar: turns with the neck, and stays on the shoulders without a head
+  LIP: 76, // the moustache and monocle of a stiff upper lip
+  BAND: 77, // bandages: neck, chest, belly, right and left arm, right and left leg (as REGION)
+  SPLINT: 84, // right and left forearm, right and left shin
 };
-export const BONES = 75;
+export const BONES = 88;
 
 const at = (i) => PARTS[i].pos;
 
@@ -62,6 +66,10 @@ export const ORIGIN = (() => {
   o[BONE.CROSS] = enlarged([0, EYES.y, EYES.z + 0.05]);
   for (let i = BONE.MOUTH; i < BONE.HAT; i++) o[i] = enlarged([0, 1.612, 0.15]);
   o[BONE.HAT] = enlarged([0, 1.79, 0]);
+  o[BONE.COLLAR] = PARTS[0].joint;
+  o[BONE.LIP] = PARTS[0].pos;
+  [0, 1, 2, 3, 5, 7, 9].forEach((p, i) => (o[BONE.BAND + i] = i ? PARTS[p].pos : PARTS[0].joint));
+  [4, 6, 8, 10].forEach((p, i) => (o[BONE.SPLINT + i] = PARTS[p].pos));
   o[BONE.TIE] = [0, 1.45, 0.11];
   o[BONE.CAPE] = [0, 1.45, -0.07];
   return o;

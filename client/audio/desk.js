@@ -308,8 +308,9 @@ export class Desk {
     this.setVolumes(this.volumes);
   }
 
-  /** Muffles the music while time runs slowly. */
-  haste(slow) {
-    this.haze.glide(slow < 0.95 ? 500 + 2500 * slow : OPEN, this.ctx.currentTime, 0.08);
+  /** Muffles the music while time runs slowly or the player is `faint` (0..1). The fight itself stays clear. */
+  haste(slow, faint = 0) {
+    const cut = faint > 0 ? 2600 - 1900 * faint : OPEN;
+    this.haze.glide(slow < 0.95 ? Math.min(cut, 500 + 2500 * slow) : cut, this.ctx.currentTime, 0.08);
   }
 }

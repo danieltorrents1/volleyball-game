@@ -4,14 +4,15 @@ import { THREE, blend, shade } from './kit.js';
 import { BONE, ORIGIN, stumps } from './doll.js';
 import { facePalette, head } from './faces.js';
 import { hat } from './hats.js';
-import { OUTFITS } from './outfits.js';
+import { aid } from './fighter-aid.js';
+import { OUTFITS, STOUT } from './outfits.js';
 import { FACES } from './cast.js';
 import { Cloth, dye } from './tailor.js';
 
 /** Looks that nobody wears any more are kept for this many players in case they come back. */
 const SPARE = 16;
 /** How many sides shapes have, against high quality. */
-const DETAIL = { high: 1, medium: 0.86, low: 0.7 };
+export const DETAIL = { high: 1, medium: 0.86, low: 0.7 };
 
 const cuts = new Map();
 const dyed = new Map();
@@ -32,6 +33,29 @@ function cut(key, stuffed, quality) {
   made = { whole: sew(c, ORIGIN), stumps: sew(s, ORIGIN), top };
   cuts.set(id, made);
   return made;
+}
+
+/** Bandages and the like, one cut for the stout and one for the trim. */
+function dressing(key, quality) {
+  const build = STOUT.has(key) ? 'stout' : 'trim';
+  const id = `aid,${build},${DETAIL[quality]}`;
+  let made = cuts.get(id);
+  if (!made) {
+    const c = new Cloth(DETAIL[quality]);
+    aid(c, build);
+    made = sew(c, ORIGIN);
+    cuts.set(id, made);
+  }
+  return made;
+}
+
+/** The same in the colours of a finished look: [painted, outline]. */
+export function dressings(look) {
+  if (!look.aid) {
+    const model = dressing(look.key, look.quality);
+    look.aid = [colored(model, look.colors), model.line];
+  }
+  return look.aid;
 }
 
 /** Turns a finished Cloth into buffers, each vertex measured from the bone it follows. */
@@ -62,6 +86,8 @@ const NEUTRAL = {
   felt: '#2b2836', feltHi: '#4e4a60', fur: '#3a3346', furLo: '#211d2a', furMid: '#2f2938', furHi: '#5d5470', navy: '#414978', navyMid: '#363d68', navyLo: '#262b4c', navyHi: '#545d92',
   tweed: '#a89175', tweedMid: '#8d7862', tweedLo: '#6f5c4c', tweedLine: '#54443c', check: '#b59a6e', checkLo: '#836a48', checkLine: '#5c4634', ermine: '#d9d2c8',
   helmet: '#fbf6ea', helmetLo: '#c9c3b8', canvas: '#efe4c4', canvasLo: '#bfb08c', canvasLine: '#8f8262',
+  steel: '#b4c0d0', steelLo: '#76829a', steelHi: '#eef3f9', steelLine: '#4a5268', gash: '#2a2433', mail: '#aeb8c8', mailLo: '#8590a6', kevlar: '#39415f', kevlarLo: '#262c45', kevlarHi: '#5a648a',
+  welly: '#3f7d4c', wellyLo: '#2b5a38', wellyHi: '#69a86f', flagRed: '#cf2b3f', flagBlue: '#2c3f8c', lint: '#f6eedc', lintLo: '#d9cbb0', stick: '#d9a866', stickLo: '#a8743c', wax: '#3a2320', waxHi: '#7a4c38',
   mouth: '#4a0f1c', tongue: '#f0788a', tooth: '#fffbf0', pupil: '#17141f', lash: '#1b1722', glove: '#f7f2e8', gloveLo: '#c9c0b8',
 };
 const RAW = { flesh: '#c02436', fleshLo: '#7d1424', bone: '#fff3d6', boneLo: '#d3bd92' };
@@ -94,9 +120,13 @@ export function dress(f, gore, quality) {
   let made = dyed.get(id);
   if (!made) {
     const model = cut(key, stuffed, quality);
+    dressing(key, quality); // cut now, because the first bandage comes in the middle of a fight
     const colors = palette(f, key, stuffed);
     made = {
       key,
+      quality,
+      colors,
+      aid: null,
       users: 0,
       top: model.top,
       body: colored(model.whole, colors),
@@ -120,6 +150,7 @@ export function undress(look) {
     if (l.users) continue;
     strip(l.body);
     strip(l.stumps);
+    if (l.aid) strip(l.aid[0]);
     dyed.delete(id);
     spare--;
   }

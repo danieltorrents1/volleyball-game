@@ -1,5 +1,6 @@
 // Head-and-shoulders pictures of the characters for menus and score boards.
 import { PARTS, PART_COUNT } from '../../shared/constants.js';
+import { NO_KIT } from '../../shared/gear.js';
 import { THREE } from './kit.js';
 import { FighterView } from './fighters.js';
 
@@ -23,7 +24,7 @@ function makeStudio(renderer) {
 }
 
 /** Somebody standing still in the bind pose. */
-function sitter({ color = 0, hat = 0, skin = 0, team = -1 }) {
+function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT }) {
   const pos = new Float32Array(PART_COUNT * 3);
   const rot = new Float32Array(PART_COUNT * 4);
   PARTS.forEach((p, i) => {
@@ -31,7 +32,7 @@ function sitter({ color = 0, hat = 0, skin = 0, team = -1 }) {
     rot[i * 4 + 3] = 1;
   });
   return {
-    id: 0, color, hat, skin, team, pos, rot, off: 0, hurt: new Float32Array(PART_COUNT), blood: 100, puff: 100, charge: 0, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], hand: 1,
+    id: 0, color, hat, skin, team, kit, worn: NO_KIT, nerve: 0, wounds: 0, mended: 0, gush: 0, pos, rot, off: 0, hurt: new Float32Array(PART_COUNT), blood: 100, puff: 100, charge: 0, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], hand: 1,
     alive: true, down: false, stun: false, guard: 0, strike: false, dash: false, protect: false, happy: true, dead: 0,
     look: [Math.sin(SITTING.turn) * 3, 1.75, Math.cos(SITTING.turn) * 3],
   };
@@ -39,7 +40,7 @@ function sitter({ color = 0, hat = 0, skin = 0, team = -1 }) {
 
 /**
  * Head and shoulders of a character on a transparent background, px pixels square.
- * look = { color, hat, skin, team? } as in the view. The renderer is left as it was. Keep the result: it is
+ * look = { color, hat, skin, team?, kit? } as in the view. The renderer is left as it was. Keep the result: it is
  * drawn afresh on every call.
  */
 export function portrait(kit, renderer, look, px) {

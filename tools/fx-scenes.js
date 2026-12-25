@@ -1,5 +1,6 @@
 // Little scripted fights for tools/fx.html: who stands where, what they do, and which events happen when.
 import { WEAPONS } from '../shared/weapons.js';
+import { WOUND } from '../shared/injury.js';
 import { slashEase } from '../shared/pose.js';
 import { mockFighter, mockView } from './mock.js';
 
@@ -28,6 +29,9 @@ const shot = (w, t, o = {}) => [t, (view) => {
   const m = WEAPONS[w].muzzle;
   return { k: 'shot', p: [f.wp[0] + m[0], f.wp[1] + m[1], f.wp[2]], d: AT_HIM, f: 1, w: id(w), ...o };
 }];
+const butt = (s) => ({ k: 'butt', p: [0.75, 1.65, 0], d: [1, 0, 0], f: 2, by: 1, s });
+/** A fighter who is also up to something: fields that the poses do not know. */
+const state = ([pose, o], also) => [pose, { ...o, also }];
 const flying = (w, t, t0, from, d, n = 0) => {
   const gun = WEAPONS[w];
   const age = t - t0;
@@ -107,6 +111,24 @@ export const SCENES = {
   pad: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'pad', p: [0.4, 0, 1], w: 2, set: 'side' }], [0.05, { k: 'pad', p: [0.6, 0, -1.2], w: 3, set: 'power' }], [0.6, { k: 'grab', p: [0.4, 0.4, 1], f: 1, w: 2 }]], length: 1.4 },
   bird: { f: () => [me('ready'), foe('ready')], ev: [[0.5, { k: 'poop', p: [0.3, 2.3, 0.4] }], [0.95, { k: 'splat', p: [0.5, 0, 0.4] }]], birds: (t) => [{ pid: 3, color: 3, hat: 2, p: [0.3, t < 0.1 ? 0.1 : Math.min(2.4, 0.1 + (t - 0.1) * 6), 0.4], yaw: 1, air: t > 0.1, vel: [0.5, 0, 0] }], length: 1.8 },
 
+  dodge: { f: (t) => [me('ready', { p: [-D / 2, 0, -Math.min(1.2, Math.max(0, t - 0.05) * 6.2)] }), foe('slash', { u: 0.5 })], ev: [[0.05, { k: 'dodge', p: [-D / 2, 0, 0], d: [0, 0, -1], f: 1 }]] },
+  duck: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'duck', p: [D / 2, 1, 0], f: 2 }]] },
+  heave: { f: (t) => [me('guard'), state(foe(t < 0.5 ? 'windup' : 'slash', { u: 0.5 }), { target: 1 })], ev: [[0.05, { k: 'heave', p: [D / 2, 1, 0], f: 2, w: id('axe') }]] },
+  low: { f: (t) => [me('ready'), state(foe('windup'), { low: t > 0.05 })], ev: [] },
+  crouch: { f: (t) => [me('ready'), state(foe('leap'), { kick: t > 0.05 })], ev: [] },
+  lean: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'lean', p: [D / 2, 1, 0], f: 2 }]] },
+  butt: { f: () => [me('ready', { p: [0.3, 0, 0] }), foe('ready')], ev: [[0.05, butt(0)], [0.5, butt(1)], [1, butt(2)]], length: 2 },
+  shave: { f: () => [me('ready'), foe('slash', { u: 0.8 })], ev: [[0.05, { k: 'shave', p: [-D / 2, 1.3, 0], f: 1, by: 2 }]] },
+  counter: { f: () => [me('slash', { u: 0.5 }), foe('slash', { u: 0.5 })], ev: [[0.05, { k: 'counter', p: [-0.1, 1.45, 0], d: [-0.8, -0.2, 0.5], f: 1, by: 2 }]] },
+  spoton: { f: () => [me('guard'), foe('slash', { u: 0.4 })], ev: [[0.05, { k: 'parry', p: [-0.45, 1.45, 0], d: [-0.6, -0.3, 0.74], f: 1, by: 2, s: 1 }]] },
+  winded: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'winded', p: CHEST, f: 2, by: 1 }]] },
+  nerve: { f: (t) => [me('ready'), state(foe('ready'), { nerve: t > 0.05 ? 1 - t / 4 : 0 })], ev: [[0.05, { k: 'nerve', p: [D / 2, 1, 0], f: 2 }]], length: 4 },
+  aid: { f: () => [me('ready'), foe('ready')], ev: [[0.05, { k: 'aid', p: [D / 2, 1, 0], f: 2, j: WOUND.GUT, r: 2 }]], length: 2 },
+  armour: { f: () => [me('follow'), foe('ready')], ev: [[1, 3], [2, 2], [1, 2]].map(([r, w], i) => [0.05 + i * 0.4, { k: 'armour', p: CHEST, d: ACROSS, f: 2, by: 1, r, w }]), length: 1.5 },
+  gear: { f: () => [me('follow'), foe('ready')], ev: [[0.05, { k: 'gear', p: CHEST, d: ACROSS, f: 2, by: 1, r: 1, w: 3 }]] },
+  injury: { f: () => [me('follow'), foe('ready')], ev: [WOUND.TENDON_ARM_L, WOUND.BONE_ARM_L, WOUND.GUT].flatMap((j, i) => [[0.05 + i * 0.4, hit('punch', 5)], [0.05 + i * 0.4, { k: 'injury', p: CHEST, f: 2, by: 1, j, r: 1, s: 0 }]]), length: 1.5 },
+  gush: { f: () => [state(me('ready'), { gush: 1 }), state(foe('ready', { blood: 60 }), { gush: 1 << 2 | 1 << 4 | 1 << 5 })], ev: [], length: 6 },
+
   thames: { f: () => [me('ready'), foe('ready', { p: [3, 0, -1] })], ev: [[0.05, { k: 'splash', p: [2.4, 0, -0.4], kind: 'thames' }]], length: 1.6, cam: { p: [-3.6, 3, 1.6], look: [2, 1, -0.4], fov: 50 } },
   road: { f: () => [me('ready'), foe('ready', { p: [3, 0, -1] })], ev: [[0.05, { k: 'splash', p: [2.4, 0, -0.4], kind: 'road' }]], length: 1.8, cam: { p: [-3.6, 3, 1.6], look: [2, 1, -0.4], fov: 50 } },
   train: { f: () => [me('ready'), foe('ready')], ev: [[0.05, hit('train', 200, { d: [0, 0.3, -0.95] })]] },
@@ -175,7 +197,7 @@ export function play(scene, map, fov = null) {
       view.time += dt;
       view.dt = dt;
       view.ground.at(view.t, dt);
-      view.fighters = scene.f(t).map(([pose, o]) => Object.assign(mockFighter(pose, o), o.alive === false && { alive: false, dead: t }));
+      view.fighters = scene.f(t).map(([pose, o]) => Object.assign(mockFighter(pose, o), o.also, o.alive === false && { alive: false, dead: t }));
       view.shots = (scene.shots?.(t) || []).filter(Boolean);
       view.items = scene.items?.(t) || [];
       view.birds = scene.birds?.(t) || [];

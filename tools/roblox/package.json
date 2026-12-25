@@ -1,0 +1,15 @@
+{
+  "name": "london-simulator-to-roblox",
+  "private": true,
+  "type": "module",
+  "description": "Only for porting the game to Roblox. The game itself needs none of this.",
+  "scripts": {
+    "translate": "node translate.mjs",
+    "check": "node check.mjs"
+  },
+  "devDependencies": {
+    "@luau-rs/luau": "0.739.0",
+    "acorn": "^8.15.0",
+    "acorn-walk": "^8.3.4"
+  }
+}

@@ -411,6 +411,267 @@ Object.assign(SOUNDS, {
     },
   },
 
+  // ------------------------------------------------------------------------------------------- footwork
+  // These are read by ear in a fight, so each has a shape of its own: a dodge goes sideways, a duck goes
+  // down, a heavy blow rises and rises until it lands.
+
+  // A shoe on the floor and a coat following it.
+  dodge: {
+    n: 3, len: 0.22, db: -20.5,
+    make(s, v) {
+      const k = [1, 0.9, 1.1][v];
+      s.noise({ f: [[0, 1500 * k], [0.07, 3100 * k]], q: 2.4, env: [[0, 0.1], [0.012, 1], [0.05, 0.4], [0.09, 0.004]], g: 0.8 });
+      s.noise({ at: 0.03, color: 'pink', f: [[0, 700 * k], [0.08, 1900 * k], [0.18, 900 * k]], q: 1, env: [[0, 0.02], [0.06, 1], [0.18, 0.003]], g: 0.8 });
+      thump(s, { from: 240 * k, to: 110, fall: 0.02, d: 0.05, g: 0.2 });
+    },
+  },
+  duck: {
+    n: 2, len: 0.32, db: -21,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      s.noise({ color: 'pink', f: [[0, 1500 * k], [0.24, 300 * k]], q: 1.1, env: [[0, 0.03], [0.05, 1], [0.28, 0.003]], g: 0.9 });
+      s.tone({ f: [[0, 400 * k], [0.2, 130 * k]], a: 0.02, d: 0.24, g: 0.4 });
+    },
+  },
+  // "Now it comes": a grunt and a rush of air that climb for exactly as long as the blow takes to land. It is made
+  // for a sword and played slower and lower for an axe. One take only: people learn to parry on the end of it.
+  heave: {
+    n: 1, len: 0.5, db: -14.5,
+    make(s) {
+      const swell = [[0, 0.12], [0.03, 0.5], [0.27, 0.55], [0.42, 1], [0.48, 0.003]];
+      const pitch = [[0, 138], [0.14, 150], [0.43, 330]];
+      for (const [f, q, g] of [[[[0, 480], [0.43, 900]], 5, 1], [[[0, 1150], [0.43, 1750]], 6, 0.6]]) {
+        s.tone({ wave: 'sawtooth', f: pitch, env: swell, g: 0.9 * g, to: s.filter('bandpass', f, q) });
+      }
+      s.noise({ f: [[0, 420], [0.24, 950], [0.44, 3400]], q: 2.6, env: [[0, 0.02], [0.14, 0.25], [0.43, 1], [0.49, 0.003]], g: 0.7 });
+      s.tone({ f: [[0, note(77)], [0.44, note(89)]], env: [[0, 0.01], [0.16, 0.3], [0.43, 1], [0.48, 0.003]], g: 0.16 });
+    },
+  },
+  // A sharp breath in through the teeth, held for a moment.
+  lean: {
+    n: 1, len: 0.28, db: -18,
+    make(s) {
+      s.noise({ f: [[0, 1300], [0.2, 4200]], q: 2.2, env: [[0, 0.03], [0.14, 0.8], [0.21, 1], [0.25, 0.003]], g: 0.8 });
+      s.noise({ f: [[0, 700], [0.2, 1500]], q: 4, env: [[0, 0.05], [0.18, 1], [0.24, 0.003]], g: 0.4 });
+    },
+  },
+  butt: {
+    n: 2, len: 0.24, db: -15,
+    make(s, v) {
+      const k = v ? 0.93 : 1;
+      s.ring(520 * k, WOOD, { d: 0.09, g: 0.8 });
+      slap(s, { f: 1100 * k, q: 0.7, d: 0.03, g: 0.9 });
+      thump(s, { from: 380 * k, to: 95, fall: 0.03, d: 0.11, g: 0.45 });
+    },
+  },
+  // Straight through a guard: whatever was in the way gives.
+  'butt.guard': {
+    n: 1, len: 0.38, db: -14.5,
+    make(s) {
+      s.ring(370, PLATE, { d: 0.16, g: 0.3 });
+      s.grains({ len: 0.13, n: 24, d: [0.002, 0.007], g: 0.9, crowd: 1.6 });
+      s.ring(480, WOOD, { at: 0.03, d: 0.1, g: 0.7 });
+      slap(s, { at: 0.03, f: 1000, d: 0.035, g: 0.8 });
+      thump(s, { at: 0.03, from: 360, to: 85, fall: 0.035, d: 0.13, g: 0.42 });
+    },
+  },
+  // Two skulls, one pair of coconuts.
+  'butt.clonk': {
+    n: 1, len: 0.75, db: -11.5,
+    make(s) {
+      const to = s.room(0.5, 3500, 0.25);
+      for (const [at, f, g] of [[0, 740, 1], [0.075, 622, 0.8]]) {
+        s.ring(f, [[1, 1, 1], [1.51, 0.5, 0.6], [2.44, 0.35, 0.35]], { at, d: 0.13, g: 0.7 * g, to });
+        slap(s, { at, f: f * 2, q: 1.5, d: 0.012, g: 0.7 * g, to });
+      }
+      thump(s, { from: 330, to: 100, fall: 0.03, d: 0.1, g: 0.3 });
+      [96, 101, 98].forEach((n, i) => s.ring(note(n), VIBES, { at: 0.22 + i * 0.09, d: 0.16, g: 0.13, to })); // stars
+    },
+  },
+  // A blade that found only air: thin, high and clean.
+  shave: {
+    n: 2, len: 0.6, db: -18.5, rate: 32000,
+    make(s, v) {
+      const k = v ? 1.06 : 1;
+      const to = s.room(0.5, 9000, 0.3);
+      s.noise({ f: [[0, 5200 * k], [0.09, 9800 * k], [0.24, 7600 * k]], q: 5, env: [[0, 0.02], [0.05, 1], [0.24, 0.004]], g: 0.6, to });
+      s.ring(note(105) * k, [[1, 1, 1], [1.502, 0.5, 0.8], [2.51, 0.2, 0.5]], { at: 0.045, a: 0.012, d: 0.4, g: 0.45, to });
+      s.grains({ at: 0.05, len: 0.05, n: 5, d: [0.002, 0.004], g: 0.3 }); // snip
+    },
+  },
+  // Beaten aside and answered in one movement: two clashes, the second one higher.
+  counter: {
+    n: 1, len: 0.95, db: -12.5, rate: 32000,
+    make(s) {
+      const to = s.room(0.7, 8000, 0.25);
+      for (const [at, f, n, g] of [[0, 1245, 89, 0.7], [0.095, 1661, 96, 1]]) {
+        slap(s, { at, type: 'highpass', f: 3000, a: 0.0003, d: 0.014, g: 0.8 * g, to });
+        s.ring(f, STEEL, { at, d: 0.26, g: 0.28 * g, spread: 0.03, to });
+        s.ring(note(n), CHIME, { at, d: 0.5, g: 0.5 * g, to });
+      }
+      thump(s, { from: 360, to: 120, fall: 0.025, d: 0.08, g: 0.28 });
+    },
+  },
+  // Laid over the parry when it was timed to perfection: one more bell, an octave up.
+  'parry.spot': {
+    n: 1, len: 1.7, db: -14, rate: 44100,
+    make(s) {
+      const to = s.room(1.3, 9500, 0.4);
+      for (const cents of [0.9985, 1.0015]) {
+        s.ring(note(105) * cents, CHIME, { at: 0.11, d: 1.4, g: 0.45, to });
+        s.ring(note(113) * cents, [[1, 1, 1]], { at: 0.18, d: 1.1, g: 0.2, to });
+      }
+    },
+  },
+
+  // --------------------------------------------------------------------------------------- what goes wrong
+  // Each comes a moment after the blow that did it, so that both can be told apart.
+
+  winded: {
+    n: 2, len: 0.42, db: -16,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      for (const [f, q, g] of [[620, 5, 1], [1050, 6, 0.5]]) {
+        s.tone({ at: 0.06, wave: 'sawtooth', f: [[0, 235 * k], [0.05, 260 * k], [0.24, 120 * k]], env: [[0, 0.03], [0.025, 1], [0.12, 0.45], [0.27, 0.003]], g: 0.8 * g, to: s.filter('bandpass', [[0, f], [0.25, f * 0.55]], q, s.out, 0.06) });
+      }
+      s.noise({ at: 0.06, f: [[0, 1500], [0.3, 500]], q: 0.9, env: [[0, 0.05], [0.02, 1], [0.32, 0.003]], g: 0.6 });
+    },
+  },
+  // A fiddle string that has had enough.
+  'injury.tendon': {
+    n: 2, len: 0.42, db: -15,
+    make(s, v) {
+      const k = v ? 0.89 : 1;
+      slap(s, { at: 0.05, type: 'highpass', f: 2400, a: 0.0002, d: 0.008, g: 1 });
+      const twang = s.tone({ at: 0.052, wave: 'sawtooth', f: [[0, 1050 * k], [0.05, 520 * k], [0.28, 392 * k]], a: 0.001, d: 0.26, g: 0.5, to: s.filter('lowpass', [[0, 6500], [0.3, 900]], 2, s.out, 0.05) });
+      s.lfo(twang.detune, 34, 70);
+    },
+  },
+  // A stick of celery, no more.
+  'injury.bone': {
+    n: 2, len: 0.26, db: -16,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      s.grains({ at: 0.045, len: 0.035, n: 7, d: [0.002, 0.005], g: 0.8 });
+      slap(s, { at: 0.075, type: 'highpass', f: 1500, a: 0.0002, d: 0.014, g: 1.1 });
+      s.ring(880 * k, WOOD, { at: 0.075, d: 0.055, g: 0.8 });
+    },
+  },
+  'injury.ribs': {
+    n: 1, len: 0.3, db: -14.5,
+    make(s) {
+      for (const [at, k, g] of [[0.05, 1, 1], [0.09, 0.84, 0.7], [0.125, 0.93, 0.5]]) {
+        slap(s, { at, f: 1300 * k, q: 1.2, a: 0.0003, d: 0.014, g });
+        s.ring(410 * k, WOOD, { at, d: 0.075, g: 0.7 * g });
+      }
+    },
+  },
+  // A slow puncture.
+  'injury.lung': {
+    n: 1, len: 0.7, db: -18.5,
+    make(s) {
+      s.noise({ at: 0.05, f: [[0, 4600], [0.55, 2700]], q: 2.6, env: [[0, 0.05], [0.02, 1], [0.22, 0.45], [0.6, 0.003]], g: 0.8, to: s.tremolo(27, 0.3) });
+      s.tone({ at: 0.05, f: [[0, 1500], [0.5, 760]], env: [[0, 0.02], [0.03, 1], [0.5, 0.003]], g: 0.14 });
+    },
+  },
+  'injury.gut': {
+    n: 1, len: 0.34, db: -14.5,
+    make(s) {
+      slap(s, { at: 0.045, f: 620, q: 0.7, d: 0.05, g: 1 });
+      squelch(s, { at: 0.05, len: 0.24, lo: 260, hi: 1050, n: 5, g: 0.8, drops: 12 });
+      thump(s, { at: 0.045, from: 260, to: 80, d: 0.09, g: 0.3 });
+    },
+  },
+  // Throat and artery: a short squirt, twice.
+  'injury.spurt': {
+    n: 1, len: 0.55, db: -17,
+    make(s) {
+      for (const [at, g] of [[0.05, 1], [0.3, 0.55]]) {
+        s.noise({ at, f: [[0, 1500], [0.05, 4000], [0.18, 2100]], q: 2, env: [[0, 0.02], [0.04, 1], [0.19, 0.003]], g: 0.8 * g });
+        s.grains({ at: at + 0.03, len: 0.16, n: 10, f: [900, 3000], d: [0.006, 0.016], chirp: 1.6, g: 0.3 * g });
+      }
+    },
+  },
+
+  // -------------------------------------------------------------------------------------- nerve and first aid
+
+  // A cork, and then three notes of brass with their chin up.
+  nerve: {
+    n: 1, len: 1.15, db: -13.5,
+    make(s) {
+      const to = s.room(0.8, 5000, 0.25);
+      pop(s, { from: 300, to: 1400, len: 0.045, g: 1 });
+      s.noise({ at: 0.03, type: 'highpass', f: 5000, a: 0.01, d: 0.22, g: 0.14 }); // fizz
+      brass(s, 65, { at: 0.13, len: 0.13, g: 0.5, to });
+      brass(s, 72, { at: 0.26, len: 0.13, g: 0.55, to });
+      brass(s, 77, { at: 0.39, len: 0.42, g: 0.65, bright: 3200, to });
+      brass(s, 65, { at: 0.39, len: 0.42, g: 0.35, to });
+    },
+  },
+  // Cloth torn off a roll, a pat, and one kind note.
+  aid: {
+    n: 2, len: 0.5, db: -18,
+    make(s, v) {
+      const k = v ? 1.1 : 1;
+      s.noise({ f: [[0, 1900 * k], [0.2, 4600 * k]], q: 1.2, env: [[0, 0.2], [0.04, 0.8], [0.18, 1], [0.21, 0.003]], g: 0.8, to: s.tremolo(88, 0.85, s.out, 'square') });
+      slap(s, { at: 0.25, f: 700, d: 0.04, g: 0.6 });
+      s.ring(note(84), VIBES, { at: 0.26, d: 0.22, g: 0.35 });
+    },
+  },
+
+  // --------------------------------------------------------------------------------------------- armour
+
+  'armour.thud': {
+    n: 2, len: 0.22, db: -17.5,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      s.noise({ type: 'lowpass', f: 620 * k, a: 0.002, d: 0.09, g: 1 });
+      slap(s, { f: 900 * k, q: 0.6, a: 0.002, d: 0.04, g: 0.5 });
+      thump(s, { from: 290 * k, to: 105, fall: 0.04, d: 0.1, g: 0.4 });
+    },
+  },
+  // Rings against rings: many small notes at once.
+  'armour.chink': {
+    n: 2, len: 0.3, db: -15.5, rate: 32000,
+    make(s, v) {
+      const k = v ? 0.92 : 1;
+      s.grains({ len: 0.16, n: 26, f: [3000 * k, 8200 * k], d: [0.01, 0.04], g: 0.5, crowd: 1.8 });
+      s.ring(2330 * k, STEEL.slice(0, 5), { d: 0.07, g: 0.35 });
+      slap(s, { f: 1100, d: 0.03, g: 0.6 });
+    },
+  },
+  'armour.clang': {
+    n: 2, len: 0.55, db: -14,
+    make(s, v) {
+      const k = v ? 0.91 : 1;
+      s.ring(523 * k, PLATE, { d: 0.34, g: 0.5, spread: 0.02 });
+      slap(s, { f: 2100, q: 0.7, d: 0.022, g: 0.9 });
+      thump(s, { from: 300, to: 110, fall: 0.03, d: 0.08, g: 0.3 });
+    },
+  },
+  // A strap goes, and the piece finds the floor.
+  'gear.thud': {
+    n: 1, len: 0.7, db: -15.5,
+    make(s) {
+      s.noise({ at: 0.04, f: [[0, 1400], [0.14, 3600]], q: 1.2, a: 0.02, h: 0.07, d: 0.05, g: 0.8, to: s.tremolo(70, 0.8, s.out, 'square') });
+      bounces(s, [0.36, 0.5], (t, g, k) => {
+        s.noise({ at: t, type: 'lowpass', f: 700 * k, a: 0.002, d: 0.08, g });
+        thump(s, { at: t, from: 250 * k, to: 90, d: 0.08, g: 0.3 * g });
+      });
+    },
+  },
+  'gear.clang': {
+    n: 1, len: 1.05, db: -14.5,
+    make(s) {
+      slap(s, { at: 0.04, type: 'highpass', f: 2200, d: 0.02, g: 1 });
+      s.ring(1245, STEEL, { at: 0.04, d: 0.14, g: 0.35 });
+      bounces(s, [0.34, 0.54, 0.68, 0.77, 0.83, 0.87], (t, g, k) => {
+        s.ring(622 * k, PLATE, { at: t, d: 0.17, g: 0.42 * g, spread: 0.03 });
+        slap(s, { at: t, f: 1500, d: 0.012, g: 0.4 * g });
+      });
+    },
+  },
+
   // ----------------------------------------------------------------------------------------------- guns
 
   'gun.pistol': {

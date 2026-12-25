@@ -1,6 +1,10 @@
 // Boards that come down over whatever is on screen: options, help, practice, code entry, pause.
 import { BOT_LEVELS, MAX_PLAYERS } from '../../shared/constants.js';
-import { choice, el, setText } from './dom.js';
+import { BUTT, COUNTER, DUCK, GUARD, KICK, PUFF, SHAVE, STEP } from '../../shared/fighter.js';
+import { GEAR, KITS, SLOTS, STUFF, WEIGHT } from '../../shared/gear.js';
+import { AID, BOTTLE } from '../../shared/injury.js';
+import { stops } from './armour.js';
+import { choice, el, setText, show } from './dom.js';
 import { glyph, picture } from './glyphs.js';
 import { Invite } from './lobby.js';
 import { save } from './store.js';
@@ -48,42 +52,124 @@ export const optionsSheet = (ui) => ({
   ],
 });
 
-const TOUCH = (left) => [
-  ['walkTouch', 'Walk', `${left ? 'Right' : 'Left'} thumb`],
-  ['slashTouch', 'Slash', 'Swipe across the bit you want off'],
-  ['tapTouch', 'Stab or shoot', 'Tap the exact spot'],
-  ['holdTouch', 'Heavy blow', 'Hold, then swipe or let go'],
-  ['blockTouch', 'Block', 'Just before a blow lands: a parry. Drag it to guard one side'],
-  ['leapTouch', 'Dodge', 'Leap into someone: a dropkick'],
-  ['grabTouch', 'Pick up', 'Nothing near? You throw what you hold'],
+// ---- How to fight. Every number comes from the rules themselves, so this cannot go out of date.
+
+const DEVICES = [['touch', 'Touch'], ['keys', 'Mouse and keys'], ['pad', 'Gamepad']];
+/** What the buttons are called on each device, and the pictures that go with them. */
+const CALLED = {
+  touch: { block: 'Block', dodge: 'Dodge', grab: 'Grab', nerve: 'Bottle' },
+  keys: { block: 'the right button', dodge: 'Space', grab: 'E', nerve: 'C' },
+  pad: { block: 'LT', dodge: 'A', grab: 'X', nerve: 'B' },
+};
+const DODGE = 'Tap while walking: a quick step. Tap standing still: a duck';
+const GRAB = 'Picks up what is near. Nothing there? You throw what you hold';
+const BASICS = {
+  touch: (left) => [
+    ['walkTouch', 'Walk', `${left ? 'Right' : 'Left'} thumb`],
+    ['slashTouch', 'Slash', 'Swipe across the bit you want off'],
+    ['tapTouch', 'Stab or shoot', 'Tap the exact spot'],
+    ['holdTouch', 'Heavy blow', 'Hold, then swipe or let go'],
+    ['blockTouch', 'Block', 'Hold it. Drag to cover one side, down for the legs'],
+    ['leapTouch', 'Dodge', DODGE],
+    ['grabTouch', 'Grab', GRAB],
+  ],
+  keys: () => [
+    ['walkKeys', 'Walk', 'W A S D'],
+    ['slashMouse', 'Slash', 'Drag across the bit you want off'],
+    ['tapMouse', 'Stab or shoot', 'Click the exact spot'],
+    ['holdMouse', 'Heavy blow', 'Hold, then drag or let go'],
+    ['blockMouse', 'Block', 'Right button or Shift. Drag to cover one side, down for the legs'],
+    ['leapKeys', 'Dodge', DODGE],
+    ['grabKeys', 'Grab', GRAB],
+    ['switchKeys', 'Next enemy', 'If you have a choice'],
+  ],
+  pad: () => [
+    ['walkPad', 'Walk', 'Left stick'],
+    ['slashPad', 'Slash', 'Flick the right stick the way you want to cut'],
+    ['tapPad', 'Stab or shoot', 'Tap RT'],
+    ['holdPad', 'Heavy blow', 'Hold RT, then let go'],
+    ['blockPad', 'Block', 'Hold LT. The right stick covers one side, down for the legs'],
+    ['leapPad', 'Dodge', DODGE],
+    ['grabPad', 'Grab', `X or Y. ${GRAB}`],
+    ['switchPad', 'Next enemy', 'If you have a choice'],
+  ],
+};
+const share = (n) => (n === 0.5 ? 'half a bottle' : n === 1 ? 'a whole one' : `${n} bottles`);
+const TRICKS = (b) => [
+  ['parry', 'Parry', `Press ${b.block} at most ${GUARD.parry} s before the blow lands: they lose their balance. Within ${GUARD.spotOn} s it is spot on, and they reel for longer.`],
+  ['counter', 'Counter-cut', `Slash quickly at most ${COUNTER.window} s before their blow lands, towards the side it comes from. Theirs is knocked aside, yours carries on.`],
+  ['shave', 'Close shave', `Dodge late, so that the blow misses by a whisker. For ${SHAVE.lasts} s your answer comes quicker.`],
+  ['duck', 'Duck and hop', `Standing still, tap ${b.dodge} to duck high cuts for ${DUCK.time} s. Hold it longer than ${STEP.hold} s to hop over low ones.`],
+  ['butt', 'Headbutt', `${b.grab} when you are nose to nose, about ${BUTT.range.toFixed(1)}\u00a0m. Goes through any guard, but takes ${BUTT.windup} s: step back if you see it coming.`],
+  ['kick', 'Dropkick', `Walk at them and hold ${b.dodge}, from within ${KICK.range}\u00a0m. Boots beat a guard. Miss, and you are on the floor.`],
+  ['aid', 'First aid', `Hold ${b.grab} away from trouble. Each wound takes ${AID.takes} s, the worst first. Any blow interrupts it.`],
+  ['bottle', 'Bottle', `Nerve, earned by skill: a parry, close shave or headbutt is ${share(BOTTLE.parry)}, spot on or a counter-cut ${share(BOTTLE.spotOn)}. With all ${BOTTLE.max}, press ${b.nerve}: a stiff upper lip for ${BOTTLE.lasts} s. No injury counts, nothing bleeds, and it ends a stagger.`],
 ];
-const KEYS = [
-  ['walkKeys', 'Walk', 'W A S D'],
-  ['slashMouse', 'Slash', 'Drag across the bit you want off'],
-  ['tapMouse', 'Stab or shoot', 'Click the exact spot'],
-  ['holdMouse', 'Heavy blow', 'Hold, then drag or let go'],
-  ['blockMouse', 'Block', 'Right button. Just before a blow lands: a parry'],
-  ['leapKeys', 'Dodge', 'Leap into someone: a dropkick'],
-  ['grabKeys', 'Pick up', 'Nothing near? You throw what you hold'],
-  ['switchKeys', 'Next enemy', 'A gamepad works too'],
+const HARM = [
+  ['cuts', 'Cuts', 'Sever tendons. Arm: weak grip, and a parry knocks the weapon away. Leg: slow feet. Keep at it and the limb comes off.'],
+  ['stabs', 'Stabs', 'Open arteries, gut and lung. Arteries and gut bleed until somebody ties them off, so first aid or a quick win.'],
+  ['crushes', 'Crushing blows', 'Bats, fists and boots break bones and ribs: weak blows, dear leaps, short breath. The best answer to armour.'],
 ];
-const TIPS = [
-  ['Use the tip.', 'The end of the blade hits hardest.'],
-  ['Go for the neck.', 'Heads and arms come off. Bad legs are slow legs.'],
-  ['Block late.', 'A block in the last instant is a parry, and they are wide open.'],
-  ['Kick a blocker.', 'A dropkick goes straight through a guard.'],
-  ['Know the timetable.', 'Pads deliver the same weapons at the same times. Tea heals, and grows back a limb.'],
+const DEADLY = [
+  ['Neck.', 'Cut it through. The head goes its own way.'],
+  ['Heart.', 'One charged stab, a little to their left.'],
+  ['Brain.', 'Stabs and shots to the head add up.'],
+  ['Out cold.', 'So do knocks on the head, but those wear off.'],
+];
+const PER_CENT = (n) => `${+(n * 100).toFixed(1)}%`;
+const PIECES = SLOTS.flatMap((slot) => GEAR[slot]).filter((g) => g.weight);
+/** [name, what it lets through, which pieces]: the three stuffs, then the pieces that are a law unto themselves. */
+const STUFFS = [
+  ...[['padding', 'Padding'], ['mail', 'Mail'], ['plate', 'Plate']].map(([key, name]) => [name, STUFF[key].lets, PIECES.filter((g) => g.stuff === key && !g.lets).map((g) => g.name).join(', ')]),
+  ...PIECES.filter((g) => g.lets).map((g) => [g.name, g.lets, g.blurb]),
 ];
 
-export const helpSheet = (ui) => ({
-  title: 'How to fight',
-  wide: true,
-  body: [
-    el('ul.moves', null, (ui.touch ? TOUCH(ui.options.leftHanded) : KEYS).map(([pic, name, how]) => el('li', null, picture(pic), el('strong', null, name), el('span', null, how)))),
-    el('h3', null, 'Free advice'),
-    el('ol.tips', null, TIPS.map(([a, b]) => el('li', null, el('strong', null, a), ` ${b}`))),
-  ],
-});
+const moves = (list, cls = '') => el(`ul.moves${cls}`, null, list.map(([pic, name, how]) => el('li', null, picture(pic), el('div', null, el('strong', null, name), el('span', null, how)))));
+
+const PAGES = {
+  basics: ['Basics', (ui, device) => [
+    moves(BASICS[device](ui.options.leftHanded)),
+    el('p.wise', null, `The blue bar is puff. Blows, blocks and dodges cost some, and it comes back ${PUFF.wait} s after the last. Out of puff is out of luck.`),
+  ]],
+  tricks: ['Tricks', (ui, device) => [el('h3', null, 'Tricks of the trade'), moves(TRICKS(CALLED[device]), '.long')]],
+  harm: ['What hurts', () => [
+    el('h3', null, 'What hurts how'),
+    moves(HARM, '.long'),
+    el('h3', null, 'The four deadly places'),
+    el('div.deadly', null, picture('deadly'), el('ol.tips', null, DEADLY.map(([a, b]) => el('li', null, el('strong', null, a), ` ${b}`)))),
+    el('p.wise', null, 'Or simply bleed out. Tea helps, and grows back a limb.'),
+  ]],
+  armour: ['Armour', () => [
+    el('p', null, `The host sets the limit: ${KITS.filter((k) => k.budget).map((k) => `${k.name} ${k.budget}`).join(', ')} of weight. Pick your pieces in the wardrobe beside your character.`),
+    el('h3', null, 'What it stops'),
+    el('div.stuffs', null, STUFFS.map(([name, lets, worn]) => {
+      const bars = stops();
+      bars.set(lets);
+      return el('div', null, el('strong', null, name), bars.node, el('small', null, worn));
+    })),
+    el('h3', null, 'What it costs'),
+    el('ol.tips', null, [
+      ['Weight.', `Each point: ${PER_CENT(WEIGHT.run)} slower, ${PER_CENT(WEIGHT.regen)} less puff coming back, steps ${PER_CENT(WEIGHT.step)} dearer.`],
+      ['Gaps.', 'Bare places stay bare. Some pieces only cover the front.'],
+      ['Wear.', 'What it stops still costs you puff, and battered pieces fall off.'],
+    ].map(([a, b]) => el('li', null, el('strong', null, a), ` ${b}`))),
+  ]],
+};
+
+export function helpSheet(ui) {
+  let page = 'basics';
+  let device = ui.touch ? 'touch' : 'keys';
+  const box = el('div.chapter');
+  const paint = () => {
+    show(devices.node, page === 'basics' || page === 'tricks');
+    box.replaceChildren(...PAGES[page][1](ui, device));
+    box.parentNode?.scrollTo(0, 0);
+  };
+  const pages = choice({ label: 'Chapter', choices: Object.entries(PAGES).map(([key, [name]]) => [key, name]), value: page, onpick: (v) => { page = v; ui.sound('ui.tap'); paint(); }, cls: 'chapters' });
+  const devices = choice({ label: 'Controls', choices: DEVICES, value: device, onpick: (v) => { device = v; ui.sound('ui.toggle'); paint(); }, cls: 'devices' });
+  paint();
+  return { title: 'How to fight', wide: true, tabs: pages.node, body: [devices.node, box] };
+}
 
 export function practiceSheet(ui) {
   const p = ui.practice;
@@ -157,9 +243,10 @@ export const leaveSheet = (ui) => ({
 });
 
 /** The frame every board hangs in. */
-export function frame(ui, { title, body, foot, wide, small }) {
+export function frame(ui, { title, tabs, body, foot, wide, small }) {
   return el(`div.sheet${wide ? '.wide' : ''}${small ? '.narrow' : ''}`, { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabIndex: -1 },
     el('header', null, el('h2', null, title), el('button.icon', { 'aria-label': 'Close', title: 'Close', onclick: () => { ui.sound('ui.back'); ui.closeSheet(); } }, glyph('close'))),
+    tabs,
     el('div.body', null, body),
     foot && el('footer', null, foot));
 }

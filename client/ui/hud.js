@@ -1,8 +1,10 @@
 // What you see while fighting. Everything is small, along the top edge, and only written to when it changes.
 import { COLORS, MODES, PART_COUNT, TEAMS } from '../../shared/constants.js';
+import { GEAR, SLOTS } from '../../shared/gear.js';
+import { BOTTLE, FORCE, INJURIES, REGION_COUNT, REGION_OF } from '../../shared/injury.js';
 import { WEAPONS } from '../../shared/weapons.js';
 import { el, List, replay, setClass, setText, setVar, show } from './dom.js';
-import { doll, glyph, HANGS } from './glyphs.js';
+import { bottle, doll, glyph, HANGS } from './glyphs.js';
 
 const LOW = 30; // blood at which the bar starts to throb
 const FOG_WARNING = 20; // seconds of notice before the fog
@@ -11,23 +13,107 @@ const MAX_PINTS = 5; // more than this many glasses do not fit under a face
 const ROOMY_ROW = { faces: 3, width: 800 }; // up to here the kill feed fits beside the faces
 const FEED = { rows: 4, ms: 5000 };
 
-const HURT = ['#f4f1e8', '#f6c9a8', '#ef8f62', '#e0503c', '#b3151f'];
+const CHART_ROWS = 6;
+const STATES = ['fine', 'hurt', 'ruined'];
+
 const clockText = (s) => (typeof s === 'number' ? `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}` : s ?? '');
 /** Bars move in steps of one percent: finer than anyone can see, and it saves most of the work. */
 const part = (v) => Math.round(Math.max(0, Math.min(100, v || 0))) / 100;
 
 const bar = (cls) => el(`div.bar.${cls}`, null, el('i'));
 
+const NOTHING = [0, 0, 0, 0, 0, 0, 0];
+const BARE = [0, 0, 0, 0];
+const pack = (list, bits) => {
+  let n = 0;
+  for (let i = 0; i < list.length; i++) n = (n << bits) | list[i];
+  return n;
+};
+
+/** The little figure: what is hurt, broken, cut, bleeding or bandaged, and what armour covers. */
+class Body {
+  constructor() {
+    this.node = doll();
+    this.limbs = [...this.node.querySelector('.limbs').children];
+    this.plates = [...this.node.querySelector('.plates').children];
+    this.signs = {};
+    for (const s of this.node.querySelectorAll('.sign')) (this.signs[s.classList[1]] ??= [])[+s.dataset.r] = s;
+    this.seen = [-1, -1, -1, -1, -1];
+  }
+
+  set({ doll: state = NOTHING, off = 0, gush = 0, wounds = 0, mended = 0, kit = BARE, worn = BARE }) {
+    const { seen } = this;
+    const how = pack(state, 2);
+    const wears = pack(kit, 2) * 16 + pack(worn, 1);
+    if (seen[0] === how && seen[1] === off && seen[2] === gush * 4096 + wounds && seen[3] === mended && seen[4] === wears) return;
+    seen[0] = how; seen[1] = off; seen[2] = gush * 4096 + wounds; seen[3] = mended; seen[4] = wears;
+    let gone = 0;
+    for (let i = 0; i < PART_COUNT; i++) {
+      // Without a list of parts a region that is gone is gone altogether; otherwise what is left of it stays.
+      if (off & (1 << i)) for (const j of HANGS[i]) gone |= 1 << j;
+      else if (!off && state[REGION_OF[i]] === 3) gone |= 1 << i;
+    }
+    // Armour is a coloured outline on the parts it covers; the collar is a piece of its own.
+    for (let i = 0; i <= PART_COUNT; i++) {
+      const lost = gone & (1 << (i === PART_COUNT ? 0 : i));
+      const slot = lost ? -1 : SLOTS.findIndex((name, j) => GEAR[name][kit[j]]?.covers.includes(i));
+      const node = this.limbs[i] || this.plates[i];
+      const looks = i === PART_COUNT ? 'collar' : lost ? 'gone' : STATES[Math.min(2, state[REGION_OF[i]])];
+      const cls = `${looks}${slot < 0 ? '' : worn[slot] ? ' plated dented' : ' plated'}`;
+      if (node.getAttribute('class') !== cls) node.setAttribute('class', cls);
+      if (i < PART_COUNT) setClass(this.plates[i], 'on', slot >= 0);
+    }
+    for (let r = 0; r < REGION_COUNT; r++) {
+      let tendon = false;
+      let bone = false;
+      let wrap = false;
+      for (const j of INJURIES) {
+        if (j.region !== r || !(wounds & j.bit)) continue;
+        if (mended & j.bit) wrap = true;
+        else if (j.key === 'tendon') tendon = true;
+        else if (j.force === FORCE.CRUSH) bone = true;
+      }
+      this.sign('tendon', r, tendon);
+      this.sign('bone', r, bone);
+      this.sign('wrap', r, wrap);
+      this.sign('drop', r, gush & (1 << r));
+    }
+  }
+
+  sign(kind, r, on) {
+    const node = this.signs[kind][r];
+    if (node) setClass(node, 'on', on);
+  }
+}
+
+/** Three gin bottles of nerve. While it is being spent they run dry together with the time that is left. */
+class Bottles {
+  constructor() {
+    this.all = Array.from({ length: BOTTLE.max }, bottle);
+    this.node = el('div.bottles', null, this.all);
+  }
+
+  set(full = 0, nerve = 0) {
+    const n = nerve > 0 ? Math.ceil(nerve * BOTTLE.max * 8) / 8 : full;
+    this.all.forEach((b, i) => setVar(b, '--v', Math.max(0, Math.min(1, n - i))));
+    setClass(this.node, 'full', full >= BOTTLE.max || nerve > 0);
+  }
+}
+
 class Vitals {
   constructor(ui) {
     this.ui = ui;
     this.blood = bar('blood');
     this.puff = bar('puff');
-    this.doll = doll();
-    this.limbs = [...this.doll.children];
+    this.bottles = new Bottles();
+    this.noteText = el('b');
+    this.note = el('div.note', null, el('i'), this.noteText);
+    this.body = new Body();
     this.icon = el('span.weapon');
     this.ammo = el('b.ammo');
-    this.node = el('div.vitals', null, el('div.bars', null, this.blood, this.puff), this.doll, el('div.arm', null, this.icon, this.ammo));
+    this.node = el('div.vitals', null,
+      el('div.bars', null, this.blood, this.puff, el('div.nerve', null, this.bottles.node, this.note)),
+      this.body.node, el('div.arm', null, this.icon, this.ammo));
   }
 
   update(me) {
@@ -37,6 +123,8 @@ class Vitals {
     setVar(this.puff, '--v', part(me.puff));
     setClass(this.blood, 'low', me.blood < LOW);
     setClass(this.puff, 'low', me.puff < LOW);
+    setClass(this.node, 'brave', me.nerve > 0);
+    this.bottles.set(me.bottle, me.nerve);
     if (this.weapon !== me.weapon) {
       this.weapon = me.weapon;
       this.icon.replaceChildren(this.ui.picture(me.weapon, 44));
@@ -45,15 +133,14 @@ class Vitals {
     show(this.ammo, me.maxAmmo > 0);
     setText(this.ammo, me.ammo ?? 0);
     setClass(this.ammo, 'low', !me.ammo);
-    let gone = 0;
-    for (let i = 0; i < PART_COUNT; i++) if (me.off & (1 << i)) for (const j of HANGS[i]) gone |= 1 << j;
-    for (let i = 0; i < PART_COUNT; i++) {
-      const step = gone & (1 << i) ? -1 : Math.min(HURT.length - 1, Math.floor((me.hurt?.[i] || 0) * HURT.length));
-      if (this.limbs[i].step === step) continue;
-      this.limbs[i].step = step;
-      this.limbs[i].style.fill = step < 0 ? 'transparent' : HURT[step];
-      this.limbs[i].classList.toggle('gone', step < 0);
-    }
+    const aid = me.aid > 0;
+    const bleeds = !aid && me.gush > 0 && !(me.nerve > 0);
+    show(this.note, aid || bleeds || !!me.slack);
+    setText(this.noteText, aid ? 'Bandaging' : bleeds ? 'Bleeding' : 'Weak grip');
+    setClass(this.note, 'aid', aid);
+    setClass(this.note, 'bad', bleeds);
+    setVar(this.note, '--v', aid ? Math.round(me.aid * 20) / 20 : 0);
+    this.body.set(me);
   }
 }
 
@@ -113,8 +200,9 @@ export class Hud {
     this.chips = new Chips(ui);
     this.clock = el('b.clock');
     this.fog = el('b.fog');
-    this.foe = { name: el('b'), blood: bar('blood'), puff: bar('puff') };
-    this.foe.node = el('div.foe', null, this.foe.name, el('div.bars', null, this.foe.blood, this.foe.puff));
+    this.foe = { name: el('b'), blood: bar('blood'), puff: bar('puff'), body: new Body(), bottles: new Bottles() };
+    this.foe.node = el('div.foe', null, this.foe.body.node, el('div', null,
+      el('div.title', null, this.foe.name, this.foe.bottles.node), el('div.bars', null, this.foe.blood, this.foe.puff)));
     this.watching = el('p.watching');
     this.feedBox = el('ul.feed', { 'aria-live': 'off' });
     this.bannerText = el('b');
@@ -124,12 +212,18 @@ export class Hud {
     this.lessonText = el('p');
     this.lessonSteps = el('div.steps');
     this.lessonNode = el('div.lesson', { role: 'status', hidden: true }, this.lessonText, this.lessonSteps);
+    this.chartRows = el('ul');
+    this.chartNode = el('aside.chart', { hidden: true, 'aria-label': 'What went wrong' },
+      el('header', null, el('strong', null, 'A&E, St Thomas\''), el('span', null, 'Seen in order of mess')),
+      this.chartRows,
+      el('p', null, 'Back on your feet by the next round. The NHS works wonders.'));
     this.node = el('section.screen.hud', { 'aria-label': 'Fight' },
       el('div.top', null,
         el('div.left', null, this.menu, this.vitals.node, this.watching),
         (this.middle = el('div.middle', null, el('div.line', null, this.clock, this.chips.node), el('div.line', null, this.fog, this.foe.node))),
         this.feedBox),
-      el('div.upper', null, this.lessonNode, this.bannerNode, this.count));
+      el('div.upper', null, this.lessonNode, this.bannerNode, this.count),
+      this.chartNode);
     this.update({});
   }
 
@@ -140,6 +234,8 @@ export class Hud {
     // With a crowd along the top edge the kill feed moves down a row.
     setClass(this.middle, 'tight', room.players.length > FEW);
     setClass(this.node, 'crowd', room.players.length > ROOMY_ROW.faces || this.ui.w < ROOMY_ROW.width);
+    // Two fighters leave enough room for the enemy's plate beside the faces, which keeps the middle free.
+    setClass(this.node, 'duel', room.players.length < 3 && this.ui.w >= ROOMY_ROW.width);
   }
 
   update(h) {
@@ -158,18 +254,22 @@ export class Hud {
       setVar(this.foe.blood, '--v', part(t.blood));
       setVar(this.foe.puff, '--v', part(t.puff));
       setClass(this.foe.node, 'open', t.guardless);
+      setClass(this.foe.node, 'brave', t.nerve > 0);
+      this.foe.bottles.set(t.bottle, t.nerve);
+      this.foe.body.set(t);
     }
     show(this.watching, !!h.watching);
     if (h.watching) setText(this.watching, `Watching ${h.watching}`);
   }
 
-  feed({ killer, victim, icon, head }) {
+  /** how: a short cause such as 'Heart', for what the picture does not say. */
+  feed({ killer, victim, icon, head, how }) {
     const who = (p) => {
       const b = el('b', null, p.name);
       b.style.color = typeof p.color === 'number' ? COLORS[p.color]?.hex : p.color;
       return b;
     };
-    const row = el('li', null, killer && who(killer), el('span.how', null, this.ui.picture(icon, 26)), who(victim));
+    const row = el('li', null, killer && who(killer), el('span.how', null, this.ui.picture(icon, 26)), who(victim), how && el('small', null, how));
     setClass(row, 'head', head);
     this.feedBox.append(row);
     while (this.feedBox.children.length > FEED.rows) this.feedBox.firstChild.remove();
@@ -211,12 +311,25 @@ export class Hud {
     [...this.lessonSteps.children].forEach((d, i) => setClass(d, 'on', done || i < step));
   }
 
+  /** rows: [{ place, name, by, weapon }], worst first; null takes the card away. */
+  chart(rows) {
+    const on = !!rows?.length;
+    show(this.chartNode, on);
+    setClass(this.node, 'charted', on);
+    setClass(this.node, 'mirrored', this.ui.touch && this.ui.options.leftHanded); // the buttons are on the other side
+    if (!on) return;
+    this.chartRows.replaceChildren(...rows.slice(0, CHART_ROWS).map(({ place, name, by, weapon }) => el('li', null,
+      el('b', null, place ? `${place}: ` : '', place ? name.toLowerCase() : name), el('span', null, [by, weapon].filter(Boolean).join(', ') || 'Own work'))));
+    replay(this.chartNode, 'in');
+  }
+
   clear() {
     clearTimeout(this.bannerTimer);
     clearTimeout(this.countTimer);
     show(this.bannerNode, false);
     show(this.count, false);
     this.lesson(null);
+    this.chart(null);
     this.feedBox.replaceChildren();
   }
 }

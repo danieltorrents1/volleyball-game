@@ -1,5 +1,6 @@
 // Everything that comes out of a fighter. 'red' = blood, 'confetti' = paper in the victim's colour, 'off' = dust and stars.
 import { PARTS, PART_COUNT } from '../../../shared/constants.js';
+import { REGION_COUNT } from '../../../shared/injury.js';
 import { onPart, turn } from '../../../shared/rig.js';
 import { BLOOD, CHIP, DARK_BLOOD, DROP, LOOK, PAPER, PLAYER, WHITE } from './looks.js';
 
@@ -7,7 +8,7 @@ const POUR = 4; // seconds that a cut pours for
 const TAU = Math.PI * 2;
 
 /** How freely each kind of blow draws blood. */
-const FLOW = { cut: 1, stab: 0.85, saw: 0.3, shot: 0.7, blast: 1, blunt: 0.3, punch: 0.12, kick: 0.16, train: 1.3, hand: 0.25, sign: 0.35, fall: 0.25 };
+const FLOW = { cut: 1, stab: 0.85, saw: 0.3, shot: 0.7, blast: 1, blunt: 0.3, punch: 0.12, kick: 0.16, butt: 0.12, train: 1.3, hand: 0.25, sign: 0.35, fall: 0.25 };
 
 /** Which way it pours out of what is left of the body when part i is gone, in the axes of the parent part. */
 const OUT = PARTS.map((p, i) => {
@@ -20,6 +21,21 @@ const OUT = PARTS.map((p, i) => {
 const TOP = [0, 1, 0];
 /** Drops per second at the height of a beat. */
 const POWER = [92, 0, 0, 58, 42, 58, 42, 66, 44, 66, 44];
+
+/**
+ * Where a wound that bleeds until it is tied off sits, by REGION: [part, point on it, way out], in the axes of that
+ * part. For an arm or a leg the stump takes over if the limb is gone.
+ */
+const HOLES = [
+  [1, [0.05, 0.24, 0.1], [0.25, 0.55, 0.85]],
+  [1, [0, 0.02, 0.17], [0, 0.3, 1]],
+  [2, [0, 0.03, 0.16], [0, 0.35, 1]],
+  [3, [-0.03, -0.02, 0.06], [-0.5, 0.35, 0.8]],
+  [5, [0.03, -0.02, 0.06], [0.5, 0.35, 0.8]],
+  [7, [-0.02, 0, 0.09], [-0.3, 0.35, 0.9]],
+  [9, [0.02, 0, 0.09], [0.3, 0.35, 0.9]],
+];
+const FRESH = 2.5; // seconds during which a new stump pours by itself
 
 const P = [0, 0, 0];
 const D = [0, 0, 0];
@@ -65,6 +81,19 @@ export class Gore {
     this.#jets(p, D, 1.4 + a * 3.4, 3 + a * 2, 1.9 + a * 1.9, 0.75 + a * 0.36, neck ? 0.35 : 0.42);
     box.scatter(box.drops, DROP.fleck, 2 + a * 5, p, D, 0.9, 1.5, 5.5, 1, [BLOOD, DARK_BLOOD]);
     if (a > 0.55) this.#wall(p, d, a);
+  }
+
+  /** An organ or an artery opened: one squirt out of the wound at p. */
+  squirt(p, d, f) {
+    if (this.mode === 'off') return;
+    const { box } = this;
+    box.under(p);
+    // Back towards whoever did it, where it can be seen.
+    D[0] = -d[0] * 0.8;
+    D[1] = 0.6;
+    D[2] = -d[2] * 0.8;
+    if (this.mode === 'confetti') box.scatter(box.chips, CHIP.paper, 8, p, D, 0.35, 2.5, 5.5, 0.9, this.#colors(f));
+    else this.#jets(p, D, 2.6, 6, 3.4, 0.95, 0.14);
   }
 
   /** Strings of drops: each jet is one direction, its first drops small and fast, its last ones fat and slow. */
@@ -135,7 +164,7 @@ export class Gore {
     let b = this.bodies.get(f.id);
     if (!b) {
       // Anything already missing when we first see it was lost long ago.
-      b = { off: f.off, age: new Float32Array(PART_COUNT).fill(99), rest: new Float32Array(PART_COUNT), at: new Float32Array(PART_COUNT * 3), pooled: 0, drip: 0, seen: 0 };
+      b = { off: f.off, age: new Float32Array(PART_COUNT).fill(99), rest: new Float32Array(PART_COUNT), at: new Float32Array(PART_COUNT * 3), pooled: 0, drip: 0, beat: 0, seen: 0 };
       this.bodies.set(f.id, b);
     }
     return b;
@@ -161,7 +190,10 @@ export class Gore {
         if (this.mode === 'red') this.#pool(f, b, i, dt);
       }
       if (this.mode === 'red' && !f.alive) this.#pool(f, b, 2, dt);
-      if (f.alive && this.mode !== 'off') this.#drip(f, b, dt);
+      if (f.alive && this.mode !== 'off') {
+        this.#drip(f, b, dt);
+        if (f.gush && !(f.nerve > 0)) this.#beat(f, b, dt);
+      }
     }
     if (this.bodies.size > view.fighters.length) for (const [id, b] of this.bodies) if (b.seen !== view.time) this.bodies.delete(id);
   }
@@ -179,6 +211,27 @@ export class Gore {
     onPart(f.pos, f.rot, i, PARTS[i].toJoint, P);
     turn(f.rot, i, TOP, D);
     this.#gush(f, P, D, POWER[i] * 0.45 * rest * pulse * dt, 1.9 * (0.35 + 0.65 * pulse * rest), 0.85);
+  }
+
+  /** Everything on a fighter that has to be tied off, spurting with every beat of a heart that has less and less to pump. */
+  #beat(f, b, dt) {
+    b.beat = (b.beat + dt * (1.25 + 1.15 * (1 - f.blood / 100))) % 1;
+    const push = b.beat < 0.34 ? Math.sin((b.beat / 0.34) * Math.PI) : 0;
+    for (let r = 0; r < REGION_COUNT; r++) {
+      if (!(f.gush & (1 << r))) continue;
+      const [part, at, out] = HOLES[r];
+      // The highest cut that this limb has: the whole of it, or only its lower half.
+      const cut = r < 3 ? -1 : f.off & (1 << part) ? part : f.off & (1 << (part + 1)) ? part + 1 : -1;
+      if (cut >= 0) {
+        if (b.age[cut] < FRESH) continue;
+        onPart(f.pos, f.rot, PARTS[cut].parent, PARTS[cut].fromParent, P);
+        turn(f.rot, PARTS[cut].parent, OUT[cut], D);
+      } else {
+        onPart(f.pos, f.rot, part, at, P);
+        turn(f.rot, part, out, D);
+      }
+      this.#gush(f, P, D, (push * 62 + 2) * dt, 0.5 + 2.3 * push, 0.9);
+    }
   }
 
   #gush(f, p, d, amount, speed, size) {

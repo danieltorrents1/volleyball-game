@@ -4,10 +4,11 @@
 //
 //   bank      makes the sounds in the background and keeps them     studio, synth   how they are made
 //   desk      mixes what is playing                                 reactions       event -> sound
-//   loops     engines, trains, weather                              jukebox, announcer
+//   loops     engines, trains, weather                              jukebox, announcer, commentary
 import { PART } from '../shared/constants.js';
 import { Announcer } from './audio/announcer.js';
 import { Bank } from './audio/bank.js';
+import { Commentary } from './audio/commentary.js';
 import { Desk } from './audio/desk.js';
 import { Jukebox } from './audio/jukebox.js';
 import { Loops } from './audio/loops.js';
@@ -19,7 +20,8 @@ const VOLUMES = { master: 1, sfx: 1, music: 0.7, voice: 1 };
 // Made first, in this order: menus, then whatever a fight needs from its first second.
 const FIRST = [
   'ui.tap', 'ui.back', 'ui.toggle', 'ui.count', 'ui.fight', /^swing/, /^block/, 'parry', 'clash', 'hit.cut', 'hit.stab', 'hit.thwack',
-  'hit.punch', 'hit.deep', 'hit.fall', /^sever/, 'guard.break', 'loop.wind', 'glint', 'leap', 'land', 'down', 'hit.neck', 'hit.tock', 'hit.kick', 'die',
+  'hit.punch', 'hit.deep', 'hit.fall', 'heave', 'dodge', 'duck', 'lean', 'counter', /^butt/, /^sever/, 'guard.break', 'loop.wind', 'glint', 'leap', 'land', 'down',
+  /^injury/, 'shave', 'winded', /^armour/, 'hit.neck', 'hit.tock', 'hit.kick', 'die',
   /^gun/, 'hit.shot', /^grab/, 'dry',
 ];
 // Only heard in one arena, and only kept while that is where the game is.
@@ -41,6 +43,7 @@ const BRIGHT = 18000; // Hz a sound nearby may reach
 const DULL = 13; // metres over which air and corners take away two thirds of that
 const OWN = 1.15; // what you do and what is done to you is louder
 const STREAK = 5; // seconds within which another parry counts as the next in a row
+const REMARK = 0.35; // seconds the announcer waits before a remark, so that real news can go first
 const STALLED_MS = 700; // an audio clock that stands still for this long after a tap is dead
 
 const TAPS = ['touchend', 'pointerup', 'click', 'keydown'];
@@ -58,6 +61,8 @@ export class Sound {
     this.bank = new Bank();
     this.jukebox = new Jukebox(this.bank);
     this.loops = new Loops();
+    this.commentary = new Commentary();
+    this.remark = { text: '', at: 0, better: false }; // about to be said
     this.announcer = new Announcer((on) => this.desk?.talk(on));
     this.bank.onready = (key) => this.jukebox.ready(key);
     this.ctx = null;
@@ -148,6 +153,7 @@ export class Sound {
     this.map = map;
     this.step = `step.${map}`;
     this.parries.clear();
+    this.commentary.reset();
     this.bank.drop([...LOCAL].filter((key) => !ARENAS[map]?.includes(key)));
     this.desk?.room(map);
     this.#order();
@@ -169,6 +175,7 @@ export class Sound {
     this.level = view.me >= 0 && (e.f === view.me || e.by === view.me) ? OWN : 1;
     react(this, e, view);
     this.level = 1;
+    this.#comment(e);
   }
 
   /** Every frame. `ears` = where the camera is and which way its right hand points; `dt` in real seconds. */
@@ -179,7 +186,8 @@ export class Sound {
     }
     if (view.map !== this.map && ARENAS[view.map]) this.#enter(view.map);
     if (!this.#on) return;
-    this.desk.haste(view.slow ?? 1);
+    this.desk.haste(view.slow ?? 1, this.loops.faint);
+    this.#speakUp();
     this.loops.frame(this, view, dt);
     this.desk.settle();
     this.jukebox.frame();
@@ -203,8 +211,30 @@ export class Sound {
     if (this.ctx) this.bank.want(CORE, true);
   }
 
+  /** The announcer says a line at once. A remark that was waiting is dropped, or takes its place if it fits better. */
   say(text) {
-    if (!globalThis.document?.hidden) this.announcer.say(text, this.volumes.voice * this.volumes.master);
+    const { remark } = this;
+    const line = remark.better && remark.text ? remark.text : text;
+    remark.text = '';
+    if (!globalThis.document?.hidden) this.announcer.say(line, this.volumes.voice * this.volumes.master);
+  }
+
+  #comment(e) {
+    if (this.jukebox.track === 'title' || (e.k !== 'parry' && e.k !== 'counter' && e.k !== 'butt' && e.k !== 'die')) return;
+    const { ear, remark } = this;
+    const now = this.ctx.currentTime;
+    const text = this.commentary.pick(e, now, Math.hypot(e.p[0] - ear[0], e.p[1] - ear[1], e.p[2] - ear[2]));
+    if (!text) return;
+    remark.text = text;
+    remark.at = now + REMARK;
+    remark.better = e.k === 'die'; // knows more about this death than the usual line for a lost head
+  }
+
+  #speakUp() {
+    const { remark } = this;
+    if (!remark.text || this.ctx.currentTime < remark.at) return;
+    if (this.announcer.line) remark.text = '';
+    else this.say(remark.text);
   }
 
   // --------------------------------------------------------------------- for reactions.js and loops.js
@@ -259,6 +289,13 @@ export class Sound {
   fighter(view, id) {
     for (const f of view.fighters) if (f.id === id) return f;
     return null;
+  }
+
+  /** How much an event matters to the player: less when it is about neither them nor their enemy. */
+  weight(e, view) {
+    if (view.me < 0 || e.f === view.me || e.by === view.me) return 1;
+    const me = this.fighter(view, view.me);
+    return me?.target && this.fighter(view, e.f)?.pid === me.target ? 0.85 : 0.5;
   }
 
   /** Where a fighter's chest is, or null. The same array every time. */

@@ -14,16 +14,20 @@ export const REGION_COUNT = 7;
 export const REGION_OF = [0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 0];
 
 export const FORCE = { CUT: 0, DEEP: 1, CRUSH: 2 };
-/** How much of each kind of blow cuts, goes deep and crushes. Whatever is not listed only crushes. */
+/**
+ * How much of each kind of blow cuts, goes deep and crushes: points of that force for every point of damage. Whatever
+ * is not listed only crushes. Well below 1 for everything held in a hand: a quick blow is felt at once, but it takes
+ * about three of them in the same place, or a heavy one, to do what cannot be mended.
+ */
 export const MADE_OF = {
-  cut: [1, 0, 0.1],
-  saw: [1, 0.15, 0],
-  stab: [0.3, 1, 0],
-  shot: [0.35, 1, 0.45],
+  cut: [0.6, 0, 0.06],
+  saw: [0.6, 0.1, 0],
+  stab: [0.2, 0.6, 0],
+  shot: [0.2, 0.6, 0.25],
   blast: [0.6, 0.4, 1],
   train: [1, 1, 1],
 };
-const CRUSHES = [0, 0, 1];
+const CRUSHES = [0, 0, 0.6];
 export const madeOf = (kind) => MADE_OF[kind] || CRUSHES;
 
 /** Bits of `wounds` and of `mended`. */
@@ -83,7 +87,7 @@ export const BLEED = {
   deep: 0.045, // and of a stab
   clot: 0.24, // share of that which dries up every second
   artery: 16, // deep points in an arm or leg that open an artery
-  gush: 3.2, // blood per second from an open artery, gut, throat or stump, until it is tied off
+  gush: 1.8, // blood per second from an open artery, gut, throat or stump, until it is tied off
   most: 5, // however many holes there are
 };
 
@@ -114,7 +118,7 @@ export class Injuries {
     this.wounds = 0; // bits of WOUND
     this.mended = 0; // those that have been seen to
     this.gush = 0; // regions with a wound that bleeds until it is tied off, one bit each
-    this.harm = [new Float32Array(REGION_COUNT), new Float32Array(REGION_COUNT), new Float32Array(REGION_COUNT)]; // points taken, by force
+    this.harm = [new Float64Array(REGION_COUNT), new Float64Array(REGION_COUNT), new Float64Array(REGION_COUNT)]; // points taken, by force
   }
 
   /**

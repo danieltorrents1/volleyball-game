@@ -1,5 +1,6 @@
 // What the player has chosen, kept on their own device. Works (for one visit) even where storage is blocked.
 import { COLORS, HATS, SKINS } from '../../shared/constants.js';
+import { fitKit } from '../../shared/gear.js';
 
 export const NAME_MAX = 14;
 
@@ -47,6 +48,7 @@ export function loadLook() {
       color: inRange(v?.color, COLORS.length),
       hat: inRange(v?.hat, HATS.length),
       skin: inRange(v?.skin, SKINS.length),
+      kit: fitKit(v?.kit, Infinity),
     },
     fresh: !v,
   };

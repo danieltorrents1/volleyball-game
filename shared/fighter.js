@@ -22,7 +22,7 @@ export const MOVE = {
   run: 5.2, strafe: 4.4, back: 3.6, // m/s
   accel: 44, airAccel: 9,
   hip: 0.92, // height of the pelvis when standing ready
-  leapUp: 5, leapOut: 6.6, leapCool: 0.65, leapPuff: 12, // on top of the step it begins with
+  leapUp: 5.8, leapOut: 6.6, leapCool: 0.65, leapPuff: 12, // on top of the step it begins with
   turn: 10, // rad/s
 };
 export const PUFF = { max: 100, regen: 25, wait: 0.45, guardRegen: 7, hold: 7, feint: 6 };
@@ -38,7 +38,7 @@ export const STEP = { hold: 0.12, time: 0.19, speed: 6.2, grip: 120, cool: 0.36,
 /** With the stick at rest: a duck. */
 export const DUCK = { time: 0.42, down: 0.38, bend: 0.95, puff: 7, cool: 0.24 };
 /** Dropkick: seconds of crouch, then in the air before the boots go out and before they hurt; then time on the floor after a miss. */
-export const KICK = { crouch: 0.07, up: 4.4, tuck: 0.08, reach: 0.09, miss: 0.25, range: 3.6 };
+export const KICK = { crouch: 0.16, up: 4.4, tuck: 0.08, reach: 0.09, miss: 0.25, range: 3.6 };
 /** Headbutt: beats a guard and a parry, loses to any blow and to a step back. */
 export const BUTT = { range: 1.08, reach: 1.02, windup: 0.3, strike: 0.1, recover: 0.24, miss: 0.55, puff: 15 };
 /** A dodge that lets a blow pass within `gap` metres, begun at most `fresh` seconds ago, opens the attacker up for `lasts` seconds. */
@@ -90,10 +90,10 @@ export class Fighter {
     this.puff = PUFF.max;
     this.puffWait = 0;
     this.bleed = 0;
-    this.hurt = new Float32Array(PART_COUNT); // damage taken by each part, 1 = off
+    this.hurt = new Float64Array(PART_COUNT); // damage taken by each part, 1 = off
     this.off = 0; // parts cut through
     this.gone = 0; // those parts and everything beyond them
-    this.numb = new Float32Array(PART_COUNT); // how slack each part's muscles are after a blow, 0..1
+    this.numb = new Float64Array(PART_COUNT); // how slack each part's muscles are after a blow, 0..1
     this.lost = []; // parts in the order they came off, for tea to put back
     this.foe = null; // who gets the credit if we die: {f, w, t}
     this.struck = -1; // where the last blow landed, 11 = the neck
@@ -524,7 +524,7 @@ export class Fighter {
 
   #goLimp() {
     for (const b of this.parts) this.#loosen(b);
-    for (const j of this.joints) if (j) j.limp = 1;
+    for (const { part } of PARTS) if (this.joints[part]) this.joints[part].limp = 1;
   }
 
   die() {
@@ -996,8 +996,9 @@ export class Fighter {
   #advance(dt) {
     const { act, w } = this;
     if (act.kind === 'cock') return;
-    act.t += dt * (act.drag > 0 ? 0.3 : 1);
-    act.drag = Math.max(0, (act.drag || 0) - dt);
+    const drag = act.drag ?? 0;
+    act.t += dt * (drag > 0 ? 0.3 : 1);
+    act.drag = Math.max(0, drag - dt);
     if (act.kind === 'gun') return this.#shooting(act);
     if (act.kind === 'throw') return this.#throwing(act);
     if (act.kind === 'boot') return this.#booting(act);

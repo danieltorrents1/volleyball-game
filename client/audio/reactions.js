@@ -4,7 +4,10 @@
 // gain, rate)` right in front of you. The recipes already have the right loudness relative to each other, so
 // gains here stay near 1 and only say how hard, how near and how much it matters.
 import { PART } from '../../shared/constants.js';
+import { GEAR, SLOTS, STUFF } from '../../shared/gear.js';
+import { INJURIES } from '../../shared/injury.js';
 import { WEAPONS } from '../../shared/weapons.js';
+import { landsIn } from './timing.js';
 
 const id = (key) => WEAPONS[key].id;
 const byWeapon = (table) => {
@@ -40,6 +43,20 @@ const DART = byWeapon({ pike: true, umbrella: true, musket: true }); // thrown p
 const FABRIC = { pub: 'wood', bridge: 'stone', tube: 'stone', ben: 'glass', bus: 'metal' };
 const METAL = /^(rail|machine|train|hub|bus)/;
 const TIMBER = /^(bench|table|bar|booth)/;
+
+// What the warning of a heavy blow was made for: see 'heave' in sounds.js.
+const HEAVE_PEAK = 0.43;
+
+const HARM = { tendon: 'injury.tendon', bone: 'injury.bone', ribs: 'injury.ribs', lung: 'injury.lung', gut: 'injury.gut', throat: 'injury.spurt' };
+/** The sound of an injury by its bit. Bit 0 is an artery. */
+const harmOf = (bit) => HARM[INJURIES.find((o) => o.bit === bit)?.key] || 'injury.spurt';
+
+/** How much of the flesh is still heard when a blow has gone through armour first. */
+const THROUGH = { thud: 0.75, chink: 0.6, clang: 0.45 };
+/** What a piece of armour sounds like. */
+const soundOf = (slot, piece) => STUFF[GEAR[SLOTS[slot]]?.[piece]?.stuff || 'padding'].sound;
+// Armour and the blow it took arrive as two events of the same moment, armour first.
+const padded = { f: -1, time: -1, sound: 'thud' };
 
 const LIMB_PITCH = [1, 1, 1, 1.06, 1.2, 1.06, 1.2, 0.84, 0.95, 0.84, 0.95]; // big parts pop lower, by PART
 const SCALE = [0, 2, 3, 5, 7]; // semitones: parries in a row climb the minor scale
@@ -92,6 +109,7 @@ function wound(s, e, view, hard) {
       break;
     case 'blast': s.at('hit.blast', e.p, hard, about(1), 1); break;
     case 'saw': s.at('hit.saw', e.p, hard, about(1, 0.06), 1); break;
+    case 'butt': break; // has an event of its own, which knows more
     case 'train': s.at('hit.train', e.p, 1, 1, 4); break;
     case 'hand': s.at('hit.hand', e.p, 1, about(1), 2); break;
     case 'sign': s.at('hit.sign', e.p, 1, about(1), 2); break;
@@ -125,7 +143,8 @@ const REACTIONS = {
     if (p) s.at('glint', p, 1, 1, 1.5);
   },
   hit(s, e, view) {
-    const hard = clamp(0.6 + (e.dmg || 0) / 55, 0.65, 1.3);
+    const muffled = padded.f === e.f && padded.time === view.time ? THROUGH[padded.sound] : 1;
+    const hard = clamp(0.6 + (e.dmg || 0) / 55, 0.65, 1.3) * muffled;
     wound(s, e, view, hard);
     if (e.neck) s.at('hit.neck', e.p, 1, about(1), 1);
     if (view.me >= 0 && e.f === view.me && e.kind !== 'saw') s.dip(0.55, 0.25);
@@ -149,7 +168,9 @@ const REACTIONS = {
   },
   parry(s, e, view) {
     const mine = e.f === view.me;
-    s.at('parry', e.p, mine ? 1 : 0.8, 2 ** (SCALE[s.streak(e.f)] / 12), 2);
+    const pitch = 2 ** (SCALE[s.streak(e.f)] / 12);
+    s.at('parry', e.p, mine ? 1 : 0.8, pitch, 2);
+    if (e.s) s.at('parry.spot', e.p, mine ? 1 : 0.7, pitch, 2);
     s.dip(0.35, 0.7);
   },
   clash: (s, e) => s.at('clash', e.p, 1, about(1), 1.3),
@@ -178,6 +199,39 @@ const REACTIONS = {
   },
   grab: (s, e) => s.at(GRAB[e.w] || 'grab.wood', e.p, 1, about(1), 1),
   tea: (s, e) => s.at('tea', e.p, 1, 1, 1.3),
+  dodge: (s, e, view) => s.at('dodge', e.p, e.f === view.me ? 0.9 : 1.1, about(1), 1.2),
+  duck: (s, e, view) => s.at('duck', e.p, e.f === view.me ? 0.9 : 1.1, about(1), 1.2),
+  // The one sound that has to be heard over all others by whoever it is meant for.
+  heave(s, e, view) {
+    const me = s.fighter(view, view.me);
+    const forMe = !!me && e.f !== view.me && s.fighter(view, e.f)?.target === me.pid;
+    s.at('heave', e.p, forMe ? 1.3 : e.f === view.me ? 0.6 : 0.75, HEAVE_PEAK / landsIn(e.w), forMe ? 2 : 1);
+    if (forMe) s.dip(0.45, 0.5);
+  },
+  lean: (s, e, view) => s.at('lean', e.p, e.f === view.me ? 0.7 : 1.15, 1, 1.2),
+  butt(s, e, view) {
+    s.at(e.s === 2 ? 'butt.clonk' : e.s === 1 ? 'butt.guard' : 'butt', e.p, 1, about(1, 0.02), e.s === 2 ? 2 : 1.3);
+    if (e.f === view.me || e.s === 2) s.dip(0.5, 0.35);
+  },
+  shave: (s, e, view) => s.at('shave', e.p, s.weight(e, view), about(1, 0.02), 1.3),
+  counter(s, e, view) {
+    s.at('counter', e.p, s.weight(e, view), 1, 1.8);
+    s.dip(0.4, 0.5);
+  },
+  winded: (s, e, view) => s.at('winded', e.p, s.weight(e, view), about(1), 1),
+  injury: (s, e, view) => s.at(harmOf(e.j), e.p, s.weight(e, view) * (e.s ? 0.7 : 1), about(1), 1.2),
+  aid: (s, e, view) => s.at('aid', e.p, e.f === view.me ? 1 : 0.7, about(1), 1),
+  nerve(s, e, view) {
+    s.at('nerve', e.p, s.weight(e, view), 1, 2);
+    s.dip(0.5, 0.9);
+  },
+  armour(s, e, view) {
+    padded.f = e.f;
+    padded.time = view.time;
+    padded.sound = soundOf(e.r, e.w);
+    s.at(`armour.${padded.sound}`, e.p, 1, about(1), 1.2);
+  },
+  gear: (s, e) => s.at(soundOf(e.r, e.w) === 'thud' ? 'gear.thud' : 'gear.clang', e.p, 1, about(soundOf(e.r, e.w) === 'chink' ? 1.3 : 1), 1.4),
   leap: (s, e) => s.at('leap', e.p, 1, about(1, 0.06), 1),
   land(s, e, view) {
     const hard = clamp((e.v || 4) / 6, 0.3, 1.3);

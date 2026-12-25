@@ -85,6 +85,7 @@ export class Loops {
     this.map = '';
     this.waits = []; // seconds until each noise off stage
     this.beat = 0; // seconds until the next heartbeat
+    this.faint = 0; // 0 = well, 1 = about to drop
     this.birds = new Map(); // pid -> seconds until the next flap or coo
   }
 
@@ -137,11 +138,13 @@ export class Loops {
     const me = s.fighter(view, view.me);
     if (!me?.alive || me.blood >= FAINT) {
       this.beat = 0;
+      this.faint = 0;
       return;
     }
+    const k = me.blood / FAINT;
+    this.faint = 1 - k;
     this.beat -= dt;
     if (this.beat > 0) return;
-    const k = me.blood / FAINT;
     this.beat = 0.62 + 0.4 * k;
     s.flat('heart', 1.15 - 0.4 * k, 1.1 - 0.1 * k);
   }

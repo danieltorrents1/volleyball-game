@@ -2,12 +2,15 @@
 // that this file writes itself: the eleven body parts come straight from the view, everything else
 // (hands, boots, face, coat tails, stumps) is posed here. No allocation per frame.
 import { ANKLE, HAND, PARTS, PART_COUNT, clamp, lerp } from '../../shared/constants.js';
+import { NO_KIT } from '../../shared/gear.js';
+import { INJURIES, REGION_COUNT, WOUND } from '../../shared/injury.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
 import { THREE } from './kit.js';
 import { BONE, BONES, ORIGIN } from './doll.js';
 import { MOUTH, expression } from './faces.js';
-import { materials } from './fighter-paint.js';
-import { dress, undress } from './fighter-looks.js';
+import { mark, materials } from './fighter-paint.js';
+import { Loose, suit, takeOff } from './armour.js';
+import { dress, dressings, undress } from './fighter-looks.js';
 import { L, Rig, copy, hanger, hide, place, rigged, turn } from './fighter-rig.js';
 
 export { BirdView } from './pigeon.js';
@@ -15,7 +18,10 @@ export { portrait } from './portrait.js';
 
 const HOST = new Int8Array(BONES);
 for (let b = BONE.EYE; b <= BONE.HAT; b++) HOST[b] = BONE.HEAD;
-HOST[BONE.TIE] = HOST[BONE.CAPE] = BONE.CHEST;
+HOST[BONE.TIE] = HOST[BONE.CAPE] = HOST[BONE.COLLAR] = BONE.CHEST;
+HOST[BONE.LIP] = BONE.HEAD;
+[BONE.JOINT, 1, 2, 3, 5, 7, 9].forEach((host, r) => (HOST[BONE.BAND + r] = host));
+[4, 6, 8, 10].forEach((host, i) => (HOST[BONE.SPLINT + i] = host));
 HOST[BONE.TAIL] = HOST[BONE.TAIL + 1] = BONE.PELVIS;
 PARTS.forEach((p, i) => {
   if (p.parent < 0) return;
@@ -100,9 +106,22 @@ function behind(m, thigh) {
 const FACE = {};
 const MOOD = {};
 
+/** Broken limbs in the order of the splints, and every injury that breaks something. */
+const LIMB_BONES = [WOUND.BONE_ARM_R, WOUND.BONE_ARM_L, WOUND.BONE_LEG_R, WOUND.BONE_LEG_L];
+const BROKEN = LIMB_BONES.reduce((all, bit) => all | bit, WOUND.RIBS);
+/** Injuries of each region. */
+const OF_REGION = Array.from({ length: REGION_COUNT }, (_, r) => INJURIES.reduce((all, j) => (j.region === r ? all | j.bit : all), 0));
+/** The slot of armour over each region's bandage and how much wider that makes it: 0 = leaves it as it is. */
+const OVER = [[0, 0], [1, 0.16], [1, 0.18], [2, 0.24], [2, 0.24], [3, 0.3], [3, 0.3]];
+/** Seconds a wound takes to soak everything round it. */
+const SOAKS = 9;
+/** Height of the ground under a point, for whatever falls. */
+const NOWHERE = () => -1e9;
+
 export class FighterView {
   constructor(kit, f, { gore = 'red', quality = 'high' } = {}) {
     this.id = f.id;
+    this.wearer = { color: f.color, hat: f.hat, skin: f.skin, team: f.team };
     this.mats = materials(kit, gore);
     const look = dress(f, gore, quality);
     this.look3d = look;
@@ -116,6 +135,15 @@ export class FighterView {
     this.body.castShadow = this.body.receiveShadow = true;
     this.line = this.#mesh(look.line, this.mats.line);
     this.stumps = null;
+    this.quality = quality;
+    this.aid = null; // bandages, moustache and monocle: made when first needed
+    this.suit = null; // armour
+    this.suitKey = 0;
+    this.loose = [];
+    this.floor = NOWHERE;
+    this.soak = new Float32Array(REGION_COUNT); // how far blood has spread, 0 to 1
+    this.tied = 0; // regions whose artery has been tied off
+    this.dressed = -1;
     const m = this.rig.boneMatrices;
     for (let b = PART_COUNT; b < BONES; b++) hide(m, b);
 
@@ -154,6 +182,11 @@ export class FighterView {
 
   event(e) {
     if (e.f !== this.id) return;
+    if (e.k === 'gear') {
+      this.loose = this.loose.filter((l) => l.made);
+      this.loose.push(new Loose(this.wearer, e.r, e.w, e.d, this.rig.boneMatrices, this.mats, this.group, this.quality));
+    } else if (e.k === 'aid' && e.r >= 0) this.tied |= 1 << e.r;
+    else if (e.k === 'injury' && e.j === 0) this.tied &= ~(1 << e.r);
     if (e.k === 'hit' && e.part >= 0) {
       this.flash[e.part] = 1;
       this.wince = 0.42;
@@ -165,15 +198,134 @@ export class FighterView {
     const m = this.rig.boneMatrices;
     const dt = view.dt;
     const time = view.time + this.seed;
+    const kit = f.kit || NO_KIT;
+    this.#wear(f, kit);
     this.#body(f, m, time, dt);
     if (f.off !== this.off) this.#cuts(f, m);
     this.#joints(f, m);
     this.#hands(f, m);
     this.#feet(f, m, view.ground);
     this.#head(f, m, time, dt);
-    this.#cloth(f, m, dt);
-    this.line.material = f.protect && Math.sin(time * 14) > -0.2 ? this.mats.halo : this.mats.line;
+    this.#cloth(f, m, dt, kit);
+    this.#aid(f, m, kit);
+    this.#stains(f, m, dt);
+    const line = f.protect && Math.sin(time * 14) > -0.2 ? this.mats.halo : f.nerve > 0 ? this.mats.gold : this.mats.line;
+    this.line.material = line;
+    if (this.suit) this.steel[1].material = line;
+    if (this.aid) this.aid[1].material = line;
+    if (this.loose.length) {
+      if (view.ground !== this.ground) {
+        this.ground = view.ground;
+        this.floor = view.ground ? (x, y, z) => (floorUnder(this.ground, x, y, z), FLOOR.y) : NOWHERE;
+      }
+      for (const l of this.loose) l.update(dt, this.floor);
+    }
     this.rig.boneTexture.needsUpdate = true;
+  }
+
+  /** Puts armour on and takes it off again: one mesh and its outline for the whole kit. */
+  #wear(f, kit) {
+    const worn = f.worn || NO_KIT;
+    let key = 0;
+    for (let i = 0; i < 4; i++) key = key * 16 + kit[i] * 2 + (worn[i] ? 1 : 0);
+    if (key === this.suitKey) return;
+    this.suitKey = key;
+    const next = suit(f, kit, worn, this.quality);
+    takeOff(this.suit);
+    this.suit = next;
+    if (this.steel) for (const s of this.steel) s.visible = !!next;
+    if (!next) return;
+    if (!this.steel) {
+      this.steel = [this.#mesh(next.body, this.mats.body), this.#mesh(next.line, this.mats.line)];
+      this.steel[0].customDepthMaterial = this.mats.depth;
+      this.steel[0].castShadow = this.steel[0].receiveShadow = true;
+    }
+    this.steel[0].geometry = next.body;
+    this.steel[1].geometry = next.line;
+  }
+
+  /** Bandages on whatever has been seen to, and the face of a stiff upper lip. */
+  #aid(f, m, kit) {
+    const mended = f.mended | 0;
+    let show = f.nerve > 0 ? 1 << 12 : 0;
+    for (let r = 0; r < REGION_COUNT; r++) {
+      const part = r < 3 ? 0 : r * 2 - 3;
+      const gone = r ? part && f.off & (1 << part) : f.off & 1;
+      if (!gone && (mended & OF_REGION[r] || this.tied & (1 << r))) show |= 1 << r;
+    }
+    for (let i = 0; i < 4; i++) if (mended & LIMB_BONES[i] && !(f.off & (3 << (3 + i * 2)))) show |= 1 << (7 + i);
+    if (show && !this.aid) {
+      const [body, line] = dressings(this.look3d);
+      this.aid = [this.#mesh(body, this.mats.body), this.#mesh(line, this.mats.line)];
+      this.aid[0].receiveShadow = true;
+    }
+    if (show !== this.dressed) {
+      this.dressed = show;
+      if (this.aid) for (const a of this.aid) a.visible = show !== 0;
+      for (let i = 0; i < 11; i++) if (!(show & (1 << i))) hide(m, BONE.BAND + i);
+      if (!(show & (1 << 12))) hide(m, BONE.LIP);
+    }
+    if (!show) return;
+    if (show & (1 << 12)) attach(m, BONE.LIP);
+    for (let i = 0; i < 11; i++) {
+      if (!(show & (1 << i))) continue;
+      // Whoever wears armour is bandaged over it.
+      let wide = 1;
+      if (i < 7) {
+        const w = kit[OVER[i][0]];
+        if (OVER[i][1] && w > (i > 2 ? 1 : 0)) wide += OVER[i][1];
+      } else if (kit[i < 9 ? 2 : 3]) wide = 1.3;
+      attach(m, BONE.BAND + i, turn(0, 0, 0, wide, 1, wide));
+    }
+  }
+
+  /** Blood spreads from every wound that gushes, and stays in the clothes until its owner is well again. */
+  #stains(f, m, dt) {
+    const { soak } = this;
+    const gush = f.gush | 0;
+    const wounds = f.wounds | 0;
+    if (f.alive && !gush && f.blood >= 99.5 && !wounds) {
+      soak.fill(0);
+      this.tied = 0;
+    }
+    let any = 0;
+    for (let r = 0; r < REGION_COUNT; r++) {
+      if (gush & (1 << r)) soak[r] = Math.min(1, Math.max(soak[r], 0.12) + dt / SOAKS);
+      any += soak[r];
+    }
+    const eye = f.doll && f.doll[0] === 2;
+    const sore = wounds & BROKEN;
+    // Body parts, eyelids and joints are written afresh in every frame, so there is nothing to wipe off.
+    if (!any && !eye && !sore) return;
+    if (eye) {
+      mark(m, BONE.HEAD, 1, 0, 3);
+      mark(m, BONE.LID, 1, 0, 2);
+    }
+    const [neck, , gut] = soak;
+    if (neck) mark(m, BONE.JOINT, -0.35, 0.35);
+    // One stretch per part: a cut throat covers the chest from above, a gut wound the lower half.
+    const broken = sore & WOUND.RIBS ? 1 : 0;
+    if (neck) mark(m, BONE.CHEST, 0.15 - neck * 0.26, 0.35, broken);
+    else if (gut) mark(m, BONE.CHEST, -0.35, -0.2 + gut * 0.15, broken);
+    else if (broken) mark(m, BONE.CHEST, 1, 0, 1);
+    if (gut) mark(m, BONE.PELVIS, 0.08 - gut * 0.18, 0.35);
+    for (let k = 0; k < 2; k++) {
+      const arm = soak[3 + k];
+      const leg = soak[5 + k];
+      const a = k * 2;
+      const armBroken = sore & LIMB_BONES[k] ? 1 : 0;
+      const legBroken = sore & LIMB_BONES[2 + k] ? 1 : 0;
+      if (arm) {
+        mark(m, BONE.ARM + a, -0.35, -0.11 + arm * 0.24);
+        mark(m, BONE.JOINT + 4 + a, -0.35, 0.35);
+      }
+      if (arm || armBroken) mark(m, BONE.FORE + a, arm ? 0.1 - arm * 0.22 : 1, arm ? 0.35 : 0, armBroken);
+      const high = Math.max(leg, gut * 0.3);
+      if (leg) mark(m, BONE.THIGH + a, 0.02 - leg * 0.27, 0.05 + leg * 0.12);
+      else if (gut > 0.4) mark(m, BONE.THIGH + a, 0.24 - high * 0.4, 0.35);
+      if (leg > 0.6) mark(m, BONE.JOINT + 8 + a, -0.35, 0.35);
+      if (leg > 0.6 || legBroken) mark(m, BONE.SHIN + a, leg > 0.6 ? 0.22 - (leg - 0.6) * 0.7 : 1, leg > 0.6 ? 0.35 : 0, legBroken);
+    }
   }
 
   #body(f, m, time, dt) {
@@ -448,6 +600,9 @@ export class FighterView {
     MOOD.tired = f.puff < 14;
     MOOD.happy = !!f.happy;
     MOOD.sever = f.off & 1 ? 1.1 : 0.35;
+    MOOD.butt = !!f.butt;
+    MOOD.proud = f.nerve > 0;
+    MOOD.pain = !!f.gush || (f.wounds & ~f.mended & BROKEN) !== 0;
     const e = expression(FACE, MOOD);
     const k = 1 - Math.exp(-dt * 22);
     this.lid += (e.lid - this.lid) * k;
@@ -510,7 +665,7 @@ export class FighterView {
   }
 
   /** Coat tails, capes, ties and hats lag behind the body. */
-  #cloth(f, m, dt) {
+  #cloth(f, m, dt, kit) {
     const h = Math.min(dt, 0.05);
     const { was, go, hat } = this;
     const k = 1 - Math.exp(-h * 16);
@@ -526,17 +681,22 @@ export class FighterView {
     }
     const limp = f.down || !f.alive;
     swing(this.tie, m, BONE.CHEST, go, CLOTH.tie, limp ? -0.15 : CLOTH.tie.lo, 0, h);
-    attach(m, BONE.TIE, turn(this.tie[0], 0, this.tie[2]));
+    // Armour holds the tie down, and pushes out what hangs over the back.
+    if (kit[1]) hide(m, BONE.TIE);
+    else attach(m, BONE.TIE, turn(this.tie[0], 0, this.tie[2]));
+    if (kit[0] === 1 && !(f.off & 1)) copy(m, BONE.COLLAR, BONE.JOINT);
+    else attach(m, BONE.COLLAR);
+    const back = kit[1] > 1 ? -0.028 : 0;
     let kick = 0;
     for (let s = 0; s < 2; s++) {
       // A thigh that swings back takes the coat tail along instead of poking through it.
       const push = f.off & (1 << (7 + s * 2)) ? 0 : clamp(behind(m, 7 + s * 2), 0, 1.2);
       kick = Math.max(kick, push);
       swing(this.tails[s], m, BONE.PELVIS, go, CLOTH.tail, push * 0.9, limp ? Math.max(0.12, push) : CLOTH.tail.hi, h);
-      attach(m, BONE.TAIL + s, turn(this.tails[s][0], 0, this.tails[s][2]));
+      attach(m, BONE.TAIL + s, turn(this.tails[s][0], 0, this.tails[s][2]), 0, 0, back);
     }
     swing(this.cape, m, BONE.CHEST, go, CLOTH.cape, kick * 0.22, limp ? 0.12 : CLOTH.cape.hi, h);
-    attach(m, BONE.CAPE, turn(this.cape[0], 0, this.cape[2]));
+    attach(m, BONE.CAPE, turn(this.cape[0], 0, this.cape[2]), 0, 0, back);
 
     // The hat leans against every change of speed, and jumps when its owner is hit on the head.
     const give = this.hair ? 0.4 : 1;
@@ -558,6 +718,8 @@ export class FighterView {
   /** The look is shared with whoever dresses the same, and only borrowed. */
   dispose() {
     this.rig.dispose();
+    takeOff(this.suit);
+    for (const l of this.loose) l.dispose();
     undress(this.look3d);
   }
 }

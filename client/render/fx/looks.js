@@ -26,6 +26,9 @@ export const STEEL = tint('#dfeaf5');
 export const GOLD = tint('#ffd451');
 export const LEAF = tint('#4fae3c');
 export const SOOT = tint('#2a2430');
+export const HAIR = tint('#4a3226');
+export const BONE = tint('#f6efdc');
+export const BANDAGE = tint('#ffc94d');
 export const LIME = tint('#fbfaf2');
 
 /** Firework colours, three to a burst. */
@@ -81,6 +84,11 @@ export const LOOK = {
   splash: look({ pic: ['splashA', 'splashB'], way: 'along', life: [0.16, 0.22], size: [0.34, 0.5], long: [0.4, 0.82], grow: 3, k: [0, 1], fade: 0.1, lift: 0.35, layer: 'front' }),
   star: look({ pic: 'star', life: [0.45, 0.75], size: [0.13, 0.05], turn: 'any', spin: [-6, 6], fall: 5, drag: 3, fade: 0.2, lift: 0.3, color: on('#ffd935') }),
   dizzy: look({ pic: 'star', size: 0.12, lift: 0.3, layer: 'now', color: on('#ffd935') }),
+  // A warning closes in, a perfect answer opens up.
+  closing: look({ pic: 'ring', size: 1, k: 0.17, lift: 0.5, layer: 'now', color: on('#ffd451') }),
+  proud: look({ pic: 'ring', way: 'flat', size: 1, k: 0.15, lift: 0.1, layer: 'now', color: on('#ffd451') }),
+  whisker: look({ pic: 'crescent', way: 'along', life: 0.34, size: [0.2, 0.26], long: [0.7, 0.95], grow: 1.5, fade: 0.25, alpha: 0.8, lift: 0.5, layer: 'front' }),
+  breath: look({ pic: 'streak', way: 'along', life: [0.24, 0.3], size: [0.1, 0.03], long: [0.4, 0.14], grow: 2, fade: 0.4, lift: 0.4, layer: 'front', color: on('#fff6d8') }),
   shimmer: look({ pic: 'glint', size: 0.2, heat: 0.4, lift: 0.25, layer: 'now' }),
 
   // Guns ----------------------------------------------------------------------------------------
@@ -132,6 +140,9 @@ export const CHIP = {
   chip: solid({ life: [0.7, 1.5], size: [0.05, 0.036, 0.062], vary: 0.55, spin: 17, bounce: 0.34 }),
   splinter: solid({ life: [0.7, 1.4], size: [0.026, 0.02, 0.12], vary: 0.5, spin: 19, bounce: 0.3 }),
   shard: solid({ life: [0.6, 1.2], size: [0.085, 0.014, 0.12], vary: 0.5, spin: 16, bounce: 0.3, drag: 0.8 }),
+  plaster: solid({ life: [1.3, 2.1], size: [0.05, 0.008, 0.15], vary: 0.15, fall: 3.4, drag: 2.9, sway: 1.5, spin: 8, bounce: 0 }),
+  hair: solid({ life: [0.8, 1.4], size: [0.01, 0.01, 0.09], vary: 0.4, fall: 3.2, drag: 3, sway: 1.2, spin: 9, bounce: 0 }),
+  link: solid({ life: [0.7, 1.3], size: [0.034, 0.012, 0.034], vary: 0.2, spin: 20, bounce: 0.4 }),
   brass: solid({ life: [1.4, 2.2], size: [0.026, 0.026, 0.066], vary: 0.05, spin: 24, bounce: 0.46 }),
   shell: solid({ life: [1.6, 2.4], size: [0.042, 0.042, 0.09], vary: 0.05, spin: 18, bounce: 0.42 }),
   leaf: solid({ life: [0.8, 1.6], size: [0.06, 0.006, 0.036], vary: 0.4, fall: 5, drag: 2.6, sway: 1, spin: 10, bounce: 0 }),

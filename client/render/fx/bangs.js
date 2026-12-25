@@ -1,7 +1,7 @@
 // The loud moments: blows, blades meeting, guns, explosions. Each function plays one event with the toolbox `box`.
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qRot } from '../../../shared/math3.js';
-import { BRASS, CARTRIDGE, CHIP, DROP, FIREWORKS, GOLD, LOOK, PAPER, PLAYER, SOOT, STEEL, TIN, WATER, WHITE, WORD } from './looks.js';
+import { BONE, BRASS, CARTRIDGE, CHIP, DROP, FIREWORKS, GOLD, HAIR, LOOK, PAPER, PLAYER, SOOT, STEEL, TIN, WATER, WHITE, WORD } from './looks.js';
 
 const UP = [0, 1, 0];
 const D = [0, 0, 0];
@@ -154,7 +154,109 @@ export function parry(box, e) {
   D[2] = -d[2];
   box.spray(LOOK.spark, 24, p, D, 0.55, 3.5, 9, 1.4);
   box.spray(LOOK.spark, 8, p, D, 0.8, 2, 6, 1.7, [WHITE, STEEL]);
-  say(box, box.rnd() < 0.55 ? 'clang' : 'nope', p, 1);
+  if (e.s) {
+    // Spot on: a second, wider and golden burst behind both of them.
+    sprites.add(LOOK.coolHalo, p[0], p[1], p[2], 0, 0, 0, 2.3);
+    sprites.add(LOOK.fineRing, p[0], p[1], p[2], 0, 0, 0, 3.3, GOLD.screen).wait(0.08);
+    rays(box, 12, p, 1, 1.9, GOLD.screen, LOOK.farRay);
+    box.spray(LOOK.comet, 6, p, UP, 1.2, 2.5, 5, 0.7, [GOLD, WHITE]);
+  }
+  say(box, box.rnd() < 0.55 ? 'clang' : 'nope', p, e.s ? 1.25 : 1);
+}
+
+/** Their blow beaten aside by one of yours. `d` is the way theirs was going: the sparks go back where it came from. */
+export function counter(box, e) {
+  const { p, d } = e;
+  clash(box, p);
+  D[0] = -d[0];
+  D[1] = -d[1] * 0.4 + 0.2;
+  D[2] = -d[2];
+  box.spray(LOOK.spark, 16, p, D, 0.35, 4, 10, 1.7, [GOLD, WHITE]);
+  for (let i = box.count(5); i > 0; i--) {
+    const c = box.cone(D, 0.4);
+    box.sprites.add(LOOK.farRay, p[0] + c[0] * 0.25, p[1] + c[1] * 0.25, p[2] + c[2] * 0.25, c[0] * 6, c[1] * 6, c[2] * 6, 1.1, GOLD.screen).aim(c[0], c[1], c[2]);
+  }
+  box.sprites.add(LOOK.fineRing, p[0], p[1], p[2], 0, 0, 0, 1.5, GOLD.screen).wait(0.06);
+}
+
+/** Forehead first. s: 0 = plain, 1 = through a guard, 2 = both had the same idea. */
+export function butt(box, e) {
+  const { p, d } = e;
+  const { sprites } = box;
+  const both = e.s === 2;
+  sprites.add(LOOK.halo, p[0], p[1], p[2], 0, 0, 0, both ? 1.7 : 1.1);
+  sprites.add(LOOK.bang, p[0], p[1], p[2], 0, 0, 0, both ? 0.7 : 0.5);
+  rays(box, both ? 12 : 7, p, 0.3, both ? 1.2 : 0.9, GOLD.screen);
+  if (e.s === 1) {
+    sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, 0.9, STEEL.screen);
+    box.under(p);
+    box.scatter(box.chips, CHIP.shard, 7, p, flat(d, 0.6), 0.9, 1.5, 4, 0.8, [STEEL, WHITE]);
+  }
+  box.spray(LOOK.star, both ? 11 : 4, p, UP, both ? 1.1 : 0.9, 1.8, both ? 4.8 : 3.6, both ? 1.3 : 1);
+  if (both) say(box, 'bonce', p, 1.05);
+}
+
+/** Missed by a whisker: the thin line of the blade that went past, and what it took with it. */
+export function shave(box, e, by) {
+  const { p } = e;
+  P[0] = p[0];
+  P[1] = p[1] + 0.34;
+  P[2] = p[2];
+  // Across the view, leaning the way it came.
+  const { r } = box.eye;
+  const side = by && (by.pos[3] - p[0]) * r[0] + (by.pos[5] - p[2]) * r[2] > 0 ? -1 : 1;
+  box.sprites.add(LOOK.whisker, P[0], P[1], P[2], r[0] * side * 0.9, -0.1, r[2] * side * 0.9, 1, WHITE.screen).aim(r[0] * side, -0.15, r[2] * side);
+  box.sprites.add(LOOK.glint, P[0] + r[0] * side * 0.36, P[1], P[2] + r[2] * side * 0.36, 0, 0, 0, 0.5).wait(0.1);
+  box.under(p);
+  box.scatter(box.chips, CHIP.hair, 7, P, UP, 1.2, 0.6, 1.9, 1, [HAIR]);
+}
+
+/** What armour does with its share of a blow. `sound` is what it is made of, as in STUFF. */
+export function armour(box, e, sound) {
+  const { p, d } = e;
+  D[0] = -d[0] * 0.7;
+  D[1] = 0.45;
+  D[2] = -d[2] * 0.7;
+  if (sound === 'thud') {
+    box.spray(LOOK.dust, 4, p, D, 0.8, 0.8, 2.2, 0.75, [WHITE, PAPER]);
+    return;
+  }
+  box.sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, sound === 'clang' ? 0.6 : 0.42, STEEL.screen);
+  box.spray(LOOK.spark, sound === 'clang' ? 11 : 6, p, D, 0.9, 2, 5.5, 1, [WHITE, GOLD]);
+  if (sound === 'clang') return;
+  box.under(p);
+  box.scatter(box.chips, CHIP.link, 4, p, D, 0.8, 1.2, 3, 1, [TIN]);
+}
+
+/** A strap has gone. The piece itself is thrown by whoever draws the bodies. */
+export function gear(box, e, sound) {
+  const { p } = e;
+  const hard = sound !== 'thud';
+  box.sprites.add(LOOK.fineRing, p[0], p[1], p[2], 0, 0, 0, 1.2, (hard ? STEEL : PAPER).screen);
+  rays(box, 8, p, 0.3, 0.9, (hard ? STEEL : PAPER).screen);
+  box.under(p);
+  box.scatter(box.chips, hard ? CHIP.link : CHIP.splinter, 8, p, UP, 1.2, 1.5, 4, 1.2, hard ? [TIN, STEEL, GOLD] : [PAPER, WHITE]);
+  if (!hard) box.spray(LOOK.dust, 4, p, UP, 1, 0.8, 2.2, 0.9, [PAPER]);
+}
+
+/** A tendon goes like a string, a bone like a stick. What bleeds is left to the gore. */
+export function injury(box, p, key) {
+  if (key === 'tendon') {
+    // The two ends fly apart.
+    for (let i = 0; i < 2; i++) {
+      const k = i ? 1 : -1;
+      const { r, u } = box.eye;
+      D[0] = (r[0] * 0.5 + u[0]) * k;
+      D[1] = (r[1] * 0.5 + u[1]) * k;
+      D[2] = (r[2] * 0.5 + u[2]) * k;
+      box.sprites.add(LOOK.breath, p[0] + D[0] * 0.12, p[1] + D[1] * 0.12, p[2] + D[2] * 0.12, D[0] * 2.4, D[1] * 2.4, D[2] * 2.4, 1.1, WHITE.screen).aim(D[0], D[1], D[2]);
+    }
+    box.sprites.add(LOOK.glint, p[0], p[1], p[2], 0, 0, 0, 0.5);
+  } else {
+    rays(box, 6, p, 0.16, 0.8, BONE.screen);
+    box.under(p);
+    box.scatter(box.chips, CHIP.splinter, 4, p, UP, 1, 1.2, 3, 0.6, [BONE]);
+  }
 }
 
 /** A guard knocked to pieces: it falls off like glass. */

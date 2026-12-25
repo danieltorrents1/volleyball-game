@@ -14,6 +14,7 @@ import { isOurs, startServer } from '../server/app.js';
 import { banner, bigText, plainBanner } from '../server/banner.js';
 import { Metronome } from '../server/clock.js';
 import { findAddresses, rankAddresses, worthShowing } from '../server/lan.js';
+import { PROTOCOL } from '../shared/constants.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STEP = 1000 / 60;
@@ -263,7 +264,7 @@ test('/api/info says who is here and how to join, to nobody but this site', asyn
   assert.equal(got.headers['cache-control'], 'no-store');
   const info = JSON.parse(got.body);
   assert.deepEqual(Object.keys(info), ['app', 'protocol', 'players', 'best', 'urls']);
-  assert.deepEqual([info.app, info.protocol, info.players], ['london-simulator', 1, 3]);
+  assert.deepEqual([info.app, info.protocol, info.players], ['london-simulator', PROTOCOL, 3]);
   assert.deepEqual(room.joinInfo, { kind: 'lan', best: info.best, urls: info.urls });
   assert.ok(info.urls.includes(info.best));
   for (const url of info.urls) assert.match(url, new RegExp(`^http://[\\d.a-z]+:${port}$`));

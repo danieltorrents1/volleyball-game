@@ -1,0 +1,96 @@
+// Fights the same fights in JavaScript and in Luau (the real thing, as WebAssembly) and compares every bone.
+//
+//   cd tools/roblox && npm install && node check.mjs [--keep folder]
+//
+// Both languages calculate with the same 64-bit numbers, so nothing but exactly the same will do.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Lua } from '@luau-rs/luau';
+import { MODULES, everything } from './translate.mjs';
+
+// Only a sine or cosine may differ in its very last digit, and the length of a vector, for which V8 takes a longer way
+// round. In a fall that digit can decide whether a joint is just at its limit. So here JavaScript borrows Luau's.
+const luau = await Lua.create();
+for (const name of ['sin', 'cos', 'tan', 'atan2', 'acos', 'exp']) {
+  const f = luau.execute(`return math.${name}`)[0];
+  Math[name] = (...x) => f.call(...x)[0];
+}
+Math.hypot = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z);
+const { fight } = await import('./fights.js');
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const FIGHTS = [
+  { name: 'a duel in the pub', map: 'pub', arms: 'all', mode: 'last', level: 3, count: 2, kit: 'none', seconds: 16 },
+  { name: 'five in the Underground', map: 'tube', arms: 'all', mode: 'last', level: 2, count: 5, kit: 'light', seconds: 9 },
+  { name: 'teams on Tower Bridge', map: 'bridge', arms: 'blades', mode: 'teams', level: 4, count: 4, kit: 'full', seconds: 9 },
+  { name: 'rush hour on the bus', map: 'bus', arms: 'guns', mode: 'rush', level: 3, count: 4, kit: 'none', seconds: 9 },
+];
+
+/** One piece of Luau that holds all modules, as Roblox would hold them in one folder. */
+export function bundle(made) {
+  const parts = [`local modules, loaded = {}, {}
+local script = { Parent = setmetatable({}, { __index = function(_, name) return name end }) }
+local function require(name)
+	if loaded[name] == nil then loaded[name] = modules[name]() end
+	return loaded[name]
+end`];
+  const starts = [];
+  let line = parts[0].split('\n').length;
+  for (const [name, text] of Object.entries(made)) {
+    starts.push([line + 1, name]);
+    const part = `modules[${JSON.stringify(name)}] = function()\n${text}\nend`;
+    parts.push(part);
+    line += part.split('\n').length;
+  }
+  return { text: parts.join('\n'), where: (n) => starts.findLast(([from]) => from <= n) };
+}
+
+/** The traceback in the words of the modules. */
+const explain = (message, where) => message.replace(/[\w./-]+:\d+:(\d+):?/g, (all, n) => {
+  const place = where(Number(n));
+  return place ? `${place[1]}.luau:${Number(n) - place[0]}` : all;
+});
+
+const table = (o) => `{ ${Object.entries(o).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')} }`;
+
+export async function inLuau(made, code) {
+  const all = bundle(made);
+  const lua = await Lua.create();
+  const [ok, answer] = lua.execute(`${all.text}\nreturn xpcall(function()\n${code}\nend, function(e) return tostring(e) .. "\\n" .. debug.traceback() end)`);
+  if (!ok) throw new Error(explain(answer, all.where));
+  return answer;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const made = everything([...MODULES, path.join(HERE, 'fights.js')]);
+  const keep = process.argv.indexOf('--keep');
+  if (keep > 0) {
+    mkdirSync(process.argv[keep + 1], { recursive: true });
+    for (const [name, text] of Object.entries(made)) writeFileSync(path.join(process.argv[keep + 1], `${name}.luau`), text);
+  }
+  let bad = 0;
+  for (const { name, ...how } of FIGHTS) {
+    const t0 = performance.now();
+    const here = fight(how);
+    const t1 = performance.now();
+    const text = await inLuau(made, `
+local told = require("fights").fight(${table(how)})
+local out = table.create(20000)
+for i = 0, #told do out[i + 1] = string.format("%.17g", told[i]) end
+return table.concat(out, " ")`);
+    const t2 = performance.now();
+    const there = text.split(' ').map(Number);
+    let first = -1;
+    let worst = 0;
+    for (let i = 0; i < Math.max(here.length, there.length); i++) {
+      const d = Math.abs(here[i] - there[i]);
+      if (!(d === 0) && first < 0) first = i;
+      if (d > worst) worst = d;
+    }
+    const same = first < 0;
+    if (!same) bad++;
+    console.log(`${same ? 'the same' : 'DIFFERENT'}: ${name}: ${here.length} numbers, ${there.length} in Luau${same ? '' : `, from number ${first} on (${here[first]} and ${there[first]}), at worst ${worst} apart`}; ${Math.round(t1 - t0)} ms and ${Math.round(t2 - t1)} ms`);
+  }
+  process.exitCode = bad ? 1 : 0;
+}

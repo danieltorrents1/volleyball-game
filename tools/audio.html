@@ -34,6 +34,7 @@ import { Bank } from '../client/audio/bank.js';
 import { SOUNDS } from '../client/audio/sounds.js';
 import { TUNES } from '../client/audio/tunes.js';
 import { TRACKS } from '../client/audio/jukebox.js';
+import { WOUND } from '../shared/injury.js';
 import { MAPS } from '../shared/maps.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { mockView } from './mock.js';
@@ -63,7 +64,26 @@ const EVENTS = {
   'block, right side': { k: 'block', f: 0, by: 1, w: w('sword'), h: 0, s: 1 },
   'heavy block': { k: 'block', f: 0, by: 1, w: w('axe'), h: 1, s: 0 },
   parry: { k: 'parry', f: 0, by: 1 },
+  'parry, spot on': { k: 'parry', f: 0, by: 1, s: 1 },
   clash: { k: 'clash', f: 0, by: 1 },
+  'counter-cut': { k: 'counter', f: 0, by: 1, d: [0, 0, 1] },
+  'close shave': { k: 'shave', f: 0, by: 1 },
+  'quick step': { k: 'dodge', f: 0, d: [1, 0, 0] },
+  duck: { k: 'duck', f: 0 },
+  ...Object.fromEntries(['knife', 'sword', 'axe'].map((key) => [`heavy ${key} coming`, { k: 'heave', f: 1, w: w(key) }])),
+  'headbutt coming': { k: 'lean', f: 1 },
+  headbutt: { k: 'butt', f: 1, by: 0, s: 0 },
+  'headbutt through a guard': { k: 'butt', f: 1, by: 0, s: 1 },
+  'two headbutts': { k: 'butt', f: 1, by: 0, s: 2 },
+  winded: { k: 'winded', f: 1, by: 0 },
+  'stiff upper lip': { k: 'nerve', f: 0 },
+  bandaged: { k: 'aid', f: 0, j: 0, r: 3 },
+  ...Object.fromEntries(['TENDON_ARM_R', 'BONE_ARM_R', 'RIBS', 'LUNG', 'GUT', 'THROAT'].map((key) => [`injury: ${key.toLowerCase()}`, { k: 'injury', f: 1, by: 0, j: WOUND[key], r: 0, s: 0 }])),
+  'armour: padding': { k: 'armour', f: 1, by: 0, r: 1, w: 2 },
+  'armour: mail': { k: 'armour', f: 1, by: 0, r: 2, w: 2 },
+  'armour: plate': { k: 'armour', f: 1, by: 0, r: 1, w: 3 },
+  'padding falls off': { k: 'gear', f: 1, by: 0, r: 1, w: 2 },
+  'plate falls off': { k: 'gear', f: 1, by: 0, r: 1, w: 3 },
   'guard broken': { k: 'guard', f: 0 },
   disarmed: { k: 'disarm', f: 1, w: w('sword') },
   revolver: { k: 'shot', f: 0, w: w('pistol') },

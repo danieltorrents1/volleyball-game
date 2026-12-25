@@ -1,11 +1,12 @@
 // The quieter events: feet, falls, water, deaths, pigeons, presents and cups of tea.
-import { CHIP, DROP, GOLD, LIME, LOOK, PAPER, PLAYER, SOOT, STEEL, WATER, WHITE, tint } from './looks.js';
+import { CHIP, DROP, GOLD, LIME, LOOK, PAPER, BANDAGE, PLAYER, SOOT, STEEL, WATER, WHITE, tint } from './looks.js';
 
 const UP = [0, 1, 0];
 const D = [0, 0, 0];
 const P = [0, 0, 0];
 const MINT = tint('#a8ffd0');
 const FOAM = tint('#f4fcff');
+const CORK = tint('#c9965a');
 const PLUM = tint('#cfc6d6');
 
 const set = (out, x, y, z) => {
@@ -34,6 +35,67 @@ export function land(box, p, v) {
   set(P, p[0], box.floor.y > -1e5 ? box.floor.y : p[1], p[2]);
   box.ringOf(LOOK.dust, 4 + 7 * k, P, 0.16, 1.4 + 2.6 * k, 0.6 + 0.6 * k, dust);
   if (v > 7) box.sprites.add(LOOK.shock, P[0], P[1] + 0.03, P[2], 0, 0, 0, 0.55 * k, dust.screen).aim(0, 1, 0);
+}
+
+/** A quick step along d: dust where they were, and lines after them. */
+export function dodge(box, p, d) {
+  const dust = dustAt(box, p);
+  set(P, p[0], (box.floor.y > -1e5 ? box.floor.y : p[1]) + 0.06, p[2]);
+  box.spray(LOOK.dust, 7, P, set(D, -d[0] * 0.9, 0.2, -d[2] * 0.9), 0.35, 1.4, 4, 0.9, [dust]);
+  for (let i = 0; i < 4; i++) {
+    const y = P[1] + 0.35 + i * 0.36;
+    box.sprites.add(LOOK.farRay, P[0] - d[0] * 0.15, y, P[2] - d[2] * 0.15, d[0] * 4.5, 0, d[2] * 4.5, 1.8, WHITE.screen).aim(d[0], 0, d[2]);
+  }
+}
+
+/** Down in a hurry: lines above the head and a puff round the feet. */
+export function duck(box, p) {
+  const dust = dustAt(box, p);
+  const y = box.floor.y > -1e5 ? box.floor.y : p[1] - 0.95;
+  for (let i = -1; i < 2; i++) {
+    const { r } = box.eye;
+    box.sprites.add(LOOK.farRay, p[0] + r[0] * i * 0.2, y + 1.75, p[2] + r[2] * i * 0.2, 0, -3.6, 0, 1.6, WHITE.screen).aim(0, -1, 0);
+  }
+  set(P, p[0], y, p[2]);
+  box.ringOf(LOOK.dust, 6, P, 0.22, 1.5, 0.65, dust);
+}
+
+/** A headbutt winds up: breath drawn in round the head, from every side. */
+export function lean(box, f) {
+  const { r, u } = box.eye;
+  const [x, y, z] = f.pos;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * 6.283 + 0.5;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    set(D, r[0] * c + u[0] * s, r[1] * c + u[1] * s, r[2] * c + u[2] * s);
+    box.sprites.add(LOOK.breath, x + D[0] * 0.55, y + D[1] * 0.55, z + D[2] * 0.55, -D[0] * 1.1, -D[1] * 1.1, -D[2] * 1.1, 1, WHITE.screen).aim(D[0], D[1], D[2]);
+  }
+}
+
+/** All the air at once. */
+export function winded(box, p) {
+  box.spray(LOOK.dust, 6, set(P, p[0], p[1] + 0.22, p[2]), UP, 1.2, 1.2, 2.8, 0.6, [WHITE]);
+}
+
+/** A stiff upper lip begins: a cork, a gold ring, and chin up. */
+export function nerve(box, p) {
+  box.under(p);
+  const y = box.floor.y > -1e5 ? box.floor.y : p[1] - 0.95;
+  for (let i = 0; i < 2; i++) box.sprites.add(LOOK.shock, p[0], y + 0.03, p[2], 0, 0, 0, 0.75 + i * 0.25, GOLD.screen).aim(0, 1, 0).wait(i * 0.12);
+  box.chips.add(CHIP.shell, p[0], p[1] + 0.7, p[2], box.range(-0.8, 0.8), 5.5, box.range(-0.8, 0.8), 1.1, CORK.light, box.floor.y, box.floor.index);
+  for (let i = box.count(10); i > 0; i--) {
+    const a = box.rnd() * 6.28;
+    box.sprites.add(LOOK.twinkle, p[0] + Math.cos(a) * 0.42, y + box.range(0.1, 1.6), p[2] + Math.sin(a) * 0.42, 0, 1.6, 0, 1.2, (i % 3 ? GOLD : WHITE).screen).wait(box.rnd() * 0.25);
+  }
+}
+
+/** Patched up: plasters flutter about and it hurts less. */
+export function aid(box, p) {
+  box.under(p);
+  box.scatter(box.chips, CHIP.plaster, 6, p, UP, 0.8, 2.4, 4.4, 1.25, [BANDAGE, PAPER]);
+  box.sprites.add(LOOK.ring, p[0], p[1], p[2], 0, 0, 0, 0.8, MINT.screen);
+  box.spray(LOOK.twinkle, 6, p, UP, 1.2, 0.5, 1.3, 0.9, [MINT, GOLD]);
 }
 
 export function step(box, p, v) {

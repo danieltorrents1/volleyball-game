@@ -267,7 +267,7 @@ export function facePalette(hat, skinIndex, skin, { shade, blend }) {
  *   brow    height     tilt  positive = angry      askew  one brow up, the other down
  *   pupil   size       mouth index
  */
-export function expression(out, { alive, dead, down, flying, stun, guard, fierce, wince, tired, happy, sever }) {
+export function expression(out, { alive, dead, down, flying, stun, guard, fierce, wince, tired, happy, sever, butt, pain, proud }) {
   out.lid = 0.24;
   out.bag = 0.08;
   out.brow = 0;
@@ -295,10 +295,13 @@ export function expression(out, { alive, dead, down, flying, stun, guard, fierce
   } else if (stun) {
     set(0.12, 0.05, 0.012, -0.2, 0.5, 1, MOUTH.WOBBLE);
     out.eyes = 1;
-  } else if (wince) set(0.92, 0.75, -0.012, 0.42, 0, 1, MOUTH.GRIT);
+  } else if (butt) set(1, 0.6, -0.014, 0.5, 0, 1, MOUTH.GRIT);
+  else if (wince) set(0.92, 0.75, -0.012, 0.42, 0, 1, MOUTH.GRIT);
   else if (down || flying) set(0, 0, 0.022, -0.22, 0, 0.55, MOUTH.OH);
   else if (fierce) set(0.32, 0.22, -0.014, 0.5, 0, 0.78, MOUTH.SNARL);
   else if (guard) set(0.42, 0.34, -0.012, 0.36, 0, 0.9, MOUTH.GRIT);
+  else if (proud) set(0.34, 0.2, 0.012, 0.06, 0.45, 0.9, MOUTH.CALM);
+  else if (pain) set(0.4, 0.42, 0.006, -0.34, 0.2, 0.8, MOUTH.WOBBLE);
   else if (happy) set(0.2, 0.42, 0.012, -0.05, 0.25, 1.1, MOUTH.GRIN);
   else if (tired) set(0.56, 0.2, 0.004, -0.28, 0, 1, MOUTH.OH);
   return out;

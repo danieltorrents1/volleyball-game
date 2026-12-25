@@ -1,5 +1,6 @@
 // Everything around the fight: title, lobby, HUD, results, options and help. It draws what it is told and reports
 // what is pressed through `actions`; it never decides anything about the game. See the methods marked "public".
+import { KITS, fitKit } from '../shared/gear.js';
 import { drawing, el, setClass, setText, show } from './ui/dom.js';
 import { Hud } from './ui/hud.js';
 import { Lobby } from './ui/lobby.js';
@@ -105,6 +106,8 @@ export class UI {
   banner(text, o) { this.screens.game.banner(text, o); }
   feed(o) { this.screens.game.feed(o); }
   countdown(n) { this.screens.game.countdown(n); }
+  /** The hospital card for whoever has just lost: [{ place, name, by, weapon }], worst first, or null to take it away. */
+  chart(rows) { this.screens.game.chart(rows); }
   lesson(text, o) { this.screens.game.lesson(text, o); }
 
   toast(text) {
@@ -138,6 +141,9 @@ export class UI {
 
   get isHost() { return !!this.room && this.room.hostId === this.meId; }
 
+  /** How much armour the present match allows. */
+  get budget() { return KITS.find((k) => k.key === this.room?.settings.kit)?.budget ?? 0; }
+
   sound(name) { this.actions.sound(name); }
 
   changeLook(patch, sound) {
@@ -158,17 +164,19 @@ export class UI {
   refresh() {
     if (!this.room) return;
     this.screens.lobby.refresh();
+    this.wardrobe.update();
     if (this.screen === 'game') this.screens.game.refresh();
     if (this.screen === 'results') this.screens.results.refresh();
   }
 
   /** Puts somebody's portrait in a box, unless it already shows them. */
-  setFace(box, { color, hat, skin }, px) {
-    const key = `${color}/${hat}/${skin}/${px}`;
+  setFace(box, { color, hat, skin, kit: owned }, px) {
+    const kit = fitKit(owned, this.budget);
+    const key = `${color}/${hat}/${skin}/${kit}/${px}`;
     if (box.look === key) return;
     box.look = key;
     let art = this.faces.get(key);
-    if (!art) this.faces.set(key, (art = this.portrait({ color, hat, skin }, px)));
+    if (!art) this.faces.set(key, (art = this.portrait({ color, hat, skin, kit }, px)));
     box.replaceChildren(copyOf(art));
   }
 
@@ -178,6 +186,11 @@ export class UI {
     let art = this.faces.get(id);
     if (!art) this.faces.set(id, (art = this.icon(key, px) || drawing('<svg viewBox="0 0 1 1"></svg>')));
     return copyOf(art);
+  }
+
+  openWardrobe(tray) {
+    this.wardrobe.open = null;
+    this.wardrobe.pick(tray);
   }
 
   openOptions() { this.open('options'); }
