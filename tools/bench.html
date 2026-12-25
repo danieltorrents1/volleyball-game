@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Art bench</title>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}canvas{width:100vw;height:100vh;display:block}#msg{position:fixed;left:8px;top:8px;font:12px monospace;color:#fff;background:#0008;padding:4px 6px;white-space:pre}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// Shows game art without running a match. Everything is set in the address:
+//   ?map=pub|bridge|tube|ben|bus|studio  &t=12 (round clock)
+//   &f=ready:sword,guard:axe             fighters as pose:weapon[:off1+off2]  (poses are in tools/mock.js)
+//   &d=2.2 distance between them   &eye=x,y,z &look=x,y,z &fov=50   (default: the duel camera)
+//   &items=[{"w":"axe","p":[1,0.05,1]}]  loose weapons   &birds=2  pigeons   &shots=[{"w":8,"p":[..],"d":[..],"v":46}]
+//   &show=poses|hats|weapons|worn        ready-made line-ups in the studio
+//   &ev=[{"k":"hit",...}] &at=0.12       fires events, then runs the effects for `at` seconds
+//   &solid=1 collision boxes on top      &quality=high|medium|low  &gore=red|confetti|off
+//   &frames=30 measure drawing time      &live=1 keep running (for looking at it by hand)
+import { Stage } from '../client/render/stage.js';
+import { MAPS } from '../shared/maps.js';
+import { WEAPON_LIST } from '../shared/weapons.js';
+import { solidGroup } from '../client/render/arenas/solid.js';
+import { weaponMesh } from '../client/render/weapons.js';
+import { mockView, POSES } from './mock.js';
+
+const q = new URLSearchParams(location.search);
+const nums = (k) => q.get(k)?.split(',').map(Number);
+const canvas = document.getElementById('c');
+await Promise.all(['600 20px Cabin', '700 20px Cabin', '600 20px "Archivo Narrow"', '700 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
+const stage = new Stage(canvas, { quality: q.get('quality') || 'high', gore: q.get('gore') || 'red', dpr: devicePixelRatio });
+const show = q.get('show');
+const map = show ? 'studio' : q.get('map') || 'pub';
+const t = +(q.get('t') || 5);
+let fighters;
+let cam;
+if (show === 'poses' || show === 'hats' || show === 'worn') {
+  const n = show === 'hats' ? 10 : show === 'worn' ? 8 : POSES.length;
+  const per = Math.ceil(n / 2);
+  const worn = [[], ['head'], ['foreR'], ['armL'], ['thighR'], ['thighL', 'thighR'], ['armL', 'armR'], ['shinL', 'foreL']];
+  fighters = Array.from({ length: n }, (_, i) => {
+    const x = ((i % per) - (per - 1) / 2) * -1.55;
+    const pose = show === 'poses' ? POSES[i] : 'ready';
+    return [pose, { p: [x, 0, i < per ? 0 : -2.1], yaw: show === 'poses' ? 0.7 : 0.25, w: pose === 'aim' ? 'shotgun' : show === 'hats' ? 'fists' : ['sword', 'axe', 'bat', 'umbrella', 'knife', 'pike'][i % 6], color: i % 10, hat: i % 10, skin: i % 6, off: show === 'worn' ? worn[i] : [], hurt: show === 'worn' ? 0.6 : 0, id: i }];
+  });
+  cam = { p: [0, 2.6, 7.2], look: [0, 0.95, -0.9], fov: 42 };
+} else if (show === 'weapons') {
+  fighters = [];
+  cam = { p: [0, 1.35, 5.2], look: [0, 1.25, 0], fov: 46 };
+} else {
+  const d = +(q.get('d') || 2.2);
+  const spots = [[-d / 2, 0, Math.PI / 2], [d / 2, 0, -Math.PI / 2], [-1.5, -2.6, 0.9], [2.4, -2.2, -0.9], [3.4, 1.8, -2], [-3.4, 1.9, 2]];
+  fighters = (q.get('f') ?? 'guard:sword,slash:axe').split(',').filter(Boolean).map((s, i) => {
+    const [pose, w, off] = s.split(':');
+    const [x, z, yaw] = spots[i % spots.length];
+    return [pose, { p: [x, 0, z], yaw, w, off: off ? off.split('+') : [] }];
+  });
+  cam = { p: [-d / 2 - 2.3, 1.95, 1.15], look: [d / 2 - 0.2, 1.05, -0.35], fov: 50 };
+}
+if (nums('eye')) cam.p = nums('eye');
+if (nums('look')) cam.look = nums('look');
+if (q.get('fov')) cam.fov = +q.get('fov');
+
+const view = mockView({ map: map === 'studio' ? 'pub' : map, t, fighters, items: JSON.parse(q.get('items') || '[]') });
+view.shots = JSON.parse(q.get('shots') || '[]').map((s, id) => ({ id, age: 0.1, ...s }));
+view.birds = Array.from({ length: +(q.get('birds') || 0) }, (_, i) => ({ pid: i, color: i, hat: i, p: [0.6 - i * 0.5, i % 2 ? 1.2 : 0.1, 1 + i * 0.2], yaw: i, air: i % 2 === 1, vel: [0, 0, 0] }));
+view.map = map;
+if (map === 'studio') {
+  view.pads = [];
+  view.tea = [];
+}
+if (show === 'weapons') {
+  WEAPON_LIST.slice(1).forEach((w, i) => {
+    const o = weaponMesh(stage.kit, w.key);
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    o.position.set((col - 1) * 1.95 - (w.tip + w.butt) / 2, 2.55 - row * 0.62, 0);
+    o.rotation.y = Math.PI / 2;
+    stage.scene.add(o);
+  });
+}
+const resize = () => stage.resize(innerWidth, innerHeight);
+addEventListener('resize', resize);
+resize();
+const t0 = performance.now();
+stage.setMap(map);
+if (q.get('solid') && MAPS[map]) {
+  const s = solidGroup(stage.kit, MAPS[map], { wire: true });
+  s.update(t);
+  stage.scene.add(s.group);
+}
+stage.draw(view, cam);
+window.prepareMs = performance.now() - t0;
+if (q.get('ev')) {
+  for (const e of JSON.parse(q.get('ev'))) stage.event(e, view);
+  const at = +(q.get('at') || 0.1);
+  for (let s = 0; s < at; s += 1 / 60) {
+    view.time += 1 / 60;
+    stage.draw(view, cam);
+  }
+}
+const n = +(q.get('frames') || 1);
+const gl = stage.renderer.getContext();
+const px = new Uint8Array(4);
+const t1 = performance.now();
+for (let i = 0; i < n; i++) {
+  stage.draw(view, cam);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // waits until the frame is really finished
+}
+window.frameMs = (performance.now() - t1) / n;
+window.info = { calls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles };
+if (q.get('live')) {
+  let last = performance.now();
+  const loop = (now) => {
+    view.dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    view.t += view.dt;
+    view.time += view.dt;
+    stage.draw(view, cam);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+window.ready = true;
+</script>

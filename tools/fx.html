@@ -1,0 +1,156 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Effects reel</title>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #222; overflow: hidden }
+  #c { width: 100vw; height: 100vh; display: block }
+  #name { position: fixed; left: 10px; top: 8px; font: 700 15px 'Archivo Narrow'; color: #fff; background: #0009; padding: 4px 8px }
+  .sheet { overflow: auto }
+  .sheet #c { position: fixed; left: -9999px }
+  #shot { display: inline-block; background: #222 }
+</style>
+<canvas id="c"></canvas><div id="name"></div>
+<script type="module">
+// Plays every effect as it looks in a fight, one scene after another. Everything is set in the address:
+//   ?show=cut,parry        only these scenes (names: see SCENES in tools/fx-scenes.js); default is all of them
+//   &map=studio|pub|bridge|tube|ben|bus   &gore=red|confetti|off   &quality=high|medium|low   &speed=0.25
+//   &at=0.03,0.08,0.2      no film: one picture for each of these moments, scenes below one another
+//   &w=422&h=195&dpr=2     size of each picture       &cols=3 pictures per row      &fov=26 look closer
+//   &time=1                worst case: what the effects cost in milliseconds and draw calls
+import { Stage } from '../client/render/stage.js';
+import { SCENES, WORST, play } from './fx-scenes.js';
+
+const q = new URLSearchParams(location.search);
+const canvas = document.getElementById('c');
+const label = document.getElementById('name');
+await Promise.all(['600 20px Cabin', '700 20px Cabin', '600 20px "Archivo Narrow"', '700 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
+const names = q.get('show')?.split(',') || Object.keys(SCENES);
+const map = q.get('map') || 'studio';
+const at = q.get('at')?.split(',').map(Number);
+const stills = at || q.get('time');
+const stage = new Stage(canvas, { quality: q.get('quality') || 'high', gore: q.get('gore') || 'red', dpr: +(q.get('dpr') || devicePixelRatio) });
+const render = stage.renderer.render.bind(stage.renderer);
+const skip = () => {};
+const STEP = 1 / 60;
+
+if (at) {
+  const w = +(q.get('w') || 422);
+  const h = +(q.get('h') || 195);
+  const dpr = +(q.get('dpr') || devicePixelRatio);
+  stage.resize(w, h);
+  document.body.className = 'sheet';
+  const cols = Math.min(at.length, +(q.get('cols') || at.length));
+  const rows = Math.ceil(at.length / cols);
+  const sheet = document.createElement('canvas');
+  sheet.id = 'shot';
+  sheet.width = cols * w * dpr;
+  sheet.height = rows * names.length * h * dpr;
+  sheet.style.width = `${sheet.width / devicePixelRatio}px`;
+  document.body.append(sheet);
+  const c = sheet.getContext('2d');
+  names.forEach((name, row) => {
+    const scene = play(SCENES[name], map, q.get('fov'));
+    stage.setMap(map);
+    stage.fx.reset();
+    const end = Math.max(...at);
+    let next = 0;
+    // The first step shows the scene before anything has happened.
+    for (let i = 0; i * STEP <= end + STEP / 2; i++) {
+      const wanted = next < at.length && i * STEP >= at[next] - STEP / 2;
+      stage.renderer.render = wanted ? render : skip;
+      scene.step(stage, i * STEP, STEP);
+      if (!wanted) continue;
+      const x = (next % cols) * w * dpr;
+      const y = (row * rows + Math.floor(next / cols)) * h * dpr;
+      c.drawImage(canvas, x, y, w * dpr, h * dpr);
+      c.font = `700 ${9 * dpr}px "Archivo Narrow"`;
+      c.fillStyle = '#000a';
+      c.fillRect(x, y, c.measureText(`${name} ${at[next]}`).width + 8 * dpr, 13 * dpr);
+      c.fillStyle = '#fff';
+      c.fillText(`${name} ${at[next]}`, x + 4 * dpr, y + 10 * dpr);
+      next++;
+    }
+  });
+  label.remove();
+} else if (q.get('time')) {
+  // Counts only the effects' own JavaScript: the events, and one update per frame.
+  stage.resize(innerWidth, innerHeight);
+  stage.setMap(map);
+  const { fx } = stage;
+  let spent = 0;
+  let worst = 0;
+  let frame = 0;
+  const timed = (name) => {
+    const real = fx[name].bind(fx);
+    fx[name] = (...a) => {
+      const t = performance.now();
+      real(...a);
+      frame += performance.now() - t;
+    };
+  };
+  timed('event');
+  timed('update');
+  stage.renderer.render = skip;
+  const times = [];
+  for (let run = 0; run < 24; run++) {
+    fx.reset();
+    const scene = play(WORST, map);
+    for (let i = 0; i < 90; i++) {
+      frame = 0;
+      scene.step(stage, i * STEP, STEP);
+      if (run < 4) continue; // the first runs only warm up the compiler
+      spent += frame;
+      worst = Math.max(worst, frame);
+      times.push(frame);
+    }
+  }
+  times.sort((a, b) => a - b);
+  // Draw calls at the busiest moment, with and without the effects.
+  stage.renderer.render = render;
+  fx.reset();
+  const scene = play(WORST, map);
+  let calls = 0;
+  let triangles = 0;
+  for (let i = 0; i < 40; i++) {
+    stage.renderer.render = i % 8 === 7 ? render : skip;
+    scene.step(stage, i * STEP, STEP);
+    if (i % 8 !== 7) continue;
+    const all = { ...stage.renderer.info.render };
+    const own = stage.scene.children.filter((o) => o.name.startsWith('fx-') && o.visible);
+    for (const o of own) o.visible = false;
+    render(stage.scene, stage.camera);
+    for (const o of own) o.visible = true;
+    calls = Math.max(calls, all.calls - stage.renderer.info.render.calls);
+    triangles = Math.max(triangles, all.triangles - stage.renderer.info.render.triangles);
+  }
+  window.report = `effects: ${(spent / times.length).toFixed(3)} ms a frame, 99% under ${times[Math.floor(times.length * 0.99)].toFixed(2)} ms, worst ${worst.toFixed(2)} ms; ${calls} draw calls, ${triangles} triangles`;
+  label.textContent = window.report;
+} else {
+  const resize = () => stage.resize(innerWidth, innerHeight);
+  addEventListener('resize', resize);
+  resize();
+  stage.setMap(map);
+  const speed = +(q.get('speed') || 1);
+  let index = -1;
+  let scene = null;
+  let t = 0;
+  let last = performance.now();
+  const loop = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000) * speed;
+    last = now;
+    t += dt;
+    if (!scene || t > scene.length) {
+      index = (index + 1) % names.length;
+      scene = play(SCENES[names[index]], map, q.get('fov'));
+      label.textContent = names[index];
+      stage.fx.reset();
+      t = 0;
+    }
+    scene.step(stage, t, dt);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+window.ready = !!stills || true;
+</script>

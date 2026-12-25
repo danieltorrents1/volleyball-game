@@ -1,0 +1,14 @@
+{
+  "name": "london-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "London Simulator: a ragdoll weapon brawler for phones on the same Wi-Fi or hotspot. No dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

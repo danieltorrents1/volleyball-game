@@ -1,0 +1,109 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Film strip</title>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>body{margin:0;background:#222}#c{position:fixed;left:-9999px}#sheet{display:block}</style>
+<canvas id="c"></canvas><canvas id="sheet"></canvas>
+<script type="module">
+// Plays a scripted fight in the real simulation and lays its frames out side by side.
+//   ?w=sword,axe        weapons of A and B          &d=1.7   distance between them
+//   &a=0.1:chestR,...   what A does: time:move      &b=...   what B does
+//       moves: the names in LINES, or block, block:<angle>, unblock, cock, uncock, heavy:<name>, kick, leap, throw, walk:x:z, stop
+//   &from=0.1 &to=0.7 &n=12 &cols=4   which moments to show      &cam=duel|side|front|top|ax,ay,az,lx,ly,lz
+//   &map=studio  &size=480x360
+import { Stage } from '../client/render/stage.js';
+import { Sim } from '../shared/sim.js';
+import { BTN } from '../shared/constants.js';
+import { simView } from './simview.js';
+
+export const LINES = {
+  neckR: { kind: 'slash', ax: 0.5, ay: 0.55, bx: -0.5, by: 0.55 }, neckL: { kind: 'slash', ax: -0.5, ay: 0.55, bx: 0.5, by: 0.55 },
+  chestR: { kind: 'slash', ax: 0.5, ay: 0.32, bx: -0.5, by: 0.32 }, chestL: { kind: 'slash', ax: -0.5, ay: 0.32, bx: 0.5, by: 0.32 },
+  legsR: { kind: 'slash', ax: 0.5, ay: -0.35, bx: -0.5, by: -0.35 }, chop: { kind: 'slash', ax: 0, ay: 0.95, bx: 0, by: 0 },
+  upper: { kind: 'slash', ax: 0, ay: -0.3, bx: 0, by: 0.7 }, diag: { kind: 'slash', ax: 0.4, ay: 0.75, bx: -0.4, by: -0.05 },
+  stabHead: { kind: 'tap', ax: 0, ay: 0.72 }, stabChest: { kind: 'tap', ax: 0, ay: 0.32 }, stabLeg: { kind: 'tap', ax: 0.1, ay: -0.3 },
+};
+const q = new URLSearchParams(location.search);
+const [wa, wb] = (q.get('w') || 'sword,sword').split(',');
+const d = +(q.get('d') || 1.7);
+const map = q.get('map') || 'studio';
+const sim = new Sim({ map: map === 'studio' ? 'pub' : map });
+const A = sim.spawn({ pid: 0, p: [-d / 2, 0, 0], yaw: Math.PI / 2, weapon: wa });
+const B = sim.spawn({ pid: 1, p: [d / 2, 0, 0], yaw: -Math.PI / 2, weapon: wb });
+A.input.target = B.id;
+B.input.target = A.id;
+A.input.yaw = A.yaw;
+B.input.yaw = B.yaw;
+for (let i = 0; i < 45; i++) sim.step();
+const gesture = (f, name) => f.input.gestures.push({ ...LINES[name], yaw: f.input.yaw });
+const does = (f, cmd) => {
+  const [k, x, z] = cmd.split(':');
+  const o = f.input;
+  const toward = f === A ? 1 : -1;
+  if (k === 'block') { o.buttons |= BTN.BLOCK; o.guard = x === undefined ? null : +x; }
+  else if (k === 'unblock') o.buttons &= ~BTN.BLOCK;
+  else if (k === 'cock') { o.buttons |= BTN.HOLD; Object.assign(o, { ax: LINES[x || 'neckR'].ax, ay: LINES[x || 'neckR'].ay }); }
+  else if (k === 'uncock') o.buttons &= ~BTN.HOLD;
+  else if (k === 'heavy') { o.buttons &= ~BTN.HOLD; gesture(f, x || 'neckR'); }
+  else if (k === 'kick') { o.mx = toward; o.buttons |= BTN.LEAP; }
+  else if (k === 'leap') { o.mx = +(x || 0); o.mz = +(z || 0); o.buttons |= BTN.LEAP; }
+  else if (k === 'throw') { o.ax = 0; o.ay = 0.32; o.buttons |= BTN.GRAB; }
+  else if (k === 'walk') { o.mx = +x; o.mz = +z; }
+  else if (k === 'stop') { o.mx = o.mz = 0; o.buttons &= ~(BTN.LEAP | BTN.GRAB); }
+  else gesture(f, k);
+};
+const plan = (key, f) => (q.get(key) || '').split(',').filter(Boolean).map((s) => {
+  const i = s.indexOf(':');
+  return { t: +s.slice(0, i), cmd: s.slice(i + 1), f };
+});
+const todo = [...plan('a', A), ...plan('b', B)].sort((x, y) => x.t - y.t);
+const from = +(q.get('from') || 0);
+const to = +(q.get('to') || 0.8);
+const n = +(q.get('n') || 12);
+const cols = +(q.get('cols') || 4);
+const [W, H] = (q.get('size') || '400x320').split('x').map(Number);
+const canvas = document.getElementById('c');
+canvas.style.width = `${W}px`;
+canvas.style.height = `${H}px`;
+await Promise.all(['700 20px Cabin', '700 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
+const stage = new Stage(canvas, { quality: q.get('quality') || 'medium', dpr: 1 });
+stage.resize(W, H);
+const sheet = document.getElementById('sheet');
+sheet.width = W * cols;
+sheet.height = H * Math.ceil(n / cols);
+const g = sheet.getContext('2d');
+const CAMS = {
+  duel: { p: [-d / 2 - 2.3, 1.95, 1.15], look: [d / 2 - 0.2, 1.05, -0.35], fov: 50 },
+  side: { p: [0, 1.5, 3.6], look: [0, 1.05, 0], fov: 46 }, back: { p: [0, 1.5, -3.6], look: [0, 1.05, 0], fov: 46 },
+  front: { p: [d / 2 + 2, 1.6, 0.9], look: [-d / 2, 1.1, 0], fov: 46 }, top: { p: [0, 4.4, 0.6], look: [0, 1, 0], fov: 46 },
+};
+const c = q.get('cam') || 'side';
+const nums = c.split(',').map(Number);
+const cam = CAMS[c] || { p: nums.slice(0, 3), look: nums.slice(3, 6), fov: 46 };
+let shown = 0;
+const notes = [];
+for (let i = 0; shown < n; i++) {
+  const t = i / 60;
+  while (todo.length && todo[0].t <= t + 1e-9) { const x = todo.shift(); does(x.f, x.cmd); }
+  sim.step();
+  const view = simView(sim, { map });
+  for (const e of sim.events) {
+    stage.event(e, view);
+    if (!['pad', 'cue', 'land', 'swing'].includes(e.k)) notes.push(`${e.k}${e.k === 'hit' ? ` ${e.dmg}` : ''}`);
+  }
+  sim.events.length = 0;
+  const due = from + (shown * (to - from)) / Math.max(1, n - 1);
+  const draw = t + 1e-6 >= due;
+  stage.draw(view, cam);
+  if (!draw) continue;
+  const x = (shown % cols) * W;
+  const y = Math.floor(shown / cols) * H;
+  g.drawImage(canvas, x, y, W, H);
+  g.fillStyle = '#fff';
+  g.font = '14px monospace';
+  g.fillText(`${t.toFixed(3)} A:${A.act ? `${A.act.kind}/${A.act.phase}` : A.guard ? `guard${A.guard}` : A.stun > 0 ? 'stun' : A.limp > 0 ? 'down' : '-'} B:${B.act ? `${B.act.kind}/${B.act.phase}` : B.guard ? `guard${B.guard}` : B.stun > 0 ? 'stun' : B.limp > 0 ? 'down' : '-'}`, x + 6, y + 16);
+  g.fillText(notes.splice(0).join(' '), x + 6, y + 32);
+  shown++;
+}
+window.ready = true;
+</script>

@@ -1,0 +1,158 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Weapon rack</title>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>html,body{margin:0;height:100%;background:#8f97a8;overflow:hidden;font:600 12px Cabin,sans-serif}canvas#c{width:100vw;height:100vh;display:block}#icons{position:fixed;inset:0;overflow:auto;display:none}</style>
+<canvas id="c"></canvas><div id="icons"></div>
+<script type="module">
+// A close look at the weapons, their moving parts and their icons. Everything is set in the address:
+//   ?k=sword            one weapon from six sides       ?k=all  the whole rack, all at one scale
+//   &f={"ammo":0}       state of the fighter holding it: guard, charge, running, ammo, fuel, vel...
+//   &item={"fuse":0.5}  state of a loose one: fuse, flying, stuck, near (instead of f)
+//   &at=0.4             seconds of animation to run first, from a fresh weapon held at ease
+//   &bg=%23223          background    &zoom=1.5    &from=-0.3,0.2,1  one view only, from this direction
+//   ?icons=96           every icon, drawn at that many pixels, then shown at several sizes on light and dark
+//   &live=1             keep running
+import { Stage } from '../client/render/stage.js';
+import { THREE } from '../client/render/kit.js';
+import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
+import { animateWeapon, weaponIcons, weaponMesh } from '../client/render/weapons.js';
+import { mockView } from './mock.js';
+
+const q = new URLSearchParams(location.search);
+await Promise.all(['700 20px Cabin', '700 20px "Archivo Narrow"'].map((f) => document.fonts.load(f)));
+const canvas = document.getElementById('c');
+const stage = new Stage(canvas, { quality: 'high', dpr: devicePixelRatio });
+const { renderer, scene, kit } = stage;
+stage.resize(innerWidth, innerHeight);
+const view = mockView({ fighters: [] });
+Object.assign(view, { map: 'studio', pads: [], tea: [], fighters: [], time: 0 });
+stage.draw(view, { p: [0, 1, 3], look: [0, 1, 0], fov: 40 });
+stage.arena.group.visible = false;
+scene.background = new THREE.Color(q.get('bg') || '#8f97a8');
+scene.fog.near = 200;
+scene.fog.far = 400;
+
+const key = q.get('k') || 'all';
+const zoom = +(q.get('zoom') || 1);
+const objs = [];
+const place = (k, x, y) => {
+  const o = weaponMesh(kit, k);
+  o.position.set(x, y, 0);
+  scene.add(o);
+  objs.push([o, k]);
+  return o;
+};
+const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
+const looks = []; // [x, y, w, h (fractions of the window), eye, look, field of view]
+if (key === 'all') {
+  let y = 0;
+  let x = 0;
+  for (const w of WEAPON_LIST.slice(1)) {
+    const l = w.tip - w.butt;
+    if (x + l > 2.9) {
+      x = 0;
+      y -= 0.52;
+    }
+    // Side on to the camera, which looks along +x, so that +z runs to the right.
+    const o = place(w.key, 0, y);
+    o.position.z = x - w.butt;
+    x += l + 0.18;
+  }
+  looks.push([0, 0, 1, 1, [-9, y / 2 + 0.35, 1.45], [0, y / 2 + 0.02, 1.45], 18 / zoom]);
+} else {
+  const w = WEAPONS[key];
+  place(key, 0, 0);
+  const mid = (w.tip + w.butt) / 2;
+  const low = key === 'kettle' ? -0.1 : 0; // the hand is at its handle
+  const l = Math.max(0.4, w.tip - w.butt);
+  const fov = (l * 11.5) / zoom;
+  const far = 9.5;
+  const look = [0, low, mid];
+  const from = (x, y, z) => {
+    const s = far / Math.hypot(x, y, z);
+    return [x * s, low + y * s, mid + z * s];
+  };
+  const only = q.get('from')?.split(',').map(Number);
+  if (only) looks.push([0, 0, 1, 1, from(...only), look, fov]);
+  else {
+  looks.push([0, 0.5, 0.5, 0.5, from(-1, 0.12, 0), look, fov / 2.1]);
+  looks.push([0.5, 0.5, 0.5, 0.5, from(1, 0.12, 0), look, fov / 2.1]);
+  looks.push([0, 0, 0.25, 0.5, from(-0.5, 0.35, 1), look, fov / 1.5]);
+  looks.push([0.25, 0, 0.25, 0.5, from(-0.55, 0.4, -1), look, fov / 1.5]);
+  looks.push([0.5, 0, 0.25, 0.5, from(-0.05, 1, 0.01), look, fov / 1.15]);
+  looks.push([0.75, 0, 0.25, 0.5, from(-0.4, -1, 0.3), look, fov / 1.15]);
+  }
+}
+
+const fighter = { ammo: WEAPONS[key]?.ammo || 0, fuel: 1, guard: 0, charge: 0, running: false, strike: false, vel: [0, 0, 0], me: false, hand: 1 };
+const item = q.get('item') ? { id: 0, w: WEAPONS[key]?.id, p: [0, 0, 0], q: [0, 0, 0, 1], flying: false, stuck: false, fuse: 0, near: false, ...JSON.parse(q.get('item')) } : null;
+const step = (dt) => {
+  view.time += dt;
+  view.dt = dt;
+  if (item?.fuse) item.fuse = Math.max(0.01, item.fuse - dt);
+  for (const [o, k] of objs) {
+    if (key === 'all') fighter.ammo = WEAPONS[k].ammo || 0;
+    animateWeapon(o, item ? { key: k, held: false, item, view } : { key: k, held: true, f: fighter, view });
+  }
+};
+const render = () => {
+  renderer.setScissorTest(true);
+  for (const [x, y, w, h, eye, look, fov] of looks) {
+    renderer.setViewport(x * innerWidth, y * innerHeight, w * innerWidth, h * innerHeight);
+    renderer.setScissor(x * innerWidth, y * innerHeight, w * innerWidth, h * innerHeight);
+    cam.aspect = (w * innerWidth) / (h * innerHeight);
+    cam.fov = fov;
+    cam.position.set(...eye);
+    cam.lookAt(...look);
+    cam.updateProjectionMatrix();
+    kit.pixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / (innerHeight * h * Math.max(1, devicePixelRatio * 0.75));
+    renderer.render(scene, cam);
+  }
+};
+
+step(1 / 60);
+if (q.get('f')) Object.assign(fighter, JSON.parse(q.get('f')));
+const at = +(q.get('at') || 0);
+if (item && item.fuse) item.fuse += at;
+for (let t = 0; t < at; t += 1 / 60) step(1 / 60);
+if (q.get('icons')) {
+  const px = +q.get('icons');
+  const t0 = performance.now();
+  const icons = weaponIcons(kit, renderer, px);
+  window.prepareMs = performance.now() - t0;
+  const box = document.getElementById('icons');
+  box.style.display = 'block';
+  for (const [bg, size] of [['#f4ecd8', px], ['#23212e', px], ['#23212e', 28], ['#f4ecd8', 28], ['#6f8f5f', 28], ['#c9393f', 40], ['#ffffff', 56]]) {
+    const row = document.createElement('div');
+    row.style.cssText = `background:${bg};padding:4px;display:flex;flex-wrap:wrap;gap:4px`;
+    for (const [k, c] of Object.entries(icons)) {
+      const copy = document.createElement('canvas');
+      copy.width = c.width;
+      copy.height = c.height;
+      copy.getContext('2d').drawImage(c, 0, 0);
+      copy.title = k;
+      copy.style.cssText = `width:${size}px;height:${size}px`;
+      row.append(copy);
+    }
+    box.append(row);
+  }
+} else {
+  const t1 = performance.now();
+  render();
+  window.prepareMs = 1;
+  window.frameMs = performance.now() - t1;
+}
+window.info = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+if (q.get('live')) {
+  let last = performance.now();
+  const loop = (now) => {
+    step(Math.min(0.05, (now - last) / 1000));
+    last = now;
+    render();
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+window.ready = true;
+</script>

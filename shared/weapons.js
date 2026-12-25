@@ -1,0 +1,194 @@
+// Every weapon in the game. Nothing here is random: spread, recoil and damage are fixed numbers.
+//
+// Weapon-local axes: the origin is the main hand's grip, +z runs to the tip or muzzle, +y is the
+// top (the back of a blade, the sights of a gun) and -y is the cutting edge.
+//
+// Common fields
+//   key, name      identity
+//   kind           'fists' | 'blade' | 'blunt' | 'gun' | 'saw' | 'bomb'
+//   butt, tip      z extent of the whole object (butt is negative)
+//   mass           kg, felt when swinging it
+//   grip2          z where the second hand holds it, or null for one-handed weapons
+//   guard          how fast blocking with it drains puff (lower is better)
+//   throw          {dmg, speed, spin, stick}   spin 0 = flies point first
+//
+// Melee fields
+//   edge           [z0, z1] the part of the weapon that hurts, w = half thickness of the hit area
+//   dmg, stab      damage of a clean quick slash and of a stab
+//   heavy          multiplier at full wind-up
+//   windup, strike, recover   seconds for each phase of a quick attack
+//   knock          speed (m/s) given to the victim
+//   glide          fastest fall (m/s) while Leap is held (the umbrella is also a parachute)
+//   lunge          how far (m) the attacker steps in by themselves to reach the target
+//   cut            cutting energy: how much body it can pass through (see PARTS[].soak)
+//   puff           puff (stamina, out of 100) used by a quick attack
+//
+// Gun fields
+//   ammo, cool     rounds carried, seconds between shots
+//   dmg, speed, life   per bullet damage, muzzle speed (m/s), seconds before it fades
+//   fan            fixed pellet pattern: [right, up] angles in radians around the aim
+//   climb          [[right, up], ...] fixed, learnable recoil pattern per shot in a burst
+//   recoil         speed (m/s) pushed back into the shooter
+//   muzzle         [z, y] of the barrel end
+
+const ring = (n, a, turn = 0) =>
+  Array.from({ length: n }, (_, i) => {
+    const t = turn + (i / n) * Math.PI * 2;
+    return [Math.cos(t) * a, Math.sin(t) * a];
+  });
+
+export const WEAPON_LIST = [
+  {
+    key: 'fists', name: 'Bare Knuckles', kind: 'fists', sharp: false,
+    butt: 0, tip: 0.1, mass: 0, grip2: null, guard: 1.9,
+    edge: [0, 0.06], w: 0.1, dmg: 8, stab: 7, heavy: 2, windup: 0.12, strike: 0.15, recover: 0.18,
+    knock: 2.6, lunge: 0.5, cut: 1, puff: 9, throw: null,
+  },
+  {
+    key: 'knife', name: 'Kitchen Knife', kind: 'blade', sharp: true,
+    butt: -0.12, tip: 0.34, mass: 0.35, grip2: null, guard: 1.4,
+    edge: [0.04, 0.34], w: 0.045, dmg: 17, stab: 17, heavy: 1.7, windup: 0.15, strike: 0.16, recover: 0.18,
+    knock: 1.2, lunge: 0.6, cut: 1, puff: 10, throw: { dmg: 34, speed: 19, spin: 18, stick: true },
+  },
+  {
+    key: 'sword', name: 'Knight\'s Sword', kind: 'blade', sharp: true,
+    butt: -0.2, tip: 0.96, mass: 1.1, grip2: null, guard: 1,
+    edge: [0.12, 0.96], w: 0.045, dmg: 27, stab: 24, heavy: 1.7, windup: 0.21, strike: 0.22, recover: 0.26,
+    knock: 2, lunge: 0.4, cut: 1.25, puff: 15, throw: { dmg: 38, speed: 16, spin: 13, stick: true },
+  },
+  {
+    key: 'axe', name: 'Tower Axe', kind: 'blade', sharp: true,
+    butt: -0.42, tip: 0.86, mass: 2.4, grip2: -0.3, guard: 1.1,
+    edge: [0.58, 0.86], w: 0.12, dmg: 38, stab: 16, heavy: 1.75, windup: 0.34, strike: 0.26, recover: 0.42,
+    knock: 3.8, lunge: 0.35, cut: 1.6, puff: 24, throw: { dmg: 50, speed: 14, spin: 11, stick: true },
+  },
+  {
+    key: 'pike', name: 'Beefeater\'s Pike', kind: 'blade', sharp: true,
+    butt: -0.72, tip: 1.55, mass: 1.7, grip2: 0.44, guard: 1.1,
+    edge: [1.14, 1.55], w: 0.06, dmg: 24, stab: 26, heavy: 1.7, windup: 0.25, strike: 0.22, recover: 0.34,
+    knock: 3, lunge: 0.35, cut: 1.2, puff: 18, throw: { dmg: 48, speed: 21, spin: 0, stick: true },
+  },
+  {
+    key: 'bat', name: 'Cricket Bat', kind: 'blunt', sharp: false,
+    butt: -0.3, tip: 0.6, mass: 1.3, grip2: -0.16, guard: 0.85,
+    edge: [0.1, 0.6], w: 0.08, dmg: 24, stab: 13, heavy: 1.8, windup: 0.22, strike: 0.21, recover: 0.27,
+    knock: 6.5, lunge: 0.4, cut: 1, puff: 16, throw: { dmg: 22, speed: 16, spin: 13, stick: false },
+  },
+  {
+    key: 'umbrella', name: 'City Umbrella', kind: 'blade', sharp: true,
+    butt: -0.14, tip: 0.86, mass: 0.6, grip2: null, guard: 0.34,
+    edge: [0.5, 0.86], w: 0.05, dmg: 15, stab: 20, heavy: 1.7, windup: 0.17, strike: 0.18, recover: 0.2,
+    knock: 2.2, lunge: 0.5, cut: 1, glide: 2.2, puff: 11, throw: { dmg: 28, speed: 19, spin: 0, stick: true },
+  },
+  {
+    key: 'trimmer', name: 'Hedge Trimmer', kind: 'saw', sharp: true,
+    butt: -0.2, tip: 0.86, mass: 2.6, grip2: 0.14, guard: 1.5,
+    edge: [0.28, 0.86], w: 0.08, dmg: 80, stab: 80, heavy: 1, windup: 0.22, strike: 0, recover: 0.15,
+    knock: 0.4, lunge: 0, cut: 1, fuel: 6, slow: 0.82, puff: 0, throw: { dmg: 30, speed: 12, spin: 8, stick: false },
+  },
+  {
+    key: 'pistol', name: 'Service Revolver', kind: 'gun', auto: false,
+    butt: -0.08, tip: 0.26, mass: 0.9, grip2: null, guard: 2,
+    ammo: 6, cool: 0.36, dmg: 22, speed: 46, life: 0.9, fan: [[0, 0]], climb: [[0, 0]], recoil: 0.7, muzzle: [0.27, 0.05],
+    knock: 1.5, cut: 0.5, throw: { dmg: 13, speed: 17, spin: 14, stick: false },
+  },
+  {
+    key: 'shotgun', name: 'Sawn-Off', kind: 'gun', auto: false,
+    butt: -0.2, tip: 0.46, mass: 1.8, grip2: 0.26, guard: 1.7,
+    ammo: 4, cool: 0.8, dmg: 9, speed: 40, life: 0.2, fan: [[0, 0], ...ring(4, 0.065, 0.4), ...ring(5, 0.13)], climb: [[0, 0]],
+    recoil: 5.5, muzzle: [0.48, 0.04],
+    knock: 1, cut: 0.4, throw: { dmg: 16, speed: 14, spin: 11, stick: false },
+  },
+  {
+    key: 'smg', name: 'Tommy Gun', kind: 'gun', auto: true,
+    butt: -0.3, tip: 0.46, mass: 1.7, grip2: 0.24, guard: 1.7,
+    ammo: 26, cool: 0.085, dmg: 8, speed: 42, life: 0.7, fan: [[0, 0]],
+    climb: [[0, 0], [0.004, 0.012], [-0.004, 0.026], [-0.012, 0.04], [-0.02, 0.05], [-0.016, 0.058], [0, 0.062], [0.018, 0.064], [0.03, 0.062], [0.028, 0.06], [0.012, 0.058], [-0.01, 0.06]],
+    recoil: 0.25, muzzle: [0.48, 0.03],
+    knock: 0.4, cut: 0.35, throw: { dmg: 15, speed: 14, spin: 11, stick: false },
+  },
+  {
+    key: 'musket', name: 'Redcoat Musket', kind: 'gun', auto: false,
+    butt: -0.45, tip: 0.95, mass: 2.2, grip2: 0.36, guard: 1.3,
+    ammo: 3, cool: 1.5, dmg: 56, speed: 70, life: 0.8, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.6, muzzle: [0.96, 0.02],
+    knock: 4.5, cut: 1.5, throw: { dmg: 30, speed: 15, spin: 0, stick: true },
+  },
+  {
+    key: 'rocket', name: 'Guy Fawkes Rocket', kind: 'gun', auto: false,
+    butt: -0.42, tip: 0.62, mass: 2.4, grip2: 0.22, guard: 1.6,
+    ammo: 2, cool: 1.1, dmg: 78, speed: 13, accel: 16, life: 2.4, blast: 2.6, fan: [[0, 0]], climb: [[0, 0]], recoil: 2.8, muzzle: [0.66, 0.05],
+    knock: 8.5, cut: 1, throw: { dmg: 16, speed: 13, spin: 8, stick: false },
+  },
+  {
+    key: 'kettle', name: 'Boiling Kettle', kind: 'bomb',
+    butt: -0.14, tip: 0.16, mass: 0.9, grip2: null, guard: 1.7,
+    ammo: 2, cool: 0.6, dmg: 84, blast: 2.9, fuse: 1.8, speed: 9, heavy: 1.6, r: 0.13,
+    knock: 9, cut: 1, throw: null,
+  },
+];
+
+/** What a gun is worth as a club, when somebody swipes with it. */
+export const BASH = { dmg: 15, stab: 13, heavy: 1.7, windup: 0.18, strike: 0.2, recover: 0.28, knock: 4, lunge: 0.45, cut: 1, puff: 14 };
+
+WEAPON_LIST.forEach((w, i) => {
+  w.id = i;
+  if (!w.edge) {
+    w.edge = [0.02, w.tip];
+    w.w = 0.07;
+  }
+});
+
+/** The numbers that count when weapon w is swung: its own, or those of a club for guns. */
+export const blowOf = (w) => (w.kind === 'gun' || w.kind === 'bomb' ? BASH : w);
+
+/** Weapons by key: WEAPONS.sword.dmg */
+export const WEAPONS = Object.fromEntries(WEAPON_LIST.map((w) => [w.key, w]));
+
+export const isMelee = (w) => w.kind === 'fists' || w.kind === 'blade' || w.kind === 'blunt' || w.kind === 'saw';
+
+/**
+ * Which weapons the pads hand out. Every list is a fixed cycle that all players can learn:
+ * mirrored pads always offer the same weapon at the same moment.
+ */
+export const ARMOURY = {
+  all: {
+    name: 'Everything',
+    start: 'knife',
+    side: ['sword', 'pistol', 'bat', 'umbrella', 'smg', 'pike'],
+    power: ['axe', 'shotgun', 'rocket', 'musket', 'trimmer', 'kettle'],
+  },
+  blades: {
+    name: 'Blades only',
+    start: 'sword',
+    side: ['knife', 'umbrella', 'pike', 'bat', 'sword'],
+    power: ['axe', 'trimmer', 'pike'],
+  },
+  guns: {
+    name: 'Guns only',
+    start: 'pistol',
+    side: ['pistol', 'smg', 'shotgun'],
+    power: ['musket', 'rocket', 'shotgun', 'kettle'],
+  },
+  fists: {
+    name: 'Bare knuckle',
+    start: 'fists',
+    side: [],
+    power: [],
+  },
+};
+
+/** Zone Dash: the weapon you hold at each stop, hardest to use near the end. */
+export const LADDER = [
+  { stop: 'Heathrow', weapon: 'smg' },
+  { stop: 'Hammersmith', weapon: 'shotgun' },
+  { stop: 'Earl\'s Court', weapon: 'axe' },
+  { stop: 'Knightsbridge', weapon: 'pistol' },
+  { stop: 'Green Park', weapon: 'sword' },
+  { stop: 'Piccadilly', weapon: 'musket' },
+  { stop: 'Covent Garden', weapon: 'pike' },
+  { stop: 'Holborn', weapon: 'bat' },
+  { stop: 'King\'s Cross', weapon: 'umbrella' },
+  { stop: 'Arsenal', weapon: 'trimmer' },
+  { stop: 'Finsbury Park', weapon: 'knife' },
+  { stop: 'Cockfosters', weapon: 'fists' },
+];

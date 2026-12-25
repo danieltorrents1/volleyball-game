@@ -1,0 +1,215 @@
+// What the game does -> what you hear. One function for every kind of event.
+//
+// `s` is the Sound: `s.at(key, p, gain, rate, reach)` plays something at a place in the arena, `s.flat(key,
+// gain, rate)` right in front of you. The recipes already have the right loudness relative to each other, so
+// gains here stay near 1 and only say how hard, how near and how much it matters.
+import { PART } from '../../shared/constants.js';
+import { WEAPONS } from '../../shared/weapons.js';
+
+const id = (key) => WEAPONS[key].id;
+const byWeapon = (table) => {
+  const list = [];
+  for (const key in table) list[id(key)] = table[key];
+  return list;
+};
+
+const BAT = id('bat');
+const KETTLE = id('kettle');
+const TRIMMER = id('trimmer');
+
+// Guns are clumsy clubs. The hedge trimmer is not here because its engine does the talking.
+const SWING = byWeapon({
+  fists: 'fists', knife: 'knife', sword: 'sword', axe: 'axe', pike: 'pike', bat: 'bat', umbrella: 'umbrella',
+  pistol: 'fists', shotgun: 'bat', smg: 'bat', musket: 'bat', rocket: 'axe', kettle: 'fists',
+}).map((kind) => [`swing.${kind}.0`, `swing.${kind}.1`]);
+
+// What a guard is made of.
+const GUARD = byWeapon({
+  fists: 'soft', knife: 'steel', sword: 'steel', axe: 'steel', pike: 'wood', bat: 'wood', umbrella: 'soft', trimmer: 'steel',
+  pistol: 'steel', shotgun: 'wood', smg: 'steel', musket: 'wood', rocket: 'steel', kettle: 'steel',
+});
+const SHOT = byWeapon({ pistol: 'gun.pistol', shotgun: 'gun.shotgun', smg: 'gun.smg', musket: 'gun.musket', rocket: 'gun.rocket' });
+const GRAB = byWeapon({
+  knife: 'grab.blade', sword: 'grab.blade', axe: 'grab.blade', pike: 'grab.blade', bat: 'grab.wood', umbrella: 'grab.wood', trimmer: 'grab.gun',
+  pistol: 'grab.gun', shotgun: 'grab.gun', smg: 'grab.gun', musket: 'grab.gun', rocket: 'grab.gun', kettle: 'grab.gun',
+});
+const WOODEN = byWeapon({ bat: true, umbrella: true });
+const DART = byWeapon({ pike: true, umbrella: true, musket: true }); // thrown point first
+
+// What an arena is made of, and the boxes in it that are made of something else (see the tags in maps.js).
+const FABRIC = { pub: 'wood', bridge: 'stone', tube: 'stone', ben: 'glass', bus: 'metal' };
+const METAL = /^(rail|machine|train|hub|bus)/;
+const TIMBER = /^(bench|table|bar|booth)/;
+
+const LIMB_PITCH = [1, 1, 1, 1.06, 1.2, 1.06, 1.2, 0.84, 0.95, 0.84, 0.95]; // big parts pop lower, by PART
+const SCALE = [0, 2, 3, 5, 7]; // semitones: parries in a row climb the minor scale
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+/** A pitch that is never quite the same twice. */
+const about = (rate, by = 0.035) => rate * (1 + (Math.random() * 2 - 1) * by);
+
+const O = [0, 0, 0];
+const D = [0, 0, 0];
+
+/** What the surface at p, with its normal n, is made of. */
+function fabric(view, p, n) {
+  const usual = FABRIC[view.map] || 'stone';
+  if (!view.ground || !n) return usual;
+  for (let i = 0; i < 3; i++) {
+    O[i] = p[i] + n[i] * 0.3;
+    D[i] = -n[i];
+  }
+  const tag = view.ground.ray(O, D, 0.6)?.b.tag || '';
+  return METAL.test(tag) ? 'metal' : TIMBER.test(tag) ? 'wood' : usual;
+}
+
+function wound(s, e, view, hard) {
+  const heavy = e.h ? 1 : 0;
+  switch (e.kind) {
+    case 'cut':
+      s.at('hit.cut', e.p, hard, about(1.05 - 0.12 * heavy), 1);
+      if (heavy || e.dmg >= 40) s.at('hit.deep', e.p, hard * 0.85, about(1), 1);
+      break;
+    case 'stab':
+      s.at('hit.stab', e.p, hard, about(1.05 - 0.12 * heavy), 1);
+      if (heavy || e.dmg >= 40) s.at('hit.deep', e.p, hard * 0.6, about(1.1), 1);
+      break;
+    case 'blunt':
+      // The cricket bat's reward for a full wind-up that lands is the sound of a six.
+      if (e.w === BAT && heavy) s.at('hit.tock', e.p, hard, about(1, 0.02), 1.5);
+      else s.at('hit.thwack', e.p, hard, about(e.w === BAT ? 1 : 0.88), 1);
+      if (heavy) s.at('hit.deep', e.p, hard * 0.4, about(0.95), 1);
+      if (e.part === PART.HEAD) s.at('bonk', e.p, hard * 0.8, about(1.5), 1);
+      break;
+    case 'punch':
+      s.at('hit.punch', e.p, hard, about(1.06 - 0.2 * heavy), 1);
+      if (heavy) s.at('hit.fall', e.p, hard * 0.5, about(1.3), 1);
+      break;
+    case 'kick': s.at('hit.kick', e.p, hard, about(1), 1.2); break;
+    case 'shot':
+      s.at('hit.shot', e.p, hard, about(1.08 - 0.004 * Math.min(60, e.dmg)), 1);
+      if (e.dmg >= 40) s.at('hit.deep', e.p, hard * 0.8, about(1), 1);
+      break;
+    case 'blast': s.at('hit.blast', e.p, hard, about(1), 1); break;
+    case 'saw': s.at('hit.saw', e.p, hard, about(1, 0.06), 1); break;
+    case 'train': s.at('hit.train', e.p, 1, 1, 4); break;
+    case 'hand': s.at('hit.hand', e.p, 1, about(1), 2); break;
+    case 'sign': s.at('hit.sign', e.p, 1, about(1), 2); break;
+    default: s.at('hit.fall', e.p, hard, about(1), 1);
+  }
+}
+
+const CUES = {
+  'train-soon': (s) => s.flat('cue.chime', 0.9),
+  train: (s) => s.dip(0.5, 1.8),
+  'bridge-soon': (s) => s.flat('cue.siren', 0.8),
+  'bridge-up': (s) => s.flat('cue.clunk', 0.9),
+  'bridge-down': (s) => s.flat('cue.clunk', 0.8, 1.08),
+  hands: (s) => s.flat('cue.hands', 0.9),
+  bong(s) {
+    s.flat('cue.bong', 1);
+    s.dip(0.45, 2.5);
+  },
+  // From the east, where the danger comes from. The number of blasts says which roofs to leave.
+  'sign-soon': (s, e) => s.at(e.lanes?.length > 1 ? 'cue.horn2' : 'cue.horn1', [16, 2, 0], 0.9, 1, 5),
+};
+
+const REACTIONS = {
+  swing(s, e, view) {
+    const p = s.body(view, e.f);
+    const keys = SWING[e.w];
+    if (p && keys) s.at(keys[e.h ? 1 : 0], p, 1, about(1, 0.05), 1);
+  },
+  charged(s, e, view) {
+    const p = s.body(view, e.f);
+    if (p) s.at('glint', p, 1, 1, 1.5);
+  },
+  hit(s, e, view) {
+    const hard = clamp(0.6 + e.dmg / 55, 0.65, 1.3);
+    wound(s, e, view, hard);
+    if (e.neck) s.at('hit.neck', e.p, 1, about(1), 1);
+    if (view.me >= 0 && e.f === view.me && e.kind !== 'saw') s.dip(0.55, 0.25);
+  },
+  sever(s, e) {
+    if (e.part === PART.HEAD) s.at('sever.head', e.p, 1, about(1), 2);
+    else s.at('sever.limb', e.p, 1, about(LIMB_PITCH[e.part] || 1), 1.3);
+  },
+  // `s` marks a guard turned the right way: a firm, ringing stop instead of a dull one.
+  block(s, e, view) {
+    const w = s.fighter(view, e.f)?.w ?? 0;
+    if (e.w === TRIMMER) {
+      s.at('clash', e.p, 0.45, about(1.25, 0.08), 1);
+      return;
+    }
+    const kind = e.w === 0 && GUARD[w] === 'steel' ? 'soft' : GUARD[w];
+    const gain = (e.h ? 1.2 : 1) * (e.s ? 1.05 : 0.9);
+    s.at(`block.${kind}`, e.p, gain, about((e.h ? 0.92 : 1) * (e.s ? 1.1 : 0.94)), 1);
+    if (e.s && kind !== 'soft') s.at(kind === 'steel' ? 'chip.metal' : 'chip.wood', e.p, 0.9, about(1.1), 1);
+  },
+  parry(s, e, view) {
+    const mine = e.f === view.me;
+    s.at('parry', e.p, mine ? 1 : 0.8, 2 ** (SCALE[s.streak(e.f)] / 12), 2);
+    s.dip(0.35, 0.7);
+  },
+  clash: (s, e) => s.at('clash', e.p, 1, about(1), 1.3),
+  guard: (s, e) => s.at('guard.break', e.p, 1, about(1, 0.02), 1.6),
+  disarm: (s, e) => s.at(WOODEN[e.w] ? 'disarm.wood' : 'disarm.metal', e.p, 1, about(1), 1.3),
+  shot(s, e) {
+    if (SHOT[e.w]) s.at(SHOT[e.w], e.p, 0.9, about(1, 0.02), 2);
+  },
+  dry: (s, e) => s.at('dry', e.p, 1.2, about(1), 1),
+  spark(s, e, view) {
+    const kind = fabric(view, e.p, e.n);
+    if (e.kind === 'shot') s.at(`spark.${kind}`, e.p, 1, about(1, 0.08), 1.2);
+    else if (e.kind === 'blunt') s.at(kind === 'metal' ? 'chip.metal' : 'bonk', e.p, 1, about(1, 0.06), 1);
+    else if (e.kind === 'thrown' && WOODEN[e.w]) s.at('disarm.wood', e.p, 0.8, about(1), 1);
+    else if (e.kind === 'thrown') s.at('disarm.metal', e.p, 0.7, about(1), 1);
+    else s.at(`chip.${kind}`, e.p, 1, about(1, 0.06), 1);
+  },
+  boom(s, e) {
+    s.at(e.w === KETTLE ? 'boom.kettle' : 'boom.rocket', e.p, clamp((e.r || 2.6) / 2.6, 0.6, 1.2), about(1, 0.03), 2.5);
+    s.dip(0.3, 0.9);
+  },
+  throw: (s, e) => s.at(DART[e.w] ? 'throw.dart' : 'throw.spin', e.p, 1, about(e.w === KETTLE ? 0.75 : 1), 1),
+  stick(s, e, view) {
+    s.at('stick', e.p, 1, about(1), 1.3);
+    if (FABRIC[view.map] !== 'wood') s.at(`chip.${FABRIC[view.map] || 'stone'}`, e.p, 0.7, about(1), 1);
+  },
+  grab: (s, e) => s.at(GRAB[e.w] || 'grab.wood', e.p, 1, about(1), 1),
+  tea: (s, e) => s.at('tea', e.p, 1, 1, 1.3),
+  leap: (s, e) => s.at('leap', e.p, 1, about(1, 0.06), 1),
+  land(s, e, view) {
+    const hard = clamp((e.v || 4) / 6, 0.3, 1.3);
+    s.at('land', e.p, hard, about(1.12 - 0.16 * hard), 1);
+    s.at(s.step, e.p, 1.2 + hard, about(0.9), 1);
+  },
+  // Your own feet are the least interesting thing on the pitch. Somebody else's behind you are not.
+  step(s, e, view) {
+    const g = clamp(0.35 + (e.v || 3) * 0.13, 0.4, 1.2);
+    s.at(s.step, e.p, e.f === view.me ? g * 0.55 : g * 1.2, about(1, 0.06), 1);
+  },
+  down: (s, e) => s.at('down', e.p, 1, about(1), 1),
+  splash: (s, e) => s.at(`splash.${e.kind}`, e.p, 1, about(1, 0.02), 6),
+  die(s, e, view) {
+    if (e.f === view.me) {
+      s.flat('dead', 1);
+      s.dip(0.2, 2.2);
+      return;
+    }
+    s.at('die', e.p, e.how === 'bled' ? 0.7 : 1, about(1, 0.05), 1.3);
+    if (view.me >= 0 && e.by === view.me) s.flat('kill', 1);
+  },
+  spawn: (s, e, view) => s.at('spawn', e.p, e.f === view.me ? 1 : 0.5, 1, 1),
+  pad: (s, e) => s.at(e.w < 0 ? 'pad.tea' : e.set === 'power' ? 'pad.power' : 'pad.side', e.p, 1, 1, e.set === 'power' ? 3 : 1.5),
+  cue: (s, e) => CUES[e.key]?.(s, e),
+  fog(s) {
+    s.flat('cue.foghorn', 1);
+    s.dip(0.4, 3.4);
+  },
+  poop: (s, e) => s.at('poop', e.p, 1, about(1, 0.06), 1),
+  splat: (s, e) => s.at('splat', e.p, 1, about(1, 0.06), 1),
+};
+
+export function react(s, e, view) {
+  REACTIONS[e.k]?.(s, e, view);
+}
