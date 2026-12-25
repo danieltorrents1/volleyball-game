@@ -1,0 +1,289 @@
+// The people. One person is one skinned mesh out of client/assets/people (and one more for hair with holes in it),
+// moved by the bones that shared/figure.js works out. Nothing is allocated per frame, and what does not change costs nothing.
+import { PARTS } from '../../shared/constants.js';
+import { figure, newFigure } from '../../shared/figure.js';
+import { SKELETON } from '../../shared/skeleton.js';
+import { Paint } from './blood/paint.js';
+import { THREE } from './kit.js';
+import { LEVELS, lookNow, loadLook } from './people/load.js';
+import { materials } from './people/material.js';
+import { Rig, rigged } from './people/rig.js';
+import { Worn } from './people/worn.js';
+
+export { BirdView } from './pigeon.js';
+export { portrait } from './portrait.js';
+export { loadLook };
+
+const N = SKELETON.length;
+const REACH = 2; // metres that a whole number of the files stands for, see tools/people/save.mjs
+const BY_NAME = new Map(SKELETON.map((b, i) => [b.name, i]));
+
+/** The rest pose turned inside out: for every bone nine numbers of its axes and three of its place seen from itself. */
+const INVERSE = new Float64Array(N * 12);
+SKELETON.forEach(({ rest: p, q: [x, y, z, w] }, i) => {
+  const r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+  for (let a = 0; a < 3; a++) {
+    for (let b = 0; b < 3; b++) INVERSE[i * 12 + a * 3 + b] = r[b * 3 + a];
+    INVERSE[i * 12 + 9 + a] = -(r[a] * p[0] + r[3 + a] * p[1] + r[6 + a] * p[2]);
+  }
+});
+
+/** The segment that falls when a physical part comes off, and all bones that go with it. */
+const FALLS = ['Head', null, null, 'RightUpperArm', 'RightLowerArm', 'LeftUpperArm', 'LeftLowerArm', 'RightUpperLeg', 'RightLowerLeg', 'LeftUpperLeg', 'LeftLowerLeg'].map((name) => {
+  if (!name) return null;
+  const root = BY_NAME.get(name);
+  const bones = SKELETON.map((b, i) => { for (let k = i; k >= 0; k = SKELETON[k].parent) if (k === root) return true; return false; });
+  return { name, root, stays: name === 'Head' ? BY_NAME.get('Neck') : /Upper(Arm|Leg)/.test(name) ? (name.includes('Arm') ? SKELETON[root].parent : 0) : SKELETON[root].parent, bones };
+});
+
+/** Metres from which a lighter mesh is enough, per level of quality. */
+const FAR = { ultra: [8, 22], high: [6, 18], medium: [4, 14], low: [0, 9] };
+
+/** Where the eleven physical parts are in the rest pose: for blood, which is painted on the resting body. */
+const FRAMES = PARTS.map((p, i) => {
+  const b = SKELETON.find((x) => x.part === i && FALLS[i]?.root === BY_NAME.get(x.name));
+  if (!b) return { p: p.pos, q: [0, 0, 0, 1] };
+  const [x, y, z, w] = b.q;
+  const d = p.pos.map((v, k) => v - p.joint[k]);
+  const tx = 2 * (y * d[2] - z * d[1]);
+  const ty = 2 * (z * d[0] - x * d[2]);
+  const tz = 2 * (x * d[1] - y * d[0]);
+  return { p: [b.rest[0] + d[0] + w * tx + y * tz - z * ty, b.rest[1] + d[1] + w * ty + z * tx - x * tz, b.rest[2] + d[2] + w * tz + x * ty - y * tx], q: b.q };
+});
+
+const OUT = new Float64Array(N * 12);
+
+export class PersonView {
+  constructor(kit, f, { quality = 'medium' } = {}) {
+    this.id = f.id;
+    this.kit = kit;
+    this.hat = f.hat;
+    this.wearer = { color: f.color, hat: f.hat, skin: f.skin, team: f.team };
+    this.group = new THREE.Group();
+    this.sphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
+    this.rig = new Rig(N);
+    this.state = newFigure();
+    this.far = FAR[quality] || FAR.medium;
+    this.small = quality === 'low';
+    this.quality = quality;
+    this.worn = null; // armour and bandages: made when they first have some
+    this.tied = 0; // regions whose artery has been tied off
+    this.paint = null;
+    this.body = null;
+    this.off = 0;
+    this.level = -1;
+    this.face = new Float32Array(8);
+    this.top = 1.95;
+  }
+
+  /** The look has arrived: from now on there is somebody to see. */
+  #dress(look) {
+    this.look = look;
+    this.mats = materials(this.kit, look, this.paint?.texture || null);
+    this.mats.tint(this.wearer);
+    this.body = rigged(this.rig, this.sphere, share(look.body), this.mats.body);
+    this.body.castShadow = this.body.receiveShadow = true;
+    this.group.add(this.body);
+    if (look.hair) {
+      this.hair = rigged(this.rig, this.sphere, share(look.hair), this.mats.hair);
+      this.hair.castShadow = true;
+      this.group.add(this.hair);
+    }
+    this.own = null;
+    this.moved = false;
+  }
+
+  /** Their picture of wounds and blood; made when the first drop falls on them. */
+  coat() {
+    if (this.paint || !this.body || !this.kit.renderer) return this.paint;
+    this.paint = new Paint(this.kit.renderer, this.small ? 256 : 512);
+    const { attributes, stains } = this.look.body;
+    const plain = new THREE.BufferGeometry();
+    // The brush wants metres in floating point.
+    const p = attributes.position;
+    const metres = new Float32Array(p.count * 3);
+    for (let v = 0; v < p.count; v++) for (let k = 0; k < 3; k++) metres[v * 3 + k] = (p.array[v * 4 + k] / 32767) * REACH;
+    plain.setAttribute('position', new THREE.BufferAttribute(metres, 3));
+    plain.setAttribute('uv', attributes.uv);
+    plain.setIndex(new THREE.BufferAttribute(stains, 1));
+    this.paint.body([plain], FRAMES);
+    const old = this.mats;
+    this.mats = materials(this.kit, this.look, this.paint.texture);
+    this.mats.tint(this.wearer);
+    this.body.material = this.mats.body;
+    old.dispose();
+    return this.paint;
+  }
+
+  event(e) {
+    if (e.f !== this.id) return;
+    if (e.k === 'gear') this.worn?.drop(e);
+    else if (e.k === 'aid' && e.r >= 0) this.tied |= 1 << e.r;
+    else if (e.k === 'injury' && e.j === 0) this.tied &= ~(1 << e.r);
+  }
+
+  update(f, view, eye = null) {
+    if (!this.body) {
+      const look = lookNow(this.hat, this.small);
+      if (!look) return;
+      this.#dress(look);
+    }
+    figure(f, OUT, this.state, view.dt, view.ground);
+    const m = this.rig.boneMatrices;
+    for (let b = 0, o = 0, a = 0; b < N; b++, o += 16, a += 12) {
+      for (let r = 0; r < 3; r++) {
+        const x = OUT[a + r * 3];
+        const y = OUT[a + r * 3 + 1];
+        const z = OUT[a + r * 3 + 2];
+        m[o + r] = (x * INVERSE[a] + y * INVERSE[a + 3] + z * INVERSE[a + 6]) * REACH;
+        m[o + 4 + r] = (x * INVERSE[a + 1] + y * INVERSE[a + 4] + z * INVERSE[a + 7]) * REACH;
+        m[o + 8 + r] = (x * INVERSE[a + 2] + y * INVERSE[a + 5] + z * INVERSE[a + 8]) * REACH;
+        m[o + 12 + r] = x * INVERSE[a + 9] + y * INVERSE[a + 10] + z * INVERSE[a + 11] + OUT[a + 9 + r];
+      }
+      m[o + 15] = 1;
+    }
+    this.rig.boneTexture.needsUpdate = true;
+    if (f.protect) this.tied = 0; // back on their feet
+    if (!this.worn && (f.kit?.some(Boolean) || f.mended || this.tied)) this.worn = new Worn(this.kit, this.wearer, this.quality, this.group, this.sphere);
+    this.worn?.update(f, OUT, view.dt, this.tied);
+    this.sphere.center.set(f.pos[6], f.pos[7], f.pos[8]);
+    this.sphere.radius = f.off ? 6 : 1.6; // what has come off lies further away
+    if (f.off !== this.off) this.#cut(f.off);
+    const d = eye ? Math.hypot(eye[0] - f.pos[6], eye[1] - f.pos[7], eye[2] - f.pos[8]) : 0;
+    const [near, far] = this.far;
+    // A little slack, so that nobody flickers between two sizes.
+    const slack = this.level < 0 ? 0 : 0.4;
+    let level = d < near ? 0 : d < far ? 1 : LEVELS - 1;
+    if (level < this.level && d > (level === 0 ? near : far) - slack) level = this.level;
+    if (level !== this.level) this.#size(level);
+    this.#mood();
+    this.mats.glow(f.protect && Math.sin(view.time * 14) > -0.2 ? 0.8 : f.nerve > 0 ? 0.22 : 0);
+    this.paint?.run(view.dt);
+  }
+
+  #size(level) {
+    this.level = level;
+    const r = this.own ? this.own.ranges[level] : this.look.body.ranges[level];
+    this.body.geometry.setDrawRange(r.start, r.count);
+    if (this.hair) this.hair.geometry.setDrawRange(this.look.hair.ranges[level].start, this.look.hair.ranges[level].count);
+  }
+
+  /** Something came off, or everything is back. Along the cut each side goes stiff and gets a lid of flesh. */
+  #cut(off) {
+    this.off = off;
+    const { body, caps } = this.look;
+    const g = this.body.geometry;
+    if (!off) {
+      this.own = null;
+      g.setIndex(body.index);
+      g.setAttribute('skinIndex', body.attributes.skinIndex);
+      g.setAttribute('skinWeight', body.attributes.skinWeight);
+      this.paint?.clear();
+      this.#size(Math.max(0, this.level));
+      return;
+    }
+    const cuts = FALLS.filter((c, i) => c && off & (1 << i));
+    const lids = cuts.flatMap((c) => [caps.get(`${c.name}_CapUp`), caps.get(`${c.name}_CapDown`)]);
+    const extra = lids.reduce((s, l) => s + l.length, 0);
+    const index = new Uint16Array(body.index.array.length + extra * LEVELS);
+    let k = 0;
+    const ranges = body.ranges.map((r) => {
+      const start = k;
+      index.set(body.index.array.subarray(r.start, r.start + r.count), k);
+      k += r.count;
+      for (const l of lids) { index.set(l, k); k += l.length; }
+      return { start, count: k - start };
+    });
+    const joints = body.attributes.skinIndex.array.slice();
+    const weights = body.attributes.skinWeight.array.slice();
+    for (let v = 0; v < body.segments.length; v++) {
+      const s = body.segments[v];
+      if (s < 0) continue; // a lid: it hangs on one bone from the start
+      const o = v * 4;
+      for (const c of cuts) {
+        const gone = c.bones[s];
+        let sum = 0;
+        let lost = false;
+        for (let i = o; i < o + 4; i++) {
+          if (weights[i] && c.bones[joints[i]] !== gone) { weights[i] = 0; lost = true; }
+          sum += weights[i];
+        }
+        if (!lost) continue;
+        if (!sum) { joints[o] = gone ? c.root : c.stays; weights[o] = 255; } else {
+          // What rounding leaves goes to the bone that counts most, so that the sum stays whole.
+          let rest = 255;
+          let most = o;
+          for (let i = o; i < o + 4; i++) {
+            rest -= weights[i] = Math.round((weights[i] / sum) * 255);
+            if (weights[i] > weights[most]) most = i;
+          }
+          weights[most] += rest;
+        }
+      }
+    }
+    this.own = { ranges };
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
+    this.#size(Math.max(0, this.level));
+  }
+
+  /** Moves the face, but only when it changes enough to see and only on the finest mesh. */
+  #mood() {
+    if (this.level !== 0) return;
+    const [aside, up, left, right, jaw, brows, pain, teeth, slack, squint] = this.state.face;
+    const want = WANT;
+    want[0] = Math.max(left, squint * 0.35);
+    want[1] = Math.max(right, squint * 0.35);
+    want[2] = Math.min(1, jaw + slack * 0.35);
+    want[3] = brows;
+    want[4] = pain;
+    want[5] = teeth;
+    want[6] = Math.max(-1, Math.min(1, aside / 0.6));
+    want[7] = Math.max(-1, Math.min(1, up / 0.4));
+    let change = 0;
+    for (let i = 0; i < 8; i++) change = Math.max(change, Math.abs(want[i] - this.face[i]));
+    if (change < 0.03) return;
+    this.face.set(want);
+    const g = this.body.geometry;
+    const base = this.look.body.attributes.position;
+    if (!this.moved) {
+      this.moved = true;
+      g.setAttribute('position', new THREE.BufferAttribute(base.array.slice(), 4, true).setUsage(THREE.DynamicDrawUsage));
+    }
+    const p = g.attributes.position;
+    let [lo, hi] = [1e9, 0];
+    for (const t of this.look.morphs) for (let i = 0; i < t.at.length; i++) for (let k = 0, o = t.at[i] * 4; k < 3; k++) p.array[o + k] = base.array[o + k];
+    this.look.morphs.forEach((t, n) => {
+      for (let i = 0; i < t.at.length; i++) {
+        const o = t.at[i] * 4;
+        if (o < lo) lo = o;
+        if (o > hi) hi = o;
+        for (let k = 0; k < 3; k++) p.array[o + k] += t.by[i * 3 + k] * want[n];
+      }
+    });
+    p.clearUpdateRanges();
+    p.addUpdateRange(lo, hi - lo + 4);
+    p.needsUpdate = true;
+  }
+
+  dispose() {
+    this.rig.dispose();
+    this.paint?.dispose();
+    this.mats?.dispose();
+    this.worn?.dispose();
+    this.body?.geometry.dispose();
+    this.hair?.geometry.dispose();
+  }
+}
+const WANT = new Float32Array(8);
+
+/** A geometry of one's own over vertices that all wearers share. */
+function share({ attributes, index }) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(attributes)) g.setAttribute(name, a);
+  g.setIndex(index);
+  return g;
+}
+
+export { PersonView as FighterView };

@@ -1,9 +1,11 @@
 // The people standing about on the estate behind the menus. They are real fighters in a real (if peaceful) simulation,
 // so they breathe, sway and can be knocked over by poking them.
 import { DT } from '../shared/constants.js';
+import { NO_KIT } from '../shared/gear.js';
 import { HOME } from '../shared/maps.js';
 import { packSnapshot, readSnapshot } from '../shared/protocol.js';
 import { Sim } from '../shared/sim.js';
+import { WEAPON_LIST } from '../shared/weapons.js';
 import { Timeline } from './net/timeline.js';
 import { onScreen } from './input/aim.js';
 
@@ -25,7 +27,9 @@ export class Parade {
     return this.timeline.view;
   }
 
-  /** Who should be there. spot: where to stand and which way to face, [x, y, z, yaw], if there is only one. */
+  /**
+   * Who should be there, in what they own if they play One Life. spot: where to stand and which way to face, [x, y, z, yaw], if there is only one.
+   */
   show(players, spot = null) {
     for (const [id, p] of this.people) {
       if (players.some((o) => o.id === id)) continue;
@@ -40,8 +44,18 @@ export class Parade {
         this.people.set(o.id, p);
       }
       p.home = home;
+      this.#dress(p, o);
     });
     this.timeline.setRoom({ players, serial: 0, map: HOME, arms: 'fists', fogStart: null }, spot ? players[0].id : -1);
+  }
+
+  // Only what is new, so that nobody drops their arms every time the room has news.
+  #dress(p, { life, kit = NO_KIT }) {
+    const want = life ? [...life.kit, WEAPON_LIST[life.weapon].key] : [...kit, null];
+    if (p.has === want.join()) return;
+    p.has = want.join();
+    p.f.dress(want.slice(0, 4));
+    if (want[4]) p.f.arm(want[4]);
   }
 
   #place(i, n) {

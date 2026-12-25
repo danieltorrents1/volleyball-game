@@ -1,9 +1,9 @@
-// Flat pictures in the air: flashes, sparks, smoke, rings, lettering. One texture, one material, one draw call.
+// Flat pictures in the air: flashes, sparks, smoke, dust. One texture, one material, one draw call.
 // Each frame every living sprite is turned to the camera here and written into one instance buffer.
-import { INK, THREE } from '../kit.js';
+import { THREE } from '../kit.js';
 import { IS_DEPTH, SPRITE, SPRITE_SHAPE, SPRITE_UV, paintSprites } from './atlas.js';
 
-/** A ring is drawn by the shader, not from the sheet, so it stays sharp at any size. */
+/** A ring is drawn by the shader, not from the sheet. */
 export const RING = IS_DEPTH.length;
 
 // What one sprite remembers.
@@ -130,7 +130,7 @@ export class Sprites {
     this.painted = false;
     const cells = new Float32Array((RING + 1) * 4);
     cells.set(SPRITE_UV);
-    this.uniforms = { map: { value: this.map }, cells: { value: cells }, inkWidth: { value: 3 }, ink: { value: new THREE.Color().setStyle(INK, THREE.LinearSRGBColorSpace) } };
+    this.uniforms = { map: { value: this.map }, cells: { value: cells } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: VERTEX,
@@ -257,8 +257,7 @@ export class Sprites {
   }
 
   /** Moves everything and writes the instance buffer. `eye` is {p, r, u, f}: camera place and axes. */
-  update(dt, eye, height) {
-    this.uniforms.inkWidth.value = height * 0.0042;
+  update(dt, eye) {
     let n = 0;
     for (let i = 0; i < this.layers.length; i++) {
       const l = this.layers[i];
@@ -484,44 +483,29 @@ void main() {
 
 const FRAGMENT = `
 uniform sampler2D map;
-uniform vec3 ink;
-uniform float inkWidth;
 varying vec2 vAt;
 varying vec2 vPic;
 flat varying vec4 vTint;
 flat varying vec3 vKind;
 void main() {
   vec4 t = texture2D(map, vPic);
-  float slope = max(length(vec2(dFdx(t.r), dFdy(t.r))), 0.0015);
-  float turn = fwidth(t.g) + 0.001;
-  float r = length(vAt);
-  float fine = fwidth(r);
   vec4 c = vec4(t.rgb * vTint.rgb, t.a);
   float light = vKind.y;
   if (vKind.x > 1.5) {
-    // A brushed ring: the hole sits a little off centre, so the line swells on one side. White inside, colour
-    // outside, and a thin line of ink round the lot.
-    float hole = length(vAt - vec2(0.22, 0.16) * vKind.z) - 1.0 + vKind.z;
-    float cover = smoothstep(1.0, 1.0 - fine * 1.5, r) * smoothstep(-fine, fine, hole);
-    vec3 band = mix(vec3(1.0), vTint.rgb, smoothstep(0.35, 0.35 + fine / vKind.z, hole / vKind.z));
-    float line = min(fine * inkWidth * 0.5, vKind.z * 0.3);
-    c = vec4(mix(ink, band, smoothstep(line - fine, line + fine, 1.0 - r)), 1.0) * cover;
+    // A ring that is only a stir in the air: brightest on its outer edge, gone towards the inside.
+    float r = length(vAt);
+    float k = max(vKind.z, 0.02);
+    float band = smoothstep(1.0 - k * 1.6, 1.0 - k * 0.3, r) * (1.0 - smoothstep(1.0 - k * 0.25, 1.0, r));
+    c = vec4(vTint.rgb, 1.0) * band * 0.3;
   } else if (vKind.x > 0.5) {
-    // Smoke, fire and splashes. The two edges, the shape's own and the one that burns through it, are measured
-    // in pixels, so the line of ink is equally thick along both and at any size.
-    float left = t.b - vKind.z;
-    float burn = max(length(vec2(dFdx(t.b), dFdy(t.b))), 0.0015);
-    float inner = min((t.r - 0.03) / slope, left / burn);
-    float line = min(inkWidth, 0.15 / slope) * (1.0 - 0.6 * vKind.z);
-    float body = smoothstep(line - 0.7, line + 0.7, inner);
-    float lit = smoothstep(-turn, turn, t.g - 0.5);
-    vec3 fill = vTint.rgb * mix(vec3(0.64, 0.63, 0.71), vec3(1.0), lit);
-    fill = mix(ink, fill, smoothstep(0.1, 0.1 + turn, t.g));
-    float deep = min(t.r, left * 1.3);
-    vec3 fire = mix(vTint.rgb, vec3(1.0, 0.82, 0.2), smoothstep(-slope, slope, deep - 0.24));
-    fire = mix(fire, vec3(1.0, 0.98, 0.86), smoothstep(-slope, slope, deep - 0.52));
-    c = vec4(mix(ink, mix(fill, fire, vKind.y), body), 1.0) * smoothstep(-0.7, 0.7, inner);
-    light = 0.0;
+    // Smoke, dust and fire: soft, thinning from the outside as it burns through.
+    float left = t.b - vKind.z * 1.15;
+    float body = smoothstep(0.0, 0.75, t.r) * smoothstep(-0.12, 0.35, left);
+    vec3 fill = vTint.rgb * mix(0.52, 1.06, t.g);
+    float hot = clamp(min(t.r, left * 1.3) * 1.25, 0.0, 1.0);
+    vec3 fire = mix(vec3(0.5, 0.07, 0.01), mix(vTint.rgb, vec3(1.0, 0.86, 0.5), smoothstep(0.35, 0.9, hot)), smoothstep(0.0, 0.4, hot));
+    c = vec4(mix(fill, fire, vKind.y), 1.0) * body * mix(0.5, 0.85, vKind.y);
+    light *= 0.6;
   }
   gl_FragColor = vec4(c.rgb, c.a * (1.0 - light)) * vTint.a;
 }`;

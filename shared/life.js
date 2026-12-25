@@ -263,22 +263,25 @@ export function settle(seats) {
 // The street: who waits for somebody who goes out alone
 
 const [T, L, R, B] = [0, 1, 2, 3]; // Tourist, Local, Roadman, Final Boss
-/** One entry a night: the place, and [level, armour, weapon] of everybody who is there. */
+/**
+ * One entry a night: the place, and [level, armour, weapon, names] of everybody who is there. The second name is for the
+ * second time round, and so on.
+ */
 const STREET = [
-  ['estate', [T, [0, 0, 0, 0], 'fists']],
-  ['pub', [T, [0, 0, 0, 1], 'bat']],
-  ['tube', [L, [1, 0, 0, 0], 'knife']],
-  ['bus', [T, [0, 1, 0, 0], 'umbrella'], [T, [0, 0, 1, 0], 'knife']],
-  ['estate', [L, [0, 2, 0, 1], 'bat']],
-  ['bridge', [L, [2, 0, 1, 0], 'pike'], [T, [0, 0, 0, 0], 'knife']],
-  ['pub', [R, [1, 0, 0, 2], 'sword']],
-  ['ben', [L, [0, 1, 0, 2], 'pistol'], [L, [0, 0, 1, 1], 'bat']],
-  ['tube', [R, [2, 2, 0, 0], 'axe'], [T, [0, 0, 0, 0], 'bat']],
-  ['estate', [B, [2, 3, 2, 3], 'sword']],
+  ['estate', [T, [0, 0, 0, 0], 'fists', ['Dizzy', 'Chantelle']]],
+  ['pub', [T, [0, 0, 0, 1], 'bat', ['Big Kev', 'Imran']]],
+  ['tube', [L, [1, 0, 0, 0], 'knife', ['Abdi', 'Zaynab']]],
+  ['bus', [T, [0, 1, 0, 0], 'umbrella', ['Priya', 'Kacper']], [T, [0, 0, 1, 0], 'knife', ['Lil Dave', 'Dizzy']]],
+  ['estate', [L, [0, 2, 0, 1], 'bat', ['Moped Mike', 'Adeer Farah']]],
+  ['bridge', [L, [2, 0, 1, 0], 'pike', ['Big Harj', 'Shaz']], [T, [0, 0, 0, 0], 'knife', ['Biscuits', 'Abdi']]],
+  ['pub', [R, [1, 0, 0, 2], 'sword', ['Tunde', 'Yusuf']]],
+  ['ben', [L, [0, 1, 0, 2], 'pistol', ['Smiley', 'Pigeon Pete']], [L, [0, 0, 1, 1], 'bat', ['Yusuf', 'Priya']]],
+  ['tube', [R, [2, 2, 0, 0], 'axe', ['Hodan', 'Big Harj']], [T, [0, 0, 0, 0], 'bat', ['Shaz', 'Big Kev']]],
+  ['estate', [B, [2, 3, 2, 3], 'sword', ['Nan', 'Auntie Meena']]],
 ];
 
 /**
- * The night somebody with that many wins goes out to: { map, who: [{ level, life }], boss }. After the last one it starts
+ * The night somebody with that many wins goes out to: { map, who: [{ name, level, life }], boss }. After the last one it starts
  * again, a level harder each time round.
  */
 export function streetOf(wins) {
@@ -289,7 +292,7 @@ export function streetOf(wins) {
   return {
     map,
     boss: n === STREET.length - 1,
-    who: who.map(([level, kit, weapon]) => {
+    who: who.map(([level, kit, weapon, names]) => {
       const life = newLife();
       kit.forEach((k, s) => {
         if (k > 0) gain(life, thingId(s, k));
@@ -298,7 +301,7 @@ export function streetOf(wins) {
       if (own >= 0) gain(life, own);
       life.weapon = WEAPONS[weapon].id;
       life.wins = wins;
-      return { level: Math.min(level + harder, B), life };
+      return { name: names[harder % names.length], level: Math.min(level + harder, B), life };
     }),
   };
 }

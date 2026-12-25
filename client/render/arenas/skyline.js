@@ -21,12 +21,12 @@ export const inward = (x, z) => Math.atan2(-x, -z);
 
 /** A plain block standing on y: cheaper than Batch.box because every size shares one geometry. */
 export function block(b, w, h, d, color, x = 0, y = 0, z = 0, o = {}) {
-  return b.add(CUBE, color, { ink: false, ...o, p: [x, y + h / 2, z], s: [w, h, d] });
+  return b.add(CUBE, color, { ...o, p: [x, y + h / 2, z], s: [w, h, d] });
 }
 
 /** An upright pane facing +z, for windows. */
 export function pane(b, w, h, color, x, y, z, o = {}) {
-  return b.add(PANE, color, { ink: false, ...o, p: [x, y, z], s: [w, h, 1] });
+  return b.add(PANE, color, { ...o, p: [x, y, z], s: [w, h, 1] });
 }
 
 /** A flat convex polygon lying at height y and facing up, given as [x, z] corners in either direction. */
@@ -88,7 +88,7 @@ function sheet(b, points, idx, y, color, glow) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setIndex(idx);
-  return b.add(g, color, { ink: false, glow });
+  return b.add(g, color, { glow });
 }
 
 /**
@@ -143,55 +143,7 @@ export function fixed(o) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Sky
-
-/**
- * A dome coloured per corner, so it costs next to nothing to fill the screen with.
- *   stops  [[elevation in degrees, colour], ...] from the bottom up
- *   glow   [{ az, el, wide, high, color, power }]  soft patches of light (degrees; az 0 = +z, 90 = +x)
- */
-export function skyDome({ stops, glow = [], radius = 380 }) {
-  const rings = [-90, -40, -20, -12, -8, -5, -3, -1.5, 0, 1.5, 3, 4.5, 6, 8, 10, 12.5, 15, 18, 22, 27, 33, 40, 50, 65, 90];
-  const seg = 48;
-  const pos = [];
-  const col = [];
-  const idx = [];
-  const colors = stops.map(([, hex]) => new THREE.Color(hex));
-  const glows = glow.map((g) => ({ ...g, c: new THREE.Color(g.color) }));
-  rings.forEach((el, i) => {
-    let k = 0;
-    while (k < stops.length - 2 && el > stops[k + 1][0]) k++;
-    const f = clamp01((el - stops[k][0]) / (stops[k + 1][0] - stops[k][0]));
-    for (let j = 0; j <= seg; j++) {
-      const az = (j / seg) * 360;
-      const a = (az / 180) * Math.PI;
-      const e = (el / 180) * Math.PI;
-      pos.push(Math.sin(a) * Math.cos(e) * radius, Math.sin(e) * radius, Math.cos(a) * Math.cos(e) * radius);
-      C.copy(colors[k]).lerp(colors[k + 1], f);
-      for (const g of glows) {
-        const da = ((az - g.az + 540) % 360) - 180;
-        const w = g.power * Math.exp(-((da / g.wide) ** 2) - ((el - g.el) / g.high) ** 2);
-        C.lerp(g.c, Math.min(1, w));
-      }
-      col.push(C.r, C.g, C.b);
-      if (i && j) {
-        const q = i * (seg + 1) + j;
-        idx.push(q, q - 1, q - seg - 1, q - 1, q - seg - 2, q - seg - 1);
-      }
-    }
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, dithering: true, side: THREE.DoubleSide }));
-  m.renderOrder = -10;
-  m.frustumCulled = false;
-  return fixed(m);
-}
-
-// ------------------------------------------------------------------------------------------------
-// Halos: the glow round lamps, drawn like a comic does it, as flat rings of light
+// Halos: the glow of damp air round lamps
 
 /**
  * All the halos of an arena in one draw call. Each belongs to one of four channels whose brightness is
@@ -219,7 +171,7 @@ export class Halos {
   }
 
   /**
-   * A pool of light lying on a surface: rings round p, stretched along the vectors u and v.
+   * A pool of light lying on a surface round p, stretched along the vectors u and v.
    * `part` keeps only some of it: [from, to] along u, then along v, where the whole pool is -1 to 1.
    */
   pool(p, u, v, color, { power = 0.3, channel = 0, pull = 0.02, end = 0, part = [-1, 1, -1, 1] } = {}) {
@@ -304,13 +256,13 @@ export class Halos {
         varying vec3 light;
         void main() {
           float r = length(at);
-          float soft = max(fwidth(r), 0.004);
-          float a = 0.1 * (1.0 - smoothstep(1.0 - soft, 1.0, r))
-                  + 0.14 * (1.0 - smoothstep(0.64 - soft, 0.64, r))
-                  + 0.2 * (1.0 - smoothstep(0.36 - soft, 0.36, r))
-                  + 0.6 * (1.0 - smoothstep(0.0, 0.34, r));
+          float soft = max(0.0, 1.0 - r);
+          float a = 0.45 * soft * soft * soft;
           // Half paint, half light: pure light would turn a yellow lamp grey against a blue sky.
-          gl_FragColor = vec4(light * a, 0.55 * a * max(light.r, max(light.g, light.b)));
+          gl_FragColor = vec4(light * a, 0.35 * a * max(light.r, max(light.g, light.b)));
+          #ifndef TONE_MAPPING
+          gl_FragColor.rgb = pow(gl_FragColor.rgb, vec3(2.2)); // the picture is still to be developed: write light
+        #endif
         }`,
     }));
     m.renderOrder = 5;
@@ -386,7 +338,7 @@ export function mirrorMap(batches, lamps, waterY, ring = 100) {
 }
 
 /**
- * Dark, moving, comic-book water: a mirror of the skyline broken into dashes, with a streak of colour
+ * Dark, moving water: a mirror of the skyline broken into dashes, with a streak of colour
  * under every lamp. `piers` are up to two blocks standing in it, [x, z, half x, half z, corner cut off],
  * each with a twin on the other side of x = 0. `shape` is the geometry of the surface (default: everywhere);
  * `ring` must match the mirror's; `fade` is where the haze over the water begins, ends, and how thick it gets.
@@ -424,6 +376,7 @@ export function river({ y, shape = null, mirror, ring = 100, colors, piers = [],
         float w = fwidth(v) * 0.75 + 0.001;
         return smoothstep(edge - w, edge + w, v);
       }
+      float soft(float edge, float v) { return smoothstep(edge - 0.45, edge + 0.45, v); }
       float block(vec4 r, float snip) {
         vec2 e = abs(vec2(abs(at.x), at.z) - r.xy) - r.zw;
         return max(length(max(e, 0.0)) + min(max(e.x, e.y), 0.0), (e.x + e.y) * 0.7071 + snip);
@@ -450,13 +403,13 @@ export function river({ y, shape = null, mirror, ring = 100, colors, piers = [],
 
         // Sky where the ray clears the roofs, dark city where it does not.
         vec3 sky = mix(low, high, smoothstep(0.02, 0.5, slope));
-        float behind = 1.0 - cut(0.0, up - m.a * ${MIRROR_TOP}.0 + wave * (0.8 + up * 0.25));
+        float behind = 1.0 - smoothstep(-2.5, 2.5, up - m.a * ${MIRROR_TOP}.0 + wave * (1.4 + up * 0.35));
         vec3 c = mix(deep, mix(sky, city, behind), mix(0.85, 0.2, smoothstep(0.02, 0.55, slope)));
 
         // Crests catch the sky; troughs show the deep.
         float calm = mix(0.3, 0.17, smoothstep(0.08, 0.4, slope));
-        c = mix(c, sky, calm * cut(0.42, wave) * (1.0 - 0.5 * behind));
-        c = mix(c, deep, calm * 1.3 * cut(0.4, -wave));
+        c = mix(c, sky, calm * soft(0.42, wave) * (1.0 - 0.5 * behind));
+        c = mix(c, deep, calm * 1.3 * soft(0.4, -wave));
 
         // A broken streak of light under each lamp, longest where the view skims the water.
         float streak = cut(0.02 + 0.6 * smoothstep(3.0, 34.0, up), wave) * exp(-slope * 5.5) * smoothstep(60.0, 20.0, up);
@@ -466,11 +419,12 @@ export function river({ y, shape = null, mirror, ring = 100, colors, piers = [],
         float d = min(block(piers[0], corner.x), block(piers[1], corner.y)) + 0.14 * wave;
         float lap = 0.32 + 0.14 * sin(t * 1.1);
         c = mix(c, deep * 0.7, 0.6 * (1.0 - smoothstep(0.0, 3.5, d)));
-        c = mix(c, foam, 0.75 * (cut(0.0, d) - cut(lap, d)));
-        c = mix(c, foam, 0.3 * (cut(lap + 0.45, d) - cut(lap + 0.58, d)) * cut(-0.2, wave));
+        c = mix(c, foam, 0.35 * (cut(0.0, d) - cut(lap, d)));
+        c = mix(c, foam, 0.12 * (cut(lap + 0.45, d) - cut(lap + 0.58, d)) * soft(-0.2, wave));
 
         c = mix(c, haze, smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, far) * ${fade[2].toFixed(2)});
         gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
@@ -482,10 +436,10 @@ export function river({ y, shape = null, mirror, ring = 100, colors, piers = [],
 // ------------------------------------------------------------------------------------------------
 // Buildings. Every one stands on y = 0 with its face towards +z; place it with batch.group(...).
 
-const LIT = ['#ffd27a', '#ffc45e', '#ffe0a3', '#ffb347', '#fff0c8'];
+const LIT = ['#ebcc8e', '#e7be76', '#f1dcb1', '#e3ae63', '#f5e9c7'];
 
 /** Rows of windows on the +z face of a wall w wide, some of them lit. */
-export function windows(b, rnd, { w, y0, y1, z, cols, rows, lit = 0.4, dark = '#26304f', size = [0.55, 0.62] }) {
+export function windows(b, rnd, { w, y0, y1, z, cols, rows, lit = 0.4, dark = '#343741', size = [0.55, 0.62] }) {
   const cw = w / cols;
   const rh = (y1 - y0) / rows;
   for (let r = 0; r < rows; r++) {
@@ -499,20 +453,20 @@ export function windows(b, rnd, { w, y0, y1, z, cols, rows, lit = 0.4, dark = '#
 }
 
 function gable(b, w, h, d, color, y) {
-  b.slab([[-w / 2, 0], [w / 2, 0], [0, h]], d, color, { p: [0, y, 0], ink: false });
+  b.slab([[-w / 2, 0], [w / 2, 0], [0, h]], d, color, { p: [0, y, 0] });
 }
 
 /** A riverside warehouse: brick, rows of windows, a hoist and a big faded roof. */
-export function warehouse(b, rnd, { w = 12, h = 12, d = 9, wall = '#8d6a55', trim = '#c9b99a', roof = '#4a5068', lit = 0.4 } = {}) {
+export function warehouse(b, rnd, { w = 12, h = 12, d = 9, wall = '#856c5d', trim = '#b9a9b8', roof = '#54565e', lit = 0.4 } = {}) {
   block(b, w, h, d, shade(wall, 0.72), 0, 0, 0, { to: wall });
   block(b, w + 0.5, 0.5, d + 0.5, trim, 0, h, 0);
   const n = Math.max(1, Math.round(w / 6));
   for (let i = 0; i < n; i++) {
     b.group([-w / 2 + (w / n) * (i + 0.5), h + 0.5, 0], null, () => {
       gable(b, w / n, 2.4, d, roof, 0);
-      b.slab([[-w / n / 2, 0], [w / n / 2, 0], [0, 2.5]], 0.3, wall, { p: [0, 0, d / 2], ink: false });
+      b.slab([[-w / n / 2, 0], [w / n / 2, 0], [0, 2.5]], 0.3, wall, { p: [0, 0, d / 2] });
       pane(b, 0.9, 0.9, LIT[1], 0, 0.95, d / 2 + 0.2, { glow: rnd() < 0.6 ? 1 : 0 });
-      block(b, 0.35, 0.3, 1.6, '#2c2f42', 0, 1.7, d / 2 + 0.6);
+      block(b, 0.35, 0.3, 1.6, '#34353a', 0, 1.7, d / 2 + 0.6);
     });
   }
   const rows = Math.max(2, Math.round(h / 3));
@@ -520,10 +474,10 @@ export function warehouse(b, rnd, { w = 12, h = 12, d = 9, wall = '#8d6a55', tri
 }
 
 /** A terrace: mansard roof, dormers and a forest of chimney pots. */
-export function terrace(b, rnd, { w = 14, h = 9, d = 8, wall = '#c8bda6', roof = '#475070', lit = 0.45 } = {}) {
+export function terrace(b, rnd, { w = 14, h = 9, d = 8, wall = '#c3bbab', roof = '#555862', lit = 0.45 } = {}) {
   block(b, w, h, d, shade(wall, 0.7), 0, 0, 0, { to: wall });
   block(b, w + 0.4, 0.35, d + 0.4, shade(wall, 1.2), 0, h, 0);
-  b.slab([[-w / 2, 0], [w / 2, 0], [w / 2 - 0.9, 2.2], [-w / 2 + 0.9, 2.2]], d - 1, roof, { p: [0, h + 0.35, 0], ink: false });
+  b.slab([[-w / 2, 0], [w / 2, 0], [w / 2 - 0.9, 2.2], [-w / 2 + 0.9, 2.2]], d - 1, roof, { p: [0, h + 0.35, 0] });
   const n = Math.max(2, Math.round(w / 5));
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + (w / n) * (i + 0.5);
@@ -532,14 +486,14 @@ export function terrace(b, rnd, { w = 14, h = 9, d = 8, wall = '#c8bda6', roof =
   }
   for (let i = 0; i <= n; i++) {
     const x = -w / 2 + (w / n) * i;
-    block(b, 1.5, 1.9, 0.7, '#7d5a4c', x * 0.96, h + 1.8, -0.4);
-    for (let j = -1; j <= 1; j++) b.cyl(0.13, 0.17, 0.7, '#a86a4e', { seg: 5, p: [x * 0.96 + j * 0.45, h + 4, -0.4], ink: false });
+    block(b, 1.5, 1.9, 0.7, '#765d53', x * 0.96, h + 1.8, -0.4);
+    for (let j = -1; j <= 1; j++) b.cyl(0.13, 0.17, 0.7, '#9a6f5c', { seg: 5, p: [x * 0.96 + j * 0.45, h + 4, -0.4] });
   }
   windows(b, rnd, { w: w * 0.95, y0: 0.6, y1: h * 0.98, z: d / 2 + 0.05, cols: Math.round(w / 1.7), rows: Math.max(2, Math.round(h / 3)), lit });
 }
 
 /** A glass office: whole floors left on overnight. */
-export function office(b, rnd, { w = 9, h = 26, d = 9, wall = '#5d7296', lit = 0.5, step = 0 } = {}) {
+export function office(b, rnd, { w = 9, h = 26, d = 9, wall = '#717782', lit = 0.5, step = 0 } = {}) {
   block(b, w, h, d, shade(wall, 0.72), 0, 0, 0, { to: shade(wall, 1.12) });
   if (step) block(b, w * 0.6, step, d * 0.6, wall, 0, h, 0);
   const rows = Math.round(h / 2.1);
@@ -555,7 +509,7 @@ export function office(b, rnd, { w = 9, h = 26, d = 9, wall = '#5d7296', lit = 0
 }
 
 /** A block of flats with access balconies and a separate lift tower. */
-export function flats(b, rnd, { w = 7, h = 24, d = 6, wall = '#8f8a94', lit = 0.55 } = {}) {
+export function flats(b, rnd, { w = 7, h = 24, d = 6, wall = '#8d8f91', lit = 0.55 } = {}) {
   block(b, w, h, d, shade(wall, 0.7), 0, 0, 0, { to: wall });
   block(b, 2, h + 3, 2.4, shade(wall, 0.85), w / 2 + 2, 0, 0, { to: shade(wall, 1.1) });
   const rows = Math.round(h / 2.4);
@@ -569,31 +523,31 @@ export function flats(b, rnd, { w = 7, h = 24, d = 6, wall = '#8f8a94', lit = 0.
 
 /** A cathedral with a great dome and two west towers. */
 export function cathedral(b, k = 1) {
-  const stone = '#cfc6b4';
-  const lead = '#7f93b5';
+  const stone = '#cbc5b8';
+  const lead = '#9298a2';
   b.group(null, null, () => {
     block(b, 30, 9, 13, shade(stone, 0.65), 0, 0, 0, { to: stone });
     block(b, 13, 11, 18, shade(stone, 0.7), 0, 0, 0, { to: stone });
-    b.slab([[-7, 0], [7, 0], [0, 3.4]], 18.4, lead, { p: [0, 11, 0], ink: false });
-    b.cyl(6.4, 6.8, 7, stone, { seg: 20, p: [0, 14.5, 0], ink: false, to: shade(stone, 1.15) });
+    b.slab([[-7, 0], [7, 0], [0, 3.4]], 18.4, lead, { p: [0, 11, 0] });
+    b.cyl(6.4, 6.8, 7, stone, { seg: 20, p: [0, 14.5, 0], to: shade(stone, 1.15) });
     for (let i = 0; i < 20; i++) {
       const a = (i / 20) * TAU;
-      b.cyl(0.32, 0.32, 5.6, shade(stone, 1.3), { seg: 5, p: [Math.sin(a) * 7, 14.8, Math.cos(a) * 7], ink: false });
+      b.cyl(0.32, 0.32, 5.6, shade(stone, 1.3), { seg: 5, p: [Math.sin(a) * 7, 14.8, Math.cos(a) * 7] });
     }
-    b.cyl(7.5, 7.5, 0.7, stone, { seg: 20, p: [0, 18, 0], ink: false });
-    b.lathe([[6.3, 18.3], [6.2, 20.4], [5.6, 23], [4.4, 25.4], [2.6, 27.2], [1.2, 27.9], [1.2, 28.1]], lead, { seg: 20, ink: false, to: shade(lead, 1.25) });
-    b.cyl(1.15, 1.3, 3.4, stone, { seg: 8, p: [0, 29.6, 0], ink: false });
-    b.dome(1.3, lead, { seg: 8, p: [0, 31.3, 0], ink: false });
-    b.ball(0.6, '#ffd36b', { seg: 6, p: [0, 33.1, 0], glow: 0.7, ink: false });
-    block(b, 0.3, 2.4, 0.3, '#ffd36b', 0, 33.4, 0, { glow: 0.7 });
-    block(b, 1.4, 0.3, 0.3, '#ffd36b', 0, 34.7, 0, { glow: 0.7 });
+    b.cyl(7.5, 7.5, 0.7, stone, { seg: 20, p: [0, 18, 0] });
+    b.lathe([[6.3, 18.3], [6.2, 20.4], [5.6, 23], [4.4, 25.4], [2.6, 27.2], [1.2, 27.9], [1.2, 28.1]], lead, { seg: 20, to: shade(lead, 1.25) });
+    b.cyl(1.15, 1.3, 3.4, stone, { seg: 8, p: [0, 29.6, 0] });
+    b.dome(1.3, lead, { seg: 8, p: [0, 31.3, 0] });
+    b.ball(0.6, '#e9ca81', { seg: 6, p: [0, 33.1, 0], glow: 0.7 });
+    block(b, 0.3, 2.4, 0.3, '#e9ca81', 0, 33.4, 0, { glow: 0.7 });
+    block(b, 1.4, 0.3, 0.3, '#e9ca81', 0, 34.7, 0, { glow: 0.7 });
     for (const x of [-12.4, 12.4]) {
       block(b, 4.6, 15, 4.6, shade(stone, 0.75), x, 0, 5, { to: stone });
-      b.cyl(1.7, 2, 4, stone, { seg: 8, p: [x, 17, 5], ink: false });
-      b.cyl(0.1, 1.8, 3, lead, { seg: 8, p: [x, 20.5, 5], ink: false });
-      pane(b, 1.2, 2.4, '#ffd27a', x, 11, 7.35, { glow: 0.9 });
+      b.cyl(1.7, 2, 4, stone, { seg: 8, p: [x, 17, 5] });
+      b.cyl(0.1, 1.8, 3, lead, { seg: 8, p: [x, 20.5, 5] });
+      pane(b, 1.2, 2.4, '#ebcc8e', x, 11, 7.35, { glow: 0.9 });
     }
-    for (let i = -2; i <= 2; i++) pane(b, 1.1, 3, i % 2 ? '#ffd27a' : '#ffe0a3', i * 2.3, 5, 9.06, { glow: 0.9 });
+    for (let i = -2; i <= 2; i++) pane(b, 1.1, 3, i % 2 ? '#ebcc8e' : '#f1dcb1', i * 2.3, 5, 9.06, { glow: 0.9 });
   }, k);
 }
 
@@ -604,7 +558,7 @@ export function acorn(b, k = 1) {
   const radius = (v) => 4.6 * Math.sqrt(Math.max(0, 1 - ((v - 0.36) / 0.68) ** 2)) + 0.05;
   const ring = [];
   for (let r = 0; r <= rows; r++) ring.push([radius(r / rows), (r / rows) * 34]);
-  const tones = ['#5b84a6', '#3f5f88', '#86adc4'];
+  const tones = ['#75828c', '#59626e', '#9ca7ae'];
   b.group(null, null, () => {
     for (let r = 0; r < rows; r++) {
       for (let s = 0; s < seg; s++) {
@@ -617,7 +571,7 @@ export function acorn(b, k = 1) {
         triangle(b, p(am + TAU / seg, r + 1), p(am, r + 1), p(a1, r), tones[(s + Math.floor(r / 2) + 301) % 3], 0);
       }
     }
-    b.dome(1.2, '#2c3a5c', { seg: 8, p: [0, 33.2, 0], ink: false });
+    b.dome(1.2, '#3d414b', { seg: 8, p: [0, 33.2, 0] });
   }, k);
 }
 
@@ -625,14 +579,14 @@ function triangle(b, p, q, r, color, glow = 0) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([...p, ...q, ...r], 3));
   g.computeVertexNormals();
-  b.add(g, color, { glow, ink: false });
+  b.add(g, color, { glow });
 }
 
 /** A tall splinter of glass whose sides do not quite meet at the top. */
 export function splinter(b, k = 1) {
   const base = [[-5.6, 4.6], [4.2, 5.4], [6.2, -3.6], [-1, -6], [-6.4, -3]];
   const tips = [48, 52, 46, 50, 44];
-  const tones = ['#7f9cc0', '#a9c3dc', '#5b7299', '#6a83a8', '#8fb0cc'];
+  const tones = ['#969ea9', '#bbc3ca', '#717883', '#808792', '#a4aeb7'];
   b.group(null, null, () => {
     base.forEach((p, i) => {
       const q = base[(i + 1) % base.length];
@@ -653,10 +607,10 @@ export function splinter(b, k = 1) {
         const w = n * (1 - v) * (0.35 + 0.45 * ((f * 5 + i) % 4) * 0.33);
         const mx = ((p[0] + q[0]) / 2) * (1 - v * (1 - lean)) * 1.015;
         const mz = ((p[1] + q[1]) / 2) * (1 - v * (1 - lean)) * 1.015;
-        b.group([mx, v * y, mz], [0, yaw, 0], () => pane(b, w, 0.7, f > 13 ? '#eaf4ff' : LIT[f % 5], 0, 0, 0.1, { glow: 0.9 }));
+        b.group([mx, v * y, mz], [0, yaw, 0], () => pane(b, w, 0.7, f > 13 ? '#d4e3f4' : LIT[f % 5], 0, 0, 0.1, { glow: 0.9 }));
       }
     });
-    block(b, 0.35, 5, 0.35, '#eaf4ff', 0, 46, 0, { glow: 0.8 });
+    block(b, 0.35, 5, 0.35, '#d4e3f4', 0, 46, 0, { glow: 0.8 });
   }, k);
 }
 
@@ -668,18 +622,18 @@ export function topHeavy(b, k = 1) {
       const v = r / (rows - 1);
       const w = 8 + 5 * v ** 1.6;
       const d = 6 + 1.6 * v;
-      block(b, w, 2.05, d, r % 2 ? '#6d86a6' : '#7c95b4', 0, r * 2, 0);
+      block(b, w, 2.05, d, r % 2 ? '#818892' : '#9097a0', 0, r * 2, 0);
       if (r % 3 !== 1) pane(b, w * 0.8, 0.8, LIT[r % 5], (r % 4) * 0.4 - 0.6, r * 2 + 1, d / 2 + 0.05, { glow: 0.85 });
     }
-    b.cyl(6.4, 6.4, 7.4, '#90a9c6', { seg: 16, arc: 1, p: [0, rows * 2, 0], r: [Math.PI / 2, 0, 0], s: [1, 1, 0.42], ink: false });
+    b.cyl(6.4, 6.4, 7.4, '#a3aab3', { seg: 16, arc: 1, p: [0, rows * 2, 0], r: [Math.PI / 2, 0, 0], s: [1, 1, 0.42] });
   }, k);
 }
 
 /** A tower cut like a wedge of cheese. */
 export function wedge(b, k = 1) {
   b.group(null, null, () => {
-    b.slab([[-4.5, 0], [4.5, 0], [4.5, 38], [3.2, 38]], 8, '#6f8cb0', { ink: false, to: '#8fabc9' });
-    block(b, 1.6, 40, 5, '#4c6184', 5.2, 0, 0);
+    b.slab([[-4.5, 0], [4.5, 0], [4.5, 38], [3.2, 38]], 8, '#868e99', { to: '#a3acb5' });
+    block(b, 1.6, 40, 5, '#606670', 5.2, 0, 0);
     for (let i = 1; i < 14; i++) {
       const x0 = -4.5 + (7.7 * i * 2.7) / 38;
       if (i % 4) pane(b, 4.3 - x0, 0.75, LIT[i % 5], (4.3 + x0) / 2, i * 2.7, 4.06, { glow: 0.85 });
@@ -690,23 +644,23 @@ export function wedge(b, k = 1) {
 /** A steel block with a pyramid on top, as seen down in the docks. */
 export function pyramidTower(b, rnd, k = 1) {
   b.group(null, null, () => {
-    office(b, rnd, { w: 9, h: 32, d: 9, wall: '#7d8aa6', lit: 0.6 });
-    b.cyl(0.05, 6.3, 6, '#a9b6cf', { seg: 4, r: [0, Math.PI / 4, 0], p: [0, 35, 0], ink: false, flat: true });
+    office(b, rnd, { w: 9, h: 32, d: 9, wall: '#8b8f98', lit: 0.6 });
+    b.cyl(0.05, 6.3, 6, '#b6bac2', { seg: 4, r: [0, Math.PI / 4, 0], p: [0, 35, 0], flat: true });
   }, k);
 }
 
 /** A power station with four fluted chimneys. */
 export function powerStation(b, k = 1) {
-  const brick = '#9a6a55';
+  const brick = '#906e5f';
   b.group(null, null, () => {
     block(b, 22, 11, 11, shade(brick, 0.65), 0, 0, 0, { to: brick });
     for (let i = -4; i <= 4; i++) block(b, 0.8, 10, 0.5, shade(brick, 1.12), i * 2.3, 0.5, 5.6);
-    pane(b, 17, 1.2, '#ffc45e', 0, 9.4, 5.56, { glow: 0.7 });
+    pane(b, 17, 1.2, '#e7be76', 0, 9.4, 5.56, { glow: 0.7 });
     for (const x of [-9, 9]) {
       for (const z of [-4, 4]) {
         block(b, 5, 14, 5, shade(brick, 0.7), x, 0, z, { to: shade(brick, 1.05) });
-        b.cyl(1.25, 1.65, 13, '#b9ad9c', { seg: 12, p: [x, 20.5, z], ink: false, to: '#efe6d2' });
-        b.cyl(1.4, 1.4, 0.6, '#d9cdb8', { seg: 12, p: [x, 27, z], ink: false });
+        b.cyl(1.25, 1.65, 13, '#b5aca0', { seg: 12, p: [x, 20.5, z], to: '#e8e1d2' });
+        b.cyl(1.4, 1.4, 0.6, '#d4ccbd', { seg: 12, p: [x, 27, z] });
       }
     }
   }, k);
@@ -714,18 +668,18 @@ export function powerStation(b, k = 1) {
 
 /** A parish church: a tower and a needle of a steeple. */
 export function steeple(b, k = 1) {
-  const stone = '#cbbfa8';
+  const stone = '#c6bdad';
   b.group(null, null, () => {
     block(b, 4, 13, 4, shade(stone, 0.7), 0, 0, 0, { to: stone });
-    pane(b, 1.1, 2.2, '#ffd27a', 0, 10, 2.06, { glow: 0.9 });
-    b.cyl(1.5, 1.8, 3, stone, { seg: 8, p: [0, 14.5, 0], ink: false });
-    b.cyl(0.05, 1.5, 9, shade(stone, 1.15), { seg: 8, p: [0, 20.5, 0], ink: false });
-    b.ball(0.35, '#ffd36b', { seg: 5, p: [0, 25.2, 0], glow: 0.7, ink: false });
+    pane(b, 1.1, 2.2, '#ebcc8e', 0, 10, 2.06, { glow: 0.9 });
+    b.cyl(1.5, 1.8, 3, stone, { seg: 8, p: [0, 14.5, 0] });
+    b.cyl(0.05, 1.5, 9, shade(stone, 1.15), { seg: 8, p: [0, 20.5, 0] });
+    b.ball(0.35, '#e9ca81', { seg: 5, p: [0, 25.2, 0], glow: 0.7 });
   }, k);
 }
 
 /** A tower crane. Returns where its red lamps are, in its own frame. */
-export function crane(b, { h = 34, jib = 20, turn = 0, color = '#c8b45a' } = {}) {
+export function crane(b, { h = 34, jib = 20, turn = 0, color = '#b7aa6b' } = {}) {
   block(b, 0.9, h, 0.9, color, 0, 0, 0, { to: shade(color, 1.2) });
   for (let y = 2; y < h; y += 4) block(b, 1.15, 0.35, 1.15, shade(color, 0.6), 0, y, 0);
   const lamps = [[0, h + 4.6, 0]];
@@ -734,19 +688,19 @@ export function crane(b, { h = 34, jib = 20, turn = 0, color = '#c8b45a' } = {})
     block(b, 0.6, 4.4, 0.6, color, 0, 0, 0);
     block(b, jib, 0.7, 0.7, color, jib / 2, 1.7, 0);
     block(b, jib * 0.36, 0.7, 0.7, color, -jib * 0.18, 1.7, 0);
-    block(b, 2.2, 1.9, 1.3, '#5b5f70', -jib * 0.33, 0.6, 0);
+    block(b, 2.2, 1.9, 1.3, '#626469', -jib * 0.33, 0.6, 0);
     for (const x of [jib * 0.72, -jib * 0.32]) {
       const l = Math.hypot(x, 2);
-      b.box(l, 0.13, 0.13, shade(color, 0.7), { bevel: 0, ink: false, p: [x / 2, 3.4, 0], r: [0, 0, Math.atan2(-2, x) + (x < 0 ? Math.PI : 0)] });
+      b.box(l, 0.13, 0.13, shade(color, 0.7), { bevel: 0, p: [x / 2, 3.4, 0], r: [0, 0, Math.atan2(-2, x) + (x < 0 ? Math.PI : 0)] });
     }
-    block(b, 0.1, 7, 0.1, '#3a3f55', jib * 0.6, -5.2, 0);
+    block(b, 0.1, 7, 0.1, '#43454c', jib * 0.6, -5.2, 0);
   });
   lamps.push([Math.cos(turn) * jib, h + 2.4, -Math.sin(turn) * jib]);
   return lamps;
 }
 
 /** A road bridge on arches with a row of lamps, running along x and centred on the origin. */
-export function archBridge(b, { length = 120, spans = 5, h = 6, color = '#7d86a6', lampEvery = 8 } = {}) {
+export function archBridge(b, { length = 120, spans = 5, h = 6, color = '#8b8e98', lampEvery = 8 } = {}) {
   const lamps = [];
   const w = length / spans;
   const holes = [];
@@ -759,58 +713,26 @@ export function archBridge(b, { length = 120, spans = 5, h = 6, color = '#7d86a6
     }
     holes.push(arch);
   }
-  b.slab([[-length / 2, -0.01], [length / 2, -0.01], [length / 2, h], [-length / 2, h]], 5, color, { holes, ink: false, to: shade(color, 1.25) });
+  b.slab([[-length / 2, -0.01], [length / 2, -0.01], [length / 2, h], [-length / 2, h]], 5, color, { holes, to: shade(color, 1.25) });
   block(b, length, 0.8, 5.6, shade(color, 1.25), 0, h, 0);
   for (let x = -length / 2 + lampEvery / 2; x < length / 2; x += lampEvery) {
-    block(b, 0.16, 2.2, 0.16, '#39415f', x, h + 0.8, 2.4);
+    block(b, 0.16, 2.2, 0.16, '#464952', x, h + 0.8, 2.4);
     lamps.push([x, h + 3.3, 2.4]);
   }
   return lamps;
 }
 
 /** A great observation wheel on the river bank, standing in the xy plane. */
-export function wheel(b, { r = 22, pods = 24, color = '#dfe8ff', rim = '#ff7fc0' } = {}) {
+export function wheel(b, { r = 22, pods = 24, color = '#d1dbf3', rim = '#b9a9b8' } = {}) {
   const y = r + 3;
-  b.torus(r, 0.34, rim, { p: [0, y, 0], seg: 48, tseg: 4, glow: 1, ink: false });
-  b.torus(r * 0.94, 0.18, color, { p: [0, y, 0], seg: 48, tseg: 4, glow: 0.8, ink: false });
-  b.cyl(1.1, 1.1, 3, color, { p: [0, y, 0], r: [Math.PI / 2, 0, 0], seg: 10, ink: false });
+  b.torus(r, 0.34, rim, { p: [0, y, 0], seg: 48, tseg: 4, glow: 1 });
+  b.torus(r * 0.94, 0.18, color, { p: [0, y, 0], seg: 48, tseg: 4, glow: 0.8 });
+  b.cyl(1.1, 1.1, 3, color, { p: [0, y, 0], r: [Math.PI / 2, 0, 0], seg: 10 });
   for (let i = 0; i < pods; i++) {
     const a = (i / pods) * TAU;
-    b.box(r, 0.1, 0.1, blend(color, '#5566a0', 0.45), { bevel: 0, ink: false, p: [Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5, 0], r: [0, 0, a], glow: 0.5 });
-    b.ball(0.95, '#eaf2ff', { seg: 6, s: [1, 0.8, 1.3], p: [Math.cos(a) * (r + 1.2), y + Math.sin(a) * (r + 1.2), 0], glow: i % 3 ? 0.5 : 1, ink: false });
+    b.box(r, 0.1, 0.1, blend(color, '#6f7486', 0.45), { bevel: 0, p: [Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5, 0], r: [0, 0, a], glow: 0.5 });
+    b.ball(0.95, '#d4e0f4', { seg: 6, s: [1, 0.8, 1.3], p: [Math.cos(a) * (r + 1.2), y + Math.sin(a) * (r + 1.2), 0], glow: i % 3 ? 0.5 : 1 });
   }
-  for (const s of [-1, 1]) b.pipe([[0, y, 1.2], [s * r * 0.42, 0, 7]], 0.5, color, { seg: 1, sides: 5, ink: false });
-}
-
-// The upper half of a disc.
-const PUFF = new THREE.CircleGeometry(1, 14, 0, Math.PI);
-
-/** Places something painted on the sky: direction in degrees (az 0 = +z, 90 = +x), facing the middle. */
-export function onSky(b, az, el, r, fn) {
-  const a = (az / 180) * Math.PI;
-  const e = (el / 180) * Math.PI;
-  const x = Math.sin(a) * Math.cos(e) * r;
-  const z = Math.cos(a) * Math.cos(e) * r;
-  b.group([x, Math.sin(e) * r, z], [0, inward(x, z), 0], fn);
-}
-
-/** A long flat-bottomed cloud, cut out of card. */
-export function cardCloud(b, rnd, w, h, color, belly) {
-  const n = 5 + Math.floor(rnd() * 3);
-  for (let i = 0; i < n; i++) {
-    const v = (i + 0.5) / n;
-    const r = h * (0.3 + 0.7 * Math.sin(v * Math.PI)) * (0.7 + rnd() * 0.45);
-    b.add(PUFF, belly, { p: [(v - 0.5) * w, (rnd() - 0.5) * h * 0.2, i * 0.05], s: [(w / n) * (0.9 + rnd() * 0.5), r, 1], to: color, glow: 2, ink: false });
-  }
-}
-
-/** Four-pointed stars scattered above elevation `low`, none in a straight line. */
-export function stars(b, rnd, n, low, color = '#dfe8ff') {
-  for (let i = 0; i < n; i++) {
-    const k = 0.5 + rnd() ** 3 * 1.1;
-    onSky(b, (i * 137.5 + rnd() * 30) % 360, low + (80 - low) * rnd() ** 1.6, 330, () => {
-      b.slab([[0, -k], [k * 0.28, -k * 0.28], [k, 0], [k * 0.28, k * 0.28], [0, k], [-k * 0.28, k * 0.28], [-k, 0], [-k * 0.28, -k * 0.28]], 0.02, blend(color, '#ffe2b0', rnd() * 0.6), { glow: 2, ink: false });
-    });
-  }
+  for (const s of [-1, 1]) b.pipe([[0, y, 1.2], [s * r * 0.42, 0, 7]], 0.5, color, { seg: 1, sides: 5 });
 }
 

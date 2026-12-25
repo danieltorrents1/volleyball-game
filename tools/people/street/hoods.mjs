@@ -1,0 +1,211 @@
+// What is pulled over a head and leaves a hole for the face: hoods with and without fur, balaclava, headscarf, snood.
+// The upper part goes with the head, the lower end stays on the shoulders (`drape`).
+import { Form } from './cloth.mjs';
+import { natural, rnd, soft, step, stirred } from './face.mjs';
+import { relight, weld } from './light.mjs';
+
+const TAU = Math.PI * 2;
+const round = (p) => Math.atan2(p[0], p[2]);
+
+/** Weights for cloth that hangs from the head on to the shoulders: below `low` it stays there, above `high` it goes with the head (true metres). */
+export const drape = (low, high) => (x, y) => {
+  const up = step(low, high, y);
+  const down = step((low + high) / 2 + 0.01, low - 0.01, y);
+  return [['Head', up], ['Neck', Math.max(0, 1 - up - down)], ['UpperTorso', down]];
+};
+
+/**
+ * A sheet round the head with a hole at the front, closed at the crown. at(a, y) is its surface, levels the heights of its
+ * rows; hole = { y, h, w, n }: middle, half height, half width as an angle, squareness. Returns edge(t), once round the hole: [angle, height].
+ */
+export function sheet(c, at, levels, hole, color, { seg = 16, steps = 7, top = null, ...o } = {}) {
+  const { y, h, w, n: q = 2.4 } = hole;
+  const gap = (v) => w * Math.max(0, 1 - Math.min(1, Math.abs(v - y) / h) ** q) ** (1 / q);
+  const ys = levels.filter((v) => Math.abs(v - y) > h + 0.006);
+  for (let i = 0; i <= steps; i++) { const v = y + h * Math.sin((i / steps - 0.5) * Math.PI); if (v > levels[0] + 0.01) ys.push(v); }
+  ys.sort((a, b) => a - b);
+  const from = c.pos.length / 3;
+  const rows = ys.map((v) => {
+    const g = gap(v);
+    // Columns stand closer together at the front, where one looks.
+    return Array.from({ length: seg + 1 }, (_, i) => { const t = i / seg; return at(g + (t - 0.05 * Math.sin(t * TAU)) * (TAU - 2 * g), v); }).flat();
+  });
+  const last = rows[rows.length - 1];
+  const mid = top || [0, 1, 2].map((k) => last.reduce((sum, v, i) => sum + (i % 3 === k ? v : 0), 0) / (seg + 1) + (k === 1 ? 0.003 : 0));
+  rows.push(Array.from({ length: seg + 1 }, () => mid).flat());
+  c.grid(rows, color, o);
+  relight(c, from, seg + 1);
+  weld(c, from);
+  return (t) => {
+    const s = Math.sin(t * TAU);
+    const k = Math.cos(t * TAU);
+    const r = (Math.abs(s) ** q + Math.abs(k) ** q) ** (-1 / q);
+    return [s * r * w, y + k * r * h];
+  };
+}
+
+/** A roll of cloth along the edge of a hole, or along a part of it. */
+export function rim(c, at, edge, r, color, { n = 20, seg = 5, thick = r, part = null, lift = 0, ...o } = {}) {
+  const [a0, a1] = part || [0, 1];
+  const points = Array.from({ length: n + 1 }, (_, i) => {
+    const [a, y] = edge(a0 + ((part ? i : i % n) / n) * (a1 - a0));
+    const p = at(a, y);
+    const l = Math.hypot(p[0], p[2]) || 1;
+    return [p[0] + (p[0] / l) * lift, p[1], p[2] + (p[2] / l) * lift, r, thick];
+  });
+  return c.sweep(points, color, { seg, base: part && 'round', top: part && 'round', name: 'rim', ...o });
+}
+
+/** A flat hem along the edge of a hole: it lies on the sheet and is `wide` times as large as the hole outside. */
+export function border(c, at, edge, mid, wide, color, { n = 20, thick = 0.005, ...o } = {}) {
+  const rows = [[wide, 0], [1 + (wide - 1) * 0.72, thick], [1.0, thick * 0.9], [0.985, -0.005]].map(([k, lift]) => Array.from({ length: n + 1 }, (_, i) => {
+    const [a, y] = edge((i % n) / n);
+    const p = at(a * k, mid + (y - mid) * k);
+    const l = Math.hypot(p[0], p[2]) || 1;
+    return [p[0] + (p[0] / l) * lift, p[1], p[2] + (p[2] / l) * lift];
+  }).flat());
+  const from = c.pos.length / 3;
+  c.grid(rows.reverse(), color, { name: 'hem', ...o });
+  relight(c, from, n + 1);
+  weld(c, from);
+}
+
+/** What one sees between the edge of a hood and the face: a strip that runs back to the skin. */
+export function lining(c, S, at, edge, color, { n = 16, part = [0, 1], ...o } = {}) {
+  const [inner, outer] = [[], []];
+  for (let i = 0; i <= n; i++) {
+    const [a, y] = edge(part[0] + (i / n) * (part[1] - part[0]));
+    outer.push(...at(a, y));
+    const v = Math.max(S.lo + 0.01, y - 0.004);
+    inner.push(...S.F.point(a * 1.06, v, -0.008));
+  }
+  c.grid([inner, outer], color, { name: 'lining', fine: 0.5, care: 0.8, ...o });
+}
+
+/** The ribs of knitted wool: a height for `fold`, in metres. */
+export const ribs = (n, high = 0.0012) => (p) => high * Math.cos(round(natural(p)) * n);
+
+/** Hood up, cords out. */
+const HOOD = new Form([[1.465, 0.114, 0.104, 0.12, 2.1, -0.004], [1.52, 0.134, 0.118, 0.14, 2.1, -0.002], [1.58, 0.161, 0.139, 0.17, 2.2, 0], [1.65, 0.18, 0.157, 0.194, 2.2, 0], [1.73, 0.188, 0.172, 0.207, 2.2, 0.002], [1.81, 0.183, 0.176, 0.211, 2.2, 0.004], [1.87, 0.158, 0.158, 0.2, 2.1, 0.002], [1.915, 0.112, 0.118, 0.172, 2, -0.008], [1.94, 0.062, 0.066, 0.12, 2, -0.034], [1.95, 0.02, 0.022, 0.05, 2, -0.07]], { steps: 3 });
+export function hood(c, P, S, move) {
+  const at = (a, y) => HOOD.point(a, y);
+  // Cloth that hangs: long soft folds from the temples to the nape, short ones where it meets the collar.
+  const fold = (p) => {
+    const q = natural(p);
+    const a = Math.abs(round(q));
+    return 0.004 * Math.sin(a * 5 - q[1] * 24) * step(0.85, 1.6, a) * step(1.9, 1.78, q[1]) + 0.003 * Math.sin(a * 8 + 1) * step(1.63, 1.53, q[1]) - 0.004 * step(0.012, 0.0, Math.abs(q[0])) * step(0.02, -0.03, q[2]);
+  };
+  // The seam that joins its two halves runs over the top.
+  const seam = (p) => { const q = natural(p); return ['mainLo', 0.55 * step(0.0045, 0.0025, Math.abs(q[0])) * step(0.06, 0.03, q[2])]; };
+  c.on(drape(1.47, 1.6), () => {
+    const edge = sheet(c, at, [1.465, 1.5, 1.54, 1.875, 1.908, 1.932, 1.946], { y: 1.7, h: 0.147, w: 0.78, n: 2.3 }, 'mainMid', { to: 'main', name: 'hood', fold, paint: seam, fine: 0.8, top: [0, 1.95, -0.07], care: 1.2 });
+    rim(c, at, edge, 0.0145, 'mainSoft', { to: 'main', n: 20, seg: 6, fine: 0.9, care: 1.5, fold: (p) => 0.002 * Math.cos(p.u * 137) });
+    lining(c, S, at, edge, 'mainLo');
+  });
+  cords(c, 0.13, 'cream');
+}
+
+/** Two cords with knotted ends that hang from a hood on the chest. */
+function cords(c, z, color) {
+  for (const s of [-1, 1]) {
+    c.on(drape(1.4, 1.53), () => c.sweep([[s * 0.046, 1.54, z - 0.004, 0.0068], [s * 0.054, 1.485, z + 0.012, 0.0068], [s * 0.05, 1.425, z + 0.028, 0.0068], [s * 0.05, 1.408, z + 0.032, 0.011], [s * 0.05, 1.386, z + 0.034, 0.007]], color, { seg: 5, name: 'cord', until: 1, fine: 0.5 }));
+  }
+}
+
+/** A tube of black wool, pulled up over the chin. It follows the jaw. */
+export function snood(c, P, S, move, { y1 = 1.588, color = 'knit', to = 'knitHi' } = {}) {
+  const w = S.F.at(1.6)[1];
+  const F = [[1.455, 0.09, 0.094, 0.098, 2.1], [1.5, 0.092, 0.098, 0.096, 2.1, 0.002], [1.522, 0.102, 0.114, 0.102, 2.1, 0.004], [1.54, 0.1, 0.122, 0.1, 2.2, 0.008], [1.562, 0.112, 0.138, 0.106, 2.2, 0.01], [y1, w + 0.015, 0.146, 0.116, 2.3, 0.01], [y1 + 0.003, w + 0.002, 0.132, 0.103, 2.3, 0.01]];
+  c.on(drape(1.475, 1.555), () => stirred(c, move, () => c.loft(F, color, { to, seg: 14, base: null, top: null, name: 'snood', fine: 0.7, fold: ribs(30, 0.0009) })));
+}
+
+/** The hood of a parka: deep, with a thick ring of fur round the face. */
+const PARKA = new Form([[1.465, 0.122, 0.112, 0.132, 2.1, -0.006], [1.52, 0.148, 0.126, 0.158, 2.1, -0.006], [1.59, 0.18, 0.144, 0.192, 2.2, -0.004], [1.67, 0.198, 0.16, 0.216, 2.2, 0], [1.76, 0.204, 0.172, 0.226, 2.2, 0], [1.84, 0.191, 0.17, 0.222, 2.2, 0], [1.9, 0.154, 0.142, 0.194, 2.1, -0.004], [1.938, 0.102, 0.098, 0.145, 2, -0.014], [1.955, 0.04, 0.04, 0.06, 2, -0.03]], { steps: 3 });
+export function parka(c, P, S) {
+  const at = (a, y) => PARKA.point(a, y);
+  const fold = (p) => { const q = natural(p); const a = Math.abs(round(q)); return 0.004 * Math.sin(a * 4.6 - q[1] * 22) * step(0.9, 1.6, a) * step(1.9, 1.8, q[1]); };
+  c.on(drape(1.47, 1.6), () => {
+    const edge = sheet(c, at, [1.465, 1.5, 1.542, 1.885, 1.918, 1.942], { y: 1.708, h: 0.158, w: 0.86, n: 2.3 }, 'mainMid', { to: 'main', name: 'hood', seg: 14, steps: 6, fine: 0.7, fold, top: [0, 1.957, -0.03], care: 1.2 });
+    lining(c, S, at, edge, 'peltLo');
+    fur(c, at, edge);
+  });
+}
+
+/** Fur: a roll with locks that lie over it and point away from the face. The long ones make the outline. */
+function fur(c, at, edge) {
+  rim(c, at, edge, 0.034, 'peltLo', { to: 'pelt', lift: 0.012, n: 14, seg: 6, fine: 0.6, name: 'fur', fold: (p) => 0.004 * Math.sin(p.v * 160 + 2 * Math.sin(p.u * 60)) });
+  const [cx, cy] = [0, 1.708];
+  for (const [reach, high, n, first] of [[0.076, 0, 19, 0], [0.05, 0.013, 15, 0.5]]) {
+    for (let i = 0; i < n; i++) {
+      const [a, y] = edge((i + first) / n);
+      const p = at(a, y);
+      const d = Math.hypot(p[0] - cx, p[1] - cy) || 1;
+      const [dx, dy] = [(p[0] - cx) / d, (p[1] - cy) / d];
+      const k = 0.76 + 0.46 * Math.abs(Math.sin(i * 7.3 + first * 4));
+      const lean = 0.4 * Math.sin(i * 2.7 + first * 5) + 0.25;
+      // out: metres from the edge, away from the face; front: towards whoever looks. A lock is a leaf with a ridge.
+      const lock = (out, front, side, wide) => [-1, 0, 1].map((t) => [p[0] + dx * out + dy * (side + t * wide), p[1] + dy * out - dx * (side + t * wide), p[2] + 0.012 + front + (t ? -wide * 0.55 : 0)]);
+      const rows = [lock(-0.032, 0.014 + high, 0, 0.012), lock(-0.002, 0.041 + high, 0.002, 0.026), lock(reach * k * 0.55, 0.03 + high, reach * lean * 0.3, 0.023), lock(reach * k * 1.14, -0.002, reach * lean, 0.001)];
+      const color = (i + first * 2) % 3 ? 'pelt' : '#736b79';
+      c.grid(rows.map((r) => r.flat()), color, { name: 'fur', fine: 0.6, care: 0.7, until: first ? 1 : 2, up: [0, 0, 1], paint: (q) => [(i * 5 + first * 2) % 4 ? 'peltHi' : 'cream', step(0.03, 0.1 * k, q.v)] });
+    }
+  }
+}
+
+/** A balaclava with one hole, wide enough for eyes and brows: one sheet from the crown to the collar. The mouth moves under the wool. */
+export function bally(c, P, S, move, m) {
+  const { mouth: M } = P;
+  const W = new Form([[1.43, 0.088, 0.084, 0.092], [1.475, 0.082, 0.081, 0.088], [1.512, 0.085, 0.089, 0.09, 2.1, 0.001], [1.54, 0.098, 0.108, 0.098, 2.15, 0.006], [1.562, 0.115, 0.13, 0.108, 2.3, 0.01], [1.592, 0.138, 0.147, 0.12, 2.45, 0.012], ...P.skull.filter((r) => r[0] > 1.61).map(([y, w, f, b, n, z]) => [y, w + 0.0125, f + 0.0115, b + 0.0135, n, z]), [1.899, 0.012, 0.012, 0.014, 2, 0.01]].sort((a, b) => a[0] - b[0]), { steps: 3 });
+  const at = (a, y) => {
+    const q = W.point(a, y);
+    if (q[2] > 0.06) {
+      // The nose pushes the wool out, the lips press a crease into it, and it is drawn in when somebody shouts.
+      q[2] += 0.024 * soft(Math.hypot(q[0] / 1.25, y - 1.664), 0.022);
+      q[2] -= 0.007 * soft(y - M.y, 0.009) * step(0.05, 0.03, Math.abs(q[0]));
+      q[2] -= (0.014 * m.open + 0.004 * m.teeth) * soft(Math.hypot(q[0] / 1.6, y - M.y + 0.006), 0.02);
+    }
+    return q;
+  };
+  const line = (p) => { const [x, y, z] = natural(p); return z > 0 ? ['knitLo', 0.95 * step(0.0062, 0.0035, Math.abs(y - M.y - 0.008 * (x / 0.04) ** 2 * (x > 0 ? 1 : 0.3))) * step(0.043, 0.036, Math.abs(x))] : null; };
+  c.on(drape(1.475, 1.56), () => stirred(c, move, () => {
+    const edge = sheet(c, at, [1.43, 1.475, 1.515, 1.545, 1.572, 1.594, M.y, 1.626, 1.647, 1.845, 1.87, 1.888], { y: 1.737, h: 0.08, w: 0.88, n: 2.7 }, 'knit', { to: 'knitHi', name: 'wool', seg: 16, steps: 6, fold: ribs(44), paint: line, fine: 1.2, care: 1.6 });
+    rim(c, at, edge, 0.0118, 'knitLo', { to: 'knit', thick: 0.01, n: 20, seg: 6, care: 2, fine: 0.8, fold: (p) => 0.0012 * Math.sin(p.v * 420) });
+  }));
+}
+
+/**
+ * A headscarf: smooth round the face over a dark band, one end drawn under the chin and over the other shoulder, the rest
+ * falling on the shoulders in soft folds. It lies over the collar down to y 1.36 at the front.
+ */
+const SCARF = new Form([[1.49, 0.094, 0.102, 0.1, 2.1, 0], [1.53, 0.108, 0.126, 0.112, 2.1, 0.004], [1.57, 0.135, 0.149, 0.14, 2.1, 0.004], [1.62, 0.159, 0.16, 0.172, 2.1, 0.003], [1.69, 0.173, 0.167, 0.195, 2.1, 0.002], [1.76, 0.177, 0.169, 0.208, 2.1, 0], [1.83, 0.169, 0.161, 0.2, 2.1, 0], [1.88, 0.141, 0.135, 0.168, 2.05, -0.003], [1.915, 0.096, 0.091, 0.118, 2, -0.008], [1.93, 0.036, 0.034, 0.044, 2, -0.014]], { steps: 3 });
+const FALL = new Form([[1.33, 0.17, 0.198, 0.192, 2.3], [1.4, 0.19, 0.192, 0.19, 2.3], [1.44, 0.196, 0.165, 0.174, 2.25], [1.472, 0.163, 0.139, 0.15, 2.15], [1.5, 0.12, 0.123, 0.126, 2.1, 0.002], [1.525, 0.108, 0.122, 0.114, 2.1, 0.004]], { steps: 2 });
+export function hijab(c, P, S, move) {
+  const holy = { holy: true };
+  const at = (a, y) => SCARF.point(a, y);
+  // Round the head it lies smooth; folds run from the temples down and across under the chin.
+  const fold = (p) => {
+    const q = natural(p);
+    const a = round(q);
+    return 0.004 * Math.sin(q[1] * 56 + Math.abs(a) * 4) * step(0.7, 1.4, Math.abs(a)) * step(1.88, 1.74, q[1]) + 0.0045 * Math.sin(q[1] * 95 + a * 2.6) * step(1.6, 1.55, q[1]);
+  };
+  const follow = (p) => (p[1] < 1.6 && p[2] > 0 ? move(p) : p);
+  stirred(c, follow, () => c.on(drape(1.47, 1.58), () => {
+    const edge = sheet(c, at, [1.49, 1.522, 1.548, 1.85, 1.882, 1.908, 1.924], { y: 1.694, h: 0.128, w: 0.74, n: 2.15 }, 'mainMid', { to: 'main', name: 'scarf', fold, top: [0, 1.931, -0.014], care: 1.2, ...holy });
+    border(c, at, edge, 1.694, 1.1, 'main', { care: 1.5, ...holy });
+    // The band underneath shows along the forehead and the cheeks.
+    const n = 18;
+    const ring = (fn) => Array.from({ length: n + 1 }, (_, i) => { const [a, y] = edge((i % n) / n); return fn(a, y, Math.max(0, (y - 1.694) / 0.128)); }).flat();
+    const on = (a, y, lift) => { const p = S.at(a, y); const l = Math.hypot(p[0], p[2]); return [p[0] + (p[0] / l) * lift, p[1], p[2] + (p[2] / l) * lift]; };
+    c.grid([ring((a, y, t) => on(a * 0.97, y - 0.017 * t, -0.003)), ring((a, y, t) => on(a * 0.985, y - 0.015 * t, 0.0035)), ring((a, y) => at(a, y).map((v, k) => (k === 1 ? v : v * 0.985)))], 'knit', { name: 'band', fine: 0.6, ...holy });
+  }));
+  // The end that is thrown over the shoulder: from the temple under the chin.
+  c.on(drape(1.46, 1.56), () => stirred(c, follow, () => c.sweep([[-0.158, 1.62, 0.052, 0.012, 0.005], [-0.134, 1.562, 0.092, 0.028, 0.008], [-0.062, 1.522, 0.128, 0.034, 0.009], [0.03, 1.502, 0.13, 0.036, 0.009], [0.104, 1.494, 0.09, 0.036, 0.009], [0.137, 1.496, 0.008, 0.032, 0.008], [0.1, 1.51, -0.085, 0.022, 0.005]], 'mainMid', { to: 'mainSoft', seg: 6, steps: 2, name: 'scarf', face: [0, 0.35, 0.94], fine: 0.9, fold: (p) => 0.0035 * Math.sin(p.u * 190 + p.v * 12), ...holy })));
+  // Long at the front and the back, short at the sides, where the arms move.
+  const n = 20;
+  const hem = (a) => 1.452 - (Math.cos(a) > 0 ? 0.1 : 0.078) * Math.abs(Math.cos(a)) ** 1.4 + 0.005 * Math.sin(a * 5 + 0.6);
+  const rows = [0, 0.02, 0.3, 0.55, 0.78, 1].map((t, r) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * TAU - Math.PI;
+    return FALL.point(a, hem(a) + (1.522 - hem(a)) * t, (r === 0 ? -0.006 : 0.004) + 0.006 * Math.sin(a * 5 + 1) * (1 - t));
+  }).flat());
+  c.on(drape(1.44, 1.56), () => c.grid(rows, 'mainMid', { to: 'main', closed: true, name: 'scarf', fine: 0.9, ...holy, fold: (p) => { const a = round(natural(p)); return 0.0045 * Math.sin(a * 5 + 1 + (p.y - 1.4) * 16) * step(1.5, 1.44, p.y); } }));
+}

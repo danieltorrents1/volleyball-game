@@ -26,7 +26,7 @@ export class Atlas {
     this.list = [];
     this.pictures = new Map();
     this.define('white', 0.08, 0.08, 100, (c, w, h) => {
-      c.fillStyle = '#ffffff';
+      c.fillStyle = '#e8e8e8';
       c.fillRect(0, 0, w, h);
     });
   }
@@ -208,14 +208,14 @@ export class Flat extends Batch {
 
   /** A flat rectangle facing +z in one colour, without ink. */
   card(w, h, color, o = {}) {
-    return this.add(plane(w, h, o.nx || 1, o.ny || 1), color, { ink: false, ...o });
+    return this.add(plane(w, h, o.nx || 1, o.ny || 1), color, { ...o });
   }
 
   /** Any geometry with 0..1 uv coordinates, painted with a picture. */
   paint(name, geometry, o = {}) {
     const a = this.atlas.pictures.get(name);
     const base = this.pos.length / 3;
-    this.add(geometry, o.tint || '#ffffff', { ink: false, ...o });
+    this.add(geometry, o.tint || '#e8e8e8', { mat: 'plain', ...o });
     const uv = geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       this.uvAt.push(base + i, a.u0 + uv.getX(i) * (a.u1 - a.u0), a.v0 + uv.getY(i) * (a.v1 - a.v0));
@@ -287,13 +287,11 @@ export class Flat extends Batch {
       const white = tint && b.col[k] + b.col[k + 1] + b.col[k + 2] > 2.999;
       this.col.push(white ? C.r : b.col[k], white ? C.g : b.col[k + 1], white ? C.b : b.col[k + 2]);
       this.glow.push(b.glow[i]);
+      this.made.push(b.made[i]);
+      this.wets.push(b.wets[i]);
       this.bone.push(0);
     }
     copyFaces(b.idx, this.idx, base, flip);
-    const h = this.hull.pos.length / 3;
-    copyCorners(b.hull.pos, b.hull.nor, this.hull.pos, this.hull.nor);
-    for (let i = 0; i < b.hull.bone.length; i++) this.hull.bone.push(0);
-    copyFaces(b.hull.idx, this.hull.idx, h, flip);
     const uv = b.uvAt || [];
     for (let i = 0; i < uv.length; i += 3) this.uvAt.push(base + uv[i], uv[i + 1], uv[i + 2]);
     return this;
@@ -319,7 +317,7 @@ export class Flat extends Batch {
     return this;
   }
 
-  /** The finished mesh, painted and plain parts together, with its outline as a child. */
+  /** The finished mesh, painted and plain parts together. */
   mesh(kit, o = {}) {
     const mesh = kit.mesh(this, o);
     const white = this.atlas.pictures.get('white');
@@ -333,7 +331,7 @@ export class Flat extends Batch {
       uv[this.uvAt[i] * 2 + 1] = this.uvAt[i + 2];
     }
     mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    mesh.material = kit.toon({ map: this.atlas.texture, transparent: !!o.transparent });
+    mesh.material = kit.surface({ map: this.atlas.texture, transparent: !!o.transparent });
     return mesh;
   }
 }

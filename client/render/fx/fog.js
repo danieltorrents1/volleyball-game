@@ -302,7 +302,6 @@ vec2 cloud(vec2 p, vec2 shift, float squeeze) {
 void main() {
   vec3 pale = vec3(0.60, 0.70, 0.92) * light;
   vec3 murk = vec3(0.24, 0.30, 0.52) * light;
-  vec3 line = vec3(0.10, 0.12, 0.26);
   vec3 blue = vec3(0.12, 0.31, 0.85);
   // Four beams of blue going round in the mist, as if the lamps on the cars were turning.
   float beam = pow(0.5 + 0.5 * cos((vAt.x / girth * ${CARS.toFixed(1)} - time * 0.42) * 6.2832), 7.0);
@@ -318,7 +317,7 @@ void main() {
     float lick = smoothstep(-0.02, 0.02, t.r * 0.62 - 0.12 + o);
     // On the floor right under the tape: blue between two lines of white, so that it shows on any ground.
     float edge = smoothstep(0.13 + fine, 0.13, abs(o));
-    c = mix(murk, pale, smoothstep(0.46, 0.54, t.g));
+    c = mix(murk, pale, smoothstep(0.2, 0.8, t.g));
     c = mix(c, vec3(0.35, 0.62, 1.0), beam * smoothstep(-0.1, 0.6, o) * 0.85);
     c = mix(c, mix(vec3(0.95, 0.97, 1.0), mix(blue, vec3(1.0, 0.16, 0.14), caught * pulse), smoothstep(0.08 + fine, 0.08, abs(o))), edge);
     a = o < 0.0 ? 0.26 * lick : mix(0.36, 0.62, smoothstep(0.0, 2.5, o));
@@ -328,14 +327,11 @@ void main() {
     float top = n < 1.5 ? ${FLATS[0][1].toFixed(1)} : n < 2.5 ? ${FLATS[1][1].toFixed(1)} : ${FLATS[2][1].toFixed(1)};
     float way = n < 1.5 ? 0.22 : n < 2.5 ? -0.3 : 0.4;
     vec2 t = cloud(vAt.xy, vec2(time * way + n * 1.7, n * 0.9 - time * 0.16), 1.0);
-    float slope = clamp(length(vec2(dFdx(t.r), dFdy(t.r))), 0.002, 0.08);
-    float turn = fwidth(t.g) + 0.001;
     float water = mix(-0.2, 1.02, smoothstep(top - 1.4, top, vAt.y));
-    float cover = smoothstep(water - slope, water + slope, t.r);
-    float ink = 1.0 - smoothstep(water + slope * 2.4, water + slope * 4.0, t.r);
-    float lit = smoothstep(-turn, turn, t.g - 0.5);
+    float cover = smoothstep(water - 0.16, water + 0.16, t.r);
+    float lit = smoothstep(0.2, 0.8, t.g);
     float depth = n < 1.5 ? 0.7 : n < 2.5 ? 0.86 : 1.0;
-    c = mix(mix(murk, pale, lit) * depth, line, ink);
+    c = mix(murk, pale, lit) * depth;
     a = cover * (n < 1.5 ? ${FLATS[0][2]} : n < 2.5 ? ${FLATS[1][2]} : ${FLATS[2][2]});
     // From outside looking in, it must be possible to see the way back.
     if (!gl_FrontFacing) a *= 0.4;
@@ -368,4 +364,7 @@ void main() {
     }
   }
   gl_FragColor = vec4(c, a * strength);
+  #ifndef TONE_MAPPING
+    gl_FragColor.rgb = pow(gl_FragColor.rgb, vec3(2.2)); // the picture is still to be developed: write light
+  #endif
 }`;

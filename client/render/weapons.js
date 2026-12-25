@@ -14,15 +14,15 @@ const SIDE = [0, -Math.PI / 2, 0]; // turns a slab drawn as [z, y] so that its t
 const ALONG = [Math.PI / 2, 0, 0]; // lays a cylinder or lathe along z, its top towards the tip
 const ACROSS = [0, 0, Math.PI / 2]; // lays a cylinder along x
 
-const STEEL = '#bcc6d6';
-const BRIGHT = '#eef3fb';
-const DULL = '#8592a9';
-const IRON = '#5b6479';
-const BLUED = '#4a5269';
-const BRASS = '#e3a93a';
-const BRASS_HI = '#ffdc80';
+const STEEL = '#b3b7bc';
+const BRIGHT = '#cdd0d4';
+const DULL = '#8b9096';
+const IRON = '#54575c';
+const BLUED = '#2e3137';
+const BRASS = '#a98442';
+const BRASS_HI = '#d3b06a';
 const WALNUT_HI = '#bb723f';
-const RED = '#cf2a30';
+const RED = '#9c2126';
 
 /** Loop of n points [x, y] round a soft-cornered shape of size w x h. square: 1 = ellipse, 0 = rectangle. */
 const loop = (w, h, n = 8, square = 0.6) =>
@@ -173,7 +173,7 @@ function patch(b, points, color, { mid = null, ...o } = {}) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(points.flatMap((p, i) => [...mid, ...p, ...points[(i + 1) % n]]), 3));
   g.computeVertexNormals();
-  return b.add(g, color, { ink: false, ...o });
+  return b.add(g, color, { ...o });
 }
 
 /** Flat badge showing on both flanks (x = d and x = -d), drawn as [z, y] points round its own centre. */
@@ -223,7 +223,7 @@ export const BOLT = 0.5;
 export function drawBolt(b, { p = [0, 0, 0], r = null, bone } = {}) {
   return b.group(p, r, () => {
     b.cyl(0.0075, 0.0075, 0.45, '#ffd21f', { p: [0, 0, 0.225], r: ALONG, seg: 6, bone });
-    b.cyl(0.0095, 0.0095, 0.03, INK, { p: [0, 0, 0.015], r: ALONG, seg: 6, bone, ink: false });
+    b.cyl(0.0095, 0.0095, 0.03, INK, { p: [0, 0, 0.015], r: ALONG, seg: 6, bone });
     for (const turn of [0, TAU / 3, -TAU / 3]) b.group(null, [0, 0, turn], () => b.slab([[0.02, 0.004], [0.115, 0.004], [0.095, 0.03], [0.03, 0.034]], 0.004, '#ff4f9a', { r: SIDE, bone, glow: 0.2 }));
     loft(b, [[0.42, 0.007], [0.432, 0.018], [BOLT, 0.0005]].map(([z, h]) => loop(h * 2, h * 2, 4, 1).map(([x, y]) => [x, y, z])), BRIGHT, { crease: 0.2, bone, tone: (i, j) => (j % 2 ? DULL : ['#ffffff', 0.2]) });
   });
@@ -249,7 +249,6 @@ function rose(b, on, size, bone) {
 
 const MODELS = {
   knife: {
-    ink: 0.0085,
     draw(b) {
       // [z, back, ground line, edge, half thickness]
       const shape = [
@@ -272,17 +271,16 @@ const MODELS = {
       // Black riveted handle with the tang showing all the way round.
       bar(b, [[0.036, 0.027, -0.031, 0.031], [0.018, 0.026, -0.03, 0.035]], BRASS, { square: 0.5, to: BRASS_HI });
       const curve = [[0.02, 0.023, -0.024, 0.031], [-0.02, 0.022, -0.02, 0.035], [-0.06, 0.021, -0.022, 0.036], [-0.1, 0.022, -0.03, 0.034], [-0.12, 0.012, -0.033, 0.026]];
-      bar(b, curve, '#2b2735', { to: '#4d4760', square: 0.55 });
-      plate(b, [{ t: 0.0045, p: curve.map(([z, y]) => [z, y + 0.0035]) }, { t: 0.0045, p: curve.map(([z, , y]) => [z, y - 0.0035]) }], STEEL, { ink: false });
-      for (const z of [0, -0.045, -0.09]) b.cyl(0.0075, 0.0075, 0.0385, BRASS_HI, { p: [0, 0, z], r: ACROSS, seg: 8, ink: false });
+      bar(b, curve, '#1f1f21', { to: '#323235', square: 0.55 });
+      plate(b, [{ t: 0.0045, p: curve.map(([z, y]) => [z, y + 0.0035]) }, { t: 0.0045, p: curve.map(([z, , y]) => [z, y - 0.0035]) }], STEEL, {});
+      for (const z of [0, -0.045, -0.09]) b.cyl(0.0075, 0.0075, 0.0385, BRASS_HI, { p: [0, 0, z], r: ACROSS, seg: 8 });
       // Reduced to clear.
-      badge(b, [[-0.017, -0.012], [0.017, -0.012], [0.017, 0.012], [-0.017, 0.012]], 0.0112, '#ffd21f', { p: [0, 0.006, 0.066], turn: 0.22, sides: [-1] });
+      badge(b, [[-0.017, -0.012], [0.017, -0.012], [0.017, 0.012], [-0.017, 0.012]], 0.0112, '#c9a01e', { p: [0, 0.006, 0.066], turn: 0.22, sides: [-1] });
       badge(b, [[-0.017, -0.003], [0.017, -0.003], [0.017, 0.003], [-0.017, 0.003]], 0.0118, RED, { p: [0, 0.009, 0.0665], turn: 0.22, sides: [-1] });
     },
   },
 
   machete: {
-    ink: 0.0095,
     draw(b) {
       // Zombie knife: mostly blade. The holes are real, and so are the teeth on the back.
       const teeth = Array.from({ length: 7 }, (_, i) => [[0.36 - i * 0.034, 0.046], [0.35 - i * 0.034, 0.07]]).flat();
@@ -298,7 +296,7 @@ const MODELS = {
       }), BRIGHT, { crease: 0.15, tone: (i, j) => (j === 0 ? null : ['#ffffff', 0.35]) });
       badge(b, [[0.1, 0.026], [0.35, 0.03], [0.35, 0.036], [0.1, 0.033]], 0.0082, '#38e04a');
       // Handle: loud, with places for four fingers.
-      bar(b, [[0.03, 0.044, -0.072, 0.036], [0.05, 0.042, -0.068, 0.04], [0.06, 0.036, -0.058, 0.03]], '#2b2735', { square: 0.45, to: '#4d4760' });
+      bar(b, [[0.03, 0.044, -0.072, 0.036], [0.05, 0.042, -0.068, 0.04], [0.06, 0.036, -0.058, 0.03]], '#1f1f21', { square: 0.45, to: '#323235' });
       const row = [[0.034, 0.03, -0.03, 0.036], [0.016, 0.028, -0.024, 0.038], [-0.004, 0.027, -0.034, 0.04], [-0.024, 0.026, -0.025, 0.038], [-0.044, 0.026, -0.035, 0.04], [-0.064, 0.025, -0.026, 0.038], [-0.086, 0.025, -0.036, 0.04], [-0.106, 0.024, -0.03, 0.038], [-0.128, 0.022, -0.05, 0.04], [-0.14, 0.012, -0.046, 0.03]];
       bar(b, row, '#17b531', { square: 0.55, to: '#5cff5a', crease: 0.45 });
       for (const z of [-0.014, -0.054, -0.096]) badge(b, [[-0.01, -0.014], [0.002, -0.014], [0.01, 0.012], [-0.002, 0.012]], 0.0206, '#1b2a2a', { p: [0, 0, z] });
@@ -306,7 +304,6 @@ const MODELS = {
   },
 
   sword: {
-    ink: 0.0095,
     draw(b) {
       // A blade with a sweep to it: it bends away from its edge, more so towards the point.
       const bend = (z) => 0.052 * ((z - 0.1) / 0.86) ** 2 - 0.02 * ((z - 0.1) / 0.86);
@@ -327,7 +324,7 @@ const MODELS = {
       const g = 0.056;
       const corners = (s) => [[g - c, g], [c - g, g], [-g, g - c], [-g, c - g], [c - g, -g], [g - c, -g], [g, c - g], [g, g - c]].map(([x, y]) => [x * s, y * s]);
       b.slab(corners(1), 0.018, BRASS, { p: [0, 0, 0.093], bevel: 0.004 });
-      for (const z of [0.0835, 0.1025]) b.slab(corners(0.76), 0.004, '#2b2735', { p: [0, 0, z], ink: false });
+      for (const z of [0.0835, 0.1025]) b.slab(corners(0.76), 0.004, '#1f1f21', { p: [0, 0, z] });
       bar(b, [[0.1, 0.027, -0.034, 0.03], [0.128, 0.024, -0.032, 0.026]], BRASS_HI, { square: 0.4 });
       // Pale skin under a dark cord that crosses over and over.
       const hilt = (z) => 0.004 - (z < -0.05 ? (z + 0.05) * -0.06 : 0);
@@ -346,13 +343,13 @@ const MODELS = {
       const sway = (z) => 0.006 * Math.sin(z * 5 + 0.4) - 0.002;
       const haft = [[-0.4, 0.038, 0.056], [-0.36, 0.034, 0.047], [-0.15, 0.033, 0.042], [0.1, 0.033, 0.043], [0.4, 0.034, 0.046], [0.7, 0.036, 0.05], [0.85, 0.034, 0.046]];
       bar(b, haft.map(([z, w, h]) => [z, sway(z) + h / 2, sway(z) - h / 2, w]), '#c98a4b', { to: '#eab878', tone: (i, j) => (i === -2 ? '#f2cf9d' : j === 6 ? '#b97a3e' : null) });
-      // Black tape where the hands go, and a red foot so that it is found in the dark.
-      for (const [z0, z1] of [[-0.355, -0.235], [-0.075, 0.075]]) {
+      // Black tape where both hands end up when it falls, and a red foot so that it is found in the dark. Further up the hand slides on bare wood.
+      for (const [z0, z1] of [[-0.355, -0.115]]) {
         const turns = Math.round((z1 - z0) / 0.02);
         const rows = Array.from({ length: turns + 1 }, (_, i) => [z0 + i * 0.02, sway(z0 + i * 0.02) + (i % 2 ? 0.0255 : 0.0275), sway(z0 + i * 0.02) - (i % 2 ? 0.0255 : 0.0275), 0.04 + (i % 2 ? 0 : 0.003)]);
-        bar(b, rows, '#2b2735', { ink: false, crease: 0.2, tone: (i) => (i % 2 ? '#4d4760' : null) });
+        bar(b, rows, '#1f1f21', { crease: 0.2, tone: (i) => (i % 2 ? '#323235' : null) });
       }
-      bar(b, [[-0.42, 0.024, -0.03, 0.038], [-0.412, 0.03, -0.036, 0.046], [-0.375, 0.027, -0.032, 0.041]], RED, { to: '#f0474b' });
+      bar(b, [[-0.42, 0.024, -0.03, 0.038], [-0.412, 0.03, -0.036, 0.046], [-0.375, 0.027, -0.032, 0.041]], RED, { to: '#a83033' });
       // The head: painted red, a bright ground edge that flares both ways, and the pick behind it.
       const z = [0.695, 0.72, 0.742, 0.76, 0.785, 0.812];
       plate(b, [
@@ -366,19 +363,19 @@ const MODELS = {
           if (i === 2) return j === 5 || j === 11 ? BRIGHT : ['#ffffff', 0.3];
           if (j === 5 || j === 11) return null;
           const strip = j < 5 ? j : 10 - j;
-          if (i === 1) return strip === 1 ? '#8d99b1' : strip === 3 ? '#ff6a63' : '#e8343c'; // one place where the paint has gone
-          return i === 0 && strip === 2 ? '#ff6a63' : null;
+          if (i === 1) return strip === 1 ? '#8f9399' : strip === 3 ? '#b9473f' : '#a9262c'; // one place where the paint has gone
+          return i === 0 && strip === 2 ? '#b9473f' : null;
         },
       });
-      b.box(0.062, 0.078, 0.122, RED, { p: [0, 0.004, 0.754], bevel: 0.012, to: '#f0474b' });
+      b.box(0.062, 0.078, 0.122, RED, { p: [0, 0.004, 0.754], bevel: 0.012, to: '#a83033' });
       const pick = [[0.035, 0.05, 0.096, 0.754], [0.075, 0.042, 0.068, 0.752], [0.13, 0.028, 0.042, 0.742], [0.185, 0.002, 0.003, 0.72]];
-      loft(b, pick.map(([y, w, l, at]) => loop(w, l, 4, 0.4).map(([x, dz]) => [x, y, dz + at])), RED, { crease: 0.2, tone: (i, j) => (i === 2 ? (j % 2 ? BRIGHT : ['#ffffff', 0.2]) : j % 2 ? '#e8343c' : null) });
+      loft(b, pick.map(([y, w, l, at]) => loop(w, l, 4, 0.4).map(([x, dz]) => [x, y, dz + at])), RED, { crease: 0.2, tone: (i, j) => (i === 2 ? (j % 2 ? BRIGHT : ['#ffffff', 0.2]) : j % 2 ? '#a9262c' : null) });
       // The label, still on.
       for (const side of [-1, 1]) {
         badge(b, [[-0.024, -0.016], [0.024, -0.016], [0.024, 0.016], [-0.024, 0.016]], 0.0322, '#f4f1e8', { p: [0, 0.004, 0.754], sides: [side] });
         for (const y of [-0.006, 0.006]) badge(b, [[-0.017, -0.0025], [0.017, -0.0025], [0.017, 0.0025], [-0.017, 0.0025]], 0.0328, INK, { p: [0, 0.004 + y, 0.754], sides: [side] });
       }
-      b.box(0.02, 0.05, 0.03, '#f2cf9d', { p: [0, 0, 0.822], bevel: 0.004, ink: false });
+      b.box(0.02, 0.05, 0.03, '#f2cf9d', { p: [0, 0, 0.822], bevel: 0.004 });
     },
   },
 
@@ -393,8 +390,8 @@ const MODELS = {
       loft(b, cuts.map((z) => [[0.0215, 0.0215, z], [-0.0215, 0.0215, z], [-0.0215, -0.0215, z], [0.0215, -0.0215, z]]), PAINT, {
         crease: 0.2, tone: (i, j) => (flakes[i] === j || flakes[i] === j - 1 ? RUST : j === 0 ? PAINT_HI : null),
       });
-      for (const z of [0, 0.44]) b.box(0.052, 0.052, 0.2, '#cdc6b4', { p: [0, 0, z], bevel: 0.01, ink: false, to: '#f1ecdf' });
-      for (const z of [-0.06, 0, 0.06, 0.38, 0.44, 0.5]) b.box(0.0545, 0.0545, 0.007, '#9d9786', { p: [0, 0, z], r: [0.22, 0, 0], bevel: 0, ink: false });
+      for (const z of [-0.15, 0.42]) b.box(0.052, 0.052, 0.2, '#cdc6b4', { p: [0, 0, z], bevel: 0.01, to: '#f1ecdf' });
+      for (const z of [-0.21, -0.15, -0.09, 0.36, 0.42, 0.48]) b.box(0.0545, 0.0545, 0.007, '#9d9786', { p: [0, 0, z], r: [0.22, 0, 0], bevel: 0 });
       // The lump of pavement that came with it.
       const lump = [[-0.72, 0.045], [-0.7, 0.07], [-0.65, 0.08], [-0.6, 0.066], [-0.572, 0.04]];
       loft(b, lump.map(([z, r], i) => Array.from({ length: 7 }, (_, k) => {
@@ -406,10 +403,10 @@ const MODELS = {
       b.box(0.062, 0.062, 0.05, PAINT, { p: [0, 0, 0.9], bevel: 0.008, to: PAINT_HI });
       for (const s of [1, -1]) {
         b.box(0.018, s > 0 ? 0.05 : 0.03, 0.036, PAINT, { p: [0, s * (s > 0 ? 0.053 : 0.044), 0.9], bevel: 0.003 });
-        b.box(0.015, 0.008, 0.03, RUST, { p: [0, s * (s > 0 ? 0.081 : 0.062), 0.902], r: [0.35, 0, 0], bevel: 0, ink: false });
+        b.box(0.015, 0.008, 0.03, RUST, { p: [0, s * (s > 0 ? 0.081 : 0.062), 0.902], r: [0.35, 0, 0], bevel: 0 });
       }
       // Two collars, then the spear point: iron paint on the flats, bare metal where it has been sharpened on a kerb.
-      for (const [z, r] of [[1.078, 0.036], [1.142, 0.043]]) turned(b, [[z - 0.018, r * 0.7], [z - 0.01, r], [z + 0.01, r], [z + 0.018, r * 0.7]], PAINT_HI, { seg: 8, to: '#8592a9' });
+      for (const [z, r] of [[1.078, 0.036], [1.142, 0.043]]) turned(b, [[z - 0.018, r * 0.7], [z - 0.01, r], [z + 0.01, r], [z + 0.018, r * 0.7]], PAINT_HI, { seg: 8, to: '#8b9096' });
       const half = [[1.15, 0.02], [1.2, 0.05], [1.245, 0.062], [1.31, 0.052], [1.45, 0.024], [1.55, 0]];
       const thick = [[1.15, 0.018], [1.245, 0.02], [1.45, 0.012], [1.55, 0.0005]];
       loft(b, half.map(([z, h]) => {
@@ -424,10 +421,10 @@ const MODELS = {
     draw(b) {
       // Aluminium, once straight. [z, radius]
       const shape = [
-        [-0.05, 0.0165], [0.05, 0.0175], [0.12, 0.022], [0.19, 0.031], [0.215, 0.034], [0.235, 0.036], [0.255, 0.038], [0.275, 0.0395], [0.36, 0.044],
-        [0.44, 0.046], [0.5, 0.0465], [0.565, 0.045],
+        [-0.05, 0.0165], [0.05, 0.0175], [0.12, 0.022], [0.19, 0.031], [0.215, 0.034], [0.235, 0.036], [0.255, 0.038], [0.275, 0.0395], [0.335, 0.044],
+        [0.4, 0.046], [0.45, 0.0465], [0.507, 0.045],
       ];
-      const dents = [[0.03, -0.04, 0.42, 0.055, 0.02], [-0.045, 0.01, 0.36, 0.045, 0.016], [0.02, 0.045, 0.5, 0.045, 0.015]];
+      const dents = [[0.03, -0.04, 0.385, 0.055, 0.02], [-0.045, 0.01, 0.33, 0.045, 0.016], [0.02, 0.045, 0.45, 0.045, 0.015]];
       const hit = new Set();
       loft(b, shape.map(([z, r], i) => Array.from({ length: 14 }, (_, k) => {
         const a = (k / 14) * TAU;
@@ -448,9 +445,9 @@ const MODELS = {
           return j > 1 && j < 5 ? ['#ffffff', 0.15] : j > 8 && j < 12 ? '#97a4bb' : null;
         },
       });
-      turned(b, [[0.56, 0.044], [0.568, 0.0475], [0.585, 0.046], [0.597, 0.036], [0.6, 0]], '#2b2735', { seg: 14, to: '#4d4760' });
+      turned(b, [[0.502, 0.044], [0.51, 0.0475], [0.526, 0.046], [0.537, 0.036], [0.54, 0]], '#1f1f21', { seg: 14, to: '#323235' });
       // Knob, and a handle wound with somebody's cloth tape.
-      turned(b, [[-0.3, 0], [-0.299, 0.026], [-0.29, 0.034], [-0.28, 0.034], [-0.268, 0.021]], '#8d99b1', { seg: 12, to: STEEL });
+      turned(b, [[-0.3, 0], [-0.299, 0.026], [-0.29, 0.034], [-0.28, 0.034], [-0.268, 0.021]], '#8f9399', { seg: 12, to: STEEL });
       const ribs = Array.from({ length: 18 }, (_, i) => [-0.272 + i * 0.0155, i % 2 ? 0.0225 : 0.0255]);
       loft(b, ribs.map(([z, r], i) => loop(r * 2, r * 2.1, 9, 1).map(([x, y]) => [x, y, z + y * 0.25])), '#2458c9', { crease: 0.2, tone: (i) => (i % 2 ? '#4a86f0' : null) });
       patch(b, [[0.026, 0.004, -0.02], [0.03, -0.018, 0.0], [0.024, -0.03, -0.012], [0.024, -0.012, -0.03]], '#4a86f0');
@@ -463,15 +460,15 @@ const MODELS = {
     draw(b) {
       // The handle is a duck. It has seen things.
       b.pipe([[0, 0, 0.1], [0, 0, 0.02], [0, 0, -0.045], [0, -0.004, -0.09]], 0.0165, '#a4622c', { seg: 7, sides: 8, to: '#d48c49' });
-      b.torus(0.0195, 0.0065, '#fbf7ee', { p: [0, -0.001, -0.058], seg: 10, tseg: 5, ink: false });
+      b.torus(0.0195, 0.0065, '#fbf7ee', { p: [0, -0.001, -0.058], seg: 10, tseg: 5 });
       b.ball(0.036, '#17805a', { p: [0, -0.012, -0.102], s: [0.92, 1.08, 1], seg: 12, to: '#35bd84' });
       loft(b, [[-0.036, 0.034, 0.026, -0.1], [-0.056, 0.036, 0.02, -0.104], [-0.082, 0.045, 0.013, -0.109], [-0.094, 0.034, 0.006, -0.112]].map(([y, w, h, z]) => loop(w, h, 8, 0.8).map(([x, dz]) => [x, y, z + dz])), '#f59a1c', { crease: 0.5, tone: (i, j) => (j < 4 ? null : '#ffc23a') });
       for (const s of [1, -1]) {
-        b.ball(0.0115, '#ffffff', { p: [s * 0.0275, -0.024, -0.118], seg: 7, ink: false });
-        b.ball(0.0065, INK, { p: [s * 0.0345, -0.028, -0.123], seg: 6, ink: false });
+        b.ball(0.0115, '#ffffff', { p: [s * 0.0275, -0.024, -0.118], seg: 7 });
+        b.ball(0.0065, INK, { p: [s * 0.0345, -0.028, -0.123], seg: 6 });
       }
       b.cyl(0.0185, 0.0185, 0.03, BRASS, { p: [0, 0, 0.108], r: ALONG, seg: 8, to: BRASS_HI });
-      b.cyl(0.0095, 0.0095, 0.7, '#8592a9', { p: [0, 0, 0.45], r: ALONG, seg: 6 });
+      b.cyl(0.0095, 0.0095, 0.7, '#8b9096', { p: [0, 0, 0.45], r: ALONG, seg: 6 });
       turned(b, [[0.765, 0.0145], [0.79, 0.0145], [0.797, 0.0105], [0.835, 0.0075], [0.86, 0.0008]], BRIGHT, { seg: 8 });
       // Furled the way it always is: nearly. Pleats wound round the stick, roses on the outside, an elastic strap.
       const furl = [[0.158, 0.036], [0.18, 0.043], [0.26, 0.05], [0.4, 0.045], [0.58, 0.032], [0.71, 0.02], [0.785, 0.0125]];
@@ -488,8 +485,8 @@ const MODELS = {
         const on = (u, v, l) => [Math.cos(a) * (r + l) - Math.sin(a) * u, Math.sin(a) * (r + l) + Math.cos(a) * u, z + v];
         rose(b, on, size, 1);
       }
-      b.cyl(0.0465, 0.0495, 0.018, '#c93a6e', { p: [0, 0, 0.33], r: [Math.PI / 2 + 0.2, 0, 0], seg: 10, bone: 1, ink: false });
-      b.cyl(0.01, 0.01, 0.01, BRASS_HI, { p: [-0.049, 0.004, 0.33], r: ACROSS, seg: 8, bone: 1, ink: false });
+      b.cyl(0.0465, 0.0495, 0.018, '#c93a6e', { p: [0, 0, 0.33], r: [Math.PI / 2 + 0.2, 0, 0], seg: 10, bone: 1 });
+      b.cyl(0.01, 0.01, 0.01, BRASS_HI, { p: [-0.049, 0.004, 0.33], r: ACROSS, seg: 8, bone: 1 });
       cloth(b, 2);
       frame(b, 3);
     },
@@ -502,19 +499,19 @@ const MODELS = {
       const GREY = '#5a5870';
       // Engine: an orange shell with a dark cowl over the back, slung under the hands.
       bar(b, [[-0.198, -0.075, -0.15, 0.1], [-0.18, -0.055, -0.18, 0.145], [-0.06, -0.05, -0.19, 0.16], [0.1, -0.052, -0.18, 0.15], [0.17, -0.045, -0.15, 0.125], [0.23, -0.03, -0.1, 0.085]], '#d9560d', { to: ORANGE, square: 0.45, crease: 0.45 });
-      bar(b, [[-0.186, -0.05, -0.172, 0.152], [-0.17, -0.044, -0.183, 0.166], [-0.035, -0.041, -0.196, 0.176], [-0.02, -0.05, -0.186, 0.165]], '#2f2d3a', { to: GREY, square: 0.45, crease: 0.45 });
+      bar(b, [[-0.186, -0.05, -0.172, 0.152], [-0.17, -0.044, -0.183, 0.166], [-0.035, -0.041, -0.196, 0.176], [-0.02, -0.05, -0.186, 0.165]], '#262628', { to: GREY, square: 0.45, crease: 0.45 });
       for (let i = 0; i < 4; i++) badge(b, [[-0.006, -0.035], [0.006, -0.035], [0.006, 0.035], [-0.006, 0.035]], 0.0885, INK, { p: [0, -0.115, -0.14 + i * 0.024], turn: -0.25, sides: [1] });
       badge(b, [[-0.05, -0.02], [0.05, -0.02], [0.05, 0.02], [-0.05, 0.02]], 0.0805, '#f4f1e8', { p: [0, -0.105, 0.05] });
       for (const y of [-0.008, 0.008]) badge(b, [[-0.042, -0.0045], [0.042, -0.0045], [0.042, 0.0045], [-0.042, 0.0045]], 0.0812, INK, { p: [0, -0.105 + y, 0.05] });
       // Pull cord on the right flank, exhaust on the left.
-      b.cyl(0.044, 0.05, 0.022, '#2f2d3a', { p: [-0.092, -0.118, -0.1], r: ACROSS, seg: 12, to: GREY });
-      b.cyl(0.013, 0.013, 0.012, BRASS, { p: [-0.106, -0.118, -0.1], r: ACROSS, seg: 6, ink: false });
+      b.cyl(0.044, 0.05, 0.022, '#262628', { p: [-0.092, -0.118, -0.1], r: ACROSS, seg: 12, to: GREY });
+      b.cyl(0.013, 0.013, 0.012, BRASS, { p: [-0.106, -0.118, -0.1], r: ACROSS, seg: 6 });
       b.box(0.018, 0.018, 0.075, RED, { p: [-0.103, -0.062, -0.062], r: [0.5, 0, 0], bevel: 0.006 });
       b.cyl(0.013, 0.015, 0.05, DULL, { p: [0.09, -0.15, -0.06], r: [0, 0, 1.9], seg: 7 });
       // Rear rail and front hoop: the two hands hold these.
-      b.pipe([[0, -0.065, -0.175], [0, -0.012, -0.12], [0, 0, -0.06], [0, 0, 0.06], [0, 0, 0.14], [0, -0.012, 0.185], [0, -0.05, 0.205]], 0.0185, '#2f2d3a', { seg: 13, sides: 7, to: GREY });
-      b.torus(0.094, 0.0125, '#2f2d3a', { p: [0, -0.094, 0.14], arc: Math.PI, seg: 10, tseg: 6 });
-      b.box(0.014, 0.02, 0.05, RED, { p: [0, -0.022, 0.028], bevel: 0.004, ink: false });
+      b.pipe([[0, -0.065, -0.175], [0, -0.012, -0.12], [0, 0, -0.06], [0, 0, 0.06], [0, 0, 0.14], [0, -0.012, 0.185], [0, -0.05, 0.205]], 0.0185, '#262628', { seg: 13, sides: 7, to: GREY });
+      b.torus(0.094, 0.0125, '#262628', { p: [0, -0.094, 0.14], arc: Math.PI, seg: 10, tseg: 6 });
+      b.box(0.014, 0.02, 0.05, RED, { p: [0, -0.022, 0.028], bevel: 0.004 });
       // The arm out to the disc, on the right of it, with the belt inside.
       const arm = [[0.16, -0.05], [0.3, -0.035], [0.6, 0.018], [0.632, 0.008], [0.642, -0.014], [0.628, -0.036], [0.6, -0.044], [0.3, -0.105], [0.16, -0.12]];
       b.slab(arm.map(([z, y]) => [z, y]), 0.03, '#f4f1e8', { r: SIDE, p: [-0.04, 0, 0], bevel: 0.006 });
@@ -538,7 +535,7 @@ const MODELS = {
           }
         };
         for (let i = 0; i < 4; i++) wedge(0.075, 0.2, (i * TAU) / 4, ((i + 1) * TAU) / 4, 0.0062, i % 2 ? '#454b60' : '#666f87');
-        wedge(0.03, 0.09, 0, TAU / 2, 0.0074, '#ffd21f');
+        wedge(0.03, 0.09, 0, TAU / 2, 0.0074, '#c9a01e');
         wedge(0.03, 0.09, TAU / 2, TAU, 0.0074, RED);
       }
       b.cyl(0.036, 0.036, 0.03, DULL, { p: [0, CY, CZ], r: ACROSS, seg: 10, bone: 1, to: BRIGHT });
@@ -551,20 +548,19 @@ const MODELS = {
       }), '#c94f0c', { crease: 0.5, tone: (i, j) => (j === 1 ? (i % 2 ? INK : '#ffcf2e') : j === 0 || j === 2 ? ORANGE : null) });
       // Fuel gauge on the back, where its owner can see it.
       b.box(0.036, 0.086, 0.008, '#1d1b26', { p: [-0.03, -0.115, -0.2], bevel: 0.003 });
-      b.box(0.02, 0.074, 0.006, '#ffe14a', { p: [-0.03, -0.115, -0.2045], bevel: 0, ink: false, glow: 1, bone: 2 });
+      b.box(0.02, 0.074, 0.006, '#ffe14a', { p: [-0.03, -0.115, -0.2045], bevel: 0, glow: 1, bone: 2 });
     },
   },
 
   pistol: {
-    ink: 0.0085,
     joints: [[0, 0, 0], [0, 0.05, 0.082], [0, 0.05, -0.022]], // cylinder, hammer
     draw(b) {
-      const PLATE = '#8d99b1';
+      const PLATE = '#8f9399';
       // Barrel with a rib along the top, a foresight and a dark bore.
       b.cyl(0.022, 0.0235, 0.142, PLATE, { p: [0, 0.05, 0.19], r: ALONG, seg: 8, flat: true, to: STEEL });
       b.cyl(0.0265, 0.0265, 0.022, BRIGHT, { p: [0, 0.05, 0.248], r: ALONG, seg: 8, flat: true });
-      b.cyl(0.0145, 0.0145, 0.003, '#0e0d14', { p: [0, 0.05, 0.2608], r: ALONG, seg: 8, ink: false });
-      b.box(0.016, 0.014, 0.16, BRIGHT, { p: [0, 0.077, 0.182], bevel: 0.003, ink: false });
+      b.cyl(0.0145, 0.0145, 0.003, '#0c0c0d', { p: [0, 0.05, 0.2608], r: ALONG, seg: 8 });
+      b.box(0.016, 0.014, 0.16, BRIGHT, { p: [0, 0.077, 0.182], bevel: 0.003 });
       b.slab([[0.212, 0.08], [0.252, 0.08], [0.245, 0.102], [0.23, 0.099]], 0.011, IRON, { r: SIDE });
       bar(b, [[0.112, 0.036, 0.004, 0.028], [0.16, 0.034, 0.012, 0.024], [0.2, 0.034, 0.024, 0.016]], PLATE, { square: 0.4 });
       // Frame round the cylinder.
@@ -583,26 +579,25 @@ const MODELS = {
       });
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * TAU + 0.35;
-        b.cyl(0.0085, 0.0085, 0.002, '#15131d', { p: [Math.cos(a) * 0.0235, 0.05 + Math.sin(a) * 0.0235, 0.1148], r: ALONG, seg: 6, ink: false, bone: 1 });
+        b.cyl(0.0085, 0.0085, 0.002, '#15131d', { p: [Math.cos(a) * 0.0235, 0.05 + Math.sin(a) * 0.0235, 0.1148], r: ALONG, seg: 6, bone: 1 });
       }
       b.slab([[-0.012, 0.03], [0.012, 0.036], [0.006, 0.062], [-0.014, 0.078], [-0.034, 0.08], [-0.03, 0.068], [-0.018, 0.058]].map(([z, y]) => [z - 0.03, y + 0.022]), 0.013, IRON, { r: SIDE, bone: 2 });
       // Trigger, guard, and a grip that is more tape than wood. The front of the barrel has lost its bluing.
       b.pipe([[0, -0.002, 0.098], [0, -0.032, 0.09], [0, -0.043, 0.064], [0, -0.034, 0.038], [0, -0.022, 0.016]], 0.0055, PLATE, { seg: 8, sides: 5 });
-      b.box(0.008, 0.03, 0.008, IRON, { p: [0, -0.017, 0.066], r: [0.35, 0, 0], bevel: 0, ink: false });
+      b.box(0.008, 0.03, 0.008, IRON, { p: [0, -0.017, 0.066], r: [0.35, 0, 0], bevel: 0 });
       const hold = [[0.03, 0.03, -0.044, 0.03], [0.0, 0.024, -0.032, 0.036], [-0.04, 0.012, -0.036, 0.04], [-0.08, 0.002, -0.052, 0.044], [-0.112, -0.006, -0.077, 0.047], [-0.122, -0.014, -0.072, 0.036]];
       grip(b, hold, '#6d3a1f', { to: WALNUT_HI, crease: 0.5 });
       const up = [...hold].reverse();
       for (let i = 0; i < 5; i++) {
         const y = -0.016 - i * 0.018;
         const fat = 0.004 + (i % 2) * 0.0015;
-        grip(b, [y - 0.0175, y].map((v) => [v, along(up, v) + fat, along(up, v, 2) - fat, along(up, v, 3) + fat * 1.6]), i % 2 ? '#e9e4d6' : '#cfc8b6', { ink: false, crease: 0.5 });
+        grip(b, [y - 0.0175, y].map((v) => [v, along(up, v) + fat, along(up, v, 2) - fat, along(up, v, 3) + fat * 1.6]), i % 2 ? '#e9e4d6' : '#cfc8b6', { crease: 0.5 });
       }
       badge(b, [[-0.02, -0.012], [0.004, -0.008], [0.016, 0.004], [-0.006, 0.01]], 0.0245, '#b4602f', { p: [0, 0.052, 0.18], sides: [-1] });
     },
   },
 
   shotgun: {
-    ink: 0.0095,
     joints: [[0, 0, 0], [-0.04, 0.025, 0.045], [-0.04, 0.025, 0.078], [0, 0.06, -0.02]], // two spare shells, the hammers
     draw(b) {
       const HI = '#7b869f';
@@ -610,88 +605,86 @@ const MODELS = {
         b.cyl(0.0255, 0.0265, 0.37, BLUED, { p: [x, 0.04, 0.275], r: ALONG, seg: 10, to: HI });
         // Sawn off by hand: raw metal, and neither barrel quite square.
         b.cyl(0.0275, 0.0275, 0.016, BRIGHT, { p: [x, 0.04, 0.463], r: [Math.PI / 2 + tilt, 0, tilt * 0.6], seg: 10 });
-        b.cyl(0.02, 0.02, 0.003, '#0e0d14', { p: [x, 0.04 - tilt * 0.008, 0.4715], r: [Math.PI / 2 + tilt, 0, tilt * 0.6], seg: 10, ink: false });
+        b.cyl(0.02, 0.02, 0.003, '#0c0c0d', { p: [x, 0.04 - tilt * 0.008, 0.4715], r: [Math.PI / 2 + tilt, 0, tilt * 0.6], seg: 10 });
       }
-      b.box(0.014, 0.012, 0.34, HI, { p: [0, 0.064, 0.28], bevel: 0.002, ink: false });
-      b.ball(0.008, BRASS_HI, { p: [0, 0.073, 0.445], seg: 6, ink: false });
+      b.box(0.014, 0.012, 0.34, HI, { p: [0, 0.064, 0.28], bevel: 0.002 });
+      b.ball(0.008, BRASS_HI, { p: [0, 0.073, 0.445], seg: 6 });
       // Silver action with a scroll engraved on it.
       bar(b, [[-0.05, 0.058, -0.004, 0.036], [-0.02, 0.07, -0.012, 0.052], [0.05, 0.074, -0.022, 0.062], [0.105, 0.071, -0.016, 0.064], [0.112, 0.064, -0.01, 0.056]], '#a2aec3', { square: 0.42, to: BRIGHT });
-      badge(b, star(4, 0.022, 0.4), 0.0312, '#6c7790', { p: [0, 0.024, 0.026], sides: [1] });
-      badge(b, star(4, 0.012, 0.4), 0.0322, '#6c7790', { p: [0, 0.024, 0.064], sides: [1] });
+      badge(b, star(4, 0.022, 0.4), 0.0312, '#6b6f75', { p: [0, 0.024, 0.026], sides: [1] });
+      badge(b, star(4, 0.012, 0.4), 0.0322, '#6b6f75', { p: [0, 0.024, 0.064], sides: [1] });
       for (const x of [0.017, -0.017]) b.slab([[-0.03, 0.058], [-0.008, 0.062], [-0.01, 0.084], [-0.032, 0.1], [-0.05, 0.098], [-0.03, 0.082]], 0.011, IRON, { p: [x, 0, 0], r: SIDE, bone: 3 });
       b.pipe([[0, -0.016, 0.092], [0, -0.046, 0.082], [0, -0.053, 0.05], [0, -0.038, 0.014], [0, -0.012, -0.012]], 0.0052, BLUED, { seg: 8, sides: 5 });
-      for (const z of [0.05, 0.068]) b.box(0.007, 0.028, 0.007, BRASS, { p: [0, -0.03, z], r: [0.4, 0, 0], bevel: 0, ink: false });
+      for (const z of [0.05, 0.068]) b.box(0.007, 0.028, 0.007, BRASS, { p: [0, -0.03, z], r: [0.4, 0, 0], bevel: 0 });
       // Two shells in a clip on the flank: the ones not yet up the spout.
       for (const [bone, z] of [[1, 0.045], [2, 0.078]]) {
-        b.cyl(0.0125, 0.0125, 0.042, RED, { p: [-0.043, 0.03, z], seg: 8, bone, to: '#f2585c' });
+        b.cyl(0.0125, 0.0125, 0.042, RED, { p: [-0.043, 0.03, z], seg: 8, bone, to: '#b03a3c' });
         b.cyl(0.0138, 0.0138, 0.016, BRASS_HI, { p: [-0.043, 0.005, z], seg: 8, bone });
       }
       // Walnut: a fat fore-end and what the hacksaw left of the stock, bound up with tape.
       bar(b, [[0.125, 0.036, -0.012, 0.062], [0.145, 0.034, -0.03, 0.072], [0.24, 0.032, -0.04, 0.074], [0.33, 0.032, -0.032, 0.068], [0.355, 0.034, -0.006, 0.054]], '#6d3a1f', { to: WALNUT_HI, crease: 0.5 });
       const stock = [[-0.04, 0.05, -0.02, 0.04], [-0.085, 0.03, -0.044, 0.044], [-0.135, -0.004, -0.088, 0.05], [-0.2, -0.05, -0.142, 0.054]];
       bar(b, stock, '#6d3a1f', { to: WALNUT_HI, crease: 0.5, tone: (i, j) => (i === -1 ? (j % 2 ? '#e8bd84' : '#d7a767') : null) });
-      bar(b, [[-0.115, 0.014, -0.074, 0.0525], [-0.158, -0.017, -0.111, 0.0555]], '#8e98ab', { ink: false, to: '#d3dae6' });
-      bar(b, [[-0.132, 0.0025, -0.0885, 0.0545], [-0.14, -0.0035, -0.0955, 0.0552]], '#6c7790', { ink: false });
+      bar(b, [[-0.115, 0.014, -0.074, 0.0525], [-0.158, -0.017, -0.111, 0.0555]], '#8e98ab', { to: '#d3dae6' });
+      bar(b, [[-0.132, 0.0025, -0.0885, 0.0545], [-0.14, -0.0035, -0.0955, 0.0552]], '#6b6f75', {});
     },
   },
 
   smg: {
-    ink: 0.0095,
     joints: [[0, 0, 0], [0, 0.079, 0.13]], // the bolt
     draw(b) {
       const HI = '#8490a9';
       // A box with a barrel in it.
       b.box(0.058, 0.074, 0.36, '#4b546b', { p: [0, 0.036, 0.09], bevel: 0.007, to: HI });
-      b.box(0.062, 0.02, 0.35, '#353c50', { p: [0, 0.006, 0.09], bevel: 0.004, ink: false });
+      b.box(0.062, 0.02, 0.35, '#2c2f34', { p: [0, 0.006, 0.09], bevel: 0.004 });
       badge(b, [[-0.034, -0.012], [0.034, -0.012], [0.034, 0.012], [-0.034, 0.012]], 0.0297, INK, { p: [0, 0.047, 0.1], sides: [-1] });
-      for (let i = 0; i < 4; i++) badge(b, [[-0.005, -0.016], [0.005, -0.016], [0.005, 0.016], [-0.005, 0.016]], 0.0297, '#353c50', { p: [0, 0.045, 0.19 + i * 0.019], turn: -0.3 });
+      for (let i = 0; i < 4; i++) badge(b, [[-0.005, -0.016], [0.005, -0.016], [0.005, 0.016], [-0.005, 0.016]], 0.0297, '#2c2f34', { p: [0, 0.045, 0.19 + i * 0.019], turn: -0.3 });
       turned(b, [[0.262, 0.022], [0.275, 0.026], [0.3, 0.026], [0.31, 0.019], [0.4, 0.0185]], '#626d86', { p: [0, 0.03, 0], seg: 9 });
       b.cyl(0.0255, 0.0255, 0.066, '#525b73', { p: [0, 0.03, 0.427], r: ALONG, seg: 8, flat: true, to: STEEL });
-      b.cyl(0.0145, 0.0145, 0.003, '#0e0d14', { p: [0, 0.03, 0.4608], r: ALONG, seg: 8, ink: false });
+      b.cyl(0.0145, 0.0145, 0.003, '#0c0c0d', { p: [0, 0.03, 0.4608], r: ALONG, seg: 8 });
       b.slab([[0.232, 0.07], [0.262, 0.07], [0.255, 0.098], [0.244, 0.098]], 0.012, IRON, { r: SIDE });
       for (const x of [0.014, -0.014]) b.slab([[-0.08, 0.07], [-0.045, 0.07], [-0.055, 0.092], [-0.08, 0.092]], 0.008, IRON, { p: [x, 0, 0], r: SIDE });
-      b.box(0.016, 0.004, 0.13, INK, { p: [0, 0.0735, 0.105], bevel: 0, ink: false });
+      b.box(0.016, 0.004, 0.13, INK, { p: [0, 0.0735, 0.105], bevel: 0 });
       b.box(0.026, 0.028, 0.022, BRASS, { p: [0, 0.084, 0.13], bevel: 0.005, bone: 1 });
       // The hand holds the grip; the long magazine goes up through it.
-      grip(b, [[0.004, 0.036, -0.036, 0.042], [-0.04, 0.03, -0.04, 0.043], [-0.1, 0.026, -0.044, 0.045], [-0.114, 0.026, -0.042, 0.041]], '#2b2735', { square: 0.35, to: '#4d4760' });
+      grip(b, [[0.004, 0.036, -0.036, 0.042], [-0.04, 0.03, -0.04, 0.043], [-0.1, 0.026, -0.044, 0.045], [-0.114, 0.026, -0.042, 0.041]], '#1f1f21', { square: 0.35, to: '#323235' });
       b.group([0, -0.105, -0.009], [0.06, 0, 0], () => {
         b.box(0.026, 0.17, 0.046, DULL, { p: [0, -0.085, 0], bevel: 0.004, to: STEEL });
         b.box(0.032, 0.016, 0.054, IRON, { p: [0, -0.17, 0], bevel: 0.004 });
-        for (const y of [-0.045, -0.08, -0.115]) for (const s of [1, -1]) b.box(0.002, 0.012, 0.014, INK, { p: [s * 0.0135, y, 0], bevel: 0, ink: false });
-        b.box(0.031, 0.036, 0.05, '#ff4f9a', { p: [0, -0.142, 0], r: [0.06, 0, 0], bevel: 0.003, ink: false });
+        for (const y of [-0.045, -0.08, -0.115]) for (const s of [1, -1]) b.box(0.002, 0.012, 0.014, INK, { p: [s * 0.0135, y, 0], bevel: 0 });
+        b.box(0.031, 0.036, 0.05, '#ff4f9a', { p: [0, -0.142, 0], r: [0.06, 0, 0], bevel: 0.003 });
       });
       b.pipe([[0, -0.002, 0.1], [0, -0.034, 0.096], [0, -0.044, 0.07], [0, -0.034, 0.036]], 0.0055, IRON, { seg: 7, sides: 5 });
-      b.box(0.008, 0.028, 0.008, STEEL, { p: [0, -0.018, 0.066], r: [0.35, 0, 0], bevel: 0, ink: false });
+      b.box(0.008, 0.028, 0.008, STEEL, { p: [0, -0.018, 0.066], r: [0.35, 0, 0], bevel: 0 });
       // Front handle: the end of a broom, taped on.
       grip(b, [[-0.002, 0.262, 0.216, 0.042], [-0.03, 0.258, 0.222, 0.034], [-0.1, 0.258, 0.222, 0.034], [-0.112, 0.252, 0.228, 0.026]], '#a4622c', { to: '#e0a05e' });
-      b.box(0.066, 0.092, 0.03, '#b9c2d1', { p: [0, 0.034, 0.24], bevel: 0.006, ink: false, to: '#e4e9f2' });
+      b.box(0.066, 0.092, 0.03, '#aeb2b8', { p: [0, 0.034, 0.24], bevel: 0.006, to: '#ccced2' });
       // A wire stock, bent straight again after an accident.
       for (const x of [0.021, -0.021]) b.pipe([[x, 0.034, -0.085], [x, 0.03, -0.19], [x * 1.1, 0.012, -0.287]], 0.0075, IRON, { seg: 4, sides: 5, to: STEEL });
-      bar(b, [[-0.3, 0.036, -0.062, 0.05], [-0.28, 0.038, -0.064, 0.056]], '#2b2735', { to: '#4d4760', square: 0.45 });
+      bar(b, [[-0.3, 0.036, -0.062, 0.05], [-0.28, 0.038, -0.064, 0.056]], '#1f1f21', { to: '#323235', square: 0.45 });
     },
   },
 
   musket: {
-    ink: 0.0095,
     lies: 0.115,
     // Two halves of the string, hung from the ends of the limbs, and the bolt.
     joints: [[0, 0, 0], [NOCK.x, NOCK.y, NOCK.z], [-NOCK.x, NOCK.y, NOCK.z], [0, NOCK.y, NOCK.nut]],
     draw(b) {
-      const BODY = '#454a63';
-      const BODY_HI = '#6f7796';
+      const BODY = '#303338';
+      const BODY_HI = '#4d5157';
       // Stock: a cheek piece on two struts, a grip, a rail with a groove for the bolt.
       const rail = [[-0.2, 0.024, -0.02, 0.04], [-0.06, 0.026, -0.034, 0.046], [0.1, 0.026, -0.036, 0.05], [0.2, 0.026, -0.028, 0.046], [0.5, 0.026, -0.022, 0.042], [0.73, 0.024, -0.018, 0.04]];
       bar(b, rail, BODY, { to: BODY_HI, crease: 0.5, square: 0.45 });
-      bar(b, [[-0.45, 0.03, -0.12, 0.044], [-0.425, 0.034, -0.124, 0.05], [-0.4, 0.03, -0.112, 0.042]], '#2b2735', { to: '#4d4760' });
+      bar(b, [[-0.45, 0.03, -0.12, 0.044], [-0.425, 0.034, -0.124, 0.05], [-0.4, 0.03, -0.112, 0.042]], '#1f1f21', { to: '#323235' });
       bar(b, [[-0.42, 0.034, -0.012, 0.036], [-0.3, 0.036, -0.012, 0.038], [-0.18, 0.026, -0.018, 0.038]], BODY, { to: BODY_HI, crease: 0.5 });
       bar(b, [[-0.42, -0.078, -0.11, 0.028], [-0.3, -0.056, -0.09, 0.028], [-0.16, -0.012, -0.046, 0.03]], BODY, { to: BODY_HI, crease: 0.5 });
-      grip(b, [[0.0, 0.028, -0.034, 0.036], [-0.05, 0.014, -0.04, 0.04], [-0.1, 0.002, -0.058, 0.042], [-0.115, -0.01, -0.054, 0.034]], '#2b2735', { to: '#4d4760' });
+      grip(b, [[0.0, 0.028, -0.034, 0.036], [-0.05, 0.014, -0.04, 0.04], [-0.1, 0.002, -0.058, 0.042], [-0.115, -0.01, -0.054, 0.034]], '#1f1f21', { to: '#323235' });
       b.pipe([[0, -0.03, 0.105], [0, -0.056, 0.09], [0, -0.056, 0.055], [0, -0.034, 0.03]], 0.0055, IRON, { seg: 7, sides: 5 });
-      b.box(0.008, 0.026, 0.008, RED, { p: [0, -0.042, 0.066], r: [0.35, 0, 0], bevel: 0, ink: false });
-      b.box(0.012, 0.004, 0.52, INK, { p: [0, 0.0262, 0.46], bevel: 0, ink: false });
+      b.box(0.008, 0.026, 0.008, RED, { p: [0, -0.042, 0.066], r: [0.35, 0, 0], bevel: 0 });
+      b.box(0.012, 0.004, 0.52, INK, { p: [0, 0.0262, 0.46], bevel: 0 });
       // The lock that holds the string, and hazard tape where the other hand goes.
       b.box(0.046, 0.026, 0.075, IRON, { p: [0, 0.033, 0.11], bevel: 0.006, to: STEEL });
-      for (let i = 0; i < 6; i++) bar(b, [[0.28 + i * 0.026, 0.0235, -0.0315, 0.05], [0.306 + i * 0.026, 0.0235, -0.0315, 0.05]], i % 2 ? '#2b2735' : '#e4f222', { ink: false, square: 0.45 });
+      for (let i = 0; i < 6; i++) bar(b, [[0.28 + i * 0.026, 0.0235, -0.0315, 0.05], [0.306 + i * 0.026, 0.0235, -0.0315, 0.05]], i % 2 ? '#1f1f21' : '#c9cc2c', { square: 0.45 });
       // Limbs of red fibreglass, swept back, a wheel at each end.
       b.box(0.1, 0.05, 0.05, IRON, { p: [0, 0.008, 0.71], bevel: 0.008, to: STEEL });
       for (const s of [1, -1]) {
@@ -699,7 +692,7 @@ const MODELS = {
         loft(b, limb.map(([x, z, h, t], i) => {
           const turn = [0, 0.35, 0.85, 1.15, 1.3][i];
           return loop(t, h, 6, 0.6).map(([a, y]) => [s * (x + a * Math.sin(turn)), 0.012 + y, z + a * Math.cos(turn)]);
-        }), RED, { crease: 0.6, tone: (i, j) => (i === 1 ? '#f4f1e8' : j === 1 ? '#ff6a63' : null) });
+        }), RED, { crease: 0.6, tone: (i, j) => (i === 1 ? '#f4f1e8' : j === 1 ? '#b9473f' : null) });
         b.cyl(0.019, 0.019, 0.018, DULL, { p: [s * NOCK.x, NOCK.y, NOCK.z], seg: 9, to: BRIGHT });
         b.pipe([[s * NOCK.x, NOCK.y, NOCK.z], [0, NOCK.y, NOCK.nut]], 0.0052, '#fbf7ee', { seg: 1, sides: 4, bone: s > 0 ? 1 : 2, glow: 0.3 });
       }
@@ -711,7 +704,7 @@ const MODELS = {
         const t = i === 3 ? 0.0004 : 0.0075;
         return [[t, top, z], [-t, top, z], [-t * 0.9, low + 0.009, z], [0, edge, z], [t * 0.9, low + 0.009, z]];
       }), STEEL, { crease: 0.2, tone: (i, j) => (j === 2 || j === 3 ? ['#ffffff', 0.3] : j === 0 ? DULL : BRIGHT) });
-      for (const [z, tilt] of [[0.7, 0.1], [0.745, -0.12]]) b.box(0.046, 0.054, 0.028, '#c3cbd8', { p: [0, -0.006, z], r: [tilt, 0, 0], bevel: 0.008, ink: false, to: '#eef1f6' });
+      for (const [z, tilt] of [[0.7, 0.1], [0.745, -0.12]]) b.box(0.046, 0.054, 0.028, '#bcbfc4', { p: [0, -0.006, z], r: [tilt, 0, 0], bevel: 0.008, to: '#eef1f6' });
     },
   },
 
@@ -726,15 +719,15 @@ const MODELS = {
       loft(b, tube.map(([z, r]) => Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * r, Y + Math.sin((i / 14) * TAU) * r, z])), PIPE, {
         crease: 0.55,
         tone: (i, j) => {
-          if (i >= 8 || i === -2) return i === 8 ? '#5d6579' : '#2b2735';
-          if (i <= 2 || (i >= 5 && i <= 7)) return j < 7 ? '#c9d0dc' : '#9aa3b6';
-          return i === -1 ? '#2b2735' : j > 1 && j < 5 ? '#c9d0dc' : j > 8 && j < 12 ? '#6b7489' : null;
+          if (i >= 8 || i === -2) return i === 8 ? '#5d6579' : '#1f1f21';
+          if (i <= 2 || (i >= 5 && i <= 7)) return j < 7 ? '#c3c6ca' : '#9aa3b6';
+          return i === -1 ? '#1f1f21' : j > 1 && j < 5 ? '#c3c6ca' : j > 8 && j < 12 ? '#6b7489' : null;
         },
       });
       for (const z of [-0.18, 0.36]) {
         b.cyl(0.0765, 0.0765, 0.03, IRON, { p: [0, Y, z], r: ALONG, seg: 14, to: DULL });
         b.box(0.03, 0.026, 0.028, IRON, { p: [0.082, Y, z], bevel: 0.005 });
-        b.cyl(0.009, 0.009, 0.036, BRASS_HI, { p: [0.088, Y, z], r: ACROSS, seg: 6, ink: false });
+        b.cyl(0.009, 0.009, 0.036, BRASS_HI, { p: [0.088, Y, z], r: ACROSS, seg: 6 });
       }
       // The label off the box: a big star on yellow, both sides, a bit crooked.
       const on = (turn, z, lift) => ([u, v]) => [Math.cos(turn + v / R) * (R + lift), Y + Math.sin(turn + v / R) * (R + lift), z + u];
@@ -748,18 +741,18 @@ const MODELS = {
       }
       // Blue touch paper, twisted to a wick. Light it and retire immediately.
       turned(b, [[-0.41, 0.006], [-0.395, 0.012], [-0.362, 0.018], [-0.33, 0.05]], '#5db7f2', { p: [0, Y, 0], seg: 9, flat: true, to: '#8fd4ff' });
-      b.ball(0.0135, '#ffb52e', { p: [0.002, 0.052, -0.4065], seg: 6, glow: 1.6, bone: 2, ink: false });
+      b.ball(0.0135, '#ffb52e', { p: [0.002, 0.052, -0.4065], seg: 6, glow: 1.6, bone: 2 });
       // Two blocks of broom handle and a roll of silver tape.
       grip(b, [[0.0, 0.03, -0.03, 0.036], [-0.05, 0.022, -0.034, 0.038], [-0.1, 0.014, -0.046, 0.04], [-0.112, 0.006, -0.04, 0.03]], '#8a4820', { to: '#d68a4a' });
       grip(b, [[0.0, 0.244, 0.196, 0.036], [-0.09, 0.246, 0.194, 0.038], [-0.1, 0.24, 0.2, 0.03]], '#8a4820', { to: '#d68a4a' });
       for (const [z0, z1, tilt] of [[-0.035, 0.03, 0.12], [0.19, 0.25, -0.1]]) {
-        loft(b, [z0, z1].map((z) => Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * 0.0745, Y + Math.sin((i / 14) * TAU) * 0.0745, z + Math.sin((i / 14) * TAU) * 0.07 * tilt])), '#8f9ab0', { caps: false, crease: 0.6, ink: false, tone: (i, j) => (j % 5 === 1 ? '#dfe5ee' : null) });
+        loft(b, [z0, z1].map((z) => Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * 0.0745, Y + Math.sin((i / 14) * TAU) * 0.0745, z + Math.sin((i / 14) * TAU) * 0.07 * tilt])), '#8f9ab0', { caps: false, crease: 0.6, tone: (i, j) => (j % 5 === 1 ? '#dfe5ee' : null) });
       }
       // A cheap pink lighter for a trigger.
       b.box(0.018, 0.045, 0.026, '#ff5fa8', { p: [-0.0, -0.028, 0.05], bevel: 0.006, to: '#ff9ccb' });
       // The firework itself, in its best stripes.
       const nose = [[0.42, 0.048], [0.555, 0.048], [0.558, 0.058], [0.575, 0.055], [0.6, 0.044], [0.632, 0.026], [0.66, 0.001]];
-      loft(b, nose.map(([z, r]) => Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * TAU + z * 9) * r, Y + Math.sin((i / 12) * TAU + z * 9) * r, z])), '#e8343c', { crease: 0.5, bone: 1, tone: (i, j) => (i < 2 ? '#ffd83d' : j % 4 < 2 ? '#fff3dc' : null) });
+      loft(b, nose.map(([z, r]) => Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * TAU + z * 9) * r, Y + Math.sin((i / 12) * TAU + z * 9) * r, z])), '#a9262c', { crease: 0.5, bone: 1, tone: (i, j) => (i < 2 ? '#ffd83d' : j % 4 < 2 ? '#fff3dc' : null) });
     },
   },
 
@@ -782,22 +775,22 @@ const MODELS = {
       };
       const spin = (rows, n, k = 1) => rows.map(([y, r]) => Array.from({ length: n }, (_, i) => dent([Math.cos((i / n) * TAU) * r * k, y, Math.sin((i / n) * TAU) * r * k])));
       const pot = [[-0.252, 0.104], [-0.244, 0.117], [-0.228, 0.121], [-0.2, 0.119], [-0.168, 0.111], [-0.138, 0.094], [-0.116, 0.07], [-0.108, 0.06]];
-      loft(b, spin(pot, 16), '#a9b5c9', {
+      loft(b, spin(pot, 16), '#a5a9af', {
         crease: 0.6,
         tone: (i, j) => (i === 0 ? '#6d5a4c' : i === 1 ? '#8a94a8' : i === -1 ? '#4d4a55' : i >= 5 ? BRIGHT : j === 9 || j === 11 ? BRIGHT : null),
       });
       // Lid with a red knob.
       loft(b, spin([[-0.112, 0.064], [-0.104, 0.066], [-0.093, 0.05], [-0.085, 0.02]], 12), STEEL, { crease: 0.5, bone: 1, tone: (i) => (i === 1 ? BRIGHT : null) });
-      b.ball(0.0185, RED, { p: [0, -0.071, 0], seg: 8, bone: 1, to: '#f2585c' });
+      b.ball(0.0185, RED, { p: [0, -0.071, 0], seg: 8, bone: 1, to: '#b03a3c' });
       // Spout with a red whistle, and a hoop handle with a black grip.
       const spout = [[0.085, -0.205, 0.036], [0.115, -0.178, 0.03], [0.133, -0.138, 0.022], [0.141, -0.105, 0.0185]];
-      loft(b, spout.map(([z, y, r]) => loop(r * 2, r * 2, 8, 1).map(([px, pz]) => [px, y - pz * 0.45, z + pz * 0.9])), '#a9b5c9', { crease: 0.7, tone: (i, j) => (j === 1 || j === 2 ? BRIGHT : null) });
+      loft(b, spout.map(([z, y, r]) => loop(r * 2, r * 2, 8, 1).map(([px, pz]) => [px, y - pz * 0.45, z + pz * 0.9])), '#a5a9af', { crease: 0.7, tone: (i, j) => (j === 1 || j === 2 ? BRIGHT : null) });
       loft(b, [[0.139, -0.108, 0.0225], [0.143, -0.088, 0.0235], [0.146, -0.079, 0.014]].map(([z, y, r]) => loop(r * 2, r * 1.6, 8, 1).map(([px, pz]) => [px, y - pz * 0.35, z + pz * 0.75])), RED, { crease: 0.5 });
       b.pipe([[0, -0.115, -0.078], [0, -0.06, -0.106], [0, -0.012, -0.076], [0, 0.002, -0.03], [0, 0.002, 0.03], [0, -0.012, 0.076], [0, -0.06, 0.1], [0, -0.115, 0.074]], 0.0085, DULL, { seg: 16, sides: 5 });
-      turned(b, [[-0.066, 0.012], [-0.058, 0.019], [-0.03, 0.021], [0.03, 0.021], [0.058, 0.019], [0.066, 0.012]], '#2b2735', { seg: 8, to: '#4d4760' });
+      turned(b, [[-0.066, 0.012], [-0.058, 0.019], [-0.03, 0.021], [0.03, 0.021], [0.058, 0.019], [0.066, 0.012]], '#1f1f21', { seg: 8, to: '#323235' });
       // Heat: a glowing copy of the pot, just inside the steel. Swelling it lets the glow climb out from the base up.
       const hot = pot.slice(0, 6).map(([y, r]) => [y, r + (y + 0.13) * -0.075]);
-      loft(b, spin(hot, 16), '#ff3b14', { caps: true, crease: 0.6, bone: 2, ink: false, tone: (i) => [['#ffe27a', '#ffe27a', '#ffb638', '#ff8a26', '#ff5a1c'][i] || '#fff0b0', 1.1] });
+      loft(b, spin(hot, 16), '#ff3b14', { caps: true, crease: 0.6, bone: 2, tone: (i) => [['#ffe27a', '#ffe27a', '#ffb638', '#ff8a26', '#ff5a1c'][i] || '#fff0b0', 1.1] });
       const [, wy, wz] = WHISTLE;
       for (const bone of [3, 4, 5]) {
         for (const [x, y, z, r] of [[0, 0, 0, 0.026], [0.02, 0.01, -0.012, 0.019], [-0.017, 0.013, 0.014, 0.021]]) {
@@ -855,11 +848,11 @@ function frame(b, bone) {
   for (let i = 0; i < 8; i++) {
     const a = ((i * 2 + 0.5) / 16) * TAU;
     const at = (z, r) => [Math.cos(a) * r, Math.sin(a) * r, z];
-    b.pipe(DOME.filter((_, k) => k !== 4).map(([z, r]) => at(z - 0.017, r * 0.985)), 0.0055, '#aeb9cb', { seg: 5, sides: 3, bone, ink: false });
-    b.pipe([at(0.54, 0.014), at(0.722, 0.2)], 0.0048, '#8592a9', { seg: 1, sides: 3, bone, ink: false });
-    b.box(0.014, 0.014, 0.02, BRIGHT, { p: at(0.594, 0.47), bevel: 0, bone, ink: false });
+    b.pipe(DOME.filter((_, k) => k !== 4).map(([z, r]) => at(z - 0.017, r * 0.985)), 0.0055, '#aeb9cb', { seg: 5, sides: 3, bone });
+    b.pipe([at(0.54, 0.014), at(0.722, 0.2)], 0.0048, '#8b9096', { seg: 1, sides: 3, bone });
+    b.box(0.014, 0.014, 0.02, BRIGHT, { p: at(0.594, 0.47), bevel: 0, bone });
   }
-  b.cyl(0.02, 0.02, 0.05, '#8592a9', { p: [0, 0, 0.53], r: ALONG, seg: 8, bone });
+  b.cyl(0.02, 0.02, 0.05, '#8b9096', { p: [0, 0, 0.53], r: ALONG, seg: 8, bone });
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -868,14 +861,27 @@ function frame(b, bone) {
 const GONE = 0.0001; // a part scaled to this is out of sight; exactly 0 would leave its normals undefined
 const cache = new Map();
 
-/** What all copies of weapon `key` share: {body, hull, joints, spare, ink: outline width, half: size along x, sphere}. */
+/** What a part is made of can be told from its colour: greys are bare metal, browns are wood, near-black is a rubber grip. */
+const madeOf = (hex) => {
+  const { h, s, l } = TINT.set(hex).getHSL(HSL, THREE.SRGBColorSpace);
+  if (l < 0.17) return 'rubber';
+  if (s < 0.16) return l > 0.86 ? 'plastic' : 'metal';
+  if (h > 0.03 && h < 0.12 && s < 0.72 && l < 0.68) return 'wood';
+  return h > 0.09 && h < 0.13 && s < 0.6 ? 'metal' : 'paint';
+};
+const HSL = {};
+
+/** What all copies of weapon `key` share: {body, joints, spare, half: size along x, sphere}. */
 function model(kit, key) {
   let m = cache.get(key);
   if (!m && MODELS[key]) {
-    const { draw, joints = null, spare = [], ink = 0.011, lies = 0 } = MODELS[key];
+    const { draw, joints = null, spare = [], lies = 0 } = MODELS[key];
     const b = new Batch();
+    b.mats = madeOf;
     draw(b);
-    m = { body: kit.geometry(b, !!joints), hull: kit.hullGeometry(b, !!joints), joints, spare, ink };
+    // Weak shine was painted on for a flat look; now the light does that. What really glows, glows more than half.
+    b.glow = b.glow.map((g) => (g < 0.6 ? 0 : g));
+    m = { body: kit.geometry(b, !!joints), joints, spare };
     m.body.computeBoundingBox();
     // What lies on its side rests on its flank; a crossbow (`lies`) is too wide for that and stays level.
     m.flat = lies > 0;
@@ -888,8 +894,8 @@ function model(kit, key) {
   return m;
 }
 
-/** Both layers of a weapon with working parts hang on one skeleton whose bones live in the weapon's own space. */
-function jointed(m, toon, ink) {
+/** A weapon with working parts hangs on a skeleton whose bones live in the weapon's own space. */
+function jointed(m, material) {
   const bones = m.joints.map((p, i) => {
     const bone = new THREE.Bone();
     bone.position.set(...p);
@@ -898,14 +904,11 @@ function jointed(m, toon, ink) {
     return bone;
   });
   const skeleton = new THREE.Skeleton(bones, m.joints.map((p) => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2])));
-  const [body, line] = [[m.body, toon], [m.hull, ink]].map(([geometry, material]) => {
-    const mesh = new THREE.SkinnedMesh(geometry, material);
-    mesh.bindMode = THREE.DetachedBindMode;
-    mesh.bind(skeleton, mesh.bindMatrix);
-    mesh.boundingSphere = m.sphere;
-    return mesh;
-  });
-  return { body, line, bones };
+  const body = new THREE.SkinnedMesh(m.body, material);
+  body.bindMode = THREE.DetachedBindMode;
+  body.bind(skeleton, body.bindMatrix);
+  body.boundingSphere = m.sphere;
+  return { body, bones };
 }
 
 /**
@@ -916,11 +919,9 @@ export function weaponMesh(kit, key) {
   const root = new THREE.Group();
   const m = model(kit, key);
   if (!m) return root; // bare hands
-  const toon = kit.toon({ rim: 0.5 });
-  const dark = kit.ink(m.ink);
-  const { body, line, bones } = m.joints ? jointed(m, toon, dark) : { body: new THREE.Mesh(m.body, toon), line: new THREE.Mesh(m.hull, dark), bones: [] };
+  const material = kit.surface({ mat: 'plastic', use: m.joints ? 'bones' : '' });
+  const { body, bones } = m.joints ? jointed(m, material) : { body: new THREE.Mesh(m.body, material), bones: [] };
   body.castShadow = body.receiveShadow = true;
-  body.add(line);
   const glint = new THREE.Mesh(glintShape(), glintInk(kit));
   glint.visible = false;
   root.add(body, glint);
@@ -929,8 +930,7 @@ export function weaponMesh(kit, key) {
   // The bones' matrices live in a small texture. It goes when the weapon leaves the scene and is remade if it returns.
   if (m.joints) root.addEventListener('removed', () => body.skeleton.dispose());
   root.userData.rig = {
-    key, body, line, bones, glint, veil, half: m.half, flat: m.flat, joints: m.joints,
-    dark, gold: kit.ink(0.017, '#ffd96b'), white: kit.ink(0.02, '#ffffff'),
+    key, body, bones, glint, veil, half: m.half, flat: m.flat, joints: m.joints,
     ammo: -1, since: 9, full: false, shine: 9, roll: 0, loose: 0, turn: 0, rev: 0, phase: 0, open: 0,
   };
   return root;
@@ -941,7 +941,7 @@ function sheerCloth(kit) {
   let shape = cache.get('veil');
   if (!shape) {
     const b = new Batch();
-    loft(b, [hoop(0), hoop(1), hoop(2), hoop(3), hoop(4)].map((ring) => ring.map(([x, y, z]) => [x, y, z - 0.78])), '#fff', { caps: false, ink: false });
+    loft(b, [hoop(0), hoop(1), hoop(2), hoop(3), hoop(4)].map((ring) => ring.map(([x, y, z]) => [x, y, z - 0.78])), '#fff', { caps: false });
     shape = kit.geometry(b);
     cache.set('veil', shape);
   }
@@ -959,11 +959,11 @@ function sheerCloth(kit) {
 
 let sparkle = null;
 
-/** Four-pointed star, white on gold, one metre from tip to middle. */
+/** The gleam that runs along a blade when the arm is fully drawn back: a thin cross of light, one metre from tip to middle. */
 function glintShape() {
   if (sparkle) return sparkle;
   const b = new Batch();
-  for (const [r, inner, color, z] of [[1, 0.2, '#ffd45e', 0], [0.8, 0.16, '#ffffff', 0.02]]) {
+  for (const [r, inner, color, z] of [[1, 0.07, '#ffe9bd', 0], [0.45, 0.12, '#ffffff', 0.02]]) {
     patch(b, star(4, r, inner, Math.PI / 2).map(([x, y]) => [x * 0.72, y, z]), color, { mid: [0, 0, z] });
   }
   sparkle = new THREE.BufferGeometry();
@@ -1163,7 +1163,6 @@ export function animateWeapon(obj, { held, f = null, item = null, view }) {
     body.rotation.set(kick ? -kick[1] * k : 0, 0, 0);
     shine(r, view, f);
   } else {
-    r.line.material = item.flying ? r.white : item.near ? r.gold : r.dark;
     if (key === 'kettle') {
       // It rolls about like a ball round the middle of the pot, not round the handle.
       r.loose = Math.min(1, r.loose + view.dt / 0.15);
@@ -1225,7 +1224,7 @@ function portrait(geometry, pose, middle = null) {
       face(nor, normal.getX(i), normal.getY(i), normal.getZ(i));
       if (color) {
         col.push(color.getX(i), color.getY(i), color.getZ(i));
-        shine.push(glow.getX(i));
+        shine.push(glow.getX(i), glow.getY(i), glow.getZ(i));
       }
     }
     index.push(place[i]);
@@ -1235,7 +1234,7 @@ function portrait(geometry, pose, middle = null) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   if (color) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('glow', new THREE.Float32BufferAttribute(shine, 1));
+    g.setAttribute('glow', new THREE.Float32BufferAttribute(shine, 3));
   }
   g.setIndex(index);
   g.computeBoundingBox();
@@ -1245,47 +1244,38 @@ function portrait(geometry, pose, middle = null) {
   return { g, middle, half: [(max.x - min.x) / 2, (max.y - min.y) / 2] };
 }
 
-/**
- * For putting a weapon on show: {body, hull, half: [width, height] / 2}, plain geometry in the attitude of its
- * picture. Facing +z, middle at the origin, a little stouter and shorter than life so that it reads from afar.
- */
+/** A weapon lying on its side, life-size, moving parts at rest: {body: geometry, half: its thickness / 2}. */
 export function showpiece(kit, key) {
   const m = model(kit, key);
   if (!m.show) {
-    const { fat, short = 1, ...pose } = SITTING[key];
-    const calm = { ...pose, fat: 0.5 + fat / 2, short: 0.5 + short / 2, skip: m.spare };
-    const { g, middle, half } = portrait(m.body, calm);
-    m.show = { body: g, hull: portrait(m.hull, calm, middle).g, half };
+    const { g } = portrait(m.body, { turn: 0, fat: 1, skip: m.spare });
+    g.rotateX(-HALF_TURN);
+    g.computeBoundingBox();
+    m.show = { body: g, half: g.boundingBox.max.y };
   }
   return m.show;
 }
 
-/** Three flat steps of light from the top left, whatever lamps the arena has. `width` > 0 draws the outline instead. */
-const studio = (width) => new THREE.ShaderMaterial({
-  side: width ? THREE.BackSide : THREE.FrontSide,
-  uniforms: { width: { value: width } },
+/** Daylight from a window on the left, for the pictures. */
+const studio = () => new THREE.ShaderMaterial({
   vertexShader: `
     attribute vec3 color;
-    attribute float glow;
-    uniform float width;
+    attribute vec3 glow;
     varying vec3 tint, facing;
     varying float shine;
     void main() {
       tint = color;
-      shine = glow;
+      shine = glow.x;
       facing = normal;
-      vec4 at = modelMatrix * vec4(position, 1.0);
-      at.xyz += normalize(normal) * width;
-      gl_Position = projectionMatrix * viewMatrix * at;
+      gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
     }`,
   fragmentShader: `
-    uniform float width;
     varying vec3 tint, facing;
     varying float shine;
     void main() {
-      float light = dot(normalize(facing), normalize(vec3(-0.45, 0.8, 0.6)));
-      vec3 c = tint * mix(light > 0.55 ? 1.3 : light > 0.05 ? 0.95 : 0.5, 1.0, min(shine, 1.0));
-      if (width > 0.0) c = vec3(0.007, 0.006, 0.012);
+      vec3 n = normalize(facing);
+      float light = 0.4 + 0.95 * max(0.0, dot(n, normalize(vec3(-0.45, 0.8, 0.6))));
+      vec3 c = tint * mix(light, 1.0, min(shine, 1.0)) + 0.35 * pow(max(0.0, dot(n, normalize(vec3(-0.3, 0.55, 0.9)))), 24.0);
       gl_FragColor = vec4(pow(min(c, 1.0), vec3(1.0 / 2.2)), 1.0);
     }`,
 });
@@ -1296,18 +1286,16 @@ function shootWeapons(kit, renderer, size) {
   const across = 4;
   const down = Math.ceil(keys.length / across);
   const scene = new THREE.Scene();
-  const [flat, line] = [studio(0), studio(0.011)];
+  const flat = studio();
   keys.forEach((key, i) => {
     const m = model(kit, key);
-    const { g, middle, half } = portrait(m.body, SITTING[key]);
-    const k = 0.475 / Math.max(...half); // the outline needs a little room, or it would show up in the next picture
-    for (const [geometry, material] of [[g, flat], [portrait(m.hull, SITTING[key], middle).g, line]]) {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.scale.setScalar(k);
-      mesh.position.set((i % across) + 0.5, Math.floor(i / across) + 0.5, 0);
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-    }
+    const { g, half } = portrait(m.body, SITTING[key]);
+    const k = 0.485 / Math.max(...half);
+    const mesh = new THREE.Mesh(g, flat);
+    mesh.scale.setScalar(k);
+    mesh.position.set((i % across) + 0.5, Math.floor(i / across) + 0.5, 0);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
   });
   const camera = new THREE.OrthographicCamera(0, across, down, 0, -5, 5);
   const target = new THREE.WebGLRenderTarget(size * across, size * down);
@@ -1322,7 +1310,7 @@ function shootWeapons(kit, renderer, size) {
   renderer.setClearColor(before.color, before.alpha);
   renderer.autoClear = before.auto;
   for (const mesh of scene.children) mesh.geometry.dispose();
-  for (const thing of [flat, line, target]) thing.dispose();
+  for (const thing of [flat, target]) thing.dispose();
 
   const sheet = blank(target.width, target.height);
   sheet.getContext('2d').putImageData(new ImageData(pixels, target.width, target.height), 0, 0);
@@ -1422,27 +1410,23 @@ const doodle = (steps) => (c, s) => {
   }
 };
 
-/** Cuts a picture out like a sticker: ink all round it, then a sliver of paper, so that it shows on any background. */
+/** A thin dark edge round a picture, so that it shows on any background. */
 function sticker(px, draw) {
-  const [ink, paper] = [px * 0.05, px * 0.078];
+  const edge = px * 0.025;
   const pic = blank(px);
   const p = pic.getContext('2d');
   p.imageSmoothingQuality = 'high';
-  p.translate(paper + 0.5, paper + 0.5);
-  draw(p, px - paper * 2 - 1);
+  p.translate(edge + 0.5, edge + 0.5);
+  draw(p, px - edge * 2 - 1);
   const shape = blank(px);
   const s = shape.getContext('2d');
   const out = blank(px);
   const c = out.getContext('2d');
-  for (const [color, r] of [['#fff6e2', paper], [INK, ink]]) {
-    s.globalCompositeOperation = 'source-over';
-    s.clearRect(0, 0, px, px);
-    s.drawImage(pic, 0, 0);
-    s.globalCompositeOperation = 'source-in';
-    s.fillStyle = color;
-    s.fillRect(0, 0, px, px);
-    for (let i = 0; i < 24; i++) c.drawImage(shape, Math.cos((i / 24) * TAU) * r, Math.sin((i / 24) * TAU) * r);
-  }
+  s.drawImage(pic, 0, 0);
+  s.globalCompositeOperation = 'source-in';
+  s.fillStyle = INK;
+  s.fillRect(0, 0, px, px);
+  for (let i = 0; i < 16; i++) c.drawImage(shape, Math.cos((i / 16) * TAU) * edge, Math.sin((i / 16) * TAU) * edge);
   c.drawImage(pic, 0, 0);
   return out;
 }

@@ -29,7 +29,7 @@ export class Lock {
       // From left to right across the screen, then round again.
       const side = (f) => (f.pos[6] - cam.p[0]) * cam.right[0] + (f.pos[8] - cam.p[2]) * cam.right[2];
       const row = [...foes].sort((a, b) => side(a) - side(b));
-      mine = row[(row.indexOf(mine) + 1) % row.length];
+      mine = row[(Math.max(0, row.indexOf(mine)) + wish.next + row.length) % row.length];
       this.until = now + CHOSEN;
     }
     for (const s of wish.strokes) {

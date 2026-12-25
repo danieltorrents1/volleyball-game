@@ -1,11 +1,13 @@
-// The drawing kit every 3D module uses, so that the whole game looks like one comic:
-// flat colours, three steps of light, a dark ink outline round everything, very few draw calls.
+// The drawing kit every 3D module uses: simple shapes poured into few meshes, and one place that makes materials.
 //
 //   const b = new Batch();
-//   b.box(1, 2, 0.5, '#d8232a', { p: [0, 1, 0], r: [0, 0.3, 0], bevel: 0.03 });
-//   b.ball(0.2, '#ffd9b8', { p: [0, 2.2, 0] });
-//   scene.add(kit.mesh(b));            // one mesh plus one outline mesh
+//   b.box(1, 2, 0.5, '#d8232a', { p: [0, 1, 0], r: [0, 0.3, 0], bevel: 0.03, mat: 'paint' });
+//   b.ball(0.2, '#8a5a44', { p: [0, 2.2, 0], mat: 'brick' });
+//   scene.add(kit.mesh(b));            // one mesh, one draw call, whatever the shapes are made of
 import * as THREE from '../vendor/three.module.min.js';
+import { bakeSurfaces } from './surfaces/bake.js';
+import { teach } from './surfaces/shader.js';
+import { LAYER, code } from './surfaces/table.js';
 
 export { THREE };
 export const INK = '#15131d';
@@ -100,19 +102,29 @@ function bevelBox(w, h, d, bevel) {
  *   s scale, a number or [x,y,z]
  *   to      colour at the top of the shape, for a vertical gradient (its own colour is at the bottom)
  *   glow    0 = lit normally, 1 = shines in its own colour (lamps, windows, neon); up to 2 for extra bright
- *   ink     false = no outline (use it for small surface details and for floors)
+ *   mat     what it is made of: a key of surfaces/table.js. Without it the batch's list `mats` (colour -> key) decides, then `mat`
+ *   wet     0..1: how much rain lies on it
  *   flat    true = faceted instead of smooth shading
  *   bone    index of the bone this shape moves with (skinned meshes only)
  */
+const NOTHING = {};
+
 export class Batch {
-  constructor() {
+  /** `stuff` sets `mats`, `mat` and `wet` below for the whole batch. */
+  constructor(stuff = {}) {
     this.pos = [];
     this.nor = [];
     this.col = [];
     this.glow = [];
+    this.made = []; // material number of each corner, see surfaces/table.js
+    this.wets = [];
     this.bone = [];
     this.idx = [];
-    this.hull = { pos: [], nor: [], bone: [], idx: [] };
+    /** What shapes are made of that do not say so themselves, by colour (a list or a function), and what all others are made of. */
+    this.mats = stuff.mats || NOTHING;
+    this.mat = stuff.mat || 'plain';
+    this.wet = stuff.wet || 0;
+    this.hull = { pos: [], nor: [], bone: [], idx: [] }; // always empty: outlines are gone, some callers still look here
     this.stack = [new THREE.Matrix4()];
     this.boneIndex = 0;
   }
@@ -151,6 +163,8 @@ export class Batch {
     const G = g.attributes.normal;
     const base = this.pos.length / 3;
     const bone = o.bone ?? this.boneIndex;
+    const made = this.#madeOf(o.mat || (typeof this.mats === 'function' ? this.mats(color) : this.mats[color]) || this.mat, g);
+    const wet = o.wet ?? this.wet;
     const lo = C1.set(color).clone();
     const hi = o.to ? C2.set(o.to).clone() : null;
     let y0 = Infinity;
@@ -171,6 +185,8 @@ export class Batch {
       if (hi) this.col.push(lo.r + (hi.r - lo.r) * k, lo.g + (hi.g - lo.g) * k, lo.b + (hi.b - lo.b) * k);
       else this.col.push(lo.r, lo.g, lo.b);
       this.glow.push(o.glow || 0);
+      this.made.push(made);
+      this.wets.push(wet);
       this.bone.push(bone);
     }
     const index = g.index ? g.index.array : null;
@@ -182,52 +198,21 @@ export class Batch {
       if (mirrored) this.idx.push(a, c, b);
       else this.idx.push(a, b, c);
     }
-    if (o.ink !== false) this.#outline(base, P.count, count, bone);
     return this;
   }
 
-  // The outline is a second copy with one shared, averaged normal per corner, so it never splits open.
-  #outline(base, count, indexCount, bone) {
-    const h = this.hull;
-    const start = h.pos.length / 3;
-    const map = new Map();
-    const remap = new Int32Array(count);
-    for (let i = 0; i < count; i++) {
-      const k = (base + i) * 3;
-      const key = `${Math.round(this.pos[k] * 2000)},${Math.round(this.pos[k + 1] * 2000)},${Math.round(this.pos[k + 2] * 2000)}`;
-      let j = map.get(key);
-      if (j === undefined) {
-        j = map.size;
-        map.set(key, j);
-        h.pos.push(this.pos[k], this.pos[k + 1], this.pos[k + 2]);
-        h.nor.push(0, 0, 0);
-        h.bone.push(bone);
-      }
-      remap[i] = j;
-    }
-    const seen = new Set();
-    for (let i = 0; i < count; i++) {
-      const k = (base + i) * 3;
-      const j = (start + remap[i]) * 3;
-      const key = `${remap[i]}|${this.nor[k].toFixed(2)}|${this.nor[k + 1].toFixed(2)}|${this.nor[k + 2].toFixed(2)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      h.nor[j] += this.nor[k];
-      h.nor[j + 1] += this.nor[k + 1];
-      h.nor[j + 2] += this.nor[k + 2];
-    }
-    for (let j = start * 3; j < h.nor.length; j += 3) {
-      const l = Math.hypot(h.nor[j], h.nor[j + 1], h.nor[j + 2]) || 1;
-      h.nor[j] /= l;
-      h.nor[j + 1] /= l;
-      h.nor[j + 2] /= l;
-    }
-    for (let i = this.idx.length - indexCount; i < this.idx.length; i += 3) {
-      const a = start + remap[this.idx[i] - base];
-      const b = start + remap[this.idx[i + 1] - base];
-      const c = start + remap[this.idx[i + 2] - base];
-      if (a !== b && b !== c && a !== c) h.idx.push(a, b, c);
-    }
+  // Wood and brushed metal run along the longest side of a shape, so the number says which way that is once it is in place.
+  #madeOf(key, g) {
+    const i = code(key);
+    if (code(key, 1) === i) return i;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const { min, max } = g.boundingBox;
+    V.subVectors(max, min);
+    const longest = V.x >= V.y && V.x >= V.z ? 0 : V.y >= V.z ? 1 : 2;
+    const e = M4.elements;
+    let along = 0;
+    for (let a = 1; a < 3; a++) if (Math.abs(e[longest * 4 + a]) > Math.abs(e[longest * 4 + along])) along = a;
+    return code(key, along);
   }
 
   /** Box of width x, height y, depth z. `bevel` rounds its edges (default a little; 0 = sharp). */
@@ -275,12 +260,12 @@ export class Batch {
   /** Flat disc facing +y. */
   disc(r, color, o = {}) {
     const seg = o.seg || 24;
-    return this.add(cached(`k${r},${seg}`, () => new THREE.CircleGeometry(r, seg).rotateX(-Math.PI / 2)), color, { ink: false, ...o });
+    return this.add(cached(`k${r},${seg}`, () => new THREE.CircleGeometry(r, seg).rotateX(-Math.PI / 2)), color, o);
   }
 
   /** Flat rectangle facing +y (w along x, d along z). */
   plane(w, d, color, o = {}) {
-    return this.add(cached(`q${w},${d}`, () => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)), color, { ink: false, ...o });
+    return this.add(cached(`q${w},${d}`, () => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)), color, o);
   }
 
   /** Profile [[radius, y], ...] from bottom to top, spun round the y axis. */
@@ -319,89 +304,63 @@ export class Batch {
 
 /** Makes materials and turns batches into meshes. One Kit per renderer. */
 export class Kit {
-  constructor() {
-    // Sunlight by angle, from facing away to facing the light. Anything turned away gets none, which is
-    // exactly what a cast shadow gives, so the two always match.
-    const steps = new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 150, 150, 255, 255, 255, 255, 255]);
-    this.ramp = new THREE.DataTexture(steps, 16, 1, THREE.RedFormat);
-    this.ramp.minFilter = this.ramp.magFilter = THREE.NearestFilter;
-    this.ramp.needsUpdate = true;
-    /** Multiplies the thickness of every outline on screen (set by the stage from the canvas size). */
+  /** level: { plain, detail, anisotropy } from post/levels.js. Without a renderer surfaces have no fine structure (tests). */
+  constructor(renderer = null, level = {}) {
+    this.renderer = renderer;
+    this.level = level;
+    /** The colours of the sky, for shining things on machines that have no real reflections. */
+    this.horizon = { skyHigh: { value: new THREE.Color('#222a44') }, skyLow: { value: new THREE.Color('#554a52') } };
+    /** The box in which wet ground mirrors the arena, and where its picture was taken; set by the stage. */
+    this.room = { roomLow: { value: new THREE.Vector3(-20, 0, -20) }, roomHigh: { value: new THREE.Vector3(20, 12, 20) }, roomEye: { value: new THREE.Vector3(0, 1.7, 0) } };
+    this.stack = renderer ? bakeSurfaces(renderer, level.detail || 512, level.anisotropy || 4) : null;
     this.pixel = { value: 0.002 };
-    this.inkOn = true;
     this.mats = new Map();
   }
 
-  /** The one material nearly everything uses. rim = strength of the light edge (fighters use 0.5). */
-  toon({ rim = 0, map = null, side = THREE.FrontSide, transparent = false } = {}) {
-    const key = `toon${rim},${map ? map.uuid : ''},${side},${transparent}`;
-    let m = this.mats.get(key);
+  /**
+   * The one place that makes materials. Everything with the same wishes shares one.
+   *   mat      what the mesh is made of where its corners do not say (key of surfaces/table.js)
+   *   map      picture in the mesh's own uv; `mask` (grey) or its alpha says how much of it shows over `tint`
+   *   normal, rough   textures that go with it (rough: r = roughness, g = metal)
+   *   cut      texture of client/render/blood/paint.js in the same uv: blood, wetness, opened skin, depth
+   *   skin     true: light comes out red at the edge of a shadow
+   *   ground   height of the ground in the mesh's own space: walls get dirty just above it
+   *   use      'bones' or 'many' for skinned and instanced meshes: sharing a material between those and plain meshes would
+   *            make three look its program up again at every change from one to the other
+   *   side, transparent, alphaTest, colours (false = the mesh has no vertex colours)
+   */
+  surface({ mat = 'plain', tint = null, map = null, mask = null, normal = null, rough = null, cut = null, skin = false, ground, side = THREE.FrontSide, transparent = false, alphaTest = 0, colours = true, own = false, old = false, use = '' } = {}) {
+    const id = (t) => t?.uuid || '';
+    const shape = `${map ? 'm' : ''}${mask ? 'k' : ''}${normal ? 'n' : ''}${rough ? 'r' : ''}${cut ? 'c' : ''}${skin ? 's' : ''}${tint ? 't' : ''}${ground ?? ''}${old ? 'o' : ''}`;
+    const key = `${mat},${shape},${tint || ''},${id(map)},${id(mask)},${id(normal)},${id(rough)},${id(cut)},${side},${transparent},${alphaTest},${colours},${use}`;
+    let m = own ? null : this.mats.get(key);
     if (m) return m;
-    m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: this.ramp, map, side, transparent });
-    m.onBeforeCompile = (s) => {
-      s.uniforms.rim = { value: rim };
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform float rim;')
-        .replace(
-          '#include <opaque_fragment>',
-          `float edge = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
-          outgoingLight += diffuseColor.rgb * smoothstep(0.62, 0.68, edge) * rim * (0.35 + 0.65 * max(normal.y, 0.0));
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * max(vGlow, 1.0), min(vGlow, 1.0));
-          #include <opaque_fragment>`,
-        );
-    };
-    m.customProgramCacheKey = () => key;
-    this.mats.set(key, m);
+    // What one looks through covers half the screen in some arenas: it gets the cheap light everywhere but at the top.
+    const plain = !!this.level.plain || (transparent && !this.level.wide);
+    const common = { vertexColors: colours, map, side, transparent, alphaTest };
+    if (plain) m = new THREE.MeshLambertMaterial(common);
+    else {
+      m = new THREE.MeshStandardMaterial({ ...common, normalMap: normal, roughness: rough ? 1 : 0.7, metalness: rough ? 1 : 0, roughnessMap: rough });
+    }
+    m.name = mat;
+    const lesson = teach({ plain, waves: !this.level.wide, ground, cut, skin, base: LAYER[mat], stack: this.stack?.texture || null, sky: this.horizon, room: this.room, tint: tint ? new THREE.Color(tint) : null, mask, rough: !!rough, map: !!map, old });
+    m.onBeforeCompile = lesson;
+    m.customProgramCacheKey = () => `surface,${plain},${shape}`;
+    if (!own) this.mats.set(key, m);
     return m;
   }
 
-  /** Ink for outlines. `width` in metres; it stays between about 1 and 5 pixels on screen. */
-  ink(width = 0.014, color = INK) {
-    const key = `ink${width},${color}`;
-    let m = this.mats.get(key);
-    if (m) return m;
-    m = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { width: { value: width }, color: { value: new THREE.Color(color) } }]),
-      vertexShader: `
-        #include <common>
-        #include <fog_pars_vertex>
-        #include <skinning_pars_vertex>
-        uniform float width;
-        uniform float pixel;
-        void main() {
-          #include <beginnormal_vertex>
-          #include <skinbase_vertex>
-          #include <skinnormal_vertex>
-          #include <defaultnormal_vertex>
-          #include <begin_vertex>
-          #include <skinning_vertex>
-          #include <project_vertex>
-          #ifdef FLIP_SIDED
-            transformedNormal = -transformedNormal; // three.js turns normals round for back faces
-          #endif
-          float d = max(0.1, -mvPosition.z);
-          mvPosition.xyz += normalize(transformedNormal) * clamp(width, pixel * d * 1.1, pixel * d * 5.0);
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: `
-        #include <common>
-        #include <fog_pars_fragment>
-        uniform vec3 color;
-        void main() {
-          gl_FragColor = vec4(color, 1.0);
-          #include <colorspace_fragment>
-          #include <fog_fragment>
-        }`,
-    });
-    m.uniforms.pixel = this.pixel;
-    this.mats.set(key, m);
-    return m;
+  /** The old name, for models that have not moved to `surface` yet. */
+  toon({ rim = 0, map = null, side = THREE.FrontSide, transparent = false } = {}) {
+    return this.surface({ mat: rim > 0.1 ? 'cloth' : 'plain', map, side, transparent, old: true });
+  }
+
+  /** Nothing is outlined any more: a material that three does not even draw, for models that still ask for one. */
+  ink() {
+    if (!this.unseen) {
+      this.unseen = new THREE.ShaderMaterial({ visible: false, uniforms: { pixel: this.pixel, width: { value: 0 }, color: { value: new THREE.Color() } } });
+    }
+    return this.unseen;
   }
 
   /** Buffer geometry of a batch. `skin` adds bone attributes for a SkinnedMesh. */
@@ -410,7 +369,7 @@ export class Kit {
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-    g.setAttribute('glow', new THREE.Float32BufferAttribute(b.glow, 1));
+    g.setAttribute('glow', surfaceData(b.glow, b.made, b.wets));
     g.setIndex(b.idx);
     if (skin) skinAttributes(g, b.bone);
     return g;
@@ -426,61 +385,114 @@ export class Kit {
   }
 
   /**
-   * One mesh with its outline as a child. `ink` is the outline width in metres (0 = none).
-   * `cast` and `receive` switch shadows; `fixed` freezes the transform (scenery that never moves).
+   * One mesh. `cast` and `receive` switch shadows; `fixed` freezes the transform (scenery that never moves);
+   * `mat` and `ground` as in `surface`.
    */
-  mesh(b, { ink = 0.014, rim = 0, cast = true, receive = true, fixed = false, side, inkColor } = {}) {
-    const mesh = new THREE.Mesh(this.geometry(b), this.toon({ rim, side }));
+  mesh(b, { mat, rim = 0, ground, cast = true, receive = true, fixed = false, side } = {}) {
+    const mesh = new THREE.Mesh(this.geometry(b), this.surface({ mat: mat || (rim > 0.1 ? 'cloth' : 'plain'), side, ground }));
     mesh.castShadow = cast;
     mesh.receiveShadow = receive;
-    if (ink > 0 && b.hull.idx.length) {
-      const line = new THREE.Mesh(this.hullGeometry(b), this.ink(ink, inkColor));
-      line.name = 'ink';
-      mesh.add(line);
-    }
     if (fixed) {
       mesh.matrixAutoUpdate = false;
-      for (const c of mesh.children) c.matrixAutoUpdate = false;
+      mesh.renderOrder = 1; // after the people, who hide some of it
     }
     return mesh;
   }
 
   /** Many copies of a batch that move separately: set matrices with `.setMatrixAt(i, m)` on the returned mesh. */
-  instances(b, count, { ink = 0.014, rim = 0, cast = true, receive = true } = {}) {
-    const mesh = new THREE.InstancedMesh(this.geometry(b), this.toon({ rim }), count);
+  instances(b, count, { mat = 'plain', cast = true, receive = true } = {}) {
+    const mesh = new THREE.InstancedMesh(this.geometry(b), this.surface({ mat, use: 'many' }), count);
     mesh.castShadow = cast;
     mesh.receiveShadow = receive;
     mesh.frustumCulled = false;
-    if (ink > 0 && b.hull.idx.length) {
-      const line = new THREE.InstancedMesh(this.hullGeometry(b), this.ink(ink), count);
-      line.instanceMatrix = mesh.instanceMatrix;
-      line.frustumCulled = false;
-      line.name = 'ink';
-      mesh.add(line);
-    }
     return mesh;
   }
 
-  /** Sky dome with a vertical gradient, drawn behind everything. */
-  sky({ top, horizon, bottom = horizon, radius = 150, bend = 0.45 }) {
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: { a: { value: new THREE.Color(top) }, b: { value: new THREE.Color(horizon) }, c: { value: new THREE.Color(bottom) }, bend: { value: bend } },
-      vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 d; uniform vec3 a, b, c; uniform float bend;
+  /**
+   * Sky dome, drawn behind everything. With `clouds` (0..1, how much of the sky they cover) the sky is painted once, by the
+   * graphics card, into a picture: `under` is the colour the town throws up at them, `last` = [colour, compass angle] is
+   * where the last daylight is.
+   */
+  sky({ top, horizon, bottom = horizon, radius = 150, bend = 0.45, clouds = 0, under = horizon, over = top, last = [horizon, 0] }) {
+    const color = (c) => ({ value: new THREE.Color(c) });
+    const uniforms = { a: color(top), b: color(horizon), c: color(bottom), bend: { value: bend } };
+    const common = { depthWrite: false, fog: false };
+    const colour = `
+      uniform vec3 a, b, c; uniform float bend;
+      vec3 air(float y) { return y > 0.0 ? mix(b, a, pow(y, bend)) : mix(b, c, pow(-y, bend)); }`;
+    const vertexShader = 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+    let material;
+    if (clouds && this.renderer) {
+      Object.assign(uniforms, { cover: { value: clouds }, under: color(under), over: color(over), last: color(last[0]), way: { value: last[1] } });
+      const picture = this.#paint(1024, 512, uniforms, `${colour}
+        varying vec2 uv0; uniform float cover, way; uniform vec3 under, over, last;
+        float h(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+        float n(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
+        float f(vec2 p) { float s = 0.0, k = 0.5; for (int i = 0; i < 6; i++) { s += n(p) * k; p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; k *= 0.5; } return s; }
         void main() {
-          float y = normalize(d).y;
-          gl_FragColor = vec4(y > 0.0 ? mix(b, a, pow(y, bend)) : mix(b, c, pow(-y, bend)), 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16), mat);
-    mesh.renderOrder = -10;
+          float t = (uv0.x - 0.5) * 6.2831853, e = (uv0.y - 0.5) * 3.14159265;
+          vec3 d = vec3(sin(t) * cos(e), sin(e), cos(t) * cos(e));
+          vec3 sky = air(d.y);
+          float near = max(0.0, cos(t - way));
+          sky = mix(sky, last, pow(near, 3.0) * exp(-max(0.0, d.y) * 7.0) * 0.85);
+          if (d.y > 0.0) {
+            vec2 p = d.xz / (d.y + 0.16) * vec2(1.1, 1.7) + 40.0;
+            float thick = f(p + 0.7 * f(p * 0.6));
+            float a = smoothstep(1.0 - cover - 0.22, 1.0 - cover + 0.2, thick) * smoothstep(0.0, 0.05, d.y);
+            float lump = f(p * 2.1 + 9.0);
+            vec3 cloud = mix(under, over, smoothstep(0.05, 0.75, d.y) * 0.7 + 0.5 * (lump - 0.4));
+            cloud = mix(cloud, last, pow(near, 4.0) * exp(-d.y * 4.0) * 0.55 * lump);
+            sky = mix(sky, cloud, a * 0.92);
+          }
+          gl_FragColor = vec4(sky, 1.0);
+        }`);
+      material = new THREE.ShaderMaterial({
+        ...common, side: THREE.BackSide, uniforms: { picture: { value: picture } }, vertexShader,
+        fragmentShader: `varying vec3 d; uniform sampler2D picture;
+          void main() {
+            vec3 n = normalize(d);
+            gl_FragColor = vec4(textureLod(picture, vec2(atan(n.x, n.z) / 6.2831853 + 0.5, asin(clamp(n.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).rgb, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      });
+    } else {
+      material = new THREE.ShaderMaterial({
+        ...common, side: THREE.BackSide, uniforms, vertexShader,
+        fragmentShader: `varying vec3 d; ${colour} void main() { gl_FragColor = vec4(air(normalize(d).y), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }`,
+      });
+    }
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16), material);
+    mesh.renderOrder = 10; // last of the solid things: most of it is hidden
     mesh.frustumCulled = false;
     return mesh;
   }
+
+  /** Lets the graphics card paint a picture once. The shader gets uv0, 0..1. */
+  #paint(w, h, uniforms, fragmentShader) {
+    const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping });
+    const vertexShader = 'varying vec2 uv0; void main() { uv0 = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false }));
+    quad.frustumCulled = false;
+    const before = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(quad, new THREE.Camera());
+    this.renderer.setRenderTarget(before);
+    quad.geometry.dispose();
+    quad.material.dispose();
+    return target.texture;
+  }
+}
+
+/** Shine, material and wetness of every corner in one attribute; lists that are missing count as 0. */
+export function surfaceData(glow, made, wets) {
+  const a = new Float32Array(glow.length * 3);
+  for (let i = 0; i < glow.length; i++) {
+    a[i * 3] = glow[i];
+    a[i * 3 + 1] = made?.[i] || 0;
+    a[i * 3 + 2] = wets?.[i] || 0;
+  }
+  return new THREE.BufferAttribute(a, 3);
 }
 
 function skinAttributes(g, bones) {
@@ -574,7 +586,7 @@ export class Sheet {
     g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(this.pos.length).fill(1), 3));
     g.setAttribute('glow', new THREE.Float32BufferAttribute(this.glow, 1));
     g.setIndex(this.idx);
-    const m = new THREE.Mesh(g, kit.toon({ map, transparent }));
+    const m = new THREE.Mesh(g, kit.surface({ map, transparent }));
     m.receiveShadow = receive;
     return m;
   }

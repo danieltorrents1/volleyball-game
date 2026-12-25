@@ -37,7 +37,7 @@ export function mockFighter(pose, o = {}) {
   const B = onPlane(line[2], line[3]);
   const u = o.u ?? { windup: 0.04, slash: 0.6, follow: 0.96, stab: 1, throw: 0.1 }[pose] ?? 0;
   const swinging = pose === 'windup' || pose === 'slash' || pose === 'follow';
-  if (swinging) trunk(fr, A, B, u, spine);
+  if (swinging) trunk(w, fr, A, B, u, spine);
   if (pose === 'run') spine.bend = 0.28;
   if (pose === 'leap') spine.bend = -0.25;
   const qp = qY(yaw + spine.twist * 0.35);
@@ -56,7 +56,7 @@ export function mockFighter(pose, o = {}) {
   const rel = (q) => sub(q, S);
   if (pose.startsWith('guard')) guardHold(w, fr, aim, { guard: null, guardLeft: Math.PI * 0.9, guardHigh: Math.PI / 2 }[pose], 1, hold);
   else if (swinging) slashHold(w, rel(A), rel(B), u, 1, hold);
-  else if (pose === 'stab') stabHold(w, fr, rel(target), u, 1, hold);
+  else if (pose === 'stab') stabHold(w, fr, rel(target), u, 1, false, hold);
   else if (pose === 'aim') gunHold(w, fr, aim, o.kick || 0, 1, hold);
   else if (pose === 'throw') throwHold(w, fr, aim, u, 1, hold);
   else readyHold(w, fr, aim, 1, hold);
@@ -68,13 +68,15 @@ export function mockFighter(pose, o = {}) {
   limitHold(hold);
   const qa = [0, 0, 0, 1];
   const qb = [0, 0, 0, 1];
-  const wp = add(S, hold.h);
+  const hand = add(S, hold.h);
+  const slide = w.grip || 0;
   const wq = qZY(hold.z, hold.y);
-  limb(S, wp, UPPER_ARM, FOREARM, elbowPole(fr, 1, [0, 0, 0]), -1, qa, qb);
+  const wp = add(hand, qRot(wq, [0, 0, -slide]));
+  limb(S, hand, UPPER_ARM, FOREARM, elbowPole(fr, 1, [0, 0, 0]), -1, qa, qb);
   put(rot, PART.ARM_R, qa);
   put(rot, PART.FORE_R, qb);
   const SL = shoulder(-1);
-  const hl = w.grip2 !== null && pose !== 'cheer' ? add(wp, qRot(wq, [0, 0, w.grip2])) : add(SL, pose === 'cheer' ? [-fr.r[0] * 0.2, 0.5, -fr.r[2] * 0.2] : freeHand(fr, -1, swinging ? 0.8 : 0, [0, 0, 0]));
+  const hl = w.grip2 !== null && pose !== 'cheer' ? add(wp, qRot(wq, [0, 0, w.grip2])) : add(SL, pose === 'cheer' ? [-fr.r[0] * 0.2, 0.5, -fr.r[2] * 0.2] : freeHand(w, fr, -1, swinging ? 0.8 : 0, [0, 0, 0]));
   limb(SL, hl, UPPER_ARM, FOREARM, elbowPole(fr, -1, [0, 0, 0]), -1, qa, qb);
   put(rot, PART.ARM_L, qa);
   put(rot, PART.FORE_L, qb);
@@ -119,7 +121,7 @@ export function mockFighter(pose, o = {}) {
   return {
     id: o.id ?? 0, pid: o.id ?? 0, name: o.name || 'Player', color: o.color ?? 0, hat: o.hat ?? 0, skin: o.skin ?? 0, team: o.team ?? -1, me: !!o.me,
     pos, rot, off, hurt: new Float32Array(11).fill(o.hurt || 0), blood: o.blood ?? 100, puff: o.puff ?? 80, charge: pose === 'windup' ? 1 : 0,
-    w: w.id, wp, wq, hand: 1, ammo: w.ammo || 0, fuel: 1,
+    w: w.id, wp, wq, slide, hand: 1, ammo: w.ammo || 0, fuel: 1,
     alive: pose !== 'down', down: pose === 'down', guard: pose.startsWith('guard') ? 1 : 0, stun: !!o.stun, strike: pose === 'slash' || pose === 'stab', heavy: !!o.heavy,
     dash: pose === 'leap', running: !!o.running, protect: false, frozen: false, vel: pose === 'run' ? yawDir(yaw).map((v) => v * 5) : [0, 0, 0], yaw, look: target, dead: 0, air: pose === 'leap', windup: pose === 'windup',
     stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, aiding: !!o.aid, aid: o.aid ?? 0, nerve: o.nerve ?? 0, bottle: o.bottle ?? 0,

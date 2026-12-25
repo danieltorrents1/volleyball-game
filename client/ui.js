@@ -2,16 +2,21 @@
 // what is pressed through `actions`; it never decides anything about the game. See the methods marked "public".
 import { KITS, fitKit } from '../shared/gear.js';
 import { drawing, el, setClass, setText, show } from './ui/dom.js';
-import { handcuffs } from './ui/glyphs.js';
+import { handcuffs, openHand } from './ui/glyphs.js';
+import { helpSheet } from './ui/help.js';
 import { Hud } from './ui/hud.js';
+import { leaveNight, noticeSheet } from './ui/life-leave.js';
+import { Morning } from './ui/life-morning.js';
+import { Ready } from './ui/life-ready.js';
 import { Lobby } from './ui/lobby.js';
 import { Rep, repSheet } from './ui/rep.js';
 import { Results } from './ui/results.js';
-import { codeSheet, frame, helpSheet, leaveSheet, optionsSheet, pauseSheet, practiceSheet } from './ui/sheets.js';
+import { optionsSheet } from './ui/settings.js';
+import { codeSheet, frame, leaveSheet, pauseSheet, practiceSheet } from './ui/sheets.js';
 import { loadLook, loadOptions, loadPractice, save } from './ui/store.js';
 import { Title, Wardrobe } from './ui/title.js';
 
-const SHEETS = { options: optionsSheet, help: helpSheet, practice: practiceSheet, code: codeSheet, pause: pauseSheet, leave: leaveSheet, rep: repSheet };
+const SHEETS = { options: optionsSheet, help: helpSheet, practice: practiceSheet, code: codeSheet, pause: pauseSheet, leave: (ui) => (ui.life.out ? leaveNight(ui) : leaveSheet(ui)), notice: noticeSheet, rep: repSheet };
 const TRIM = 14; // the police tape beside a panel, in style.css
 const TOAST_MS = 2600;
 const LOST = {
@@ -19,14 +24,14 @@ const LOST = {
   retrying: ['No signal', 'Trying to get you back in...'],
   away: ['Hold tight', 'No word from the host. Is their phone awake?'],
 };
-const OWN = { fog: handcuffs }; // pictures drawn here, the others come from the game
+const OWN = { fog: handcuffs, spared: openHand }; // pictures drawn here, the others come from the game
 const FOCUSABLE = 'button:not([disabled]), input, a[href], [tabindex="0"]';
 
 export class UI {
-  constructor({ root, actions = {}, options = {}, touch = false, portrait, icon }) {
+  constructor({ root, actions = {}, options = {}, touch = false, life, portrait, icon }) {
     // A missing handler is not worth crashing a menu over.
     this.actions = new Proxy(actions, { get: (o, k) => o[k] || (() => {}) });
-    Object.assign(this, { root, touch, portrait, icon });
+    Object.assign(this, { root, touch, life, portrait, icon }); // life: the book of One Life, see life.js
     Object.assign(this, loadLook());
     this.options = loadOptions(options);
     this.practice = loadPractice();
@@ -42,7 +47,7 @@ export class UI {
     setClass(this.root, 'touch', touch);
     this.wardrobe = new Wardrobe(this);
     this.rep = new Rep(this);
-    this.screens = { title: null, lobby: new Lobby(this), game: new Hud(this), results: new Results(this) };
+    this.screens = { title: null, lobby: new Lobby(this), game: new Hud(this), results: new Results(this), ready: new Ready(this), morning: new Morning(this) };
     this.viewBox = el('div.view');
     this.scrim = el('div.scrim', { hidden: true, onclick: (e) => e.target === this.scrim && this.closeSheet() });
     this.toasts = el('div.toasts', { role: 'status' });
@@ -111,6 +116,9 @@ export class UI {
   banner(text, o) { this.screens.game.banner(text, o); }
   feed(o) { this.screens.game.feed(o); }
   countdown(n) { this.screens.game.countdown(n); }
+  /** Picture quality chosen when the page was opened, and what the graphics chip is good for: { started, now }. */
+  picks = null;
+
   /** The hospital card for whoever has just lost: [{ place, name, by, weapon }], worst first, or null to take it away. */
   chart(rows) { this.screens.game.chart(rows); }
   lesson(text, o) { this.screens.game.lesson(text, o); }
@@ -146,8 +154,8 @@ export class UI {
 
   get isHost() { return !!this.room && this.room.hostId === this.meId; }
 
-  /** How much armour the present match allows. */
-  get budget() { return KITS.find((k) => k.key === this.room?.settings.kit)?.budget ?? 0; }
+  /** How much armour the present match allows. In One Life, and at home, people wear what they own. */
+  get budget() { return !this.room || this.room.settings.mode === 'life' ? Infinity : KITS.find((k) => k.key === this.room?.settings.kit)?.budget ?? 0; }
 
   sound(name) { this.actions.sound(name); }
 
@@ -171,7 +179,20 @@ export class UI {
     this.screens.lobby.refresh();
     this.wardrobe.update();
     if (this.screen === 'game') this.screens.game.refresh();
-    if (this.screen === 'results') this.screens.results.refresh();
+    if (['results', 'ready', 'morning'].includes(this.screen)) this.screens[this.screen].refresh();
+  }
+
+  /** The life has changed: something won, lost, put on or chosen. */
+  lifeChanged() {
+    if (['title', 'ready', 'morning', 'lobby'].includes(this.screen)) this.screens[this.screen].refresh();
+  }
+
+  /** Tells somebody who has walked out of a night, once, what that has cost them. */
+  tellPrice() {
+    const { notice } = this.life;
+    if (!notice) return;
+    this.life.told();
+    this.open('notice', notice);
   }
 
   /** Puts somebody's portrait in a box, unless it already shows them. */
@@ -182,7 +203,9 @@ export class UI {
     box.look = key;
     let art = this.faces.get(key);
     if (!art) this.faces.set(key, (art = this.portrait({ color, hat, skin, kit }, px)));
-    box.replaceChildren(copyOf(art));
+    const hang = () => box.look === key && box.replaceChildren(copyOf(art));
+    hang();
+    art.pending?.then(hang); // their clothes may still be on the way
   }
 
   /** The picture for a weapon or a way to go. */
@@ -236,6 +259,8 @@ export class UI {
   escape() {
     if (this.stack.length) this.closeSheet();
     else if (this.screen === 'game') this.openPause();
+    else if (this.screen === 'ready') this.screens.ready.back();
+    else if (this.screen === 'morning') this.screens.morning.leave();
     else if (this.screen === 'lobby' || this.screen === 'results') this.openLeave();
   }
 

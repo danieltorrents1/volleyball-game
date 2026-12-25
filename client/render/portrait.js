@@ -2,10 +2,11 @@
 import { PARTS, PART_COUNT } from '../../shared/constants.js';
 import { NO_KIT } from '../../shared/gear.js';
 import { THREE } from './kit.js';
-import { FighterView } from './fighters.js';
+import { PersonView } from './people.js';
+import { loadLook, lookNow } from './people/load.js';
 
 /** Where the camera stands (radians round the sitter, metres above the middle), and the lowest thing in the picture. */
-const SITTING = { turn: 0.5, up: 0.12, away: 3, chest: 1.27, room: 0.05 };
+const SITTING = { turn: 0.5, up: 0.12, away: 3, chest: 1.36, room: 0.05 };
 /** Drawn this many times larger, then shrunk, which smooths the edges. */
 const FINER = 2;
 
@@ -32,7 +33,7 @@ function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT }) {
     rot[i * 4 + 3] = 1;
   });
   return {
-    id: 0, color, hat, skin, team, kit, worn: NO_KIT, nerve: 0, wounds: 0, mended: 0, gush: 0, pos, rot, off: 0, hurt: new Float32Array(PART_COUNT), blood: 100, puff: 100, charge: 0, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], hand: 1,
+    id: 0, color, hat, skin, team, kit, worn: NO_KIT, nerve: 0, wounds: 0, mended: 0, gush: 0, pos, rot, off: 0, hurt: new Float32Array(PART_COUNT), blood: 100, puff: 100, charge: 0, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1,
     alive: true, down: false, stun: false, guard: 0, strike: false, dash: false, protect: false, happy: true, dead: 0,
     look: [Math.sin(SITTING.turn) * 3, 1.75, Math.cos(SITTING.turn) * 3],
   };
@@ -41,17 +42,27 @@ function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT }) {
 /**
  * Head and shoulders of a character on a transparent background, px pixels square.
  * look = { color, hat, skin, team?, kit? } as in the view. The renderer is left as it was. Keep the result: it is
- * drawn afresh on every call.
+ * drawn afresh on every call. The first time somebody wears a look its files are still on their way: then the canvas
+ * comes back empty and `canvas.pending` is a promise that keeps when the picture is on it.
  */
 export function portrait(kit, renderer, look, px) {
+  const out = blank(px);
+  const small = kit.level?.plain;
+  if (!lookNow(look.hat ?? 0, small)) out.pending = loadLook(look.hat ?? 0, small).then(() => { shoot(kit, renderer, look, px, out); out.pending = null; });
+  else shoot(kit, renderer, look, px, out);
+  return out;
+}
+
+function shoot(kit, renderer, look, px, out) {
   let room = studio.get(renderer);
   if (!room) studio.set(renderer, (room = makeStudio(renderer)));
   const { scene, camera } = room;
   const f = sitter(look);
-  const view = new FighterView(kit, f, { quality: 'medium' });
+  const view = new PersonView(kit, f, { quality: kit.level?.plain ? 'low' : 'medium' });
   const moment = { dt: 0.05, time: 1, ground: null };
   for (let i = 0; i < 8; i++) view.update(f, moment);
   view.body.receiveShadow = view.body.castShadow = false;
+  if (view.hair) view.hair.castShadow = false;
   scene.add(view.group);
 
   const top = view.top + SITTING.room;
@@ -83,13 +94,11 @@ export function portrait(kit, renderer, look, px) {
 
   const large = blank(size);
   large.getContext('2d').putImageData(new ImageData(pixels, size, size), 0, 0);
-  const out = blank(px);
   const g = out.getContext('2d');
   g.imageSmoothingQuality = 'high';
   // The picture comes out of the graphics card upside down.
   g.scale(1, -1);
   g.drawImage(large, 0, -px, px, px);
-  return out;
 }
 
 function blank(size) {

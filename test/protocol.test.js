@@ -73,7 +73,7 @@ test('a fight in the middle of everything comes out the same', () => {
     assert.deepEqual(g.kit, f.kit);
     const pos = new Float32Array(33);
     const wp = [0, 0, 0];
-    assemble(pos, wp, { root: g.root, rot: g.rot, off: g.off, cut: g.cut, left: !!(g.flags & FLAG.LEFT) });
+    assemble(pos, wp, { root: g.root, rot: g.rot, off: g.off, cut: g.cut, left: !!(g.flags & FLAG.LEFT), wq: g.wq, slide: g.slide });
     for (let i = 0; i < PART_COUNT; i++) {
       const b = f.parts[i];
       close(Math.hypot(pos[i * 3] - b.x, pos[i * 3 + 1] - b.y, pos[i * 3 + 2] - b.z), 0, 0.05, `part ${i}`);

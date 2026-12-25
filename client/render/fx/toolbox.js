@@ -4,14 +4,13 @@ import { Batch, THREE, seeded } from '../kit.js';
 import { Ribbons } from './ribbons.js';
 import { Solids } from './solids.js';
 import { Sprites } from './sprites.js';
-import { Stains } from './stains.js';
 import { MATTER, WHITE } from './looks.js';
 
-// Sprites per layer (back, middle, one-frame, front), then the other pools. `many` scales every handful.
+// Sprites per layer (back, middle, one-frame, front), then the other pools (blood has its own). `many` scales every handful.
 const ROOM = {
-  high: { sprites: [84, 170, 44, 44], drops: 190, chips: 130, stains: 200, ribbons: 26, sheet: 1, many: 1 },
-  medium: { sprites: [60, 110, 36, 36], drops: 120, chips: 80, stains: 140, ribbons: 20, sheet: 1, many: 0.7 },
-  low: { sprites: [34, 58, 26, 24], drops: 64, chips: 44, stains: 80, ribbons: 14, sheet: 0.5, many: 0.45 },
+  high: { sprites: [84, 170, 44, 44], drops: 190, chips: 130, ribbons: 26, sheet: 1, many: 1 },
+  medium: { sprites: [60, 110, 36, 36], drops: 120, chips: 80, ribbons: 20, sheet: 1, many: 0.7 },
+  low: { sprites: [34, 58, 26, 24], drops: 64, chips: 44, ribbons: 14, sheet: 0.5, many: 0.45 },
 };
 
 export class Toolbox {
@@ -24,8 +23,6 @@ export class Toolbox {
     this.ground = null;
     this.map = 'pub';
     this.time = 0;
-    /** No more lettering before this time. */
-    this.quiet = 0;
     /** The last direction that `cone` picked. */
     this.d = [0, 1, 0];
     /** What `under` found: height, arena box and its index. */
@@ -35,19 +32,20 @@ export class Toolbox {
     const land = (...a) => this.onLand?.(...a);
     const common = { kit, scene, rnd: this.rnd, onLand: land };
     this.sprites = new Sprites({ scene, room: room.sprites, scale: room.sheet, rnd: this.rnd });
-    this.drops = new Solids({ ...common, batch: dropShape(), max: room.drops, pointed: true, ink: 0.007, name: 'fx-drops' });
-    this.chips = new Solids({ ...common, batch: chipShape(), max: room.chips, pointed: false, ink: 0.006, name: 'fx-chips' });
-    this.stains = new Stains({ kit, scene, max: room.stains, scale: room.sheet });
+    this.drops = new Solids({ ...common, batch: dropShape(), max: room.drops, pointed: true, name: 'fx-drops' });
+    this.chips = new Solids({ ...common, batch: chipShape(), max: room.chips, pointed: false, name: 'fx-chips' });
+    /** Marks on the scenery. They belong to the blood, which sets this. */
+    this.stains = null;
     this.ribbons = new Ribbons({ scene, max: room.ribbons });
   }
 
   paint() {
     this.sprites.paint();
-    this.stains.paint();
+    this.stains?.paint();
   }
 
   clear() {
-    for (const s of [this.sprites, this.drops, this.chips, this.stains, this.ribbons]) s.clear();
+    for (const s of [this.sprites, this.drops, this.chips, this.ribbons]) s.clear();
   }
 
   /** Notes where the camera is. The camera's own matrix is only worked out later, when the scene is drawn. */
@@ -63,11 +61,10 @@ export class Toolbox {
     axis(eye.f, 0, 0, -1, q);
   }
 
-  update(dt, height) {
-    this.sprites.update(dt, this.eye, height);
+  update(dt) {
+    this.sprites.update(dt, this.eye);
     this.drops.update(dt, this.ground, this.eye);
     this.chips.update(dt, this.ground, this.eye);
-    this.stains.update(dt);
     this.ribbons.update(dt, this.eye);
   }
 

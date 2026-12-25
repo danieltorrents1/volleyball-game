@@ -1,5 +1,5 @@
 // Small solid things that fly, bounce and land: blood, droplets, splinters, paper, cartridge cases.
-// They use the kit's own material and ink, so they belong to the same comic as everything else.
+// They use the kit's own material, so they stand in the same light as everything else.
 import { THREE } from '../kit.js';
 
 const X = 0;
@@ -60,7 +60,7 @@ export const solid = (o) => ({
 
 export class Solids {
   /** `batch` is one piece, about a metre across. Those that stain call `onLand(x, y, z, vx, vy, vz, size, hit, r, g, b)`. */
-  constructor({ kit, scene, batch, max, pointed, ink, rnd, onLand, name }) {
+  constructor({ kit, scene, batch, max, pointed, rnd, onLand, name }) {
     this.max = max;
     this.pointed = pointed;
     this.rnd = rnd;
@@ -69,12 +69,11 @@ export class Solids {
     this.n = 0;
     this.cursor = 0;
     this.last = 0;
-    this.mesh = kit.instances(batch, max, { ink, rim: 0.4, cast: false, receive: false });
+    this.mesh = kit.instances(batch, max, { cast: false, receive: false });
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
     this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    this.line = this.mesh.children[0];
-    this.mesh.count = this.line.count = 0;
+    this.mesh.count = 0;
     this.mesh.name = name;
     this.places = { start: 0, count: 0 };
     this.tints = { start: 0, count: 0 };
@@ -208,7 +207,7 @@ export class Solids {
       n++;
     }
     this.n = keep;
-    this.mesh.count = this.line.count = n;
+    this.mesh.count = n;
     if (n) {
       this.#send(this.mesh.instanceMatrix, this.places, n * 16);
       this.#send(this.mesh.instanceColor, this.tints, n * 3);

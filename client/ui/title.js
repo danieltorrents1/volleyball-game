@@ -1,8 +1,13 @@
-// The front of the block: the nameplate, your name, and one big button. The character stands beside it in the 3D scene.
+// The front of the block: One Life first, then everything else there is to do. The character stands beside it in the 3D
+// scene, in what they really own.
 import { COLORS, HATS, SKINS } from '../../shared/constants.js';
+import { GEAR, SLOTS } from '../../shared/gear.js';
+import { FIRST, isFresh } from '../../shared/life.js';
+import { WEAPON_LIST } from '../../shared/weapons.js';
 import { Armour } from './armour.js';
 import { el, setClass, setText, show } from './dom.js';
-import { glyph, nameplate, tag } from './glyphs.js';
+import { glyph, nameplate } from './glyphs.js';
+import { knife, plural } from './life-words.js';
 import { cleanName, NAME_MAX, randomLook } from './store.js';
 
 /** Look, colour, skin and armour: tabs beside the character, each opening a tray at their feet. Also used in the lobby. */
@@ -50,7 +55,11 @@ export class Wardrobe {
   }
 
   update() {
-    const { look } = this.ui;
+    const { look, room, budget } = this.ui;
+    // Armour is chosen here for matches that allow some. In One Life it is owned, and put on while getting ready.
+    const armour = !!room && room.settings.mode !== 'life' && budget > 0;
+    show(this.tabs.armour, armour);
+    if (!armour && this.open === 'armour') this.open = null;
     for (const key of Object.keys(this.tabs)) {
       setClass(this.tabs[key], 'on', this.open === key);
       this.tabs[key].setAttribute('aria-expanded', String(this.open === key));
@@ -65,10 +74,11 @@ export class Wardrobe {
   }
 }
 
-const MAIN = {
-  server: ['Join the fight', (ui) => ui.actions.join(ui.look)],
-  static: ['Host a game', (ui) => ui.actions.host(ui.look)],
-  demo: ['Fight the bots', (ui) => ui.openPractice()],
+/** With friends: how that goes depends on who has sent this page. */
+const FRIENDS = {
+  server: [['Join the others', (ui) => ui.actions.join(ui.look)]],
+  static: [['Host a game', (ui) => ui.actions.host(ui.look)], ['Join with a code', (ui) => ui.openCode(), 'ui.tap']],
+  demo: [],
 };
 
 export class Title {
@@ -82,29 +92,49 @@ export class Title {
       onkeydown: (e) => e.key === 'Enter' && this.name.blur(),
       onblur: () => (this.name.value = ui.look.name),
     });
-    const kind = MAIN[ui.kind] ? ui.kind : 'server';
-    const [label, go] = MAIN[kind];
-    this.main = el('button.btn.main', { onclick: () => { ui.sound('ui.join'); go(ui); } }, label);
-    this.code = kind === 'static' && el('button.btn.plain', { onclick: () => ui.openCode() }, 'Join with a code');
-    this.bots = kind !== 'demo' && el('button.btn.plain', { onclick: () => ui.openPractice() }, 'Practise with bots');
-    // Somebody new should learn to fight before anything else, so then this comes first and stands out.
-    this.drill = el(`button.btn.${ui.fresh ? 'vis' : 'plain'}`, { onclick: () => { ui.sound('ui.join'); ui.actions.drill(); } }, 'Learn to fight', ui.fresh && el('em.new', null, 'New? Start here'));
-    this.node = el('section.screen.title', { 'aria-label': 'Title' },
+    const button = ([label, go, sound = 'ui.join']) => el('button.btn.plain', { onclick: () => { ui.sound(sound); go(ui); } }, label);
+    this.record = el('p.record');
+    this.best = el('small');
+    this.things = el('ul.carried');
+    this.go = el('button.btn.main', { onclick: () => { ui.sound('ui.join'); ui.show('ready'); } });
+    this.life = el('div.onelife', null, el('header', null, el('h1', null, 'One Life'), this.best), this.record, this.things, this.go);
+    this.node = el('section.screen.life.title', { 'aria-label': 'Title' },
       el('div.panel', null,
         el('div.body', null,
           nameplate(),
-          el('div.namefield', null, el('label', null, el('span', null, 'Name'), this.name), ui.rep.badge),
-          ui.fresh && el('div.row.pair', null, this.drill, this.bots),
-          el('div.row.pair', null, this.main, this.code),
-          !ui.fresh && el('div.row', null, this.bots, this.drill),
-          el('div.row.small', null,
-            el('button.link', { onclick: () => ui.openOptions() }, glyph('gear'), 'Options'),
-            el('button.link', { onclick: () => ui.openHelp() }, glyph('help'), 'How to fight'), tag()))),
+          this.life,
+          el('div.row', null, (FRIENDS[ui.kind] || FRIENDS.server).map(button)),
+          el('div.row', null, button(['Practise with bots', () => ui.openPractice(), 'ui.tap']), button(['Learn to fight', () => ui.actions.drill()])),
+          el('div.foot', null,
+            el('div.namefield', null, el('label', null, el('span', null, 'Name'), this.name), ui.rep.badge),
+            el('button.link', { title: 'Options', onclick: () => ui.openOptions() }, glyph('gear'), el('span', null, 'Options')),
+            el('button.link', { title: 'How to fight', onclick: () => ui.openHelp() }, glyph('help'), el('span', null, 'How to fight'))))),
     );
+  }
+
+  enter() {
+    this.refresh();
+    if (!this.ui.touch) this.go.focus({ preventScroll: true });
   }
 
   update() {
     if (document.activeElement !== this.name) this.name.value = this.ui.look.name;
   }
-}
 
+  /** The life as it stands. */
+  refresh() {
+    const { ui } = this;
+    const { life, best, past } = ui.life;
+    const fresh = isFresh(life);
+    // Somebody who has never played gets the whole game in one breath.
+    setText(this.record, !fresh ? `${plural(life.nights, 'night')}, ${plural(life.wins, 'win')}, ${life.kills} finished, ${life.spared} spared`
+      : past.length ? 'A new life. A kitchen knife, and nothing to lose.'
+        : 'You start with a kitchen knife. Win nights and take what they own, but whoever finishes you ends your life and takes the lot.');
+    setText(this.best, best ? `Best: ${plural(best.wins, 'win')}` : '');
+    const carried = [life.weapon === FIRST ? knife : { key: WEAPON_LIST[life.weapon].key, name: WEAPON_LIST[life.weapon].name },
+      ...SLOTS.map((slot, i) => life.kit[i] > 0 && GEAR[slot][life.kit[i]]).filter(Boolean)];
+    show(this.things, !fresh);
+    this.things.replaceChildren(...carried.map((g) => el('li', { title: g.name }, ui.picture(g.key, 96), el('span', null, g.name))));
+    setText(this.go, fresh ? 'Start a life' : `Go out, night ${life.nights + 1}`);
+  }
+}

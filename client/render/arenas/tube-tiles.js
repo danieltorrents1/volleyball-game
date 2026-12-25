@@ -7,10 +7,10 @@ import { canvasOf, geometryOf, pill, shape, textureOf, words } from './tube-tool
 export const BAY = 4.2;
 const WIDE = 1024;
 
-const CREAM = '#f3e3be';
-const OXBLOOD = '#7d1f2a';
-const GREEN = '#1f5a4c';
-const STONE = '#b8aa99';
+const CREAM = '#ebe0c6';
+const OXBLOOD = '#6f2d35';
+const GREEN = '#285147';
+const STONE = '#b3aa9e';
 
 // Every band of a strip: metres it covers and pixels it gets. They are stacked with a gutter between them.
 const layOut = (tall, list) => {
@@ -58,12 +58,12 @@ function tiles(c, w, h, rows, across, color, light, joint, rnd, { round = 3, gli
       // A tile that runs off one end of the strip comes back in at the other.
       for (const dx of i < 0 ? [0, w] : [0]) {
         shape(c, blend(color, light, k), (p) => pill(p, box[0] + dx, box[1], box[2], box[3], round));
-        c.fillStyle = blend(light, '#ffffff', 0.25);
+        c.fillStyle = blend(light, '#e8e8e8', 0.25);
         c.fillRect(box[0] + dx + 4, box[1] + 1.4, box[2] - 9, 2.2);
         c.fillStyle = shade(color, 0.8);
         c.fillRect(box[0] + dx + 3, box[1] + box[3] - 2.4, box[2] - 6, 2.4);
         if (shiny) {
-          c.fillStyle = blend(light, '#ffffff', 0.6);
+          c.fillStyle = blend(light, '#e8e8e8', 0.6);
           c.beginPath();
           c.moveTo(box[0] + dx + 9, box[1] + 6);
           c.lineTo(box[0] + dx + 21, box[1] + 6);
@@ -106,7 +106,7 @@ function frieze(c, w, h) {
 function cornice(c, w, h) {
   c.fillStyle = OXBLOOD;
   c.fillRect(0, 0, w, h);
-  c.fillStyle = blend(OXBLOOD, '#ffffff', 0.35);
+  c.fillStyle = blend(OXBLOOD, '#e8e8e8', 0.35);
   c.fillRect(0, 3, w, 3);
   c.fillStyle = CREAM;
   const step = w / 28;
@@ -143,18 +143,18 @@ function edge(c, w, h, rnd) {
   c.fillRect(0, 0.56 * m, w, 0.5 * m);
   for (let i = 0; i < 4; i++) {
     const x = (i * w) / 4;
-    c.fillStyle = shade('#e9dfca', 0.96 + rnd() * 0.06);
+    c.fillStyle = shade('#e4ddcf', 0.96 + rnd() * 0.06);
     c.fillRect(x + 1.5, 0, w / 4 - 3, 0.36 * m);
     c.fillStyle = blend(STONE, INK, 0.4);
     c.fillRect(x - 1, 0, 2.5, 0.36 * m);
   }
   c.fillStyle = blend(STONE, INK, 0.45);
   c.fillRect(0, 0.36 * m, w, 3);
-  c.fillStyle = '#f5b81f';
+  c.fillStyle = '#d5aa3f';
   c.fillRect(0, 0.4 * m, w, 0.13 * m);
-  words(c, 'MIND THE GAP', w / 2, 0.81 * m, w * 0.74, 0.34 * m, '#f7efdc', { weight: 700 });
+  words(c, 'MIND THE GAP', w / 2, 0.81 * m, w * 0.74, 0.34 * m, '#eee6d3', { weight: 700 });
   for (const x of [0.05, 0.95]) {
-    shape(c, '#f7efdc', (p) => {
+    shape(c, '#eee6d3', (p) => {
       p.moveTo(x * w - 14, 0.94 * m);
       p.lineTo(x * w, 0.68 * m);
       p.lineTo(x * w + 14, 0.94 * m);
@@ -165,7 +165,7 @@ function edge(c, w, h, rnd) {
 
 /** Sooty engineering brick below the platforms. */
 function brick(c, w, h, rnd) {
-  tiles(c, w, h, 6, 20, '#5d4e52', '#75646a', '#3c3238', rnd, { round: 1, glint: 0 });
+  tiles(c, w, h, 6, 20, '#5b5053', '#72676b', '#363739', rnd, { round: 1, glint: 0 });
   const soot = c.createLinearGradient(0, 0, 0, h);
   soot.addColorStop(0, 'rgba(30,20,30,0)');
   soot.addColorStop(1, 'rgba(26,18,28,0.75)');
@@ -174,9 +174,9 @@ function brick(c, w, h, rnd) {
 }
 
 function ballast(c, w, h, rnd) {
-  c.fillStyle = '#594b49';
+  c.fillStyle = '#574d4b';
   c.fillRect(0, 0, w, h);
-  const tones = ['#7e6f69', '#8b7b72', '#74665f', '#988a80', '#6c5f5c'];
+  const tones = ['#7b706c', '#877c76', '#716762', '#948b84', '#6a605e'];
   for (let i = 0; i < 560; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
@@ -185,7 +185,7 @@ function ballast(c, w, h, rnd) {
     // Stones over a rim are drawn again at the other side, so the strip repeats both ways.
     for (const dx of x < 12 ? [0, w] : x > w - 12 ? [0, -w] : [0]) {
       for (const dy of y < 12 ? [0, h] : y > h - 12 ? [0, -h] : [0]) {
-        shape(c, tones[i % 5], (p) => p.ellipse(x + dx, y + dy, r, r * 0.62, a, 0, 7), '#4a3e40', 1.4);
+        shape(c, tones[i % 5], (p) => p.ellipse(x + dx, y + dy, r, r * 0.62, a, 0, 7), '#484041', 1.4);
       }
     }
   }
@@ -201,7 +201,7 @@ function rib(c, w, h, rnd) {
   c.fillRect(0, h - 13, w, 2);
   c.save();
   c.translate(0, 13);
-  tiles(c, w, h - 26, 2, 14, OXBLOOD, '#96303a', '#4a1420', rnd, { glint: 0.5 });
+  tiles(c, w, h - 26, 2, 14, OXBLOOD, '#873f46', '#421c24', rnd, { glint: 0.5 });
   c.restore();
 }
 
@@ -213,8 +213,8 @@ function strip(tall, draw) {
 
 export const wallTiles = () => strip(WALL_TALL, (c) => {
   const rnd = seeded(19);
-  band(c, WALL.cream, (w, h) => tiles(c, w, h, 8, 14, '#ebd9b2', '#f8ebcb', '#cdb88f', rnd));
-  band(c, WALL.oxblood, (w, h) => tiles(c, w, h, 6, 14, '#74202a', '#93303a', '#4a1420', rnd, { glint: 0.45 }));
+  band(c, WALL.cream, (w, h) => tiles(c, w, h, 8, 14, '#e2d6bb', '#efe5cc', '#c4b598', rnd));
+  band(c, WALL.oxblood, (w, h) => tiles(c, w, h, 6, 14, '#672d34', '#843f46', '#421c24', rnd, { glint: 0.45 }));
   band(c, WALL.border, (w, h) => frieze(c, w, h));
   band(c, WALL.cornice, (w, h) => cornice(c, w, h));
   band(c, WALL.rib, (w, h) => rib(c, w, h, rnd));
@@ -315,7 +315,7 @@ export class Cladding {
   }
 
   mesh(kit, map) {
-    const m = new THREE.Mesh(geometryOf(this), kit.toon({ map }));
+    const m = new THREE.Mesh(geometryOf(this), kit.surface({ map }));
     m.receiveShadow = true;
     m.matrixAutoUpdate = false;
     return m;

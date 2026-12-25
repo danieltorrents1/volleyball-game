@@ -2,7 +2,7 @@
 // explosions, weapon pads, hazards and fog. Runs at 60 steps a second on whichever device hosts.
 // There is no randomness in here: the same inputs always give the same fight.
 import { DT, HAND, PART, PARTS, PART_COUNT, SUBSTEPS, clamp, wrapAngle } from './constants.js';
-import { WEAPONS, WEAPON_LIST } from './weapons.js';
+import { WEAPONS, WEAPON_LIST, lever } from './weapons.js';
 import { FOG, Ground, HOME, MAPS, PADS, clearZone, fogDepth, hazardVelocity, inHazard, padDelivery } from './maps.js';
 import { Body, Joint, World, segments } from './physics.js';
 import { BUTT, COUNTER, Fighter, GUARD, KICK, SHAVE, STOOP } from './fighter.js';
@@ -10,12 +10,14 @@ import { insideAt } from './anatomy.js';
 import { BLEED, BOTTLE, FATAL, FORCE, REGION, REGION_OF, SHOCK, madeOf } from './injury.js';
 import { GEAR, SLOTS, WINDED, coveredBy, letsThrough } from './gear.js';
 import { LIFE, isAccident } from './life.js';
+import { sweepOf, thrustOf } from './pose.js';
 import {
   add, cross, dist, dot, len, mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, qZY, scale, set, sub,
 } from './math3.js';
 
 /** A blow does its listed damage at the usual speed of its weapon, less when slow, a little more when fast. */
 const BLOW = { slow: 0.3, best: 1.15 };
+const SWING = 2.04; // the end of a weapon is this much faster at its best than on average
 const LOW = (1 << PART.THIGH_R) | (1 << PART.SHIN_R) | (1 << PART.THIGH_L) | (1 << PART.SHIN_L);
 const ARMS = (1 << PART.ARM_R) | (1 << PART.FORE_R) | (1 << PART.ARM_L) | (1 << PART.FORE_L);
 const NECK_AND_HEAD = 1 | (1 << PART_COUNT);
@@ -202,10 +204,16 @@ export class Sim {
       if (!act || act.done || act.phase !== 'strike') f.live = false;
       else if (act.kind === 'saw') this.#saw(f, act, h);
       else {
-        if (act.kind === 'stab') act.peak = Math.max(act.peak, dist(f.tip0, f.tip1) / h);
+        if (act.kind === 'stab') act.peak = Math.max(act.peak, f.weapon ? this.#thrust(f) / h : dist(f.tip0, f.tip1) / h);
         this.#sweep(f, act, h);
       }
     }
+  }
+
+  // How far a weapon has been pushed along itself in this substep. That is what drives a point in; swinging it aside does not.
+  #thrust(f) {
+    norm(sub(f.tip1, f.grip1, V1), V1, f.fr.f);
+    return dot(sub(f.grip1, f.grip0, V2), V1);
   }
 
   // Follows the edge between two substeps and hits whatever it passes through.
@@ -216,7 +224,7 @@ export class Sim {
     for (const foe of this.fighters) {
       if (foe === f || act.done) continue;
       if (foe.alive && !this.enemies(f, foe)) continue;
-      const reach = w.tip + 1.9;
+      const reach = lever(w) + 2;
       const m = foe.pelvis;
       if ((m.x - f.pelvis.x) ** 2 + (m.z - f.pelvis.z) ** 2 > reach * reach && !foe.off && foe.alive) continue;
       let mask = act.seen.get(foe.id) || this.#ignores(act, foe);
@@ -259,12 +267,14 @@ export class Sim {
     }
   }
 
-  // What a blow goes past, as bits of the parts. A thrust passes arms that are only in the way; a punch lands on what
-  // it was meant for or on nothing, so that a head that has moved in time has got away.
+  // What a blow goes past, as bits of the parts. A thrust passes arms that are only in the way, and the head of somebody
+  // bent double whose back it is meant for; a punch lands on what it was meant for or on nothing, so that a head that has
+  // moved in time has got away.
   #ignores(act, foe) {
     if (act.aimedAt !== foe.id || act.aimed < 0) return 0;
     if (act.punch) return act.aimed === 0 || act.aimed === PART_COUNT ? ~NECK_AND_HEAD : act.aimed <= PART.PELVIS ? ~((1 << PART.CHEST) | (1 << PART.PELVIS)) : 0;
-    return act.kind === 'stab' && !(ARMS & (1 << act.aimed)) ? ARMS : 0;
+    if (act.kind !== 'stab' || ARMS & (1 << act.aimed)) return 0;
+    return foe.bent && (act.aimed === PART.CHEST || act.aimed === PART.PELVIS) ? ARMS | NECK_AND_HEAD : ARMS;
   }
 
   /** A blow has gone by. Somebody who dodged it by a whisker has the attacker where they want them. */
@@ -293,9 +303,10 @@ export class Sim {
     const stab = act.kind === 'stab';
     // The far end of a blade moves fastest: the usual speed is that of a point 70% of the way along it.
     // Biting into one part slows the swing down, but it still carries the force it began with.
-    const usual = m.speed || (stab ? 1.85 / m.strike : (7.15 / m.strike) * (f.weapon ? 0.39 + w.tip * 0.7 : 0.35));
-    act.force = Math.max(act.force, stab ? Math.max(speed, act.peak) / usual : speed / usual);
-    const power = clamp(act.force, BLOW.slow, BLOW.best);
+    const usual = m.speed || (stab ? thrustOf(w).way / m.strike : ((SWING * (sweepOf(w)[1] - sweepOf(w)[0])) / m.strike) * (f.weapon ? 0.39 + lever(w) * 0.7 : 0.35));
+    act.force = Math.max(act.force, (stab ? act.peak : speed) / usual);
+    // Whoever is already past the point of a blade only gets its side.
+    const power = clamp(act.force, BLOW.slow, BLOW.best) * (stab && f.weapon ? 0.4 + 0.6 * c.s : 1);
     const p = [c.p[0] - d[0] * half * 0.5, c.p[1] - d[1] * half * 0.5, c.p[2] - d[2] * half * 0.5];
 
     if (foe.controlled && !act.verdict.has(foe.id) && this.#countered(f, act, foe, p, d)) return;
@@ -337,7 +348,8 @@ export class Sim {
     dmg *= f.cond.force; // a broken arm hits less hard
     act.hit = true;
     act.drag = Math.max(act.drag, act.heavy ? 0.05 : 0.028); // the blade bites for a moment
-    const thrust = stab ? { from: [...f.tip1], along: norm(sub(f.tip1, f.grip1), [0, 0, 0], d) } : null;
+    // The way the point takes through the body: from the hand to where it was sent, even if the blade is still swinging in.
+    const thrust = stab ? { from: [...act.a], along: norm(sub(act.a, f.grip1), [0, 0, 0], d) } : null;
     this.wound(foe, { part, neck, dmg, p, d, thrust, by: f.id, w: w.id, kind, heavy: act.heavy, knock: m.knock * (act.heavy ? 1.5 : 1) * power });
     if (act.energy <= 0) act.done = true;
     // Blunt things stop at the first solid thump; only blades carry on through.

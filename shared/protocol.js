@@ -6,6 +6,7 @@
 import { HAND, PART, PART_COUNT, TAU, clamp, wrapAngle } from './constants.js';
 import { GEAR, SLOTS } from './gear.js';
 import { BOTTLE, REGION_COUNT } from './injury.js';
+import { qRot } from './math3.js';
 import { fk, turn } from './rig.js';
 import { Reader, Writer } from './bytes.js';
 
@@ -275,6 +276,7 @@ function packFighter(w, f) {
   point(w, root.x, root.y, root.z);
   for (const b of f.parts) w.u32(packQuat(b.qx, b.qy, b.qz, b.qw));
   w.u32(packQuat(f.wq[0], f.wq[1], f.wq[2], f.wq[3]));
+  w.i8(clamp(Math.round(f.slide * 200), -127, 127)); // where the hand is on it, to half a centimetre
   // A part that has been cut off is somewhere else altogether.
   for (let i = 0; i < PART_COUNT; i++) if (f.off & (1 << i)) point(w, f.parts[i].x, f.parts[i].y, f.parts[i].z);
 }
@@ -319,7 +321,7 @@ export function readSnapshot(bytes) {
 function readFighter(r) {
   const f = {
     id: r.u16(), pid: r.u8(), flags: r.u16(), also: r.u16(), off: r.u16(), w: r.u8(), blood: r.u8() / 2, puff: r.u8() / 2, charge: r.u8() / 100, ammo: r.u8(), yaw: readYaw(r), target: r.u8(),
-    hurt: new Float32Array(PART_COUNT), wounds: 0, mended: 0, gush: 0, doll: [], bottle: 0, nerve: 0, aid: 0, kit: [], worn: [], root: null, rot: new Float32Array(PART_COUNT * 4), wq: [0, 0, 0, 1], cut: null,
+    hurt: new Float32Array(PART_COUNT), wounds: 0, mended: 0, gush: 0, doll: [], bottle: 0, nerve: 0, aid: 0, kit: [], worn: [], root: null, rot: new Float32Array(PART_COUNT * 4), wq: [0, 0, 0, 1], slide: 0, cut: null,
   };
   for (let i = 0; i < PART_COUNT; i += 2) {
     const n = r.u8();
@@ -344,6 +346,7 @@ function readFighter(r) {
   f.root = readPoint(r);
   for (let i = 0; i < PART_COUNT; i++) readQuat(r.u32(), f.rot, i * 4);
   readQuat(r.u32(), f.wq);
+  f.slide = r.i8() / 200;
   if (f.off) {
     f.cut = new Float32Array(PART_COUNT * 3);
     for (let i = 0; i < PART_COUNT; i++) if (f.off & (1 << i)) f.cut.set(readPoint(r), i * 3);
@@ -352,17 +355,21 @@ function readFighter(r) {
 }
 
 const V = [0, 0, 0];
+const Z = [0, 0, 0];
+const ALONG = [0, 0, 1];
 
 /**
- * Rebuilds where all parts and the weapon's grip are, from the pelvis, the rotations and the places of whatever has
- * been cut off. pos: 11 x 3 numbers and wp: 3 numbers are filled in; rot: 11 x 4 numbers, cut: 11 x 3 or null.
+ * Rebuilds where all parts and the weapon are, from the pelvis, the rotations, the place of the hand on the weapon and the
+ * places of whatever has been cut off. pos: 11 x 3 numbers and wp: 3 numbers are filled in; rot: 11 x 4 numbers, cut: 11 x 3
+ * or null.
  */
-export function assemble(pos, wp, { root, rot, off, cut, left }) {
+export function assemble(pos, wp, { root, rot, off, cut, left, wq, slide }) {
   for (let k = 0; k < 3; k++) pos[PART.PELVIS * 3 + k] = root[k];
   if (off && cut) for (let i = 0; i < PART_COUNT; i++) if (off & (1 << i)) for (let k = 0; k < 3; k++) pos[i * 3 + k] = cut[i * 3 + k];
   fk(pos, rot, off);
   const fore = left ? PART.FORE_L : PART.FORE_R;
   turn(rot, fore, HAND, V);
-  for (let k = 0; k < 3; k++) wp[k] = pos[fore * 3 + k] + V[k];
+  qRot(wq, ALONG, Z);
+  for (let k = 0; k < 3; k++) wp[k] = pos[fore * 3 + k] + V[k] - Z[k] * slide;
 }
 

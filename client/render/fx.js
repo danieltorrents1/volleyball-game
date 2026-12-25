@@ -1,11 +1,11 @@
-// The juice: turns what happened into flashes, sparks, smoke, blood, stains and a shaking camera.
+// Turns what happened into sparks, dust, smoke, blood and a knock on the camera.
 // This file decides what goes with which event. The recipes are in ./fx/, their numbers in ./fx/looks.js.
 import { GEAR, SLOTS, STUFF } from '../../shared/gear.js';
 import { INJURIES } from '../../shared/injury.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
+import { Blood } from './blood/index.js';
 import * as bangs from './fx/bangs.js';
 import { Fog } from './fx/fog.js';
-import { Gore } from './fx/gore.js';
 import * as moves from './fx/moves.js';
 import { Shake } from './fx/shake.js';
 import { Tells } from './fx/tells.js';
@@ -24,7 +24,8 @@ export class Fx {
     this.stage = stage;
     const box = new Toolbox({ kit, scene, quality: stage?.quality });
     this.box = box;
-    this.gore = new Gore(box, gore);
+    this.gore = new Blood({ stage, scene, box, quality: stage?.quality, level: gore });
+    box.stains = this.gore.marks;
     this.trails = new Trails({ box, kit, scene });
     this.tells = new Tells(box);
     this.fog = new Fog({ scene, size: stage?.quality === 'low' ? 128 : 256 });
@@ -33,7 +34,6 @@ export class Fx {
     this.healing = new Map(); // fighter id -> seconds left
     this.air = new Map(); // player id -> whether their pigeon was flying
     this.clock = 0;
-    this.blow = STILL;
   }
 
   /** Clears everything away. Called for a new arena; a new round on the same one is noticed by its clock. */
@@ -42,7 +42,6 @@ export class Fx {
     box.paint();
     this.fog.paint();
     box.clear();
-    box.quiet = 0;
     box.sprites.light = this.#arenaLight();
     this.fog.reset(box.sprites.light);
     this.gore.reset();
@@ -93,8 +92,7 @@ export class Fx {
         this.#hit(e, f, view, mine);
         break;
       case 'sever':
-        bangs.sever(box, e);
-        this.gore.sever(e.p, e.d, f, e.part);
+        this.gore.event(e, view);
         this.#knock(e.part === 0 ? 0.06 : 0.045, e.p, e.d, mine, 0.012);
         break;
       case 'block':
@@ -116,7 +114,8 @@ export class Fx {
         this.#knock(e.s === 2 ? 0.05 : 0.035, e.p, e.d, mine, 0.02);
         break;
       case 'injury':
-        this.#injury(e, f);
+        bangs.injury(box, e.p, INJURIES.find((o) => o.bit === e.j)?.key, this.gore.level);
+        this.gore.event(e, view);
         break;
       case 'armour':
         bangs.armour(box, e, soundOf(e.r, e.w));
@@ -128,7 +127,7 @@ export class Fx {
         this.tells.heave(e.f, e.w);
         break;
       case 'shave':
-        bangs.shave(box, e, view.fighters.find((o) => o.id === e.by));
+        bangs.shave(box, e);
         break;
       case 'clash':
         bangs.clash(box, e.p);
@@ -175,11 +174,11 @@ export class Fx {
         moves.whoosh(box, e.p, e.d);
         break;
       default:
-        this.#small(e, f);
+        this.#small(e, f, view);
     }
   }
 
-  #small(e, f) {
+  #small(e, f, view) {
     const { box } = this;
     if (e.k === 'leap') moves.leap(box, e.p, f);
     else if (e.k === 'dodge') moves.dodge(box, e.p, e.d);
@@ -189,8 +188,10 @@ export class Fx {
     } else if (e.k === 'winded') moves.winded(box, e.p);
     else if (e.k === 'nerve') moves.nerve(box, e.p);
     else if (e.k === 'aid') moves.aid(box, e.p);
-    else if (e.k === 'step') moves.step(box, e.p, e.v ?? 0);
-    else if (e.k === 'down') moves.down(box, e.p);
+    else if (e.k === 'step') {
+      moves.step(box, e.p, e.v ?? 0);
+      this.gore.event(e, view);
+    } else if (e.k === 'down') moves.down(box, e.p);
     else if (e.k === 'spawn') moves.spawn(box, e.p, f);
     else if (e.k === 'pad') moves.pad(box, e);
     else if (e.k === 'grab') moves.grab(box, e.p);
@@ -199,16 +200,9 @@ export class Fx {
     else if (e.k === 'splat') moves.splat(box, e.p);
   }
 
-  #injury(e, f) {
-    const key = INJURIES.find((o) => o.bit === e.j)?.key || 'artery';
-    if (key === 'tendon' || key === 'bone' || key === 'ribs') bangs.injury(this.box, e.p, key);
-    else this.gore.squirt(e.p, this.blow, f);
-  }
-
   #hit(e, f, view, mine) {
-    this.blow = e.d; // an injury follows its blow and has no direction of its own
     bangs.blow(this.box, e);
-    this.gore.wound(e.p, e.d, e.dmg, e.kind, f, e.neck);
+    this.gore.event(e, view);
     const weight = Math.min(1, e.dmg / 70);
     const hurt = (e.f === view.me ? 1.25 : 1) * (e.kind === 'kick' ? 1.6 : 1); // taking one is worse than giving one
     this.#knock((0.008 + 0.04 * weight + (e.h ? 0.012 : 0)) * hurt * (e.kind === 'saw' ? 0.3 : 1), e.p, e.d, mine, 0.012 * weight * hurt);
@@ -256,7 +250,9 @@ export class Fx {
     box.look(camera);
     this.trails.update(view);
     this.tells.update(view);
-    this.gore.update(view);
+    const { stage } = this;
+    const high = stage.h * stage.renderer.getPixelRatio();
+    this.gore.update(view, box.eye, (2 * Math.tan((camera.fov * Math.PI) / 360)) / high);
     for (const [id, left] of this.healing) {
       const f = view.fighters.find((o) => o.id === id);
       if (f) moves.heal(box, f, dt);
@@ -270,7 +266,7 @@ export class Fx {
     const me = view.me >= 0 ? view.fighters.find((f) => f.id === view.me) : null;
     const lamp = this.fog.update(view, me ? Math.hypot(me.pos[3] - box.eye.p[0], me.pos[4] - box.eye.p[1], me.pos[5] - box.eye.p[2]) : 2.5, box, me);
     if (lamp) this.#flash(lamp.p, '#2f7dff', lamp.power, lamp.seconds);
-    box.update(dt, this.stage.h * this.stage.renderer.getPixelRatio());
+    box.update(dt);
     this.shake.update(dt);
   }
 }

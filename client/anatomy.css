@@ -1,0 +1,35 @@
+/* The chart of the body (client/ui/anatomy.js). Loaded by the chart itself, the first time there is one. */
+.anatomy { container-type: inline-size; margin-top: 9px; padding: 11px 13px 13px; background: var(--sign); color: var(--ink); border: 2px solid var(--ink); }
+.anatomy h3 { margin: 0 0 8px; font: 700 1.25rem/1.1 var(--plate); }
+.anatomy .body { position: relative; height: 21rem; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #3b4350, #181c23 75%); cursor: grab; touch-action: pan-y; }
+.anatomy .body:active { cursor: grabbing; }
+.anatomy canvas { display: block; width: 100%; height: 100%; }
+.anatomy .wait { position: absolute; inset: 45% 0 auto; margin: 0; text-align: center; color: var(--sign); }
+.anatomy .pins { position: absolute; inset: 0; pointer-events: none; }
+.anatomy .pins button {
+  position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; padding: 0; border: 2px solid #fff; border-radius: 50%;
+  background: var(--red); color: #fff; font: 700 .8rem/1 var(--plate); font-variant-numeric: tabular-nums; pointer-events: auto; cursor: pointer;
+}
+.anatomy .pins button::before { content: ''; position: absolute; inset: -10px; }
+.anatomy .pins button.back { opacity: .35; }
+.anatomy .pins button.on { background: #fff; color: var(--redink); border-color: var(--red); opacity: 1; z-index: 1; }
+.anatomy .layers { --n: 5; gap: 4px; margin-top: 6px; }
+.anatomy .layers button { padding: .2rem 0; font-size: .95rem; }
+.anatomy ol { margin: 8px 0 0; padding: 0; list-style: none; counter-reset: wound; }
+.anatomy li { counter-increment: wound; border-top: 1.5px solid #c9c2b0; }
+.anatomy li:first-child { border-top: 0; }
+.anatomy li button { position: relative; display: block; width: 100%; min-height: 44px; padding: 7px 6px 7px 34px; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.anatomy li button::before {
+  content: counter(wound); position: absolute; left: 4px; top: 8px; width: 21px; height: 21px; border-radius: 50%; background: var(--red); color: #fff;
+  font: 700 .85rem/21px var(--plate); text-align: center;
+}
+.anatomy li button:hover, .anatomy li.on button { background: #e6dfce; }
+.anatomy li b { display: inline; font: 700 1.08rem/1.2 var(--plate); }
+.anatomy li small { margin-left: .5em; color: #5d5747; font-size: .9rem; }
+.anatomy li span { display: block; font-size: .95rem; }
+.anatomy .blurb { margin: 8px 0 0; }
+@container (min-width: 33rem) {
+  .anatomy .split { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); gap: 12px; }
+  .anatomy .body { height: min(25rem, 72vh); }
+  .anatomy ol { margin-top: 0; max-height: calc(min(25rem, 72vh) + 50px); overflow: auto; }
+}

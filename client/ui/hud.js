@@ -1,8 +1,10 @@
-// What you see while fighting. Everything is small, along the top edge, and only written to when it changes.
+// What you see while fighting. On a phone everything is small and along the top edge; on a PC our own state is at the lower
+// left, the enemy at the top, and what a key would do right now below the fight. Only written to when it changes.
 import { COLORS, MODES, PART_COUNT, TEAMS } from '../../shared/constants.js';
 import { GEAR, SLOTS } from '../../shared/gear.js';
 import { BOTTLE, FORCE, INJURIES, REGION_COUNT, REGION_OF } from '../../shared/injury.js';
 import { WEAPONS } from '../../shared/weapons.js';
+import { capOn } from './keys.js';
 import { el, List, replay, setClass, setText, setVar, show } from './dom.js';
 import { bolt, doll, glyph, HANGS } from './glyphs.js';
 
@@ -106,14 +108,18 @@ class Vitals {
     this.blood = bar('blood');
     this.stamina = bar('stamina');
     this.hype = new Hype();
+    this.hypeCap = el('kbd', { hidden: true }); // all bolts full: which key spends them
     this.noteText = el('b');
     this.note = el('div.note', null, el('i'), this.noteText);
     this.body = new Body();
     this.icon = el('span.weapon');
     this.ammo = el('b.ammo');
+    this.name = el('b.name');
+    this.throwCap = el('kbd');
+    this.toss = el('span.toss', null, this.throwCap, el('span', null, 'Throw'));
     this.node = el('div.vitals', null,
-      el('div.bars', null, this.blood, this.stamina, el('div.hype', null, this.hype.node, this.note)),
-      this.body.node, el('div.arm', null, this.icon, this.ammo));
+      el('div.bars', null, this.blood, this.stamina, el('div.hype', null, this.hype.node, this.hypeCap, this.note)),
+      this.body.node, el('div.arm', null, this.icon, el('div.what', null, this.name, this.toss), this.ammo));
   }
 
   update(me) {
@@ -125,11 +131,16 @@ class Vitals {
     setClass(this.stamina, 'low', me.puff < LOW);
     setClass(this.node, 'brave', me.nerve > 0);
     this.hype.set(me.bottle, me.nerve);
+    show(this.hypeCap, !!me.spend);
+    if (me.spend) setText(this.hypeCap, me.spend);
     if (this.weapon !== me.weapon) {
       this.weapon = me.weapon;
       this.icon.replaceChildren(this.ui.picture(me.weapon, 44));
       this.icon.title = WEAPONS[me.weapon]?.name || '';
+      setText(this.name, WEAPONS[me.weapon]?.name || '');
     }
+    setClass(this.toss, 'on', !!me.toss);
+    if (me.toss) setText(this.throwCap, me.toss);
     show(this.ammo, me.maxAmmo > 0);
     setText(this.ammo, me.ammo ?? 0);
     setClass(this.ammo, 'low', !me.ammo);
@@ -168,6 +179,7 @@ class Chips {
     this.want = { teams, rounds, many, target: room.settings.target, meId };
     this.list.set([...room.players].sort((a, b) => rank(a) - rank(b)));
     setClass(this.node, 'many', many);
+    setClass(this.node, 'nights', MODES[room.settings.mode]?.unit === 'nights'); // one round, no score
   }
 
   update(r, p) {
@@ -194,10 +206,86 @@ class Chips {
   }
 }
 
+/** What the Grab key would do, in words: [what, what it costs or how]. Throwing stands beside the weapon instead. */
+const DOES = {
+  spare: ['Spare them'],
+  butt: ['Headbutt', 'Goes through a guard. Slow'],
+  take: ['Pick up'],
+  stoop: ['Bend down for it', 'Your back is open'],
+  aid: ['Hold: first aid', 'Stand still for it'],
+};
+
+/** One line below the fight: a key and what it does right now. */
+class Prompt {
+  constructor() {
+    this.cap = el('kbd');
+    this.what = el('b');
+    this.more = el('small');
+    this.node = el('div.prompt', { hidden: true }, this.cap, el('div', null, this.what, this.more));
+  }
+
+  /** p: { act, name (of the weapon), cap (what stands on the key) } or null. */
+  set(p) {
+    const words = p && DOES[p.act];
+    show(this.node, !!words);
+    if (!words) return;
+    setText(this.cap, p.cap);
+    setText(this.what, p.name ? `${words[0]}: ${p.name}` : words[0]);
+    setText(this.more, words[1] || '');
+    setClass(this.node, 'risky', p.act === 'stoop');
+  }
+}
+
+/** Finish or spare, and for the other one: beg. */
+class Judgement {
+  constructor() {
+    this.title = el('b');
+    this.fuse = el('i');
+    const card = (cls) => {
+      const c = { cap: el('kbd'), what: el('strong'), brings: el('span') };
+      c.node = el(`div.${cls}`, null, c.cap, el('div', null, c.what, c.brings));
+      return c;
+    };
+    this.finish = card('finish');
+    this.mercy = card('mercy');
+    this.plea = el('p');
+    this.both = el('div.both', null, this.finish.node, this.mercy.node);
+    this.node = el('div.judge', { role: 'status', hidden: true }, this.title, this.both, this.plea, el('div.fuse', null, this.fuse));
+  }
+
+  /** v: from client/verdict.js, or null. */
+  set(v, device) {
+    show(this.node, !!v);
+    if (!v) return;
+    show(this.both, !v.lost);
+    show(this.plea, v.lost);
+    setClass(this.node, 'lost', v.lost);
+    show(this.fuse.parentNode, v.left !== null);
+    if (v.left !== null) setVar(this.fuse, '--v', Math.round(v.left * 100) / 100);
+    if (v.lost) {
+      setText(this.title, 'You are beaten');
+      setText(this.plea, `${v.begs ? 'They heard you.' : device === 'touch' ? 'Tap anything to beg.' : 'Press anything to beg.'} ${v.name || 'The winner'} decides. Leave now and your life is over.`);
+      return;
+    }
+    setText(this.title, v.name ? `${v.name} is beaten` : 'They are beaten');
+    setText(this.finish.cap, capOn(device, 'strike'));
+    setText(this.finish.what, 'Finish');
+    setText(this.finish.brings, v.all ? `Their life is over. You get ${v.all}.` : 'Their life is over. They own nothing you lack.');
+    setText(this.mercy.cap, capOn(device, 'grab'));
+    setText(this.mercy.what, v.near ? 'Spare' : 'Spare: step closer');
+    setText(this.mercy.brings, v.best ? `They live. You get ${v.best}.` : 'They live. People remember that.');
+    setClass(this.mercy.node, 'far', !v.near);
+  }
+}
+
 export class Hud {
   constructor(ui) {
     this.ui = ui;
-    this.menu = el('button.icon.menu', { 'aria-label': 'Menu', title: 'Menu', onclick: () => ui.openPause() }, glyph('menu'));
+    this.menu = el('button.icon.menu', { 'aria-label': 'Menu', title: 'Menu (Esc)', onclick: () => ui.openPause() }, glyph('menu'));
+    this.fps = el('b.fps', { hidden: true });
+    this.prompt = new Prompt();
+    this.verdict = new Judgement();
+    const desk = !ui.touch;
     this.vitals = new Vitals(ui);
     this.chips = new Chips(ui);
     this.clock = el('b.clock');
@@ -219,12 +307,13 @@ export class Hud {
       el('header', null, el('strong', null, 'A&E, E21 General'), el('span', null, 'Worst first. Take a seat.')),
       this.chartRows,
       el('p', null, 'Good as new by the next round. The NHS works wonders.'));
-    this.node = el('section.screen.hud', { 'aria-label': 'Fight' },
+    this.node = el(`section.screen.hud${desk ? '.desk' : ''}`, { 'aria-label': 'Fight' },
       el('div.top', null,
-        el('div.left', null, this.menu, this.vitals.node, this.watching),
+        el('div.left', null, this.menu, !desk && this.vitals.node, this.fps, this.watching),
         (this.middle = el('div.middle', null, el('div.line', null, this.clock, this.chips.node), el('div.line', null, this.feds, this.foe.node))),
         this.feedBox),
       el('div.upper', null, this.lessonNode, this.bannerNode, this.count),
+      desk && this.vitals.node, this.prompt.node, this.verdict.node,
       this.chartNode);
     this.update({});
   }
@@ -242,6 +331,10 @@ export class Hud {
 
   update(h) {
     this.vitals.update(h.me);
+    this.verdict.set(h.verdict || null, h.device);
+    this.prompt.set(h.verdict ? null : h.prompt);
+    show(this.fps, h.fps > 0);
+    if (h.fps > 0) setText(this.fps, `${Math.round(h.fps)} fps`);
     this.chips.life(h.players);
     setText(this.clock, clockText(h.clock));
     show(this.clock, h.clock !== null && h.clock !== undefined);

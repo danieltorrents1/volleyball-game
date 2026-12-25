@@ -1,39 +1,16 @@
-// Looks: the cut of a costume depends only on the hat, so it is made once and dyed for each player.
+// Colours and sewing for what is still made in code: armour, bandages and the pigeon. The people come from people.js.
 import { COLORS, SKINS, TEAMS } from '../../shared/constants.js';
 import { THREE, blend, shade } from './kit.js';
-import { BONE, ORIGIN, stumps } from './doll.js';
-import { facePalette, head } from './faces.js';
-import { hat, lookOf } from './hats.js';
+import { ORIGIN } from './doll.js';
+import { facePalette } from './faces.js';
 import { aid } from './fighter-aid.js';
-import { OUTFITS, STOUT } from './outfits.js';
-import { FACES } from './cast.js';
+import { STOUT } from './outfits.js';
 import { Cloth, dye } from './tailor.js';
 
-/** Looks that nobody wears any more are kept for this many players in case they come back. */
-const SPARE = 16;
 /** How many sides shapes have, against high quality. */
 export const DETAIL = { high: 1, medium: 0.86, low: 0.7 };
 
 const cuts = new Map();
-const dyed = new Map();
-
-function cut(key, stuffed, quality) {
-  const id = `${key},${stuffed},${DETAIL[quality]}`;
-  let made = cuts.get(id);
-  if (made) return made;
-  const c = new Cloth(DETAIL[quality]);
-  head(c, FACES[key]);
-  hat(c, key);
-  const torn = OUTFITS[key](c);
-  // Stumps are a separate piece, drawn only for those who need them.
-  const s = new Cloth(DETAIL[quality]);
-  stumps(s, { stuffed, ...torn });
-  let top = 0;
-  for (let i = 0; i < c.bone.length; i++) if (c.bone[i] === BONE.HAT || c.bone[i] === BONE.HEAD) top = Math.max(top, c.pos[i * 3 + 1]);
-  made = { whole: sew(c, ORIGIN), stumps: sew(s, ORIGIN), top };
-  cuts.set(id, made);
-  return made;
-}
 
 /** Bandages and the like, one cut for the stout and one for the trim. */
 function dressing(key, quality) {
@@ -115,53 +92,6 @@ export function palette(f, hatKey, stuffed) {
     print: light(main) ? '#3d3b56' : '#fbf7ee', // letters and stripes on the player's colour
     shaved: blend(skin, '#3a3340', 0.42),
   };
-}
-
-/**
- * The finished look of a player: geometry shared by everybody who looks the same. Whoever takes one
- * gives it back with `undress`.
- */
-export function dress(f, gore, quality) {
-  const key = lookOf(f.hat);
-  const stuffed = gore !== 'red';
-  const id = `${key},${f.color},${f.skin},${f.team},${stuffed},${DETAIL[quality]}`;
-  let made = dyed.get(id);
-  if (!made) {
-    const model = cut(key, stuffed, quality);
-    dressing(key, quality); // cut now, because the first bandage comes in the middle of a fight
-    const colors = palette(f, key, stuffed);
-    made = {
-      key,
-      quality,
-      colors,
-      aid: null,
-      users: 0,
-      top: model.top,
-      body: colored(model.whole, colors),
-      line: model.whole.line,
-      stumps: colored(model.stumps, colors),
-      stumpLine: model.stumps.line,
-      size: { body: model.whole.triangles, stumps: model.stumps.triangles },
-    };
-    dyed.set(id, made);
-  }
-  made.users++;
-  return made;
-}
-
-export function undress(look) {
-  look.users--;
-  let spare = 0;
-  for (const l of dyed.values()) spare += l.users === 0;
-  for (const [id, l] of dyed) {
-    if (spare <= SPARE) return;
-    if (l.users) continue;
-    strip(l.body);
-    strip(l.stumps);
-    if (l.aid) strip(l.aid[0]);
-    dyed.delete(id);
-    spare--;
-  }
 }
 
 /** Frees the colours of a piece but not the cut, which other players may be wearing. */

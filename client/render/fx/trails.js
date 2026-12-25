@@ -2,9 +2,8 @@
 // thrown weapons, the disc cutter's fumes and sparks, the kettle coming to the boil.
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qMix, qRot } from '../../../shared/math3.js';
-import { onPart } from '../../../shared/rig.js';
 import { Batch, THREE } from '../kit.js';
-import { GOLD, LOOK, PLAYER, RIBBON, STEEL, WHITE, tint } from './looks.js';
+import { GOLD, LOOK, RIBBON, STEEL, WHITE, tint } from './looks.js';
 
 const STEP = 0.13; // radians between two joints of a swing: fine enough to look round
 const ITEM = 1e6; // ribbon numbers: fighters use their id, items and shots start further up
@@ -20,6 +19,7 @@ const TRACER = {
 const HOT = tint('#ffb52e');
 const INCOMING = tint('#ff4a2a');
 const LINEN = tint('#efeae2');
+const SMEAR = tint('#c9ccd0');
 
 const A = [0, 0, 0];
 const B = [0, 0, 0];
@@ -49,7 +49,7 @@ export class Trails {
     this.box = box;
     this.hands = new Map(); // fighter id -> where the weapon was last frame
     this.flying = new Map(); // item id -> the same for thrown weapons
-    this.rockets = kit.instances(rocketShape(), 4, { ink: 0.008, rim: 0.3, receive: false });
+    this.rockets = kit.instances(rocketShape(), 4, { receive: false });
     this.rockets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.rockets.name = 'fx-rockets';
     this.#showRockets(0);
@@ -64,7 +64,6 @@ export class Trails {
 
   #showRockets(n) {
     this.rockets.count = n;
-    for (const c of this.rockets.children) c.count = n;
   }
 
   update(view) {
@@ -102,7 +101,6 @@ export class Trails {
         if (f.strike && w.kind !== 'gun' && w.kind !== 'saw' && w.kind !== 'bomb') this.#swing(f, w, s, view.dt);
         if (f.charge > 0.3) this.#charge(f, w, view);
         if (f.running && w.kind === 'saw') this.#engine(f, w, s, view.dt);
-        if (f.stun) this.#dizzy(f, view.time);
       }
       this.#keep(s, f.wp, f.wq);
     }
@@ -126,7 +124,7 @@ export class Trails {
     if (l < 0.004) return;
     qRot(f.wq, AXIS, P);
     const along = (x * P[0] + y * P[1] + z * P[2]) / l;
-    const color = PLAYER[f.color % PLAYER.length].screen;
+    const color = SMEAR.screen;
     if (along > 0.8) {
       ribbons.feed(f.id, RIBBON.thrust, B[0], B[1], B[2], B[0], B[1], B[2], color, f.heavy ? 1 : 0.85);
       return;
@@ -166,16 +164,6 @@ export class Trails {
     local(w.edge[1] - 0.04, 0, f.wp, f.wq, P);
     qRot(f.wq, OFF_DISC, B);
     box.spray(LOOK.spark, 2, P, B, 0.45, 2, 5, 0.75);
-  }
-
-  /** Stars going round a head that has had its guard knocked away. */
-  #dizzy(f, time) {
-    if (f.off & 1) return;
-    onPart(f.pos, f.rot, 0, CROWN, P);
-    for (let i = 0; i < 3; i++) {
-      const a = time * 6.5 + (i * Math.PI * 2) / 3;
-      this.box.sprites.add(LOOK.dizzy, P[0] + Math.cos(a) * 0.25, P[1] + Math.sin(a * 2) * 0.025, P[2] + Math.sin(a) * 0.25, 0, 0, 0, 1);
-    }
   }
 
   #shots(view) {
@@ -239,7 +227,7 @@ export class Trails {
     for (let n = Math.floor(110 * box.many * dt + box.rnd()); n > 0; n--) {
       const c = box.cone(B, 0.34);
       const v = box.range(1.5, 6);
-      box.sprites.add(box.rnd() < 0.3 ? LOOK.twinkle : LOOK.spark, P[0], P[1], P[2], c[0] * v, c[1] * v, c[2] * v, 1.15).aim(c[0], c[1], c[2]);
+      box.sprites.add(LOOK.spark, P[0], P[1], P[2], c[0] * v, c[1] * v, c[2] * v, 1.15).aim(c[0], c[1], c[2]);
     }
   }
 
@@ -285,7 +273,6 @@ export class Trails {
   }
 }
 
-const CROWN = [0, 0.27, 0];
 const OFF_DISC = [0, 0.8, 0.5]; // which way a disc cutter throws its sparks
 const BOLT = 0.62; // metres
 const TURN = new THREE.Quaternion();
@@ -305,8 +292,8 @@ function rocketShape() {
   const b = new Batch();
   const lie = [Math.PI / 2, 0, 0];
   b.cyl(0.062, 0.062, 0.3, '#e2252f', { r: lie, seg: 10 });
-  b.cyl(0.066, 0.066, 0.045, '#fff3d6', { r: lie, p: [0, 0, 0.05], seg: 10, ink: false });
-  b.cyl(0.066, 0.066, 0.045, '#fff3d6', { r: lie, p: [0, 0, -0.07], seg: 10, ink: false });
+  b.cyl(0.066, 0.066, 0.045, '#fff3d6', { r: lie, p: [0, 0, 0.05], seg: 10 });
+  b.cyl(0.066, 0.066, 0.045, '#fff3d6', { r: lie, p: [0, 0, -0.07], seg: 10 });
   b.cyl(0, 0.088, 0.15, '#ffd23c', { r: lie, p: [0, 0, 0.225], seg: 10 });
   b.cyl(0.013, 0.013, 0.66, '#b98a52', { r: lie, p: [0.052, -0.052, -0.3], seg: 5 });
   return b;

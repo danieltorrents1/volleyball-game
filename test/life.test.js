@@ -158,8 +158,8 @@ test('a blow that would kill only floors them: alive, head on, at the mercy of w
   const beat = r.first('beat');
   assert.ok(beat && beat.f === r.b.id && beat.by === r.a.id && beat.s === LIFE.floor);
   assert.ok(r.b.alive && r.b.floor > 0 && r.b.mercy === r.a.id && (r.b.off & 1) === 0 && !r.saw('die'));
-  assert.equal(r.sim.beatenBy(r.a), r.b);
-  assert.equal(r.sim.beatenBy(r.b), null);
+  assert.ok(r.sim.beatenBy(r.a) === r.b);
+  assert.ok(r.sim.beatenBy(r.b) === null);
 });
 
 test('the next blow of the winner ends it', () => {
@@ -177,7 +177,7 @@ test('the swing that floors somebody finishes nobody, however far it goes', () =
 });
 
 test('Grab beside them lets them go, but not from across the street', () => {
-  const r = duel({ mercy: LIFE.floor, d: 1.3, secs: 0.6, setup: (sim, a, b) => (b.blood = 1), A: [[0, attack('chest')]] });
+  const r = duel({ mercy: LIFE.floor, d: 1.7, secs: 0.7, setup: (sim, a, b) => (b.blood = 1), A: [[0, attack('chest')]] });
   const { sim, a, b } = r;
   const grab = () => {
     a.input.buttons |= BTN.GRAB;
@@ -185,7 +185,7 @@ test('Grab beside them lets them go, but not from across the street', () => {
     a.input.buttons &= ~BTN.GRAB;
     sim.step();
   };
-  assert.equal(sim.beatenBy(a), null, 'the stab has thrown them too far');
+  assert.ok(sim.beatenBy(a) === null, 'the stab has thrown them too far');
   grab();
   assert.ok(b.floor > 0 && !b.spared);
   for (let i = 0; i < 3 / DT && !sim.beatenBy(a); i++) {
@@ -194,7 +194,7 @@ test('Grab beside them lets them go, but not from across the street', () => {
     walk((x - a.pelvis.x) / d, (z - a.pelvis.z) / d)(a.input);
     sim.step();
   }
-  assert.equal(sim.beatenBy(a), b);
+  assert.ok(sim.beatenBy(a) === b);
   sim.events.length = 0;
   grab();
   const spare = sim.events.find((e) => e.k === 'spare');
@@ -215,6 +215,50 @@ test('nobody else can hurt them or finish them, and they do not bleed to death m
   r.sim.wound(r.b, { part: PART.CHEST, dmg: 90, kind: 'cut', d: [1, 0, 0], p: r.b.middle(), by: c.id, w: WEAPONS.axe.id, heavy: true, knock: 2 });
   for (let i = 0; i < 1 / DT; i++) r.sim.step();
   assert.ok(r.b.alive && r.b.floor > 0 && r.b.blood === blood);
+});
+
+/** Somebody lies on the floor, the winner walks up to d metres from them and strikes: how many blows until it is over? */
+function blowsToFinish(a, blow, d, setup) {
+  let n = 0;
+  let end = 0;
+  duel({ a, d: 1.5, secs: 4.4, mercy: LIFE.floor, setup: (sim, f, foe) => {
+    sim.kill(foe, 'cut', f.id, WEAPONS.sword.id);
+    setup?.(sim, f);
+    const step = sim.step.bind(sim);
+    let t = 0;
+    sim.step = () => {
+      t += DT;
+      const { input } = f;
+      const dx = foe.chest.x - f.pelvis.x;
+      const dz = foe.chest.z - f.pelvis.z;
+      const gap = Math.hypot(dx, dz);
+      const k = t < 1.1 ? Math.max(-1, Math.min(1, (gap - d) * 3)) : 0;
+      Object.assign(input, { target: foe.id, yaw: Math.atan2(dx, dz), mx: (dx / gap) * k, mz: (dz / gap) * k });
+      if (t > 1.2 && foe.alive && !f.act && n < 3 && t > 1.2 + n * 0.9) {
+        input.gestures.push({ ...blow, yaw: input.yaw });
+        n++;
+      }
+      step();
+      if (!foe.alive && !end) end = n;
+    };
+  } });
+  return end || 9;
+}
+
+test('whatever the winner holds, a blow at somebody on the floor reaches them: they go down on a knee for it', () => {
+  const stab = { kind: 'tap', ax: 0, ay: 0.2 };
+  const cut = { kind: 'slash', ax: 0.45, ay: 0.3, bx: -0.45, by: 0.1 };
+  const down = { kind: 'slash', ax: 0, ay: 0.95, bx: 0, by: 0 };
+  for (const [key, w] of Object.entries(WEAPONS)) {
+    if (w.kind === 'bomb') continue; // it goes off a second later, wherever it has rolled to
+    for (const d of [0.9, 1.3]) for (const blow of [stab, cut, down]) {
+      const n = blowsToFinish(key, blow, d);
+      assert.ok(n <= (key === 'fists' ? 2 : 1), `${key}, ${blow.kind} from ${d} m: ${n} blows`);
+    }
+  }
+  const lose = (...parts) => (sim, f) => parts.forEach((i) => sim.sever(f, i, [f.chest.x, f.chest.y, f.chest.z], [0, -1, 0], -1, 0));
+  assert.ok(blowsToFinish('knife', stab, 1, lose(PART.FORE_L)) <= 1, 'one arm');
+  assert.ok(blowsToFinish('knife', stab, 1, lose(PART.FORE_L, PART.FORE_R)) <= 2, 'none: that leaves the boot');
 });
 
 test('any button on the floor is a plea, but not every one of a hundred', () => {

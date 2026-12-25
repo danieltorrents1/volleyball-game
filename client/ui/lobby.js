@@ -1,12 +1,16 @@
 // The lobby: invite people, see who is here, agree on the rules, start.
 import { BOT_LEVELS, COLORS, MAX_PLAYERS, MODES, TEAMS } from '../../shared/constants.js';
 import { KITS } from '../../shared/gear.js';
+import { due } from '../../shared/life.js';
 import { MAPS } from '../../shared/maps.js';
 import { RANKS } from '../../shared/progress.js';
 import { encodeQR } from '../../shared/qr.js';
 import { ARMOURY } from '../../shared/weapons.js';
 import { choice, el, List, setClass, setText, show } from './dom.js';
+import { WEAPON_LIST } from '../../shared/weapons.js';
 import { glyph, signal } from './glyphs.js';
+import { plural } from './life-words.js';
+import { readyLabel } from './life-ready.js';
 
 const QUIET = 4; // modules of white a scanner needs around the code
 
@@ -87,11 +91,11 @@ class Players {
   }
 
   make(p) {
-    const r = { id: p.id, face: el('span.portrait'), name: el('b'), info: el('small'), bars: signal() };
+    const r = { id: p.id, face: el('span.portrait'), name: el('b'), info: el('small'), arms: el('span.brings'), bars: signal() };
     r.star = glyph('star', 'star');
     r.swap = el('button.swap', { onclick: () => { this.ui.sound('ui.toggle'); this.ui.actions.team({ id: r.id, team: r.other }); } }, glyph('swap'));
     r.out = el('button.out', { 'aria-label': 'Remove', onclick: () => this.remove(r) }, glyph('close'), el('span', null, 'Sure?'));
-    r.node = el('li.person', null, r.face, el('span.who', null, r.name, r.info), r.star, r.bars, r.swap, r.out);
+    r.node = el('li.person', null, r.face, el('span.who', null, r.name, r.info), r.arms, r.star, r.bars, r.swap, r.out);
     return r;
   }
 
@@ -123,8 +127,17 @@ class Players {
     const host = p.id === room.hostId;
     const team = room.settings.mode === 'teams' ? TEAMS[p.team]?.name : null;
     const what = r.bot ? `Bot, ${BOT_LEVELS[p.bot]?.name || 'odd'}` : p.connected === false ? 'Lost signal' : me ? (host ? 'You, the host' : 'You') : host ? 'Host' : 'Ready';
+    // In One Life it matters more how long somebody has lasted than how much they have played.
     const title = r.bot || p.connected === false ? '' : `. ${RANKS[p.rank || 0].name}`;
-    setText(r.info, (team ? `${team}. ${what}` : what) + title);
+    show(r.arms, !!p.life);
+    if (p.life && r.holds !== p.life.weapon) {
+      r.holds = p.life.weapon;
+      const w = WEAPON_LIST[r.holds];
+      r.arms.title = w.name;
+      r.arms.replaceChildren(ui.picture(w.key, 96));
+    }
+    const lasted = p.life && !r.bot && p.connected !== false && `${me ? 'You. ' : ''}${plural(p.life.nights, 'night')}, ${plural(p.life.wins, 'win')}`;
+    setText(r.info, lasted || (team ? `${team}. ${what}` : what) + title);
     r.node.style.setProperty('--c', team ? TEAMS[p.team].hex : COLORS[p.color].hex);
     setClass(r.node, 'gone', p.connected === false);
     r.star.toggleAttribute('hidden', !host);
@@ -176,8 +189,10 @@ class Rules {
     this.kitBlurb = el('p.blurb');
     const wardrobe = () => el('button.btn.plain.slim.own', { onclick: () => ui.openWardrobe('armour') }, glyph('armour'), 'Choose your armour');
     this.own = [wardrobe(), wardrobe()]; // one for the host's board and one for the guests'
-    this.host = el('div.board', null, el('h3', null, 'Game'), this.mode.node, this.blurb, this.targetHead, this.targetBox, this.armsBox,
-      el('h3', null, 'Armour'), this.kit.node, this.kitBlurb, this.own[0], el('h3', null, 'Where'), this.map.node);
+    this.stake = el('p.stake', null, 'At stake: if they finish you, everything. If they spare you, your best thing. Walking out costs that too.');
+    this.kitBox = el('div', null, el('h3', null, 'Armour'), this.kit.node, this.kitBlurb, this.own[0]);
+    this.host = el('div.board', null, el('h3', null, 'Game'), this.mode.node, this.blurb, this.stake, this.targetHead, this.targetBox, this.armsBox,
+      this.kitBox, el('h3', null, 'Where'), this.map.node);
     this.gMode = el('strong');
     this.gBlurb = el('p.blurb');
     this.gList = el('ul');
@@ -190,7 +205,8 @@ class Rules {
     const mode = MODES[s.mode] || MODES.last;
     show(this.host, isHost);
     show(this.guest, !isHost);
-    const kit = KITS.find((k) => k.key === s.kit) || KITS[0];
+    const life = s.mode === 'life'; // everybody brings what they own, and one round is one night
+    const kit = life ? KITS[0] : KITS.find((k) => k.key === s.kit) || KITS[0];
     for (const b of this.own) show(b, kit.budget > 0);
     if (isHost) {
       this.mode.set(s.mode);
@@ -204,14 +220,16 @@ class Rules {
       this.target.set(s.target);
       this.map.set(s.map);
       this.arms.set(s.arms);
-      this.kit.set(kit.key);
+      this.kit.set(s.kit);
       setText(this.kitBlurb, kit.budget ? `Everybody may wear up to ${kit.budget} of weight.` : 'No armour. Just your own clothes.');
-      show(this.armsBox, s.mode !== 'ladder');
+      show(this.armsBox, s.mode !== 'ladder' && !life);
+      for (const node of [this.targetHead, this.targetBox, this.kitBox]) show(node, !life);
+      show(this.stake, life);
       return;
     }
     setText(this.gMode, mode.name);
     setText(this.gBlurb, mode.blurb);
-    const lines = [`First to ${s.target} ${mode.unit}`, `Where: ${mapName(s.map)}`, s.mode !== 'ladder' && `Weapons: ${ARMOURY[s.arms]?.name || s.arms}`, kit.budget ? `Armour: ${kit.name}, up to ${kit.budget} of weight` : 'Armour: none'].filter(Boolean);
+    const lines = (life ? [`Where: ${mapName(s.map)}`, this.stake.textContent] : [`First to ${s.target} ${mode.unit}`, `Where: ${mapName(s.map)}`, s.mode !== 'ladder' && `Weapons: ${ARMOURY[s.arms]?.name || s.arms}`, kit.budget ? `Armour: ${kit.name}, up to ${kit.budget} of weight` : 'Armour: none']).filter(Boolean);
     if (this.lines !== lines.join()) {
       this.lines = lines.join();
       this.gList.replaceChildren(...lines.map((t) => el('li', null, t)));
@@ -235,6 +253,7 @@ export class Lobby {
     }
     this.start = el('button.btn.main', { onclick: () => { ui.sound('ui.ready'); ui.actions.start(); } }, 'Start');
     this.wait = el('p.wait');
+    this.ready = el('button.btn.plain', { onclick: () => { ui.sound('ui.tap'); ui.show('ready'); } });
     this.node = el('section.screen.lobby', { 'aria-label': 'Lobby' },
       el('div.panel', null,
         el('header', null,
@@ -243,7 +262,7 @@ export class Lobby {
           el('button.icon', { 'aria-label': 'Options', title: 'Options', onclick: () => ui.openOptions() }, glyph('gear')),
           el('button.icon.wide', { 'aria-label': 'How to fight', title: 'How to fight', onclick: () => ui.openHelp() }, glyph('help'))),
         el('div.body', null, Object.values(this.pages)),
-        el('footer', null, this.start, this.wait)),
+        el('footer', null, this.ready, this.start, this.wait)),
     );
   }
 
@@ -271,7 +290,11 @@ export class Lobby {
     setText(this.count, room.players.length);
     const alone = room.players.length < 2;
     show(this.start, isHost);
-    setText(this.start, alone ? 'Needs two to fight' : 'Start the fight');
+    const life = room.settings.mode === 'life';
+    show(this.ready, life);
+    if (life) setText(this.ready, readyLabel(ui.life.life));
+    setClass(this.ready, 'vis', life && due(ui.life.life) > 0);
+    setText(this.start, alone ? 'Needs two to fight' : life ? 'Go out' : 'Start the fight');
     this.start.disabled = alone;
     show(this.wait, !isHost);
     const host = room.players.find((p) => p.id === room.hostId);

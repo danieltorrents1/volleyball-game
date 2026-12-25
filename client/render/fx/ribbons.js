@@ -1,6 +1,6 @@
 // Ribbons: the sweep of a blade, the wake of a thrown axe, a rocket's line of smoke. Every ribbon has the same
 // number of joints, so the triangles never change and the whole lot is one draw call.
-import { INK, THREE } from '../kit.js';
+import { THREE } from '../kit.js';
 
 const JOINTS = 30; // pairs of points per ribbon
 const PER = 10; // numbers per corner in the vertex buffer: x, y, z, r, g, b, a, age, across, style
@@ -8,7 +8,7 @@ const MEMORY = 7; // numbers per joint: age, then the two edges of the ribbon
 
 /**
  * How a ribbon looks.
- *   style   'blade' = a brush stroke between two edges that thins towards the outer one
+ *   style   'blade' = the blur between the two ends of a blade, thinning towards the outer one
  *           'line'  = a band that always faces the camera     'smoke' = the same, soft and swelling
  *   life    seconds until a joint has faded
  *   width   metres, for lines and smoke (start, end)
@@ -45,8 +45,7 @@ export class Ribbons {
     g.setDrawRange(0, 0);
     this.geometry = g;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ink: { value: new THREE.Color().setStyle(INK, THREE.LinearSRGBColorSpace) } },
-      vertexShader: VERTEX,
+            vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -238,7 +237,6 @@ void main() {
 }`;
 
 const FRAGMENT = `
-uniform vec3 ink;
 varying vec4 vTint;
 varying vec3 vAt;
 void main() {
@@ -247,19 +245,16 @@ void main() {
   vec3 c = vTint.rgb;
   float a = 1.0;
   if (vAt.z < 0.5) {
-    // A dry brush: every hair of it gives out at a different length, the outer ones last.
-    float hair = 0.5 + 0.26 * sin(v * 19.0 + 1.3) + 0.24 * sin(v * 47.0);
-    float reach = mix(0.42 + 0.4 * hair, 1.0, smoothstep(0.55, 1.0, v));
-    a = 1.0 - smoothstep(reach - 0.05, reach + 0.05, u);
-    c = mix(vec3(1.0), c, smoothstep(0.12, 0.6, u + (1.0 - v) * 0.35));
-    a *= mix(0.92, 0.6, u);
+    // The blade itself, blurred as an eye sees it: grey steel, faint, brightest at the edge and gone almost at once.
+    c = mix(vec3(0.62, 0.65, 0.7), c, 0.18);
+    a = pow(1.0 - u, 1.8) * mix(0.1, 0.42, v * v) * (1.0 - smoothstep(0.94, 1.0, v));
   } else if (vAt.z < 1.5) {
     float edge = abs(v * 2.0 - 1.0);
-    c = mix(vec3(1.0), c, smoothstep(0.25, 0.6, edge + u * 0.4));
-    a = (1.0 - smoothstep(0.75, 1.0, edge)) * (1.0 - u * u);
+    c = mix(vec3(0.8), c, 0.4);
+    a = (1.0 - edge * edge) * (1.0 - u) * (1.0 - u) * 0.4;
   } else {
     float edge = abs(v * 2.0 - 1.0);
-    a = (1.0 - smoothstep(0.55, 1.0, edge)) * (1.0 - u);
+    a = (1.0 - edge * edge) * (1.0 - u) * 0.55;
   }
   a *= vTint.a;
   gl_FragColor = vec4(c * a, a);

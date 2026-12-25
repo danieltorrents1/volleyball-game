@@ -41,6 +41,9 @@ const FRAGMENT = `
       vec3 color = rim ? mix(dark, hot, beat) : hot;
       gl_FragColor = vec4(color, vAlarm * (rim ? 1.0 : 0.5 + 0.26 * beat));
     }
+    #ifndef TONE_MAPPING
+      gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)); // the picture is still to be developed: write light
+    #endif
     #include <colorspace_fragment>
   }`;
 

@@ -99,11 +99,17 @@ export const handcuffs = () => {
   return drawing(`<svg viewBox="-3 8 106 92" fill="none" stroke-linecap="round">${layer('#fff6e2', 26)}${layer(INK, 21)}${layer('#b9d2ea', 10)}</svg>`);
 };
 
+/** Being let go, for the kill feed: an open hand. */
+export const openHand = () => {
+  const hand = '<path d="M34 92V62L18 46q-5-7 2-10 4-1 8 3l10 10V18q0-6 5-6t5 6v24-30q0-6 5-6t5 6v30-25q0-6 5-6t5 6v27-17q0-5 4.5-5t4.5 5v42q0 14-8 23v5z"/>';
+  return drawing(`<svg viewBox="0 0 96 100" stroke-linejoin="round"><g fill="#fff6e2" stroke="#fff6e2" stroke-width="16">${hand}</g><g fill="#e9c9a4" stroke="${INK}" stroke-width="6">${hand}</g></svg>`);
+};
+
 /** E21 in spray paint, for the wall of the title screen. */
 export const tag = () => drawing('<svg class="tag" viewBox="0 0 150 80" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M40 12L14 16l4 44 28-4M17 37l22-3M58 24Q66 6 80 14q14 12-20 44l32-4M106 24l14-12-1 46" stroke="#ff4f9a" stroke-width="8"/><path d="M30 60v13M78 57v9M119 58v16" stroke="#ff4f9a" stroke-width="3"/><path d="M8 72Q70 60 142 66" stroke="#38e0b0" stroke-width="4"/><g fill="#ff4f9a"><circle cx="134" cy="16" r="2"/><circle cx="141" cy="26" r="1.5"/><circle cx="6" cy="8" r="2"/><circle cx="98" cy="8" r="1.5"/></g></svg>');
 
 // ---- Drawings for the help sheet: a sparring partner and what a hand does to it.
-const man = (x = 60, turn = '', color = '#3a8bf0') => `<g transform="translate(${x - 30} 8) scale(1.5) ${turn}" fill="${color}" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round">${DOLL.join('')}</g>`;
+const man = (x = 60, turn = '', color = '#8f98a6') => `<g transform="translate(${x - 30} 8) scale(1.5) ${turn}" fill="${color}" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round">${DOLL.join('')}</g>`;
 const finger = (x, y) => `<g transform="translate(${x} ${y})"><circle r="11" fill="none" stroke="#f0801c" stroke-width="3"/><path d="M-5 26V1a5 5 0 0 1 10 0v13l9 3c3 1 5 3 4.5 6l-1.5 11H-3l-10-10c-2-3 2-6 5-3z" fill="#f4f1e8" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/></g>`;
 const mouse = (x, y, right = false) => `<g transform="translate(${x} ${y})"><rect x="-12" y="-4" width="24" height="36" rx="12" fill="#f4f1e8" stroke="${INK}" stroke-width="2.5"/><path d="${right ? 'M0 -4a12 12 0 0 1 12 12v3H0z' : 'M0 -4a12 12 0 0 0-12 12v3H0z'}" fill="#d8232a" stroke="${INK}" stroke-width="2"/></g>`;
 const cut = (d) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#f4f1e8" stroke-width="4.5" stroke-linecap="round"/>`;
@@ -115,11 +121,11 @@ const button = (s, color) => `<circle cx="60" cy="58" r="33" fill="${color}" str
 const clock = (x, y, t) => `<circle cx="${x}" cy="${y}" r="19" fill="#f4f1e8" stroke="${INK}" stroke-width="4"/><path d="M${x} ${y}V${y - 17}A17 17 0 0 1 ${(x + Math.sin(t * 6.283) * 17).toFixed(1)} ${(y - Math.cos(t * 6.283) * 17).toFixed(1)}z" fill="#d8232a"/><path d="M${x} ${y - 15}V${y}" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
 const sword = (x, y, turn, color = '#dfe6e8') => `<g transform="translate(${x} ${y}) rotate(${turn})" stroke="${INK}" stroke-width="3" stroke-linejoin="round"><path d="M-4 0V-54L0-62L4-54V0z" fill="${color}"/><path d="M-3 3h6v18h-6z" fill="#d8232a"/><path d="M-9-3h18v6h-18z" fill="#4a4654"/></g>`;
 const head = (x, y, color, look) => `<g transform="translate(${x} ${y})" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"><path d="M${-18 * look} 44L${-9 * look} 14H${8 * look}L${20 * look} 44z" fill="${color}"/><circle r="19" fill="#3a3846"/><ellipse cx="${9 * look}" cy="-3" rx="9" ry="6.5" fill="#f4f1e8"/><path d="M${10 * look}-3h.1" stroke-width="5" stroke-linecap="round"/></g>`;
-const star = (x, y) => `<path transform="translate(${x} ${y})" d="M0-17l4 10 11-4-5 10 9 6-11 2 1 11-9-7-9 7 1-11-11-2 9-6-5-10 11 4z" fill="#ffc928" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
+const star = (x, y) => `<path transform="translate(${x} ${y})" d="M0-8v-9M7-4l8-5M7 4l8 5M0 8v9M-7 4l-8 5M-7-4l-8-5" fill="none" stroke="#d8232a" stroke-width="3.5" stroke-linecap="round"/>`; // where two things meet
 const pin = (x, y, n) => `<circle cx="${x}" cy="${y}" r="10" fill="#d8232a" stroke="${INK}" stroke-width="3"/><text x="${x}" y="${y + 5.5}" text-anchor="middle" font-family="'Archivo Narrow',sans-serif" font-weight="700" font-size="16" fill="#fff">${n}</text>`;
 const stick = (x, y, d = '') => `<circle cx="${x}" cy="${y}" r="30" fill="#24292c" stroke="${INK}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="17" fill="#6d7470" stroke="${INK}" stroke-width="3"/>${d && `<path d="${d}" fill="none" stroke="#e4f222" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`}`;
 // Someone seen from the side, drawn with a few thick strokes: head, trunk and limbs.
-const side = (hx, hy, d, color = '#3a8bf0') => `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${d}" stroke="${INK}" stroke-width="17"/><path d="${d}" stroke="${color}" stroke-width="11"/><circle cx="${hx}" cy="${hy}" r="12" fill="${color}" stroke="${INK}" stroke-width="3"/></g>`;
+const side = (hx, hy, d, color = '#8f98a6') => `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${d}" stroke="${INK}" stroke-width="17"/><path d="${d}" stroke="${color}" stroke-width="11"/><circle cx="${hx}" cy="${hy}" r="12" fill="${color}" stroke="${INK}" stroke-width="3"/></g>`;
 
 const GREEN = '#1a7360';
 const pictures = {
@@ -134,12 +140,9 @@ const pictures = {
   leapTouch: () => button('Dodge', GREEN),
   grabTouch: () => button('Grab', '#8a5a1c'),
   nerveTouch: () => button('Hype', '#6a3f8f'),
-  walkKeys: () => `${keycap(60, 42, 'W')}${keycap(31, 71, 'A')}${keycap(60, 71, 'S')}${keycap(89, 71, 'D')}`,
+  walkKeys: (up, left, down, right) => `${keycap(60, 42, up)}${keycap(31, 71, left)}${keycap(60, 71, down)}${keycap(89, 71, right)}`,
+  key: (s) => keycap(60, 58, s, Math.max(34, 16 + s.length * 11)),
   blockMouse: () => `<g transform="translate(60 40) scale(1.5)">${mouse(0, 0, true)}</g>`,
-  leapKeys: () => keycap(60, 58, 'Space', 74),
-  grabKeys: () => keycap(60, 58, 'E', 34),
-  nerveKeys: () => keycap(60, 58, 'C', 34),
-  switchKeys: () => keycap(60, 58, 'Q', 34),
   walkPad: () => stick(60, 58, 'M60 40v36M42 58h36'),
   slashPad: () => stick(60, 58, 'M38 72L82 44M70 43l12 1-4 11'),
   tapPad: () => keycap(60, 58, 'RT', 50),
@@ -154,8 +157,11 @@ const pictures = {
   counter: () => `${sword(104, 92, -62, '#9db0b8')}${sword(22, 96, 48)}<path d="M30 30Q66 4 98 30M98 30l-3-13M98 30l-13-2" fill="none" stroke="#d8232a" stroke-width="5" stroke-linecap="round"/>${star(64, 62)}`,
   shave: () => `${man(76, 'rotate(9 20 60)')}${cut('M22 12Q44 54 26 104')}<path d="M40 40h9M42 58h9M40 76h9" stroke="#d8232a" stroke-width="4" stroke-linecap="round"/>`,
   duck: () => `${side(34, 62, 'M30 78L22 94L38 98L30 108')}${cut('M8 34H60')}${side(86, 34, 'M86 50V68L78 82M86 68L98 80')}${cut('M64 100H112')}`,
-  butt: () => `${head(38, 52, '#3a8bf0', 1)}${head(84, 58, '#e8363c', -1)}${star(61, 30)}`,
-  kick: () => `${side(22, 44, 'M36 50L56 56L82 52M56 58L80 62')}${side(98, 38, 'M98 54V78L88 106M98 78L108 104', '#e8363c')}${star(82, 57)}`,
+  butt: () => `${head(38, 52, '#8f98a6', 1)}${head(84, 58, '#5d6675', -1)}${star(61, 30)}`,
+  kick: () => `${side(22, 44, 'M36 50L56 56L82 52M56 58L80 62')}${side(98, 38, 'M98 54V78L88 106M98 78L108 104', '#5d6675')}${star(82, 57)}`,
+  bend: () => `${side(34, 50, 'M44 56L68 50L72 78L64 104M50 58L44 88')}<path d="M26 100L58 94" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="M26 100L58 94" stroke="#dfe6e8" stroke-width="4" stroke-linecap="round"/><path d="M98 22L74 42M74 42l12-1M74 42l3-12" fill="none" stroke="#d8232a" stroke-width="4.5" stroke-linecap="round"/>`,
+  mercy: () => `${side(24, 84, 'M38 90L66 94L90 92L108 98')}${side(74, 22, 'M74 38L72 62L62 84M72 62L82 84M74 44L52 56', '#5d6675')}`,
+  weave: () => `${side(60, 34, 'M60 52V74L50 104M60 74L70 104')}<path d="M36 34H18M18 34l8-7M18 34l8 7M84 34h18M102 34l-8-7M102 34l-8 7" fill="none" stroke="#d8232a" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   aid: () => `<g transform="rotate(-28 60 60)"><rect x="12" y="42" width="96" height="36" rx="18" fill="#5aa9e6" stroke="${INK}" stroke-width="4"/><path d="M42 42h36v36H42z" fill="#fff" stroke="${INK}" stroke-width="3"/><path d="M60 50v20M50 60h20" stroke="#35a05c" stroke-width="7"/></g>`,
   hype: () => [22, 60, 98].map((x) => `<path transform="translate(${x - 19} 28) scale(2.35)" d="${BOLT}" fill="#ffc928" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>`).join(''),
 
@@ -164,5 +170,5 @@ const pictures = {
   crushes: () => `${man(60)}<g transform="translate(83 54) scale(1.7)" fill="none" stroke-linecap="round" stroke-linejoin="round">${SIGN.bone()}</g>${star(36, 26)}`,
   deadly: () => `${man(60)}<path d="M36 40L60 31M36 12L55 18M85 12L65 18" stroke="${INK}" stroke-width="3"/>${pin(34, 41, 1)}${pin(67, 47, 2)}${pin(34, 12, 3)}${pin(86, 12, 4)}`,
 };
-const CLOSE_UP = /(Pad|Keys)$|^(block|leap|grab|nerve)[TM]/; // buttons and keys fill the frame, the sparring partner needs all of it
-export const picture = (name) => drawing(`<svg class="picture" viewBox="${name === 'deadly' ? '18 -2 84 84' : CLOSE_UP.test(name) ? '16 14 88 88' : '0 0 120 120'}">${pictures[name]()}</svg>`);
+const CLOSE_UP = /(Pad|Keys)$|^key$|^(block|leap|grab|nerve)[TM]/; // buttons and keys fill the frame, the sparring partner needs all of it
+export const picture = (name, ...said) => drawing(`<svg class="picture" viewBox="${name === 'deadly' ? '18 -2 84 84' : CLOSE_UP.test(name) ? '16 14 88 88' : '0 0 120 120'}">${pictures[name](...said)}</svg>`);

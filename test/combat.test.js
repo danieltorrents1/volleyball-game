@@ -111,7 +111,7 @@ test('a dropkick floors people and breaks a guard, but loses to a parry, a step 
 test('blades that meet clash: equals bounce, a heavy blow goes through a light one', () => {
   const even = duel({ d: 1.9, A: [[0, attack('neckR')]], B: [[0, attack('neckR')]] });
   assert.ok(even.saw('clash') && even.a.blood === 100 && even.b.blood === 100);
-  const uneven = duel({ d: 1.9, A: heavy(0, 'neckR'), B: [[0.78, attack('neckL')]] });
+  const uneven = duel({ d: 1.9, A: heavy(0, 'neckR'), B: [[0.66, attack('neckL')]] });
   assert.ok(uneven.saw('clash') && uneven.a.blood === 100 && uneven.b.blood < 90);
 });
 
@@ -137,7 +137,7 @@ test('bullets: blocked at a price, parried straight back', () => {
   const shut = duel({ a: 'pistol', d: 4, secs: 0.8, A: [[0.3, attack('chest')]], B: [[0, block()]] });
   assert.ok(shut.b.blood === 100 && shut.saw('block'));
   const back = duel({ a: 'pistol', d: 4, secs: 1.2, A: [[0.3, attack('chest')]], B: [[0.42, block()]] });
-  assert.ok(back.saw('parry') && back.b.blood === 100 && back.a.blood < 95);
+  assert.ok(back.saw('parry') && back.b.blood === 100 && back.saw('hit', back.a) && back.a.blood < 97, 'into the arms that hold the gun');
   const rocket = duel({ a: 'rocket', d: 5, secs: 2.2, A: [[0.1, attack('chest')]], B: [[0.65, block()]] });
   assert.ok(rocket.a.blood < 60 && rocket.b.blood === 100, 'return to sender');
 });

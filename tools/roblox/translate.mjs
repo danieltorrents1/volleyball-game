@@ -20,7 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHARED = path.join(HERE, '../../shared');
 
 /** What a Roblox game needs. Left out: room.js (who is connected: Roblox does that), qr.js, bytes.js (see bytes.luau). */
-export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'life', 'intent', 'pose', 'physics', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'awards', 'match', 'progress', 'skeleton', 'grip', 'figure', 'drill'];
+export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'cast', 'life', 'intent', 'pose', 'physics', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'awards', 'match', 'progress', 'skeleton', 'grip', 'figure', 'drill'];
 const BY_HAND = ['bytes'];
 
 const RESERVED = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while continue type export math table string bit32 buffer next select error pcall assert require script setmetatable getmetatable rawget print tostring tonumber JS self'.split(' '));

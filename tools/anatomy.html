@@ -1,0 +1,160 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Anatomy bench</title>
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<style>html,body{margin:0;height:100%;background:#20262e;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// Looks at the anatomy by itself.
+//   ?kinds=bone,organ,vessel,tendon,muscle,skin  &keys=heart,lung  only these  &yaw=0.4  &look=x,y,z  &size=2 metres high
+//   &rules=1  the capsules of shared/anatomy.js over the model
+//   ?flash=radius:1:0.2,...  the X-ray instead, on a person in the studio: key:side:seconds after the blow; side by side if there are several
+//      &pose=guard &w=knife &map=pub &quality=medium &fov=35 &eye=x,y,z &out=0.06 how far outside the thing the blow landed &cost=1 measure it
+import * as THREE from '../client/vendor/three.module.min.js';
+import { Choice, bonesAtRest, insideMaterial, loadAnatomy } from '../client/ui/anatomy-model.js';
+import { INSIDES } from '../shared/anatomy.js';
+import { PARTS } from '../shared/constants.js';
+
+//   ?fight=bat:side  a real fight in the simulation: blows with that weapon until something gives, then the X-ray of it (&after=0.2)
+const q = new URLSearchParams(location.search);
+if (q.get('fight')) await fight();
+else if (q.get('flash')) await flashes();
+else {
+const kinds = (q.get('kinds') || 'bone').split(',');
+const keys = q.get('keys')?.split(',');
+const model = await loadAnatomy();
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight, false);
+const scene = new THREE.Scene();
+const h = +(q.get('size') || 2);
+const look = (q.get('look') || '0,0.93,0').split(',').map(Number);
+const camera = new THREE.PerspectiveCamera(20, innerWidth / innerHeight, 0.1, 50);
+const d = h / 2 / Math.tan(Math.PI / 18);
+const { pos, rot } = bonesAtRest();
+const yaws = (q.get('yaw') || '0').split(',').map(Number);
+const choice = new Choice(model, insideMaterial(model.map, { at: pos, turn: rot }));
+choice.show(model.pieces.filter((p) => (keys ? keys.includes(p.key) : kinds.includes(p.kind))));
+scene.add(choice.mesh);
+if (q.get('rules')) {
+  for (const o of INSIDES) {
+    if (keys ? !keys.includes(o.key) : !kinds.includes(o.what)) continue;
+    const a = new THREE.Vector3(...o.a);
+    const b = new THREE.Vector3(...o.b);
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(o.r, a.distanceTo(b), 4, 10), new THREE.MeshBasicMaterial({ color: '#33ff66', wireframe: true }));
+    m.position.copy(a).lerp(b, 0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.distanceTo(b) ? b.clone().sub(a).normalize() : new THREE.Vector3(0, 1, 0));
+    scene.add(m);
+  }
+}
+renderer.setScissorTest(true);
+renderer.setClearColor('#20262e');
+yaws.forEach((yaw, i) => {
+  const w = innerWidth / yaws.length;
+  renderer.setViewport(i * w, 0, w, innerHeight);
+  renderer.setScissor(i * w, 0, w, innerHeight);
+  camera.aspect = w / innerHeight;
+  camera.updateProjectionMatrix();
+  camera.position.set(look[0] + Math.sin(yaw) * d, look[1], look[2] + Math.cos(yaw) * d);
+  camera.lookAt(...look);
+  renderer.render(scene, camera);
+});
+window.info = `${choice.triangles} triangles`;
+}
+window.ready = true;
+
+async function fight() {
+  const [{ Stage }, { XRay }, { Sim }, { simView }] = await Promise.all([import('../client/render/stage.js'), import('../client/render/xray.js'), import('../shared/sim.js'), import('./simview.js')]);
+  const [weapon, how = 'side'] = q.get('fight').split(':');
+  const LINES = { chop: [0, 0.95, 0, 0], legs: [0.5, -0.35, -0.5, -0.35], belly: [0.5, 0.05, -0.5, 0.05], side: [0.5, 0.3, -0.5, 0.3] };
+  const [ax, ay, bx, by] = LINES[how];
+  const quality = q.get('quality') || 'medium';
+  const stage = new Stage(document.getElementById('c'), { quality, dpr: devicePixelRatio });
+  stage.resize(innerWidth, innerHeight);
+  const xray = new XRay({ scene: stage.scene, renderer: stage.renderer, quality });
+  await xray.prepare();
+  const sim = new Sim({ map: 'pub' });
+  const A = sim.spawn({ pid: 0, p: [-0.75, 0, 0], yaw: Math.PI / 2, weapon });
+  const B = sim.spawn({ pid: 1, p: [0.75, 0, 0], yaw: -Math.PI / 2, weapon: 'fists' });
+  A.input.target = B.id;
+  B.input.target = A.id;
+  A.input.yaw = A.yaw;
+  B.input.yaw = B.yaw;
+  const cam = { p: (q.get('eye') || '0.6,1.7,3').split(',').map(Number), look: [0.4, 1.05, 0], fov: +(q.get('fov') || 42) };
+  let seen = null;
+  let left = +(q.get('after') || 0.2);
+  for (let n = 0; n < 3600 && left > 0; n++) {
+    if (n % 70 === 40 && !seen) A.input.gestures.push({ kind: weapon === 'pistol' ? 'tap' : 'slash', ax, ay, bx, by, yaw: A.input.yaw });
+    sim.events.length = 0;
+    sim.step();
+    const view = simView(sim, { map: 'pub' });
+    for (const e of sim.events) {
+      if (e.k !== 'injury' || seen) continue;
+      stage.draw(view, cam);
+      xray.flash(null, e, view);
+      if (xray.left > 0) seen = e;
+    }
+    if (seen) left -= 1 / 60;
+    xray.update(1 / 60, view, stage.camera);
+    if (left <= 0) stage.draw(view, cam);
+  }
+  window.info = seen ? JSON.stringify(seen) : 'nothing gave';
+}
+
+async function flashes() {
+  const [{ Stage }, { XRay }, { mockView }] = await Promise.all([import('../client/render/stage.js'), import('../client/render/xray.js'), import('./mock.js')]);
+  await document.fonts.load('700 20px "Archivo Narrow"');
+  const quality = q.get('quality') || 'medium';
+  const canvas = document.getElementById('c');
+  const stage = new Stage(canvas, { quality, dpr: devicePixelRatio });
+  const list = q.get('flash').split(',').map((s) => s.split(':'));
+  const w = innerWidth / list.length;
+  stage.resize(w, innerHeight);
+  const sheet = document.createElement('canvas');
+  sheet.width = innerWidth * devicePixelRatio;
+  sheet.height = innerHeight * devicePixelRatio;
+  sheet.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh';
+  document.body.append(sheet);
+  const xray = new XRay({ scene: stage.scene, renderer: stage.renderer, quality });
+  await xray.prepare();
+  const notes = [];
+  for (const [i, [key, side, at]] of list.entries()) {
+    const o = INSIDES.find((x) => x.key === key && x.side === +side);
+    const map = q.get('map') || 'studio';
+    const view = mockView({
+      map: map === 'studio' ? 'pub' : map,
+      fighters: [[q.get('pose') || 'guard', { p: [0, 0, 0], yaw: +(q.get('yaw') || 0), w: q.get('w') || 'knife', hat: +(q.get('hat') || 6) }]],
+    });
+    view.map = map;
+    if (map === 'studio') view.pads = view.tea = [];
+    const v = view.fighters[0];
+    v.me = true;
+    // The blow lands beside the middle of the thing, from the front.
+    const c = PARTS[o.part].pos;
+    const p = new THREE.Vector3(...o.a).lerp(new THREE.Vector3(...o.b), 0.5).sub(new THREE.Vector3(...c));
+    p.z += +(q.get('out') || 0.06);
+    p.applyQuaternion(new THREE.Quaternion().fromArray(v.rot, o.part * 4)).add(new THREE.Vector3().fromArray(v.pos, o.part * 3));
+    const eye = (q.get('eye') || '0.5,1.6,2.4').split(',').map(Number);
+    const cam = { p: eye, look: q.get('close') ? p.toArray() : [0, 1, 0], fov: +(q.get('fov') || 45) };
+    for (let n = 0; n < 3; n++) stage.draw(view, cam);
+    const count = () => ({ ...stage.renderer.info.render });
+    const before = count();
+    xray.wait = 0;
+    const t0 = performance.now();
+    xray.flash(null, { k: 'injury', f: v.id, by: v.id, o: o.id, p: p.toArray(), j: o.wound }, view);
+    const took = performance.now() - t0;
+    let left = +(at || 0.2);
+    while (left > 0) {
+      xray.update(Math.min(left, 1 / 60), view, stage.camera);
+      left -= 1 / 60;
+    }
+    stage.draw(view, cam);
+    const after = count();
+    notes.push(`${key}: ${after.calls - before.calls} calls, ${after.triangles - before.triangles} triangles, ${took.toFixed(1)} ms to set up`);
+    sheet.getContext('2d').drawImage(canvas, i * w * devicePixelRatio, 0);
+    xray.left = 0;
+    xray.group.visible = false;
+  }
+  window.info = `\n${notes.join('\n')}`;
+}
+</script>

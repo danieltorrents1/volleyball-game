@@ -597,8 +597,8 @@ function arm(f, out, me, k, dt) {
   const r = grip ? grip.r : 0;
   set(IN, A.kp + PALM + r, A.ky + 0.014 + r * 0.25, A.kz);
   if (grip) {
-    // The handle's middle in the world.
-    let z = grip.at[2];
+    // The handle's middle in the world. The main hand may have slid along it.
+    let z = grip.at[2] + (main ? f.slide : 0);
     if (grip.slide) {
       // On a long haft the second hand slides to where the arm can reach.
       sub(G, f.wp, V);

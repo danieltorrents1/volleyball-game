@@ -8,7 +8,11 @@
 //   kind           'fists' | 'blade' | 'blunt' | 'gun' | 'saw' | 'bomb'
 //   butt, tip      z extent of the whole object (butt is negative)
 //   mass           kg, felt when swinging it
+//   grip           z where the main hand holds it (0 if left out)
 //   grip2          z where the second hand holds it, or null for one-handed weapons
+//   slide          [z, z] for a haft that runs through the hands: where the main hand is when a swing begins and when it has
+//                  gone through. An axe is lifted close to its head, and falls with both hands at the bottom
+//   feed           [z, z] the same for the second hand in a stab: a spear is pushed through the front hand
 //   reach          [from, to] how far apart two people can stand for a quick cut to land (measured, and tested)
 //   guard          how fast blocking with it drains puff (lower is better)
 //   throw          {dmg, speed, spin, stick}   spin 0 = flies point first
@@ -49,32 +53,32 @@ export const WEAPON_LIST = [
   },
   {
     key: 'knife', name: 'Kitchen Knife', kind: 'blade', sharp: true,
-    butt: -0.12, tip: 0.34, mass: 0.35, grip2: null, reach: [0.6, 1.7], guard: 1.4,
+    butt: -0.12, tip: 0.34, mass: 0.35, grip2: null, reach: [0.6, 1.65], guard: 1.4,
     edge: [0.04, 0.34], w: 0.045, dmg: 20, stab: 23, hew: 0.6, heavy: 3.6, windup: 0.28, strike: 0.19, recover: 0.24,
     knock: 1.2, lunge: 0.6, cut: 1, puff: 12, throw: { dmg: 54, speed: 19, spin: 18, stick: true },
   },
   {
     key: 'sword', name: 'Samurai Sword', kind: 'blade', sharp: true,
-    butt: -0.2, tip: 0.96, mass: 1.1, grip2: null, reach: [0.7, 2.1], guard: 1,
+    butt: -0.2, tip: 0.96, mass: 1.1, grip: 0.02, grip2: -0.127, reach: [0.8, 2.05], guard: 1,
     edge: [0.12, 0.96], w: 0.045, dmg: 27, stab: 24, heavy: 3.8, windup: 0.37, strike: 0.25, recover: 0.32,
     knock: 2, lunge: 0.4, cut: 1.25, puff: 19, throw: { dmg: 60, speed: 16, spin: 13, stick: true },
   },
   {
     key: 'axe', name: 'Fire Axe', kind: 'blade', sharp: true,
-    butt: -0.42, tip: 0.86, mass: 2.4, grip2: -0.3, reach: [0.8, 2.1], guard: 1.1,
+    butt: -0.42, tip: 0.86, mass: 2.4, grip: 0.1, grip2: -0.3, slide: [0.24, -0.18], reach: [1.15, 2.2], guard: 1.1,
     edge: [0.58, 0.86], w: 0.12, dmg: 36, stab: 16, hew: 1.05, heavy: 3, windup: 0.54, strike: 0.29, recover: 0.5,
     knock: 3.8, lunge: 0.35, cut: 1.6, puff: 30, throw: { dmg: 78, speed: 14, spin: 11, stick: true },
   },
   {
     key: 'pike', name: 'Park Railing', kind: 'blade', sharp: true,
-    butt: -0.72, tip: 1.55, mass: 1.7, grip2: 0.44, reach: [1.6, 2.7], guard: 1.1,
+    butt: -0.72, tip: 1.55, mass: 1.7, grip: -0.15, grip2: 0.42, feed: [0.42, 0.02], reach: [1.5, 2.6], guard: 1.1,
     edge: [1.14, 1.55], w: 0.06, dmg: 25, stab: 28, hew: 0.8, heavy: 3, windup: 0.43, strike: 0.25, recover: 0.4,
     knock: 3, lunge: 0.35, cut: 1.2, puff: 24, throw: { dmg: 76, speed: 21, spin: 0, stick: true },
   },
   {
     key: 'bat', name: 'Baseball Bat', kind: 'blunt', sharp: false,
-    butt: -0.3, tip: 0.6, mass: 1.3, grip2: -0.16, reach: [0.7, 1.8], guard: 0.85,
-    edge: [0.1, 0.6], w: 0.08, dmg: 34, stab: 18, heavy: 2.8, windup: 0.39, strike: 0.24, recover: 0.34,
+    butt: -0.3, tip: 0.54, mass: 1.3, grip: -0.125, grip2: -0.213, reach: [0.7, 1.75], guard: 0.85,
+    edge: [0.06, 0.54], w: 0.08, dmg: 34, stab: 18, heavy: 2.8, windup: 0.39, strike: 0.24, recover: 0.34,
     knock: 6.5, lunge: 0.4, cut: 1, puff: 20, throw: { dmg: 36, speed: 16, spin: 13, stick: false },
   },
   {
@@ -129,6 +133,9 @@ export const WEAPON_LIST = [
     knock: 9, cut: 1, throw: null,
   },
 ];
+
+/** How far the end of a weapon is from the main hand when a swing lands. */
+export const lever = (w) => w.tip - (w.slide ? w.slide[1] : w.grip || 0);
 
 /**
  * What bare hands can do. The stroke says which punch it is: a tap is a straight, first the left and then the right

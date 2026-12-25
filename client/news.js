@@ -22,6 +22,7 @@ const BUZZ = { hit: 14, hurt: 34, parry: [18, 30, 18], clash: 12, guard: 60, die
 const PART_OF = [PART.HEAD, PART.CHEST, PART.PELVIS, PART.ARM_R, PART.ARM_L, PART.THIGH_R, PART.THIGH_L];
 const NECK = 11;
 const BLED = { [REGION.HEAD]: 'throat', [REGION.BELLY]: 'gut', [REGION.ARM_R]: 'arm', [REGION.ARM_L]: 'arm', [REGION.LEG_R]: 'leg', [REGION.LEG_L]: 'leg' };
+const PLEAS = ['Please!', 'Allow it!', 'I have work tomorrow!', 'You win, you win!', 'My mum is waiting!'];
 const CHART = 6; // lines on the hospital chart
 const HUSH = 2600; // ms between two lines of the announcer that are not important
 
@@ -74,6 +75,7 @@ export class News {
       const victim = timeline.who(e.f);
       const killer = e.by >= 0 && e.by !== e.f ? timeline.who(e.by) : null;
       if (e.how === 'left' || !victim) return;
+      this.#ended(e, victim, killer, timeline);
       this.ui.feed({ killer: nameOf(killer), victim: nameOf(victim), icon: PICTURES.has(e.how) ? e.how : WEAPON_LIST[e.w].key, head: !!e.head, how: causeOf(e) });
       if (mine(e.f)) this.#chart(view, e.head ? NECK : e.part, causeOf(e) || 'the last straw', killer, e.w);
       this.deaths++;
@@ -107,6 +109,33 @@ export class News {
     } else if (e.k === 'butt') {
       if (mine(e.f) || mine(e.by)) this.#buzz('hurt');
       if (e.s && (mine(e.f) || mine(e.by))) this.call(e.s === 2 ? 'Clonk!' : 'Straight through!', e.p, e.s === 2 ? 'plain' : mine(e.by) ? 'good' : 'bad');
+    } else if (e.k === 'beat') {
+      // For the one who decides and the one who waits, the choice itself is on the screen: see client/verdict.js.
+      const [loser, winner] = [timeline.who(e.f), timeline.who(e.by)];
+      if (mine(e.f)) {
+        this.#buzz('die');
+        this.#chart(view, e.head ? NECK : -1, causeOf(e) || 'the last straw', winner, e.w);
+      } else if (!mine(e.by) && loser && winner) this.ui.banner(`${loser.name} is beaten`, { sub: `${winner.name} decides`, tone: 'small', ms: 2200 });
+    } else if (e.k === 'spare') {
+      const [loser, winner] = [timeline.who(e.f), e.by >= 0 ? timeline.who(e.by) : null];
+      if (!loser) return;
+      this.#ended(e, loser, winner, timeline);
+      this.ui.feed({ killer: nameOf(winner), victim: nameOf(loser), icon: 'spared', how: winner ? 'Spared' : 'Got away' });
+      if (mine(e.f)) this.ui.banner(winner ? 'Spared' : 'You got away', { sub: winner ? `${winner.name} let you live` : 'Nobody made up their mind', tone: 'small', ms: 2600 });
+      else if (mine(e.by)) this.ui.banner('Spared', { sub: `${loser.name} walks home`, tone: 'small', ms: 2200 });
+    } else if (e.k === 'beg') {
+      this.call(PLEAS[(e.n - 1) % PLEAS.length], [e.p[0], e.p[1] + 0.25, e.p[2]], 'plain');
+      const foe = view.fighters.find((f) => f.id === e.f);
+      if (foe && !foe.me) this.#buzz('hit');
+    } else if (e.k === 'stoop') {
+      // Somebody else bends down: that is the moment to go for their back. (Our own is in the prompt already.)
+      if (!mine(e.f) && view.fighters.find((f) => f.id === e.f)?.target === timeline.meId) this.call('Bending down!', [e.p[0], e.p[1] + 0.5, e.p[2]], 'good');
+    } else if (e.k === 'back') {
+      if (mine(e.f) || mine(e.by)) this.call('In the back!', e.p, mine(e.f) ? 'bad' : 'good');
+      if (mine(e.f)) this.#buzz('hurt');
+    } else if (e.k === 'slip') {
+      // No word for it: whether it was in time, 'shave' says a moment later.
+      if (mine(e.f)) this.#buzz('clash');
     } else if (e.k === 'disarm') {
       const hot = mine(e.f) || view.fighters.find((f) => f.id === e.f)?.target === timeline.meId;
       if (hot) this.call(mine(e.f) ? 'Dropped it!' : 'Disarmed!', e.p, mine(e.f) ? 'bad' : 'good');
@@ -125,6 +154,12 @@ export class News {
       const [text, sub] = WARNINGS[e.key];
       this.ui.banner(text, { sub, tone: 'small', ms: 1500 });
     }
+  }
+
+  // How it ended for us, or for the last one we had to decide about: the banner after the night says so.
+  #ended(e, loser, winner, { meId }) {
+    if (loser.id === meId) this.end = { me: true, spared: e.k === 'spare' };
+    else if (winner?.id === meId) this.end = { me: false, spared: e.k === 'spare', name: loser.name };
   }
 
   // A line on the chart of the hospital across the river: where, what, who and with what.
@@ -149,6 +184,7 @@ export class News {
       this.phase = view.phase;
       if (view.phase === PHASE.COUNTDOWN) {
         this.deaths = 0;
+        this.end = null;
         this.chart.length = 0;
       }
       // Whoever has just lost can read what it was that did it.
@@ -174,6 +210,7 @@ export class News {
     const { ui, sound } = this;
     const w = this.#winner(room);
     const me = room.players.find((p) => p.id === meId);
+    if (room.settings.mode === 'life') return this.#nightOver(w, meId);
     if (!w) {
       ui.banner('Nobody left', { sub: 'No point for that one', ms: 2600 });
       sound.ui('draw');
@@ -183,6 +220,17 @@ export class News {
     const last = MODES[room.settings.mode].unit !== 'rounds';
     ui.banner(mine ? 'Yours' : w.name, { sub: last ? 'takes the match' : mine ? 'That is your round' : 'takes the round', color: w.color, ms: 2600 });
     sound.ui(mine ? 'round' : 'lose');
+  }
+
+  // One Life: nobody takes a round, somebody comes through the night.
+  #nightOver(w, meId) {
+    const { ui, sound, end } = this;
+    const mine = w?.id === meId;
+    const [text, sub] = mine ? ['You made it', end ? (end.spared ? `You let ${end.name} go` : `${end.name} is finished`) : 'Home before the night bus']
+      : end?.me ? (end.spared ? ['Spared', 'You live, one thing lighter'] : ['Finished', 'This life is over'])
+        : w ? [w.name, 'comes through the night'] : ['Nobody left', 'Everybody goes home'];
+    ui.banner(text, { sub, color: w?.color ?? null, ms: 2600 });
+    sound.ui(mine ? 'round' : w ? 'lose' : 'draw');
   }
 
   #matchOver(room, meId) {

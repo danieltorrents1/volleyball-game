@@ -7,6 +7,7 @@
 //                 kick { id }, team { id, team }, start, stop, bye; for One Life also pick { c } and wear { kit, weapon }
 //   to a player   welcome { id }, room { ... }, join { join }, ev { n: tick, e: [events] }, no { why }
 import { BOT_LEVELS, COLORS, DT, HATS, MAX_PLAYERS, MODES, PHASE, PROTOCOL, SKINS } from './constants.js';
+import { CAST, personOf } from './cast.js';
 import { KITS, NO_KIT, fitKit } from './gear.js';
 import { botLife, choose, fitLife, newLife, streetOf, wear } from './life.js';
 import { HOME, MAPS } from './maps.js';
@@ -24,7 +25,6 @@ const FULL_RATE = 4; // up to this many people get 60 snapshots a second; more g
 const CLOGGED = 16384; // bytes still waiting: this line is too slow for yet another snapshot
 const TALK = { burst: 40, perSecond: 12, length: 2000 };
 const NAME_LENGTH = 14;
-const BOT_NAMES = ['Big Kev', 'Lil Dave', 'Shaz', 'Tiny', 'Auntie Pat', 'Smiley', 'Spudz', 'Dizzy', 'Biscuits', 'Moped Mike'];
 
 export class Room {
   /**
@@ -152,11 +152,16 @@ export class Room {
     this.dirty = true;
   }
 
-  #addBot(level, life = botLife(level)) {
+  /** name: one of the cast, or whoever has not been round for a while. */
+  #addBot(level, life = botLife(level), name = '') {
     if (this.players.length >= MAX_PLAYERS) return;
     const p = this.#enrol({ token: '', bot: level, life });
     const taken = new Set(this.players.map((o) => o.name));
-    p.name = BOT_NAMES.map((_, i) => BOT_NAMES[(p.id + i) % BOT_NAMES.length]).find((n) => !taken.has(n)) || 'Some Geezer';
+    const from = Math.floor(this.clock() / 1000) + p.id * 5; // not the same faces every evening
+    const who = personOf(name) || CAST.map((_, i) => CAST[(from + i) % CAST.length]).find((o) => !taken.has(o.name));
+    p.name = this.#cleanName(who.name, p);
+    p.hat = who.hat;
+    p.skin = who.skin;
   }
 
   // ---------------------------------------------------------------- names, colours, teams
@@ -303,7 +308,7 @@ export class Room {
     const me = this.players.find((p) => p.bot === null);
     const night = streetOf(me ? me.life.wins : 0);
     for (const p of [...this.players]) if (p.bot !== null) this.#remove(p);
-    for (const { level, life } of night.who) this.#addBot(level, life);
+    for (const { name, level, life } of night.who) this.#addBot(level, life, name);
     return night.map;
   }
 

@@ -56,6 +56,10 @@ export class Results {
         el('footer', null, el('button.icon', { 'aria-label': 'Leave', title: 'Leave', onclick: () => ui.openLeave() }, glyph('back')), this.again, this.back, this.wait)));
   }
 
+  enter() {
+    this.plate.after(this.ui.rep.card); // after a night of One Life it hangs somewhere else
+  }
+
   refresh() {
     const { ui } = this;
     const { room } = ui;

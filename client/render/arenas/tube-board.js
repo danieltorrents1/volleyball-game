@@ -13,8 +13,8 @@ const GLYPHS = Object.fromEntries(
 
 const DOTS = [160, 32]; // the size of a board, in lamps
 const PITCH = 3.2; // pixels per lamp
-const AMBER = '#ffb62e';
-const DARK = '#1b1416';
+const AMBER = '#e0ad4d';
+const DARK = '#1a1516';
 
 // Rows of the canvas: the timetable, then STAND BACK lit and STAND BACK reversed out.
 const ROWS = 3;
@@ -52,12 +52,12 @@ export class Boards {
     this.c = this.canvas.getContext('2d');
     this.c.fillStyle = DARK;
     this.c.fillRect(0, 0, 512, 128 * ROWS);
-    this.c.fillStyle = '#3a2a1c';
+    this.c.fillStyle = '#362a21';
     for (let y = 0; y < DOTS[1]; y++) for (let x = 0; x < DOTS[0]; x++) this.c.fillRect(x * PITCH + 0.7, y * PITCH + 0.7, PITCH - 1.4, PITCH - 1.4);
     this.blank = canvasOf(512, 128);
     this.blank.getContext('2d').drawImage(this.canvas, 0, 0, 512, 128, 0, 0, 512, 128);
     this.c.drawImage(this.blank, 0, 128);
-    lamps(this.c, 1, 'STAND BACK', middle('STAND BACK', 2), 9, 2, '#ffd35c');
+    lamps(this.c, 1, 'STAND BACK', middle('STAND BACK', 2), 9, 2, '#e7c874');
     this.c.fillStyle = AMBER;
     this.c.fillRect(0, 256, 512, DOTS[1] * PITCH);
     lamps(this.c, 2, 'STAND BACK', middle('STAND BACK', 2), 9, 2, DARK);
@@ -78,7 +78,7 @@ export class Boards {
       }
       lists.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
-    this.mesh = new THREE.Mesh(geometryOf(lists), kit.toon({ map: this.map }));
+    this.mesh = new THREE.Mesh(geometryOf(lists), kit.surface({ map: this.map }));
     this.mesh.matrixAutoUpdate = false;
   }
 
@@ -94,7 +94,7 @@ export class Boards {
     this.c.drawImage(this.blank, 0, 0);
     lamps(this.c, 0, words, middle(words, 1), 5, 1, AMBER);
     const aside = ASIDES[Math.floor(t / 16) % ASIDES.length];
-    lamps(this.c, 0, aside, middle(aside, 1), 19, 1, '#e08a22');
+    lamps(this.c, 0, aside, middle(aside, 1), 19, 1, '#c3873f');
     this.map.needsUpdate = true;
   }
 }

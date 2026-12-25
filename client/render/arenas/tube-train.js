@@ -4,10 +4,10 @@ import { smooth } from '../../../shared/constants.js';
 import { nextTrain, trainAt } from '../../../shared/maps.js';
 import { DANGER, Halos, haloMaterial, vanish } from './tube-tools.js';
 
-const RED = '#cf2f31';
-const CREAM = '#f1e6c9';
-const ROOF = '#8b919d';
-const WARM = '#ffd58a';
+const RED = '#b74748';
+const CREAM = '#eae2cd';
+const ROOF = '#919397';
+const WARM = '#edd09c';
 
 /** The collision box of the train: nothing may show while the camera is inside it. */
 const HALF = 16.5;
@@ -21,7 +21,7 @@ const SHELL = [
   [1.34, -0.66, shade(RED, 0.62)],
   [1.46, -0.3, RED],
   [1.5, 0.02, RED],
-  [1.5, 0.2, '#f7d98c'],
+  [1.5, 0.2, '#e7d29c'],
   [1.5, 0.27, CREAM],
   [1.5, 1.44, RED],
   [1.43, 1.72, blend(ROOF, INK, 0.25)],
@@ -58,21 +58,19 @@ function cab(b, lamp) {
   face(outline, 0.06, RED, -0.03);
   face([[1.18, 0.52], [1.18, 1.62], [0.95, 1.84], [-0.95, 1.84], [-1.18, 1.62], [-1.18, 0.52], [-0.5, 0.18], [0.5, 0.18]], 0.05, CREAM, 0.01);
   for (const s of [1, -1]) {
-    // Windows slope down to the middle, like eyebrows.
-    face([[s * 0.42, 0.72], [s * 1.06, 0.72], [s * 1.06, 1.52], [s * 0.42, 1.22]], 0.05, '#2a3550', 0.035);
-    face([[s * 0.5, 0.82], [s * 0.66, 0.82], [s * 0.86, 1.34], [s * 0.72, 1.28]], 0.02, '#6c7fa6', 0.062, { ink: false });
-    face([[s * 0.34, 1.22], [s * 1.14, 1.6], [s * 1.14, 1.76], [s * 0.34, 1.38]], 0.16, shade(RED, 0.7), 0.05);
-    b.cyl(0.25, 0.27, 0.12, '#3a3540', { p: [0.06, -0.06, s * 0.86], r: [0, 0, -Math.PI / 2] });
-    b.cyl(0.19, 0.19, 0.06, lamp, { p: [0.12, -0.06, s * 0.86], r: [0, 0, -Math.PI / 2], glow: 1.6, ink: false });
-    b.cyl(0.09, 0.1, 0.1, '#3a3540', { p: [0.05, 0.36, s * 1.05], r: [0, 0, -Math.PI / 2], seg: 10 });
-    b.cyl(0.065, 0.065, 0.05, lamp, { p: [0.1, 0.36, s * 1.05], r: [0, 0, -Math.PI / 2], seg: 10, glow: 1.6, ink: false });
+    face([[s * 0.42, 0.72], [s * 1.06, 0.72], [s * 1.06, 1.46], [s * 0.42, 1.46]], 0.05, '#373b43', 0.035);
+    face([[s * 0.5, 0.82], [s * 0.66, 0.82], [s * 0.86, 1.34], [s * 0.72, 1.28]], 0.02, '#808692', 0.062);
+    b.cyl(0.25, 0.27, 0.12, '#393a3c', { p: [0.06, -0.06, s * 0.86], r: [0, 0, -Math.PI / 2] });
+    b.cyl(0.19, 0.19, 0.06, lamp, { p: [0.12, -0.06, s * 0.86], r: [0, 0, -Math.PI / 2], glow: 1.6 });
+    b.cyl(0.09, 0.1, 0.1, '#393a3c', { p: [0.05, 0.36, s * 1.05], r: [0, 0, -Math.PI / 2], seg: 10 });
+    b.cyl(0.065, 0.065, 0.05, lamp, { p: [0.1, 0.36, s * 1.05], r: [0, 0, -Math.PI / 2], seg: 10, glow: 1.6 });
   }
   face([[-0.3, 0.02], [0.3, 0.02], [0.3, 1.36], [-0.3, 1.36]], 0.05, shade(RED, 0.86), 0.04);
-  face([[-0.19, 0.74], [0.19, 0.74], [0.19, 1.24], [-0.19, 1.24]], 0.03, '#2a3550', 0.065);
+  face([[-0.19, 0.74], [0.19, 0.74], [0.19, 1.24], [-0.19, 1.24]], 0.03, '#373b43', 0.065);
   // Bared teeth: the grille over the coupling.
-  b.box(0.1, 0.28, 1.1, '#241d26', { p: [0.03, -0.42, 0] });
-  for (let i = -3; i <= 3; i++) b.box(0.06, 0.24, 0.09, '#d9d3c4', { p: [0.08, -0.42, i * 0.15], ink: false });
-  b.box(0.16, 0.13, 2.3, '#3a3540', { p: [0.04, -0.68, 0] });
+  b.box(0.1, 0.28, 1.1, '#202123', { p: [0.03, -0.42, 0] });
+  for (let i = -3; i <= 3; i++) b.box(0.06, 0.24, 0.09, '#d6d2c7', { p: [0.08, -0.42, i * 0.15] });
+  b.box(0.16, 0.13, 2.3, '#393a3c', { p: [0.04, -0.68, 0] });
 }
 
 function trainBatch() {
@@ -82,18 +80,18 @@ function trainBatch() {
     const x1 = x0 + 10.46;
     carriage(b, x0, x1);
     for (const x of [x0, x1]) {
-      if (Math.abs(x) < HALF - 1) b.box(0.05, 2.7, 2.5, '#5a4a4c', { p: [x, 0.7, 0], ink: false, bevel: 0 });
+      if (Math.abs(x) < HALF - 1) b.box(0.05, 2.7, 2.5, '#584c4e', { p: [x, 0.7, 0], bevel: 0 });
     }
-    if (i < 2) b.box(0.5, 2.3, 1.5, '#2b242c', { p: [x1 + 0.2, 0.7, 0], ink: false });
-    b.box(9.4, 0.3, 2.1, '#2b242c', { p: [(x0 + x1) / 2, -0.7, 0], ink: false });
+    if (i < 2) b.box(0.5, 2.3, 1.5, '#272829', { p: [x1 + 0.2, 0.7, 0] });
+    b.box(9.4, 0.3, 2.1, '#272829', { p: [(x0 + x1) / 2, -0.7, 0] });
     for (const w of [1.5, 2.9, 7.5, 8.9]) {
-      for (const s of [1, -1]) b.cyl(0.36, 0.36, 0.14, '#4b4650', { p: [x0 + w, -0.66, s * 0.82], r: [Math.PI / 2, 0, 0], seg: 12, ink: false });
+      for (const s of [1, -1]) b.cyl(0.36, 0.36, 0.14, '#4a4b4c', { p: [x0 + w, -0.66, s * 0.82], r: [Math.PI / 2, 0, 0], seg: 12 });
     }
     // Ventilators along the roof.
     for (const v of [2, 5.2, 8.4]) b.box(1.1, 0.12, 0.5, shade(ROOF, 0.8), { p: [x0 + v, HIGH - 0.04, 0], bevel: 0.04 });
   }
-  b.group([HALF, 0, 0], null, () => cab(b, '#fff6d8'));
-  b.group([-HALF, 0, 0], [0, Math.PI, 0], () => cab(b, '#ff3b30'));
+  b.group([HALF, 0, 0], null, () => cab(b, '#f6eccc'));
+  b.group([-HALF, 0, 0], [0, Math.PI, 0], () => cab(b, '#e0574f'));
   return b;
 }
 
@@ -106,14 +104,14 @@ function rush() {
     }
     for (let i = 0; i < 9; i++) {
       const y = -0.3 + ((i * 0.61) % 2.3);
-      h.pool([-HALF - 1 + ((i * 7.3) % 32), y, s * (y > 1.5 ? 1.36 : 1.53)], [3.4, 0, 0], [0, 0.03, 0], '#fff3d0', 0.75);
+      h.pool([-HALF - 1 + ((i * 7.3) % 32), y, s * (y > 1.5 ? 1.36 : 1.53)], [3.4, 0, 0], [0, 0.03, 0], '#f6eaca', 0.75);
     }
   }
   // Tails of light left behind the last carriage.
   for (const [y, z, l] of [[0.35, 1.3, 7], [-0.06, 0.86, 9], [1.5, 1.2, 6], [2.3, 0.4, 5]]) {
-    for (const s of [1, -1]) h.pool([-HALF - l, y, z * s], [l, 0, 0], [0, 0.05, 0], y < 0 ? '#ff5a3c' : '#ffe2a8', 0.6);
+    for (const s of [1, -1]) h.pool([-HALF - l, y, z * s], [l, 0, 0], [0, 0.05, 0], y < 0 ? '#e26e59' : '#f2deb5', 0.6);
   }
-  for (let i = 0; i < 6; i++) h.lamp([-13 + i * 5.3, -0.98, 1.22], 0.5, '#9fd0ff', 1.1, { beat: 0.13 + i * 0.29 });
+  for (let i = 0; i < 6; i++) h.lamp([-13 + i * 5.3, -0.98, 1.22], 0.5, '#b2d0ec', 1.1, { beat: 0.13 + i * 0.29 });
   return h;
 }
 
@@ -121,9 +119,9 @@ function rush() {
 function glare() {
   const h = new Halos();
   for (const s of [1, -1]) {
-    h.lamp([0.2, -0.06, s * 0.86], 0.62, '#fff6d8', 1.6);
+    h.lamp([0.2, -0.06, s * 0.86], 0.62, '#f6eccc', 1.6);
     h.lamp([0.25, -0.06, s * 0.86], 1.9, WARM, 0.5);
-    h.lamp([0.2, 0.36, s * 1.05], 0.36, '#fff6d8', 0.9);
+    h.lamp([0.2, 0.36, s * 1.05], 0.36, '#f6eccc', 0.9);
     h.pool([4.5, -1.06, s * 0.8], [4.8, 0, 0], [0, 0, 1.1], WARM, 0.6);
   }
   return h;
@@ -205,7 +203,7 @@ export class Train {
   /** `paint` is the sheet with the pictures `windows` and `blind`. */
   constructor(kit, paint, picture) {
     this.group = new THREE.Group();
-    this.group.add(kit.mesh(trainBatch(), { ink: 0.022, cast: false, receive: false }));
+    this.group.add(kit.mesh(trainBatch(), { cast: false, receive: false }));
     for (let i = 0; i < 3; i++) {
       const x = -HALF + 0.42 + i * 10.85 + 5.23;
       picture('windows', { p: [x, 0.855, SIDE + 0.006], glow: 0.9 });
@@ -220,7 +218,7 @@ export class Train {
     // The lamps are seen long before the train is in play, so they travel on their own.
     this.lamps = glare().mesh(haloMaterial(), DANGER);
     this.lamps.frustumCulled = false;
-    this.tail = new THREE.Color('#ff4a34');
+    this.tail = new THREE.Color('#e16252');
     this.warm = new THREE.Color(WARM);
     const geometry = boreGeometry();
     this.ends = [1, -1].map((side) => ({ side, bore: bore(geometry, side), spill: spill(side) }));

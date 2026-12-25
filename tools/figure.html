@@ -1,0 +1,215 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>How they stand, hold and strike</title>
+<style>body{margin:0;background:#20242b}#c{position:fixed;left:-9999px}canvas{display:block}</style>
+<canvas id="c"></canvas><canvas id="sheet"></canvas>
+<script type="module">
+// Contact sheets of what shared/figure.js makes of the simulation: every bone as a plain solid, or the real people.
+//   ?w=sword &m=cutR     weapon and move (SCENES in figure-scenes.js); several moves: one row each, separated by commas
+//   &from=0 &to=0.7 &n=8  which moments      &cam=side|front|back|top|hand|other|x,y,z   hand and other look at one hand from close by
+//   &per=8 pictures side by side      &size=300x300 &weapon=0 leaves the weapon out &look=hijab,turban  the real people instead of solids: who fights, who takes it
+//   &eye=0..4 from where the hand is looked at, &alone without the other one
+import { THREE, Kit } from '../client/render/kit.js';
+import { PersonView, loadLook } from '../client/render/people.js';
+import { weaponMesh } from '../client/render/weapons.js';
+import { HATS } from '../shared/constants.js';
+import { figure, newFigure, BONES } from '../shared/figure.js';
+import { SKELETON } from '../shared/skeleton.js';
+import { WEAPON_LIST } from '../shared/weapons.js';
+import { scene as act, SCENES } from './figure-scenes.js';
+
+const q = new URLSearchParams(location.search);
+const weapons = (q.get('w') || 'sword').split(',');
+const moves = (q.get('m') || 'stand').split(',');
+const [W, H] = (q.get('size') || '300x300').split('x').map(Number);
+const n = +(q.get('n') || 8);
+const cams = (q.get('cam') || 'side').split(';');
+
+/** From where to look at a hand: from outside and above, from the front, from inside. */
+const EYES = [[0.1, 0.12, 0.42], [0.42, 0.05, 0.05], [0.12, 0.1, -0.42], [-0.05, 0.42, 0.08], [0.05, -0.36, 0.2]];
+
+const canvas = document.getElementById('c');
+const gl = new THREE.WebGLRenderer({ canvas, antialias: true });
+gl.setSize(W, H, false);
+gl.shadowMap.enabled = true;
+const world = new THREE.Scene();
+world.background = new THREE.Color('#8d949c');
+world.add(new THREE.HemisphereLight('#e8f0ff', '#6b6259', 1.7));
+const sun = new THREE.DirectionalLight('#fff3dd', 2.6);
+sun.position.set(-2, 5, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 });
+world.add(sun);
+const cam = new THREE.PerspectiveCamera(34, W / H, 0.02, 50);
+
+// ---- the solids
+const paint = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 });
+const SKIN = paint('#b98460');
+const SKIN2 = paint('#a87350');
+const TOP = paint('#49617f');
+const LEG = paint('#3a3d44');
+const SHOE = paint('#e6e3dc');
+const THUMB = paint('#d1a07c');
+const NAIL = paint('#f2d6c8');
+const INDEX = Object.fromEntries(SKELETON.map((b, i) => [b.name, i]));
+function capsule(l, r0, r1, m, squash = 1) {
+  const g = new THREE.CapsuleGeometry(1, 1, 4, 10);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const up = p.getY(i) > 0;
+    const r = up ? r0 : r1;
+    p.setXYZ(i, p.getX(i) * r * squash, (up ? (p.getY(i) - 0.5) * r : (p.getY(i) + 0.5) * r - l), p.getZ(i) * r);
+  }
+  g.computeVertexNormals();
+  const o = new THREE.Mesh(g, m);
+  o.castShadow = o.receiveShadow = true;
+  return o;
+}
+function person() {
+  return SKELETON.map((b, i) => {
+    const g = new THREE.Group();
+    g.matrixAutoUpdate = false;
+    const [, side = '', what = b.name] = b.name.match(/^(Left|Right)?(.*)$/) || [];
+    const s = side === 'Right' ? 1 : -1;
+    const kid = SKELETON.find((c) => c.parent === i && (what.match(/\d/) ? true : true) && !/Clavicle|Neck/.test(c.name));
+    const l = b.long || (kid ? Math.hypot(...kid.rest.map((v, k) => v - b.rest[k])) : 0.02);
+    let o = null;
+    if (what === 'UpperArm') o = capsule(0.29, 0.056, 0.043, TOP);
+    else if (what === 'LowerArm') o = capsule(0.235, 0.041, 0.027, TOP, 0.92);
+    else if (what === 'UpperLeg') o = capsule(0.43, 0.083, 0.058, LEG);
+    else if (what === 'LowerLeg') o = capsule(0.43, 0.056, 0.038, LEG);
+    else if (what === 'Clavicle') o = capsule(0.19, 0.05, 0.06, TOP);
+    else if (what === 'LowerTorso') { o = capsule(0.02, 0.145, 0.15, LEG); o.scale.z = 0.72; }
+    else if (what === 'Spine') { o = capsule(0.02, 0.135, 0.14, TOP); o.scale.z = 0.72; }
+    else if (what === 'UpperTorso') { o = capsule(0.06, 0.165, 0.15, TOP); o.scale.z = 0.72; o.position.y = 0.09; }
+    else if (what === 'Neck') { o = capsule(0.02, 0.056, 0.06, SKIN); o.position.y = 0.05; }
+    else if (what === 'Head') {
+      o = new THREE.Group();
+      const skull = capsule(0.1, 0.082, 0.062, SKIN);
+      skull.position.set(0, 0.2, 0.01);
+      const nose = capsule(0.02, 0.012, 0.016, SKIN2);
+      nose.position.set(0, 0.15, 0.095);
+      o.add(skull, nose);
+      o.castShadow = true;
+    } else if (what === 'Foot') {
+      o = new THREE.Group();
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.27), SHOE);
+      sole.position.set(0, -0.035, 0.06);
+      o.add(sole);
+    } else if (what === 'Hand') {
+      // The palm: a slab from the wrist to the knuckles.
+      o = new THREE.Group();
+      const inv = new THREE.Quaternion(...b.q).invert();
+      const at = (name) => new THREE.Vector3(...SKELETON[INDEX[side + name]].rest).sub(new THREE.Vector3(...b.rest)).applyQuaternion(inv);
+      for (const f of ['Index1', 'Middle1', 'Ring1', 'Pinky1', 'Thumb1']) {
+        const to = at(f);
+        const c = capsule(to.length(), 0.0165, f === 'Pinky1' ? 0.0105 : 0.0125, SKIN, 1);
+        c.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), to.clone().normalize());
+        o.add(c);
+      }
+    } else if (/\d/.test(what)) {
+      const k = +what.slice(-1) - 1;
+      const f = ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'].indexOf(what.slice(0, -1));
+      const r = [[0.0098, 0.0092, 0.0078], [0.0102, 0.0092, 0.0078], [0.0094, 0.0084, 0.0072], [0.0082, 0.0072, 0.0062], [0.013, 0.0115, 0.0095]][f];
+      o = new THREE.Group();
+      o.add(capsule(l - (k === 2 ? r[2] : 0), r[k], (r[k + 1] || r[2] * 0.9), f === 4 ? THUMB : f % 2 ? SKIN2 : SKIN));
+      if (k === 2) {
+        const nail = new THREE.Mesh(new THREE.BoxGeometry(f === 4 ? 0.011 : 0.002, 0.011, f === 4 ? 0.002 : 0.009), NAIL);
+        if (f === 4) nail.position.set(0, -l + 0.012, 0.0092);
+        else nail.position.set(-s * 0.0073, -l + 0.012, 0);
+        o.add(nail);
+      }
+    }
+    if (o) {
+      o.traverse((c) => (c.castShadow = c.receiveShadow = true));
+      g.add(o);
+    }
+    world.add(g);
+    return g;
+  });
+}
+const dress = (bones, out) => bones.forEach((g, i) => {
+  const o = i * 12;
+  g.matrix.set(out[o], out[o + 1], out[o + 2], out[o + 9], out[o + 3], out[o + 4], out[o + 5], out[o + 10], out[o + 6], out[o + 7], out[o + 8], out[o + 11], 0, 0, 0, 1);
+  g.matrixWorldNeedsUpdate = true;
+});
+const kit = new Kit(gl, {});
+const looks = q.get('look')?.split(',').map((key) => HATS.findIndex((h) => h.key === key));
+if (looks) await Promise.all(looks.map((h) => loadLook(h)));
+const people = looks ? [] : [person(), person()];
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), paint('#777c80'));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+world.add(floor);
+
+const rows = [];
+for (const w of weapons) for (const m of moves) for (const c of cams) rows.push([w, m, c]);
+const sheet = document.getElementById('sheet');
+const per = +(q.get('per') || n); // pictures side by side
+sheet.width = W * per;
+sheet.height = H * Math.ceil((n * rows.length) / per);
+let cell = 0;
+const g = sheet.getContext('2d');
+const out = [new Float64Array(BONES * 12), new Float64Array(BONES * 12)];
+rows.forEach(([w, m, c]) => {
+  const play = act(w, m);
+  const from = +(q.get('from') || 0);
+  const to = +(q.get('to') || play.to);
+  const mine = weaponMesh(kit, w);
+  if (q.get('weapon') !== '0') world.add(mine);
+  const state = [newFigure(), newFigure()];
+  const real = [];
+  floor.position.y = play.sim.fighters[0].ground.y;
+  for (let shown = 0; shown < n;) {
+    const view = play.step();
+    view.fighters.forEach((f, k) => {
+      figure(f, out[k], state[k], 1 / 60, play.sim.ground);
+      if (!looks) return;
+      f.hat = looks[k % looks.length];
+      f.skin = [3, 4][k];
+      f.kit = [0, 0, 0, 0];
+      if (!real[k]) world.add((real[k] = new PersonView(kit, f, { quality: 'high' })).group);
+      real[k].update(f, view);
+    });
+    if (real[1]) real[1].group.visible = !q.has('alone');
+    if (play.t + 1e-6 < from + (shown * (to - from)) / Math.max(1, n - 1)) continue;
+    people.forEach((p, k) => dress(p, out[k]));
+    const f = view.fighters[0];
+    mine.visible = f.w > 0;
+    mine.position.set(...f.wp);
+    mine.quaternion.set(...f.wq);
+    people[1]?.forEach((b) => (b.visible = !q.has('alone')));
+    const p = f.pos;
+    const x = p[6];
+    const y = p[7];
+    const z = p[8];
+    cam.fov = 34;
+    if (c === 'hand' || c === 'other') {
+      const left = (c === 'other') !== (f.hand < 0);
+      const h = INDEX[left ? 'LeftHand' : 'RightHand'] * 12;
+      const eye = EYES[+(q.get('eye') || 0)];
+      const from = [eye[0], eye[1], left ? -eye[2] : eye[2]];
+      cam.position.set(out[0][h + 9] + from[0], out[0][h + 10] + from[1], out[0][h + 11] + from[2]);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(out[0][h + 9] - out[0][h + 1] * 0.07, out[0][h + 10] - out[0][h + 4] * 0.07, out[0][h + 11] - out[0][h + 7] * 0.07);
+    } else {
+      const from = { side: [0.35, 0.35, 3.6], front: [3.4, 0.5, 0.9], back: [-3.2, 0.9, 1], top: [0.3, 4, 0.1], left: [0.35, 0.35, -3.6] }[c] || c.split(',').map(Number);
+      cam.position.set(x + from[0], y + from[1], z + from[2]);
+      cam.lookAt(x + 0.25, y + (c === 'top' ? 0 : 0.05), z);
+    }
+    gl.render(world, cam);
+    const [cx, cy] = [(cell % per) * W, Math.floor(cell++ / per) * H];
+    g.drawImage(canvas, cx, cy, W, H);
+    g.fillStyle = '#fff';
+    g.font = '12px monospace';
+    const a = play.A.act;
+    g.fillText(`${w} ${m} ${play.t.toFixed(2)} ${a ? `${a.kind}/${a.phase}` : ''}`, cx + 5, cy + 14);
+    shown++;
+  }
+  world.remove(mine);
+  for (const v of real) world.remove(v.group);
+});
+window.info = `${rows.length} rows, ${SCENES ? 'done' : ''}`;
+window.ready = true;
+</script>

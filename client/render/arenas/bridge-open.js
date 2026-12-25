@@ -62,10 +62,5 @@ export function letSink(kit, mesh, b = null) {
   const all = (g) => ({ sinks: [[0, g.attributes.position.count]] });
   markSinking(mesh.geometry, b || all(mesh.geometry));
   mesh.material = sinkable(kit, mesh.material);
-  for (const c of mesh.children) {
-    if (c.name !== 'ink') continue;
-    markSinking(c.geometry, b ? b.hull : all(c.geometry));
-    c.material = sinkable(kit, c.material);
-  }
   return mesh;
 }

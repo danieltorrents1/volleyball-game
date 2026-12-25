@@ -8,7 +8,7 @@ import { Warning } from './bus-warning.js';
 import { Rain, skyline } from './bus-weather.js';
 import { Paint, haloMaterial } from './tube-tools.js';
 
-const HAZE = '#4b3f6b';
+const HAZE = '#2c2826';
 
 /** A sheet with all its pictures painted, and a function that hangs one of them somewhere at `scale` times its size. */
 function gallery(size, pictures) {
@@ -29,16 +29,19 @@ export function build(kit, map, { quality = 'high' } = {}) {
   const rain = new Rain(quality);
   const roofs = BUSES.map(() => new THREE.Vector2());
   const warning = new Warning(roofs);
-  group.add(kit.sky({ top: '#0e1026', horizon: HAZE, bend: 1, radius: 180 }), skyline(kit, '#423760', '#93707c'));
+  group.add(kit.sky({ top: '#16171e', horizon: '#4a3f3a', bend: 0.5, radius: 180, clouds: 0.8, under: '#4a3c34', over: '#14161c' }), skyline(kit, '#1e1f22', '#4a3f38'));
   group.add(city.group, fleet.group, bridge.group, warning.mesh, rain.group);
 
   return {
     group,
     light: {
-      sun: { color: '#e4e6ff', power: 1.9, from: [-3, 9, 4.5] },
-      sky: { top: '#c3c2ff', ground: '#8a5a78', power: 1.75 },
+      sun: { color: '#d2d5f4', power: 1.9, from: [-3, 9, 4.5] },
+      sky: { top: '#8c95a3', ground: '#6a5a48', power: 0.9 },
       fog: { color: HAZE, near: 12, far: 60 },
       background: HAZE,
+      stand: [0, 2, 0],
+      exposure: 1.15,
+      room: [[-40, -4.2, -11], [40, 9, 11]],
     },
     update(t, dt, view) {
       const time = view ? view.time : t;

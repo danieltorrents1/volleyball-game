@@ -9,13 +9,15 @@ import { BAY, Cladding, GROUND, WALL, cut, groundTiles, wallTiles } from './tube
 import { Halos, Paint, face, haloMaterial, vanish } from './tube-tools.js';
 import { MOUTH, Train } from './tube-train.js';
 
-const VOID = '#17111c'; // what lies beyond the walls: London clay, unlit
-const GREEN = '#1f5a4c';
-const IRON = '#23504a';
-const OXBLOOD = '#7d1f2a';
-const CREAM = '#f1e2bf';
-const GOLD = '#d9ab4c';
-const WOOD = '#8a5a33';
+const VOID = '#151618'; // what lies beyond the walls: London clay, unlit
+const GREEN = '#285147';
+const IRON = '#2a4945';
+const OXBLOOD = '#6f2d35';
+const CREAM = '#eadfc6';
+const GOLD = '#c4a461';
+const WOOD = '#7d5b40';
+/** What things here are made of, by colour. */
+const MADE = { mats: { [GOLD]: 'metal', [WOOD]: 'wood', [CREAM]: 'plaster' }, mat: 'paint' };
 
 // The section of the station. The vault springs from the walls at SPRING and climbs RISE more to its crown.
 const SIDE = 7.2;
@@ -141,13 +143,13 @@ const slope = (z0, y0, z1, y1, side) => {
 
 /** Everything outside the walls, seen only when one of them is open: flat darkness with the station's outline cut out. */
 function clay() {
-  const b = new Batch();
+  const b = new Batch(MADE);
   const quad = (...p) => face(b, p, VOID);
   for (const s of [1, -1]) quad([-30, -0.02, s > 0 ? 24 : -SIDE], [30, -0.02, s > 0 ? 24 : -SIDE], [30, -0.02, s > 0 ? SIDE : -24], [-30, -0.02, s > 0 ? SIDE : -24]);
   return b;
 }
 function clayBehindEnd() {
-  const b = new Batch();
+  const b = new Batch(MADE);
   const x = END + 0.02;
   const quad = (z0, a0, b0, z1, a1, b1) => face(b, [[x, a0, z0], [x, a1, z1], [x, b1, z1], [x, b0, z0]].reverse(), VOID);
   const n = 16;
@@ -169,7 +171,7 @@ function clayBehindEnd() {
 /** A picture frame flat on a wall that faces +z at z = 0. The picture itself sits 5 cm out. */
 function frame(b, x, y, w, h, color) {
   b.box(w + 0.2, h + 0.2, 0.05, color, { p: [x, y, 0.025], bevel: 0.02 });
-  b.box(w + 0.06, h + 0.06, 0.02, shade(color, 0.55), { p: [x, y, 0.04], bevel: 0, ink: false });
+  b.box(w + 0.06, h + 0.06, 0.02, shade(color, 0.55), { p: [x, y, 0.04], bevel: 0 });
 }
 
 /** The station's nameplate: a cap, because somebody else already has the circle. */
@@ -177,9 +179,9 @@ function hat(b, x, y) {
   const half = [[1.0, 0.13], [0.99, 0.5], [0.9, 0.78], [0.7, 0.97], [0.4, 1.07], [0, 1.1]];
   const crown = [...half, ...half.slice(0, -1).reverse().map(([a, c]) => [-a, c])];
   const brim = [[-0.95, 0], [0.95, 0], [1.75, -0.02], [1.8, 0.08], [1.6, 0.16], [0.9, 0.16], [-0.95, 0.14]];
-  b.slab(crown, 0.07, '#1d4f45', { p: [x, y, 0.04], bevel: 0.018, to: '#2c7463' });
-  b.slab(brim, 0.11, '#163f38', { p: [x, y, 0.06], bevel: 0.02 });
-  b.slab([[-0.76, 0.62], [-0.6, 0.86], [-0.34, 0.97], [-0.4, 0.88], [-0.56, 0.78], [-0.66, 0.6]], 0.01, '#58a08b', { p: [x, y, 0.082], ink: false });
+  b.slab(crown, 0.07, '#254740', { p: [x, y, 0.04], bevel: 0.018, to: '#37695d' });
+  b.slab(brim, 0.11, '#1c3934', { p: [x, y, 0.06], bevel: 0.02 });
+  b.slab([[-0.76, 0.62], [-0.6, 0.86], [-0.34, 0.97], [-0.4, 0.88], [-0.56, 0.78], [-0.66, 0.6]], 0.01, '#639586', { p: [x, y, 0.082] });
 }
 
 function bench(b, x) {
@@ -198,15 +200,15 @@ function bench(b, x) {
 
 /** The chocolate machine: 1.1 wide, 1.95 tall, 0.75 deep, and you can stand on it. */
 function machine(b) {
-  b.box(1.1, 0.14, 0.75, '#17322d', { p: [0, 0.07, 0.375], bevel: 0.02 });
-  b.box(1.04, 1.72, 0.68, '#1d4f45', { p: [0, 0.96, 0.35], bevel: 0.04, to: '#2b6e60' });
+  b.box(1.1, 0.14, 0.75, '#1b2e2a', { p: [0, 0.07, 0.375], bevel: 0.02 });
+  b.box(1.04, 1.72, 0.68, '#254740', { p: [0, 0.96, 0.35], bevel: 0.04, to: '#35645a' });
   b.box(1.1, 0.13, 0.75, GOLD, { p: [0, 1.885, 0.375], bevel: 0.03 });
   b.box(1.08, 0.05, 0.73, OXBLOOD, { p: [0, 1.79, 0.37], bevel: 0.015 });
   for (const s of [1, -1]) {
     b.cyl(0.045, 0.045, 1.6, GOLD, { p: [s * 0.5, 0.96, 0.69], seg: 8 });
     b.ball(0.065, GOLD, { p: [s * 0.5, 0.18, 0.69], seg: 8 });
     // Vents, and a wire that should not be there.
-    for (let i = 0; i < 4; i++) b.box(0.012, 0.04, 0.4, '#143a33', { p: [s * 0.523, 0.5 + i * 0.1, 0.34], bevel: 0, ink: false });
+    for (let i = 0; i < 4; i++) b.box(0.012, 0.04, 0.4, '#1a342f', { p: [s * 0.523, 0.5 + i * 0.1, 0.34], bevel: 0 });
   }
   for (let i = 0; i < 4; i++) b.cyl(0.035, 0.035, 0.06, GOLD, { p: [-0.33 + i * 0.22, 0.655, 0.72], r: [Math.PI / 2, 0, 0], seg: 8 });
 }
@@ -218,9 +220,9 @@ function gateway(b, x) {
     for (let i = 1; i < 10; i++) pts.push([-Math.cos((i / 10) * Math.PI) * w, spring + Math.sin((i / 10) * Math.PI) * w]);
     return [...pts, [w, spring], [w, 0]];
   };
-  b.slab(arch(1.08, 1.3), 0.1, OXBLOOD, { p: [x, 0, 0.05], holes: [arch(0.78, 1.3).reverse()], bevel: 0.02, to: '#9a3540' });
+  b.slab(arch(1.08, 1.3), 0.1, OXBLOOD, { p: [x, 0, 0.05], holes: [arch(0.78, 1.3).reverse()], bevel: 0.02, to: '#8b444c' });
   b.box(0.26, 0.34, 0.16, CREAM, { p: [x, 2.22, 0.09], bevel: 0.03 });
-  b.box(1.66, 0.46, 0.16, '#141d2c', { p: [x, 2.66, 0.1], bevel: 0.03 });
+  b.box(1.66, 0.46, 0.16, '#1c1f24', { p: [x, 2.66, 0.1], bevel: 0.03 });
   for (const s of [1, -1]) b.box(0.3, 0.1, 0.14, shade(OXBLOOD, 0.8), { p: [x + s * 0.93, 0.05, 0.08] });
 }
 
@@ -228,26 +230,26 @@ function buckets(b, x) {
   b.box(1.0, 0.09, 0.05, WOOD, { p: [x, 2.1, 0.03] });
   for (let i = 0; i < 3; i++) {
     const at = x - 0.33 + i * 0.33;
-    b.torus(0.1, 0.012, '#8f8a80', { p: [at, 1.99, 0.13], r: [0.35, 0, 0], seg: 12, tseg: 4, arc: Math.PI, ink: false });
-    b.cyl(0.125, 0.09, 0.24, '#cf2f31', { p: [at, 1.86, 0.13], seg: 12, to: '#e2514c' });
-    b.cyl(0.108, 0.108, 0.012, '#5b2328', { p: [at, 1.982, 0.13], seg: 12, ink: false });
-    b.box(0.13, 0.07, 0.01, CREAM, { p: [at, 1.86, 0.248], bevel: 0, ink: false });
+    b.torus(0.1, 0.012, '#8d8982', { p: [at, 1.99, 0.13], r: [0.35, 0, 0], seg: 12, tseg: 4, arc: Math.PI });
+    b.cyl(0.125, 0.09, 0.24, '#b74748', { p: [at, 1.86, 0.13], seg: 12, to: '#cb6663' });
+    b.cyl(0.108, 0.108, 0.012, '#532b2f', { p: [at, 1.982, 0.13], seg: 12 });
+    b.box(0.13, 0.07, 0.01, CREAM, { p: [at, 1.86, 0.248], bevel: 0 });
   }
 }
 
 /** Everything fixed to one back wall, which faces +z at z = 0. */
 function wallFittings() {
-  const b = new Batch();
-  b.box(26, 0.14, 0.05, '#1a2f2b', { p: [0, 0.07, 0.025], bevel: 0.015 });
+  const b = new Batch(MADE);
+  b.box(26, 0.14, 0.05, '#1d2c29', { p: [0, 0.07, 0.025], bevel: 0.015 });
   b.box(26, 0.07, 0.09, shade(GREEN, 1.08), { p: [0, 1.24, 0.045], bevel: 0.03 });
-  b.box(26, 0.12, 0.16, OXBLOOD, { p: [0, SPRING, 0.08], bevel: 0.04, to: '#a23a45' });
+  b.box(26, 0.12, 0.16, OXBLOOD, { p: [0, SPRING, 0.08], bevel: 0.04, to: '#924a51' });
   // Cables: strung on brackets, sagging where they are bored.
-  [[3.06, '#2f2b35', 0.04], [3.16, '#8c2f35', 0.03], [3.25, '#47666a', 0.035]].forEach(([y, color, r], i) => {
+  [[3.06, '#2e3032', 0.04], [3.16, '#7e3d41', 0.03], [3.25, '#4c6265', 0.035]].forEach(([y, color, r], i) => {
     const pts = [];
     for (let k = 0; k <= 24; k++) pts.push([-13 + (k * 26) / 24, y - (k % 2 ? 0.045 + 0.02 * ((k * 7 + i) % 3) : 0), 0.13 + (y - SPRING) * 0.16]);
     b.pipe(pts, r, color, { seg: 48, sides: 5 });
   });
-  for (let k = 0; k <= 12; k++) b.box(0.05, 0.34, 0.1, '#4a4550', { p: [-13 + (k * 26) / 12, 3.13, 0.11], r: [0.16, 0, 0], ink: false });
+  for (let k = 0; k <= 12; k++) b.box(0.05, 0.34, 0.1, '#494a4c', { p: [-13 + (k * 26) / 12, 3.13, 0.11], r: [0.16, 0, 0] });
   for (const [x, y, w, h, color] of FRAMES) frame(b, x, y, w, h, color);
   hat(b, -6.2, 1.5);
   bench(b, -6.2);
@@ -258,16 +260,16 @@ function wallFittings() {
   return b;
 }
 const FRAMES = [
-  [-2.35, 1.99, 2.5, 1.34, '#2a5a4e'],
-  [1.4, 1.99, 0.9, 1.35, '#8a5a33'],
-  [2.85, 1.99, 0.9, 1.35, '#8a5a33'],
-  [6.3, 1.99, 2.5, 1.34, '#2a5a4e'],
-  [9.6, 1.99, 0.9, 1.35, '#8a5a33'],
+  [-2.35, 1.99, 2.5, 1.34, '#31534a'],
+  [1.4, 1.99, 0.9, 1.35, '#7d5b40'],
+  [2.85, 1.99, 0.9, 1.35, '#7d5b40'],
+  [6.3, 1.99, 2.5, 1.34, '#31534a'],
+  [9.6, 1.99, 0.9, 1.35, '#7d5b40'],
 ];
 
 /** Tunnel portal, clock and frames of the end wall at x = 13, which faces -x. */
 function endFittings() {
-  const b = new Batch();
+  const b = new Batch(MADE);
   const { y, r } = MOUTH;
   const n = 13;
   const sector = (a0, a1, r0, r1) => {
@@ -281,25 +283,25 @@ function endFittings() {
       const key = i === (n - 1) / 2;
       const a0 = (i / n) * Math.PI + 0.012;
       const a1 = ((i + 1) / n) * Math.PI - 0.012;
-      b.slab(sector(a0, a1, r - 0.02, r + (key ? 0.72 : 0.55)), key ? 0.42 : 0.3, i % 2 ? CREAM : '#8a2832', { bevel: 0.03, p: [0, 0, 0.02] });
+      b.slab(sector(a0, a1, r - 0.02, r + (key ? 0.72 : 0.55)), key ? 0.42 : 0.3, i % 2 ? CREAM : '#7b373e', { bevel: 0.03, p: [0, 0, 0.02] });
     }
     for (const s of [1, -1]) {
-      for (const k of [0, 1]) b.box(0.55, 0.46, 0.3, k ? CREAM : '#8a2832', { p: [s * (r + 0.255), -y + 0.23 + k * 0.475, 0.02], bevel: 0.03 });
+      for (const k of [0, 1]) b.box(0.55, 0.46, 0.3, k ? CREAM : '#7b373e', { p: [s * (r + 0.255), -y + 0.23 + k * 0.475, 0.02], bevel: 0.03 });
     }
     b.ball(0.13, GOLD, { p: [0, r + 0.36, 0.22], s: [1, 1, 0.4], seg: 10 });
   });
   b.group([END, 0, 0], [0, -Math.PI / 2, 0], () => {
     for (const s of [1, -1]) {
-      b.box(SIDE - r - 0.55, 0.14, 0.05, '#1a2f2b', { p: [s * (SIDE + r + 0.55) / 2, 0.07, 0.025], bevel: 0.015 });
+      b.box(SIDE - r - 0.55, 0.14, 0.05, '#1d2c29', { p: [s * (SIDE + r + 0.55) / 2, 0.07, 0.025], bevel: 0.015 });
       b.box(SIDE - r - 0.55, 0.07, 0.09, shade(GREEN, 1.08), { p: [s * (SIDE + r + 0.55) / 2, 1.24, 0.045], bevel: 0.03 });
-      frame(b, s * 4.75, 2.02, 2.5, 1.34, '#2a5a4e');
+      frame(b, s * 4.75, 2.02, 2.5, 1.34, '#31534a');
     }
     // The big indicator hangs over the mouth in a case of its own, with the clock on top.
-    b.box(3.76, 0.94, 0.26, '#22242e', { p: [0, 3.78, 0.15], bevel: 0.06 });
+    b.box(3.76, 0.94, 0.26, '#26272a', { p: [0, 3.78, 0.15], bevel: 0.06 });
     b.box(3.96, 0.09, 0.32, GOLD, { p: [0, 4.27, 0.17], bevel: 0.03 });
-    b.cyl(0.62, 0.62, 0.2, '#1d4f45', { p: [0, 4.98, 0.12], r: [Math.PI / 2, 0, 0], seg: 28 });
+    b.cyl(0.62, 0.62, 0.2, '#254740', { p: [0, 4.98, 0.12], r: [Math.PI / 2, 0, 0], seg: 28 });
     b.torus(0.57, 0.05, GOLD, { p: [0, 4.98, 0.22], seg: 28, tseg: 6 });
-    for (const s of [1, -1]) b.slab([[0, 0], [0.62, 0], [0.5, 0.12], [0.2, 0.22], [0.1, 0.5], [0, 0.6]], 0.1, '#1d4f45', { p: [s * 0.55, 4.3, 0.12], s: [s, 1, 1], bevel: 0.015 });
+    for (const s of [1, -1]) b.slab([[0, 0], [0.62, 0], [0.5, 0.12], [0.2, 0.22], [0.1, 0.5], [0, 0.6]], 0.1, '#254740', { p: [s * 0.55, 4.3, 0.12], s: [s, 1, 1], bevel: 0.015 });
   });
   return b;
 }
@@ -308,16 +310,16 @@ function endFittings() {
 function hangings(b) {
   for (const [x, y, z] of LAMPS) {
     const top = vaultTop(z);
-    b.cyl(0.02, 0.02, top - y - 0.2, INK, { p: [x, (top + y + 0.2) / 2, z], seg: 5, ink: false });
-    b.cyl(0.1, 0.44, 0.24, '#1d4f45', { p: [x, y + 0.2, z], seg: 16, to: '#2f7565' });
-    b.cyl(0.4, 0.4, 0.02, '#fff0c0', { p: [x, y + 0.085, z], seg: 16, glow: 1.1, ink: false });
-    b.ball(0.17, '#fff4cf', { p: [x, y + 0.02, z], seg: 12, glow: 1.35 });
+    b.cyl(0.02, 0.02, top - y - 0.2, INK, { p: [x, (top + y + 0.2) / 2, z], seg: 5 });
+    b.cyl(0.1, 0.44, 0.24, '#254740', { p: [x, y + 0.2, z], seg: 16, to: '#396a5f' });
+    b.cyl(0.4, 0.4, 0.02, '#f5e9c5', { p: [x, y + 0.085, z], seg: 16, glow: 1.1 });
+    b.ball(0.17, '#f6ebc9', { p: [x, y + 0.02, z], seg: 12, glow: 1.35 });
   }
   for (const s of [1, -1]) {
-    b.box(0.2, 0.62, 2.62, '#22242e', { p: [s * HANG[0], HANG[1], s * HANG[2]], bevel: 0.05 });
+    b.box(0.2, 0.62, 2.62, '#26272a', { p: [s * HANG[0], HANG[1], s * HANG[2]], bevel: 0.05 });
     for (const dz of [-0.9, 0.9]) {
       const z = s * HANG[2] + dz;
-      b.cyl(0.025, 0.025, vaultTop(z) - HANG[1], INK, { p: [s * HANG[0], (vaultTop(z) + HANG[1]) / 2, z], seg: 5, ink: false });
+      b.cyl(0.025, 0.025, vaultTop(z) - HANG[1], INK, { p: [s * HANG[0], (vaultTop(z) + HANG[1]) / 2, z], seg: 5 });
     }
   }
 }
@@ -328,9 +330,9 @@ const ELBOW = 1.35; // metres: a column this near the camera would be all anybod
 
 /** Four of them, apart, so that the one the camera is leaning on can step out of the way. */
 function columns(kit) {
-  const b = new Batch();
+  const b = new Batch(MADE);
   column(b, 0, COLUMN[1]);
-  const first = kit.mesh(b, { ink: 0.018 });
+  const first = kit.mesh(b);
   const group = new THREE.Group();
   for (const sx of [1, -1]) {
     for (const sz of [1, -1]) {
@@ -365,31 +367,31 @@ function column(b, x, z) {
 }
 
 function track() {
-  const b = new Batch();
+  const b = new Batch(MADE);
   for (let i = 0; i < 38; i++) {
     const x = -13 + 0.35 + i * 0.7;
     // Nobody lays sleepers straight in the dark.
-    b.box(0.26, 0.1, 2.36, i % 3 ? '#6b5244' : '#75604f', { p: [x, PIT - 0.045, 0.02 * ((i * 5) % 3) - 0.02], r: [0, 0.02 * (((i * 7) % 5) - 2), 0], bevel: 0.02 });
+    b.box(0.26, 0.1, 2.36, i % 3 ? '#65544a' : '#6f6155', { p: [x, PIT - 0.045, 0.02 * ((i * 5) % 3) - 0.02], r: [0, 0.02 * (((i * 7) % 5) - 2), 0], bevel: 0.02 });
   }
   for (const s of [1, -1]) {
-    b.box(26.4, 0.09, 0.075, '#59535c', { p: [0, PIT + 0.055, s * 0.72], bevel: 0 });
-    b.box(26.4, 0.012, 0.055, '#dfe4ec', { p: [0, PIT + 0.104, s * 0.72], bevel: 0, ink: false });
-    b.box(26.2, 0.1, 0.1, '#eadfc8', { p: [0, -0.045, s * 1.69], bevel: 0.03 });
+    b.box(26.4, 0.09, 0.075, '#565759', { p: [0, PIT + 0.055, s * 0.72], bevel: 0 });
+    b.box(26.4, 0.012, 0.055, '#dcdee1', { p: [0, PIT + 0.104, s * 0.72], bevel: 0 });
+    b.box(26.2, 0.1, 0.1, '#e5ddcd', { p: [0, -0.045, s * 1.69], bevel: 0.03 });
   }
   // The live rail, on china pots, with a stripe for the hard of thinking.
-  b.box(26.4, 0.1, 0.09, '#8f949e', { p: [0, PIT + 0.17, 1.3], bevel: 0.015 });
-  for (let i = 0; i < 13; i++) b.cyl(0.05, 0.075, 0.14, '#f4eee0', { p: [-12.3 + i * 2.05, PIT + 0.06, 1.3], seg: 8 });
-  for (let i = 0; i < 26; i++) b.box(0.3, 0.012, 0.1, '#ffc928', { p: [-12.5 + i, PIT + 0.226, 1.3], bevel: 0, ink: false });
+  b.box(26.4, 0.1, 0.09, '#949699', { p: [0, PIT + 0.17, 1.3], bevel: 0.015 });
+  for (let i = 0; i < 13; i++) b.cyl(0.05, 0.075, 0.14, '#ebe5d6', { p: [-12.3 + i * 2.05, PIT + 0.06, 1.3], seg: 8 });
+  for (let i = 0; i < 26; i++) b.box(0.3, 0.012, 0.1, '#dfb948', { p: [-12.5 + i, PIT + 0.226, 1.3], bevel: 0 });
   // The mouse's front door.
-  b.slab([[-0.14, 0], [-0.14, 0.16], [-0.1, 0.25], [0, 0.29], [0.1, 0.25], [0.14, 0.16], [0.14, 0]], 0.03, '#d9ab4c', { p: [HOLE, PIT, 1.69], ink: false });
-  b.slab([[-0.1, 0], [-0.1, 0.15], [-0.06, 0.21], [0, 0.23], [0.06, 0.21], [0.1, 0.15], [0.1, 0]], 0.04, '#120d14', { p: [HOLE, PIT, 1.685], ink: false });
+  b.slab([[-0.14, 0], [-0.14, 0.16], [-0.1, 0.25], [0, 0.29], [0.1, 0.25], [0.14, 0.16], [0.14, 0]], 0.03, '#c4a461', { p: [HOLE, PIT, 1.69] });
+  b.slab([[-0.1, 0], [-0.1, 0.15], [-0.06, 0.21], [0, 0.23], [0.06, 0.21], [0.1, 0.15], [0.1, 0]], 0.04, '#0f1012', { p: [HOLE, PIT, 1.685] });
   return b;
 }
 const HOLE = 3.1;
 
 function halos() {
   const h = new Halos();
-  for (const p of LAMPS) h.lamp(p, 1.25, '#ffcf87', 0.68);
+  for (const p of LAMPS) h.lamp(p, 1.25, '#edcb99', 0.68);
   return h;
 }
 
@@ -399,16 +401,16 @@ function halos() {
 const HURRY = 1.8; // seconds before the train at which even a mouse has seen enough
 
 function mouse(kit) {
-  const b = new Batch();
-  b.ball(0.07, '#8f8691', { s: [0.8, 0.8, 1.35], seg: 10 });
-  b.ball(0.045, '#a39aa5', { p: [0, 0.02, 0.1], s: [0.9, 0.9, 1.2], seg: 8 });
-  b.ball(0.012, '#ff8fa0', { p: [0, 0.02, 0.158], seg: 6, ink: false });
+  const b = new Batch(MADE);
+  b.ball(0.07, '#8a8b8d', { s: [0.8, 0.8, 1.35], seg: 10 });
+  b.ball(0.045, '#9e9fa1', { p: [0, 0.02, 0.1], s: [0.9, 0.9, 1.2], seg: 8 });
+  b.ball(0.012, '#eea0ac', { p: [0, 0.02, 0.158], seg: 6 });
   for (const s of [1, -1]) {
-    b.ball(0.034, '#e7a3ac', { p: [s * 0.038, 0.062, 0.075], s: [1, 1, 0.4], seg: 8 });
-    b.ball(0.009, INK, { p: [s * 0.03, 0.035, 0.135], seg: 6, ink: false });
+    b.ball(0.034, '#ddadb3', { p: [s * 0.038, 0.062, 0.075], s: [1, 1, 0.4], seg: 8 });
+    b.ball(0.009, INK, { p: [s * 0.03, 0.035, 0.135], seg: 6 });
   }
-  b.pipe([[0, 0, -0.08], [0.02, 0.02, -0.15], [-0.02, 0.05, -0.21], [0.01, 0.09, -0.26]], 0.009, '#e7a3ac', { seg: 8, sides: 5, ink: false });
-  const mesh = kit.mesh(b, { ink: 0.008, cast: false });
+  b.pipe([[0, 0, -0.08], [0.02, 0.02, -0.15], [-0.02, 0.05, -0.21], [0.01, 0.09, -0.26]], 0.009, '#ddadb3', { seg: 8, sides: 5 });
+  const mesh = kit.mesh(b, { cast: false });
   mesh.scale.setScalar(1.5);
   return mesh;
 }
@@ -436,12 +438,12 @@ function scurry(mesh, time, until) {
 
 /** Puts the hands of both clocks at the time the train is due, more or less. */
 function hands() {
-  const b = new Batch();
+  const b = new Batch(MADE);
   for (const s of [1, -1]) {
     b.group([s * (END - 0.245), 4.98, 0], [0, (-s * Math.PI) / 2, 0], () => {
-      b.box(0.05, 0.42, 0.012, INK, { p: [Math.sin(0.35) * -0.17, Math.cos(0.35) * 0.17, 0], r: [0, 0, 0.35], bevel: 0, ink: false });
-      b.box(0.065, 0.3, 0.012, INK, { p: [Math.sin(1.25) * 0.11, Math.cos(1.25) * 0.11, 0], r: [0, 0, -1.25], bevel: 0, ink: false });
-      b.cyl(0.04, 0.04, 0.03, '#c22f31', { r: [Math.PI / 2, 0, 0], seg: 10, ink: false });
+      b.box(0.05, 0.42, 0.012, INK, { p: [Math.sin(0.35) * -0.17, Math.cos(0.35) * 0.17, 0], r: [0, 0, 0.35], bevel: 0 });
+      b.box(0.065, 0.3, 0.012, INK, { p: [Math.sin(1.25) * 0.11, Math.cos(1.25) * 0.11, 0], r: [0, 0, -1.25], bevel: 0 });
+      b.cyl(0.04, 0.04, 0.03, '#ac4546', { r: [Math.PI / 2, 0, 0], seg: 10 });
     });
   }
   return b;
@@ -485,7 +487,6 @@ export function build(kit) {
     picture('duel', { p: [11.35, 1.55, -SIDE + 0.03] }, 0.9);
     g.add(new THREE.Mesh(wallMesh.geometry, wallMesh.material), new THREE.Mesh(fittings.geometry, fittings.material), paint.mesh(kit));
     g.children[1].position.z = -SIDE;
-    g.children[1].add(new THREE.Mesh(fittings.children[0].geometry, fittings.children[0].material));
     g.children[0].receiveShadow = g.children[1].receiveShadow = true;
     group.add(g);
     return { group: g, n: [0, 0, s], d: SIDE };
@@ -505,7 +506,7 @@ export function build(kit) {
     picture('clock', { p: [END - 0.235, 4.98, 0], r: facing, glow: 0.6 }, 1.1);
     picture('stop', { p: [END - 0.03, 1.75, 2.85], r: facing }, 0.85);
     picture('live', { p: [END - 0.03, 1.75, -2.85], r: facing }, 0.85);
-    turned.add(new THREE.Mesh(endMesh.geometry, endMesh.material), new THREE.Mesh(endBits.geometry, endBits.material), new THREE.Mesh(endBits.children[0].geometry, endBits.children[0].material));
+    turned.add(new THREE.Mesh(endMesh.geometry, endMesh.material), new THREE.Mesh(endBits.geometry, endBits.material));
     turned.add(paint.mesh(kit), new THREE.Mesh(behind, new THREE.MeshBasicMaterial({ color: VOID })));
     g.add(turned, bore, spill);
     group.add(g);
@@ -527,10 +528,13 @@ export function build(kit) {
   return {
     group,
     light: {
-      sun: { color: '#fff1d6', power: 1.75, from: [2.6, 9, 3.6] },
-      sky: { top: '#fff0dc', ground: '#b9a4a8', power: 2.1 },
-      fog: { color: '#6d5a58', near: 9, far: 46 },
+      sun: { color: '#f6e7cb', power: 1.7, from: [2.6, 9, 3.6] },
+      sky: { top: '#f2e2c8', ground: '#6d6256', power: 0.75 },
+      fog: { color: '#6a5d5b', near: 9, far: 46 },
       background: VOID,
+      exposure: 1.1,
+      mirror: 0.75,
+      room: [[-13, -0.02, -7.2], [13, 6, 7.2]],
     },
     sides: [...sides, ...ends],
     update(t, dt, view) {

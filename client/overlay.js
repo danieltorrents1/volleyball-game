@@ -8,8 +8,10 @@ import { onPart } from '../shared/rig.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { onScreen } from './input/aim.js';
 import { capsuleOf } from './input/mark.js';
+import { weaponName } from './prompts.js';
 
 const INK = '#15131d';
+const HALO = 'rgba(10,10,14,.72)'; // behind words and thin lines, so that they can be read on any ground
 const ENAMEL = '#f4f1e8';
 const RED = '#e8363c';
 const BRASS = '#ffc83d';
@@ -22,6 +24,7 @@ const PATHS = {
   // Drawn in a box from -1 to 1.
   block: 'M0 -.82 C.28 -.62 .5 -.56 .74 -.54 C.76 .1 .52 .58 0 .86 C-.52 .58 -.76 .1 -.74 -.54 C-.5 -.56 -.28 -.62 0 -.82Z M0 -.56 L0 .58 M-.5 -.1 L.5 -.1',
   dodge: 'M.2 -.78 A.17 .17 0 1 1 .19 -.78 M.02 -.36 L-.14 .14 L.22 .4 L.1 .86 M-.14 .14 L-.42 .5 L-.8 .5 M.02 -.36 L.34 -.1 L.66 -.22 M.02 -.36 L-.36 -.2 L-.46 .06 M-.9 -.5 L-.5 -.5 M-1 -.14 L-.7 -.14',
+  spare: 'M-.34 .9 L-.34 .42 L-.74 0 A.14 .14 0 0 1 -.5 -.2 L-.3 0 L-.3 -.62 A.12 .12 0 0 1 -.06 -.62 L-.06 -.1 L-.06 -.78 A.12 .12 0 0 1 .18 -.78 L.18 -.1 L.18 -.64 A.12 .12 0 0 1 .42 -.64 L.42 -.02 L.42 -.4 A.11 .11 0 0 1 .64 -.4 L.64 .4 L.44 .9 Z',
   butt: 'M-.36 -.62 A.4 .42 0 1 0 -.35 -.62 M.36 -.62 A.4 .42 0 1 1 .35 -.62 M0 -.5 L0 -.9 M-.24 -.62 L-.46 -.94 M.24 -.62 L.46 -.94 M-.62 .62 C-.6 .44 -.5 .34 -.36 .3 M.62 .62 C.6 .44 .5 .34 .36 .3',
   throw: 'M-.7 .7 L.32 -.32 M.62 -.62 L.1 -.52 L.52 -.1 Z M-.86 .3 L-.56 .56 M-.3 .86 L-.56 .56 M-.1 .66 C.3 .7 .7 .5 .84 .16',
   aid: 'M-.3 -.8 L.3 -.8 L.3 -.3 L.8 -.3 L.8 .3 L.3 .3 L.3 .8 L-.3 .8 L-.3 .3 L-.8 .3 L-.8 -.3 L-.3 -.3 Z',
@@ -58,6 +61,7 @@ export class Overlay {
     const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
     this.dpr = dpr;
     this.size = { w, h };
+    this.big = clamp(h / 760, 1, 1.6); // words grow with the screen, as the HUD does
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
   }
@@ -68,8 +72,8 @@ export class Overlay {
   }
 
   /**
-   * o = { view, cam, me, target, controls, wish, help, inReach, mark (what the finger is on, see input/mark.js), hands (what
-   * Grab would do: 'grab', 'butt', 'aid', 'throw' or null), now, dt }
+   * o = { view, cam, me, target, controls, wish, help, inReach, mark (what the finger is on, see input/mark.js), grab (what
+   * Grab would do, see prompts.js), now, dt }
    */
   draw(o) {
     const { g } = this;
@@ -78,6 +82,7 @@ export class Overlay {
     g.lineJoin = g.lineCap = 'round';
     this.pulse = o.now / 1000;
     this.#people(o);
+    if (o.grab.p && o.controls.on) this.#thing(o);
     if (o.mark) this.#mark(o);
     if (o.help && o.me?.alive) this.#threats(o);
     this.#words(o);
@@ -85,7 +90,10 @@ export class Overlay {
       this.#swipe(o);
       if (o.me?.charge > 0) this.#drawn(o);
       if (o.controls.device === 'touch') this.#thumbs(o);
-      else if (o.wish.guard !== null) this.#side(o);
+      else {
+        if (o.wish.guard !== null) this.#side(o);
+        if (o.controls.captured && o.wish.at) this.#aim(o);
+      }
     }
   }
 
@@ -119,15 +127,14 @@ export class Overlay {
 
   #lock(x, y, inReach) {
     const { g } = this;
-    const s = inReach ? 9 : 7;
-    const bob = inReach ? Math.sin(this.pulse * 12) * 1.5 : 0;
+    const s = inReach ? 7 : 6;
     g.beginPath();
-    g.moveTo(x - s, y - s * 0.9 + bob);
-    g.lineTo(x + s, y - s * 0.9 + bob);
-    g.lineTo(x, y + s * 0.55 + bob);
+    g.moveTo(x - s, y - s * 0.8);
+    g.lineTo(x + s, y - s * 0.8);
+    g.lineTo(x, y + s * 0.5);
     g.closePath();
-    g.lineWidth = 4.5;
-    g.strokeStyle = INK;
+    g.lineWidth = 3;
+    g.strokeStyle = HALO;
     g.stroke();
     g.fillStyle = inReach ? RED : ENAMEL;
     g.fill();
@@ -135,11 +142,11 @@ export class Overlay {
 
   #name(text, x, y, color, dot) {
     const { g } = this;
-    g.font = `700 13px ${FONT}`;
+    g.font = `700 ${(13 * this.big).toFixed(1)}px ${FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
-    g.lineWidth = 3.5;
-    g.strokeStyle = INK;
+    g.lineWidth = 3;
+    g.strokeStyle = HALO;
     g.strokeText(text, x, y);
     g.fillStyle = color;
     g.fillText(text, x, y);
@@ -183,15 +190,15 @@ export class Overlay {
     if (!a || !b) return;
     const made = mark.fresh > 0;
     const fat = (r * (made ? 1.12 : 1.02)) * a[2];
-    g.globalAlpha = made ? Math.min(1, mark.fresh * 1.8) : 0.85;
-    for (const [w, c] of [[made ? 6.5 : 5, INK], [made ? 3.5 : 2.2, mark.heart ? RED : BRASS]]) {
-      this.#pill(a[0], a[1], b[0], b[1], fat);
+    g.globalAlpha = made ? Math.min(1, mark.fresh * 1.8) : 0.8;
+    this.#pill(a[0], a[1], b[0], b[1], fat);
+    g.fillStyle = mark.heart ? 'rgba(232,54,60,.22)' : 'rgba(244,241,232,.07)';
+    g.fill();
+    for (const [w, c] of [[made ? 4.5 : 3, HALO], [made ? 2.4 : 1.3, mark.heart ? RED : made ? BRASS : ENAMEL]]) {
       g.lineWidth = w;
       g.strokeStyle = c;
       g.stroke();
     }
-    g.fillStyle = mark.heart ? 'rgba(232,54,60,.28)' : 'rgba(255,200,61,.2)';
-    g.fill();
     if (mark.heart) {
       onPart(target.pos, target.rot, PART.CHEST, [FATAL.heart.x, FATAL.heart.y, 0], P);
       const h = onScreen(P, cam, size);
@@ -204,8 +211,45 @@ export class Overlay {
     // Not across the arrow over the enemy's head.
     const top = onScreen([target.pos[0], target.pos[1] + 0.36, target.pos[2]], cam, size);
     if (top && Math.abs(top[0] - x) < 44 && y > top[1] - 26 && y < top[1] + 16) y = top[1] - 24;
-    this.#word(mark.name, clamp(x, 44, size.w - 44), Math.max(y, 62), mark.heart ? '#ff6a5c' : BRASS, 15);
+    this.#word(mark.name, clamp(x, 44, size.w - 44), Math.max(y, 62), mark.heart ? '#ff6a5c' : made ? BRASS : ENAMEL, 14);
     g.globalAlpha = 1;
+  }
+
+  // The weapon that Grab would take, with its name, and what bending down for it means.
+  #thing({ grab, cam, help, controls }) {
+    const { g, size } = this;
+    const at = onScreen(grab.p, cam, size);
+    if (!at) return;
+    const [x, y] = [clamp(at[0], 70, size.w - 70), clamp(at[1], 90, size.h - 40)];
+    const [wide, high, leg] = [20, 13, 7];
+    g.beginPath();
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      g.moveTo(x + i * wide, y + j * (high - leg));
+      g.lineTo(x + i * wide, y + j * high);
+      g.lineTo(x + i * (wide - leg), y + j * high);
+    }
+    for (const [w, c] of [[4, HALO], [1.8, BRASS]]) {
+      g.lineWidth = w;
+      g.strokeStyle = c;
+      g.stroke();
+    }
+    if (controls.device !== 'touch' && help) return; // the prompt beside it has the words
+    this.#word(weaponName(grab.w), x, y - 21, ENAMEL, 15);
+    if (grab.act === 'stoop') this.#word('Your back is open', x, y + 31, '#ff9a5c', 13);
+  }
+
+  // A captured mouse has no arrow of its own: the same sign as the cursors in client/play.css.
+  #aim({ wish: { at: [x, y] }, mark, inReach }) {
+    const { g } = this;
+    g.beginPath();
+    g.arc(x, y, 8, 0, 7);
+    g.moveTo(x + 0.6, y);
+    g.arc(x, y, 0.6, 0, 7);
+    for (const [w, c] of [[3.5, HALO], [1.6, mark?.heart ? RED : inReach ? BRASS : ENAMEL]]) {
+      g.lineWidth = w;
+      g.strokeStyle = c;
+      g.stroke();
+    }
   }
 
   /** The outline of a capsule. */
@@ -244,7 +288,7 @@ export class Overlay {
     }
     const k = Math.min(1, me.charge);
     const ready = k >= 1;
-    for (const [w, c] of [[ready ? 9 : 7, INK], [ready ? 5.5 : 3.5, ready ? BRASS : ENAMEL]]) {
+    for (const [w, c] of [[ready ? 6.5 : 5, HALO], [ready ? 3.8 : 2.4, ready ? BRASS : ENAMEL]]) {
       g.beginPath();
       g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
       g.lineWidth = w;
@@ -270,18 +314,19 @@ export class Overlay {
       while (taken.some((t) => Math.abs(t[0] - x) < 90 && Math.abs(t[1] - y) < CALL.gap)) y -= CALL.gap;
       taken.push([x, y]);
       g.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
-      this.#word(c.text, x, y, TONES[c.tone], 17 + 7 * Math.max(0, 1 - c.age / 110));
+      this.#word(c.text, x, y, TONES[c.tone], 17 + 3 * Math.max(0, 1 - c.age / 110));
     }
     g.globalAlpha = 1;
   }
 
-  #word(text, x, y, color, px) {
+  #word(text, x, y, color, small) {
     const { g } = this;
+    const px = small * this.big;
     g.font = `700 ${px.toFixed(1)}px ${FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
-    g.lineWidth = px * 0.3;
-    g.strokeStyle = INK;
+    g.lineWidth = px * 0.24;
+    g.strokeStyle = HALO;
     g.strokeText(text, x, y);
     g.fillStyle = color;
     g.fillText(text, x, y);
@@ -319,8 +364,8 @@ export class Overlay {
       g.lineTo(2 * s, 0);
       g.lineTo(6 * s, 11 * s);
       g.closePath();
-      g.lineWidth = 4;
-      g.strokeStyle = INK;
+      g.lineWidth = 2.5;
+      g.strokeStyle = HALO;
       g.stroke();
       g.fillStyle = f.strike ? ENAMEL : RED;
       g.fill();
@@ -338,7 +383,7 @@ export class Overlay {
       if (!last || last[0] !== s.at[0] || last[1] !== s.at[1] || last.id !== s) trail.push(Object.assign([s.at[0], s.at[1], now], { id: s, cut: !!s.cut }));
     }
     while (trail.length && now - trail[0][2] > TRAIL) trail.shift();
-    for (const [extra, color] of [[4, INK], [0, null]]) {
+    for (const [extra, color] of [[2.5, HALO], [0, null]]) {
       for (let i = 1; i < trail.length; i++) {
         const a = trail[i - 1];
         const b = trail[i];
@@ -347,7 +392,7 @@ export class Overlay {
         g.beginPath();
         g.moveTo(a[0], a[1]);
         g.lineTo(b[0], b[1]);
-        g.lineWidth = Math.max(0.5, k * 9) + extra;
+        g.lineWidth = Math.max(0.5, k * 6) + extra;
         g.strokeStyle = color || (b.cut ? BRASS : ENAMEL);
         g.stroke();
       }
@@ -356,7 +401,9 @@ export class Overlay {
 
   #thumbs(o) {
     const { g } = this;
-    const { controls, me, hands, wish } = o;
+    const { controls, me, wish } = o;
+    const { act } = o.grab;
+    const hands = act === 'take' || act === 'stoop' ? 'grab' : act;
     const { stick, buttons } = controls;
     const walk = [...controls.fingers.values()].find((f) => f.role === 'move');
     const [x, y] = walk ? [walk.x0, walk.y0] : [stick.x, stick.y];
@@ -410,7 +457,7 @@ export class Overlay {
 
   #arc(x, y, r, side) {
     const { g } = this;
-    for (const [w, c] of [[11, INK], [6, BRASS]]) {
+    for (const [w, c] of [[7, HALO], [3.6, BRASS]]) {
       g.beginPath();
       g.arc(x, y, r, -side - 0.6, -side + 0.6);
       g.lineWidth = w;

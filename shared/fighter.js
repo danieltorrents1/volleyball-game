@@ -4,19 +4,20 @@
 //
 // Who hits whom is decided in sim.js, what that does to a body in injury.js; the shapes of the moves come from pose.js.
 import { BTN, GRAVITY, HAND, PART, PARTS, PART_COUNT, TARGETS, clamp, lerp, smooth, wrapAngle } from './constants.js';
-import { PUNCHES, WEAPONS, blowOf } from './weapons.js';
+import { PUNCHES, WEAPONS, blowOf, lever } from './weapons.js';
 import { AID, BOTTLE, Injuries, REGION_OF, condition } from './injury.js';
 import { perksOf } from './life.js';
 import { meant, newIntent } from './intent.js';
 import { GEAR, NO_KIT, SLOTS, WEIGHT, weightOf } from './gear.js';
+import { GRIPS } from './grip.js';
 import { Body, Joint } from './physics.js';
 import { BRANCH, FOREARM, ORDER, SHIN, THIGH, UPPER_ARM, limb } from './rig.js';
 import {
-  add, distXZ, dot, len, mad, mix, norm, qConj, qLog, qMix, qMul, qNorm, qRot, qX, qY, qZ, qZY, scale, set, setQ, sub, yawDir, yawOf,
+  add, cross, distXZ, dot, len, mad, mix, norm, qConj, qLog, qMix, qMul, qNorm, qRot, qX, qY, qZ, qZY, scale, set, setQ, sub, yawDir, yawOf,
 } from './math3.js';
 import {
-  blendHand, blendHold, elbowPole, freeHand, glideHold, guardHold, gunHold, limitHand, makeFrame, makeHold, readyHold, slashEase, slashHold, slashPole, stabHold, stabPole,
-  punchHold, throwHold, throwPole, trunk,
+  CARRY, blendHand, blendHold, elbowPole, freeHand, glideHold, guardHold, gunHold, limitHand, makeFrame, makeHold, pivotOf, punchHold, readyHold, slashEase, slashHold, slashPole,
+  pointUp, stabHold, stabPole, stabReach, throwHold, throwPole, trunk, turnAside, twoHanded,
 } from './pose.js';
 
 export const MOVE = {
@@ -39,8 +40,11 @@ export const CHARGE = { start: 0.14, full: 0.62, max: 2.2, heave: 0.11, cocked: 
 export const STEP = { hold: 0.12, time: 0.19, speed: 6.2, grip: 120, cool: 0.36, puff: 12 };
 /** With the stick at rest: a duck. */
 export const DUCK = { time: 0.42, down: 0.38, bend: 0.95, puff: 7, cool: 0.24 };
-/** Dropkick: seconds of crouch, then in the air before the boots go out and before they hurt; then time on the floor after a miss. */
-export const KICK = { crouch: 0.22, up: 4.4, tuck: 0.08, reach: 0.09, miss: 0.25, range: 3.6 };
+/**
+ * Dropkick: seconds of crouch, and how far into it the line is fixed: a step aside after that gets out of its way. Then in the air
+ * before the boots go out and before they hurt; then time on the floor after a miss.
+ */
+export const KICK = { crouch: 0.22, sure: 0.07, up: 4.4, tuck: 0.08, reach: 0.09, miss: 0.25, range: 3.6 };
 /** Headbutt: beats a guard and a parry, loses to any blow and to a step back. */
 export const BUTT = { range: 1.08, reach: 1.02, windup: 0.42, strike: 0.1, recover: 0.24, miss: 0.55, puff: 15 };
 /** A dodge that lets a blow pass within `gap` metres, begun at most `fresh` seconds ago, opens the attacker up for `lasts` seconds. */
@@ -62,7 +66,21 @@ export const BOX = { tilt: 0.78, pull: 0.6, roll: 0.86, dip: 0.34, fresh: 0.34, 
  * we can turn round while still bent; how many times harder a blow in the back goes in.
  */
 export const STOOP = { down: 0.48, up: 0.52, sure: 0.15, open: 0.7, dip: 0.5, bend: 1.32, near: 0.36, speed: 3.2, turn: 3, back: 2 };
+const PALMS = 0.088; // two hands side by side on a haft are this far apart
+const STRETCH = 0.565; // how far a hand reaches without being torn off what it holds
+const SWIVEL = 15; // rad/s that an elbow swings round at most
+const INSIDE = 0.34; // a stab from close up begins with the blade this far beside its target
+const BODY = 0.26; // the point of a weapon that is only carried stays this far from the middle of whoever stands in front of it
+const PLACES = 9; // so many places on a haft are tried for the second hand
 const SHOULDER = 0.2; // the hand that reaches hangs this far to one side
+const SHOULDERS = { out: Math.abs(PARTS[PART.ARM_R].fromParent[0]), up: PARTS[PART.ARM_R].fromParent[1] };
+/**
+ * Somebody lying on the ground is further down than an arm is long, so whoever strikes at them goes down on bent knees as far
+ * as the weapon in hand makes them. tall: height of a standing shoulder; near: how much of the reach may point downwards;
+ * most: lower than this the hips do not go; bend: radians of leaning over for every metre of it.
+ */
+const KNEEL = { tall: 1.36, near: 0.62, most: 0.5, bend: 1.7 };
+const SAW = 0.42; // how far from the shoulder the disc cutter is held at somebody
 /** One Life. Seconds between two pleas, and until the backup knife is out. */
 const BEG = 0.7;
 const BACKUP = 1.2;
@@ -70,6 +88,8 @@ const BACKUP = 1.2;
 const DOWN = [0, -1, 0];
 const LOW_CUT = -0.15; // aiming further below the middle than this, we drop into the blow: that can be seen, and hopped over
 const DROP = 0.27; // by this much
+/** A blow starts at the hips: they are this far ahead of the chest (seconds in the wind-up, share of the strike), and take this much of the turn. */
+const HIPS = { lead: 0.07, u: 0.22, share: 0.6 };
 const FIRM = 12; // how much harder a tensed limb is to twist than a limp one
 
 /** How far each limp joint can turn, as rotation vectors in the parent's axes. */
@@ -195,12 +215,15 @@ export class Fighter {
     this.turn = 0; // of the head
     this.nod = 0;
     this.poles = [elbowPole(this.fr, 1, [0, 0, 0]), elbowPole(this.fr, -1, [0, 0, 0])];
-    this.spine = { twist: -0.28, bend: 0.08, tilt: 0 };
-    this.spineTo = { twist: 0, bend: 0, tilt: 0 };
+    this.spine = { twist: -0.28, bend: 0.08, tilt: 0, hips: -0.1 };
+    this.spineTo = { twist: 0, bend: 0, tilt: 0, hips: 0 };
     this.feet = [this.#foot(1), this.#foot(-1)];
     this.stride = 0;
     this.wq = [0, 0, 0, 1];
     this.wp = [0, 0, 0];
+    this.slide = 0; // where on the weapon the main hand is, in metres from its origin, and where it was a tick ago
+    this.slid = 0;
+    this.second = 0; // the same for the other hand
     this.wq0 = [0, 0, 0, 1]; // planned rotation of the weapon at the start and end of the tick
     this.wq1 = [0, 0, 0, 1];
     this.rel = [0, 0, 0, 1]; // weapon relative to the forearm, for when nobody is steering it
@@ -441,6 +464,8 @@ export class Fighter {
     const w = WEAPONS[key];
     if (this.hold) this.#lead(1); // a weapon always goes into the right hand, if there is one
     this.weapon = !w || w.kind === 'fists' ? null : { w, ammo: ammo ?? w.ammo ?? 0, fuel: fuel ?? w.fuel ?? 0 };
+    this.slide = this.slid = w ? w.grip || 0 : 0;
+    this.second = w ? w.grip2 ?? 0 : 0;
     this.fist = 1;
     this.burst = 0;
     this.shotCool = Math.max(this.shotCool || 0, 0.12);
@@ -453,15 +478,16 @@ export class Fighter {
     const fore = this.parts[this.hand < 0 ? PART.FORE_L : PART.FORE_R];
     fore.point(HAND, this.wp);
     setQ(Q2, fore.qx, fore.qy, fore.qz, fore.qw);
-    if (fore.power <= 0) {
-      qMul(Q2, this.rel, this.wq);
-      return;
+    if (fore.power <= 0) qMul(Q2, this.rel, this.wq);
+    else {
+      // Where the plan has the weapon now, turned by however far the arm has been knocked off its plan.
+      qMix(this.wq0, this.wq1, k, Q1);
+      setQ(Q4, -fore.tx, -fore.ty, -fore.tz, fore.tw);
+      qNorm(qMul(qMul(Q2, Q4, Q4), Q1, this.wq));
+      qMul(qConj(Q2, Q4), this.wq, this.rel);
     }
-    // Where the plan has the weapon now, turned by however far the arm has been knocked off its plan.
-    qMix(this.wq0, this.wq1, k, Q1);
-    setQ(Q4, -fore.tx, -fore.ty, -fore.tz, fore.tw);
-    qNorm(qMul(qMul(Q2, Q4, Q4), Q1, this.wq));
-    qMul(qConj(Q2, Q4), this.wq, this.rel);
+    // The hand need not be at the weapon's origin.
+    mad(this.wp, qRot(this.wq, [0, 0, 1], V1), -lerp(this.slid, this.slide, k), this.wp);
   }
 
   /** World ends of the part of the weapon that hurts, at fraction k of the tick. */
@@ -1102,16 +1128,58 @@ export class Fighter {
     if (g.kind === 'slash') this.spot(g.bx, g.by, g.yaw, act.b, mid);
     else set(act.b, act.a[0], act.a[1], act.a[2]);
     const foe = this.target;
+    act.down = 0;
     if (act.fix && foe && act.aimedAt === foe.id && (foe.step || foe.low || foe.slips)) {
       // Halfway through a dodge: stay with what was aimed at before it.
       add(act.a, act.fix, act.a);
       add(act.b, act.fix, act.b);
       return;
     }
+    if (foe && foe.bent && act.aimedAt === foe.id && act.aimed >= 0) return this.#follow(act, foe, false);
     const [x, y, z] = act.a;
     this.#assist(act);
     act.fix ||= [0, 0, 0];
     set(act.fix, act.a[0] - x, act.a[1] - y, act.a[2] - z);
+    if (!foe || foe.controlled) return;
+    if (foe.floor > 0) {
+      // Nobody misses somebody who only lies there and waits for it.
+      if (act.aimed < 0) act.aimed = PART.CHEST;
+      this.#follow(act, foe, true);
+    }
+    if (act.m) act.down = this.#downTo(act.kind === 'slash' ? (act.a[1] + act.b[1]) / 2 : act.a[1], this.#stretch(act));
+  }
+
+  #downTo(y, reach) {
+    return clamp(this.ground.y + KNEEL.tall - y - KNEEL.near * reach, 0, KNEEL.most);
+  }
+
+  // How far from the shoulder a blow does its work.
+  #stretch(act) {
+    return act.punch ? act.m.reach : act.kind === 'slash' ? 0.52 + lever(this.w) * 0.82 : stabReach(this.w);
+  }
+
+  /** How far down the knees are for somebody on the ground. */
+  get kneel() {
+    const { act } = this;
+    if (!act || !act.down) return 0;
+    return act.phase === 'recover' ? act.down * (1 - smooth(act.t / act.T.recover)) : act.down;
+  }
+
+  // Somebody who bends down brings the head to where the chest was: the blow still goes to the part it was meant for.
+  // middle: with the middle of the stroke, not with whichever end of it is nearest.
+  #follow(act, foe, middle) {
+    foe.capsule(act.aimed, V1, V2);
+    mix(V1, V2, 0.5, V1);
+    if (act.kind !== 'slash') {
+      set(act.a, V1[0], V1[1], V1[2]);
+      set(act.b, V1[0], V1[1], V1[2]);
+      return;
+    }
+    sub(act.b, act.a, V2);
+    mad(act.a, V2, middle ? 0.5 : clamp(dot(sub(V1, act.a, V3), V2) / (dot(V2, V2) || 1), 0, 1), V3);
+    sub(V1, V3, V1);
+    add(act.a, V1, act.a);
+    add(act.b, V1, act.b);
   }
 
   // A line or tap that nearly touches the neck or a limb is nudged onto it: see intent.js.
@@ -1148,8 +1216,38 @@ export class Fighter {
       return punchHold(act.punch, this.fr, sub(V6, S, V6), u, side, out);
     }
     if (act.punch && act.kind === 'stab') return punchHold(act.punch, this.fr, sub(act.a, S, V6), u, side, out);
-    if (act.kind === 'slash') return slashHold(this.w, sub(act.a, S, V6), sub(act.b, S, V7), u, side, out);
-    return stabHold(this.w, this.fr, sub(act.a, S, V6), u, side, out);
+    if (act.kind === 'slash') return this.#swing(act, S, u, side, out);
+    const { target, fr, w } = this;
+    if (act.phase === 'windup') act.over = !!target && (target.bent || !target.controlled);
+    const over = act.over === true;
+    sub(act.a, S, V6);
+    stabHold(w, fr, V6, u, side, over, out);
+    // A long blade and a near enemy: the point cannot be drawn back any further. So it is held off to the side, or above
+    // somebody who is bent double, and comes in from there.
+    return turnAside(out, w.tip - (w.grip || 0), V6, INSIDE * (1 - smooth(clamp((u - 0.3) / 0.55, 0, 1))), over ? fr.u : scale(fr.r, side, V8));
+  }
+
+  // In close the point goes up, unless it is to be leant on the other one's chest.
+  #short(S, hold) {
+    const { target, w } = this;
+    if (!target || !this.weapon || !target.alive) return;
+    const dx = target.chest.x - S[0] - hold.h[0];
+    const dz = target.chest.z - S[2] - hold.h[2];
+    const d = Math.hypot(dx, dz);
+    const ahead = hold.z[0] * dx + hold.z[2] * dz;
+    const beside = Math.abs(hold.z[0] * dz - hold.z[2] * dx) / (Math.hypot(hold.z[0], hold.z[2]) || 1); // so far the line passes them by
+    if (ahead <= 0 || beside > 0.4) return;
+    pointUp(hold, w.tip - (w.grip || 0), Math.max(0, d - BODY), smooth(clamp((0.4 - beside) / 0.15, 0, 1)));
+  }
+
+  // A swing along the line of an attack. Not every weapon turns round the shoulder: see pivotOf.
+  #swing(act, S, u, side, out) {
+    const { w } = this;
+    pivotOf(w, this.fr, side, V8);
+    add(S, V8, V4);
+    slashHold(w, sub(act.a, V4, V6), sub(act.b, V4, V7), u, side, out);
+    add(out.h, V8, out.h);
+    return out;
   }
 
   // Works out where the trunk will be at the end of this tick. Limbs are aimed from there: a shoulder
@@ -1204,7 +1302,8 @@ export class Fighter {
       return;
     }
     if (act.kind === 'crouch') {
-      if (act.t >= act.T.windup) this.#dropkick();
+      if (this.target && act.t <= KICK.sure) this.target.middle(act.at);
+      if (act.t >= act.T.windup) this.#dropkick(act);
       return;
     }
     if (act.kind === 'saw') {
@@ -1216,6 +1315,7 @@ export class Fighter {
         this.weapon.fuel = Math.max(0, this.weapon.fuel - dt);
         if (this.weapon.fuel <= 0) this.act = null;
       }
+      act.down = this.target && !this.target.controlled ? this.#downTo(this.spot(this.input.ax, this.input.ay, this.input.yaw, V6)[1], SAW + w.tip) : 0;
       return;
     }
     if (act.phase === 'windup') {
@@ -1245,13 +1345,15 @@ export class Fighter {
     const touch = act.T.strike * (slash ? 0.48 : 0.42); // when the blade should arrive
     const left = act.phase === 'windup' ? act.T.windup - act.t + touch : touch - act.t;
     if (left < 0.02) return out;
-    const S = this.#shoulder(this.hand || 1, V1);
+    // From where the shoulder is halfway through its turn, for that is when a blow lands.
+    const { pc } = this;
+    const S = mad(set(V1, pc[0], pc[1] + SHOULDERS.up, pc[2]), this.fr.r, SHOULDERS.out * (this.hand || 1), V1);
     const aim = slash ? mix(act.a, act.b, 0.5, V2) : act.a;
     const dx = aim[0] - S[0];
     const dz = aim[2] - S[2];
     const d = Math.hypot(dx, dz) || 1e-3;
     if ((this.input.mx * dx + this.input.mz * dz) / d < -0.3) return out;
-    const reach = act.punch ? act.m.reach : 0.52 + this.w.tip * (slash ? 0.82 : 0.86);
+    const reach = this.#stretch(act);
     const across = Math.sqrt(Math.max(0.1, reach * reach - (aim[1] - S[1]) ** 2));
     const gap = Math.min(d - across, act.reach);
     if (gap <= 0) return out;
@@ -1324,7 +1426,7 @@ export class Fighter {
       const to = sub(this.target.middle(V1), this.middle(V2), V3);
       const d = Math.hypot(to[0], to[2]);
       if (d < KICK.range && (to[0] * input.mx + to[2] * input.mz) / (m * (d || 1)) > 0.8) {
-        this.act = { kind: 'crouch', phase: 'windup', t: 0, T: { windup: KICK.crouch }, from: this.#keepHold() };
+        this.act = { kind: 'crouch', phase: 'windup', t: 0, T: { windup: KICK.crouch }, from: this.#keepHold(), at: this.target.middle() };
         this.next = null;
         return;
       }
@@ -1352,13 +1454,13 @@ export class Fighter {
     this.sim.emit({ k: 'leap', f: this.id, p: [this.pelvis.x, this.ground.y, this.pelvis.z] });
   }
 
-  #dropkick() {
+  #dropkick(act) {
     this.act = null;
     const { target, fr } = this;
     let dx = fr.f[0];
     let dz = fr.f[2];
     if (target) {
-      const to = sub(target.middle(V1), this.middle(V2), V3);
+      const to = sub(act.at, this.middle(V2), V3);
       const d = Math.hypot(to[0], to[2]) || 1;
       dx = to[0] / d;
       dz = to[2] / d;
@@ -1673,6 +1775,7 @@ export class Fighter {
       let dip = this.aimsLow ? DROP * (cocked ? 0.8 : 1) : cocked ? 0.05 * this.charge : this.act?.kind === 'crouch' ? 0.2 : this.guard ? 0.04 : this.step ? 0.07 : this.aid > 0 ? 0.1 : 0;
       if (this.act?.kind === 'stoop') dip = this.act.phase === 'windup' ? STOOP.dip * this.act.low : STOOP.dip * this.act.low * (1 - smooth(this.act.t / this.act.T.recover));
       if (this.slip && this.slip.y < 0 && this.guard) dip += -BOX.dip * this.slip.y;
+      dip = Math.max(dip, this.kneel);
       if (this.duck > 0) dip = DUCK.down;
       else if (this.cond.limping > 0 && this.legs === 2 && this.feet[this.cond.limp > 0 ? 1 : 0].t < 1) dip += 0.06 * this.cond.limping; // weight on the bad leg
       this.hipY += (stand - dip - this.hipY) * Math.min(1, h * (this.duck > 0 || this.slip || this.act?.kind === 'stoop' ? 34 : 16));
@@ -1701,11 +1804,14 @@ export class Fighter {
     const side = this.hand || 1;
     const stance = this.unarmed ? 1 : side; // boxers keep the left in front, whichever hand is busy
     const to = this.spineTo;
+    const rest = -CARRY[w.key].turn * stance;
     // Trunk: a bladed stance that coils and uncoils with every blow.
-    to.twist = (w.grip2 === null ? -0.3 : -0.38) * stance;
+    to.twist = rest;
     to.bend = 0.07 + clamp((this.vel[0] - this.ground.vx) * fr.f[0] + (this.vel[2] - this.ground.vz) * fr.f[2], -4, 6) * 0.03;
     to.tilt = 0;
     let quick = 14;
+    let hips = 0.35; // how much of the chest's turn the hips take part in
+    let ahead = null; // where the chest will be turned a moment from now: a blow starts at the hips
     if (this.stun > 0) {
       const k = this.stun / this.stunFull;
       to.bend = -0.38 * k + 0.1;
@@ -1723,7 +1829,8 @@ export class Fighter {
       to.bend = DUCK.bend;
       quick = 30;
     } else if (this.guard) {
-      to.twist = -0.16 * stance;
+      // Towards whatever is coming, so that both arms get there.
+      to.twist = -0.16 * stance - (this.weapon && this.guardAngle !== null ? 0.3 * Math.cos(this.guardAngle) : 0);
       to.bend = 0.12;
       if (this.slip) {
         const { x, y } = this.slip;
@@ -1733,25 +1840,33 @@ export class Fighter {
       }
     } else if (act) {
       if (act.kind === 'slash') {
-        if (act.phase === 'windup') trunk(fr, act.a, act.b, 0, to);
-        else if (act.phase === 'strike') trunk(fr, act.a, act.b, act.u, to);
-        else trunk(fr, act.a, act.b, 1, to);
+        const coming = act.phase === 'windup' && act.T.windup - act.t < HIPS.lead;
+        ahead = trunk(w, fr, act.a, act.b, coming ? HIPS.u : act.phase === 'strike' ? Math.min(1, act.u + HIPS.u) : act.phase === 'windup' ? 0 : 1, to).twist;
+        trunk(w, fr, act.a, act.b, act.phase === 'windup' ? 0 : act.phase === 'strike' ? act.u : 1, to);
+        hips = HIPS.share;
         if (act.phase === 'recover') {
           const k = smooth(act.t / act.T.recover);
-          to.twist = lerp(to.twist, -0.3 * stance, k);
+          to.twist = lerp(to.twist, rest, k);
           to.bend *= 1 - k;
+          ahead = to.twist;
+          hips = lerp(hips, 0.35, k);
         }
         quick = act.phase === 'strike' ? 40 : 20;
       } else if (act.kind === 'stab') {
         const u = act.phase === 'windup' ? 0 : act.phase === 'strike' ? act.u : 1 - smooth(act.t / act.T.recover);
-        // The left is in front already: a jab only sends that shoulder further. The right comes with the whole hip.
-        to.twist = side !== stance ? lerp(0.2, 0.62, u) * side : lerp(-0.62, 0.42, u) * side;
+        // The left is in front already: a jab only sends that shoulder further. The right comes with the whole hip,
+        // unless the other hand has to stay on the weapon as well.
+        if (side !== stance) to.twist = lerp(0.2, 0.62, u) * side;
+        else if (w.key === 'pike') to.twist = lerp(-0.7, -0.15, u) * side;
+        else to.twist = (twoHanded(w) ? lerp(-0.34, 0.12, u) : lerp(-0.62, 0.42, u)) * side;
         to.bend = lerp(0, 0.24, u);
+        hips = 0.5;
         quick = act.phase === 'strike' ? 36 : 20;
       } else if (act.kind === 'cock') {
         this.#cockLine(act);
-        trunk(fr, act.a, act.b, 0, to);
+        trunk(w, fr, act.a, act.b, 0, to);
         to.twist *= 0.5 + 0.5 * this.charge;
+        hips = HIPS.share;
         quick = 16;
       } else if (act.kind === 'throw') {
         const u = act.phase === 'windup' ? 0 : 1;
@@ -1759,7 +1874,7 @@ export class Fighter {
         to.bend = lerp(-0.2, 0.3, u);
         quick = 24;
       } else if (act.kind === 'gun') {
-        to.twist = (w.grip2 === null ? -0.2 : -0.55) * side;
+        to.twist = (w.grip2 === null ? -0.05 : -0.55) * side; // a pistol square on, a long gun side on
         to.bend = 0.04 - this.kick * 0.12;
         quick = 22;
       } else if (act.kind === 'boot') {
@@ -1778,6 +1893,7 @@ export class Fighter {
         quick = 30;
       }
     }
+    to.bend += KNEEL.bend * this.kneel;
     if (this.step) {
       // Lean into it.
       to.tilt += (this.step.x * fr.r[0] + this.step.z * fr.r[2]) * 0.045;
@@ -1788,11 +1904,13 @@ export class Fighter {
     this.spine.twist += (to.twist - this.spine.twist) * e;
     this.spine.bend += (to.bend - this.spine.bend) * e;
     this.spine.tilt += (to.tilt - this.spine.tilt) * e;
+    to.hips = (ahead === null ? to.twist : ahead) * hips;
+    this.spine.hips += (to.hips - this.spine.hips) * e;
     const s = this.spine;
 
     const soft = this.rise < 1 ? 0.25 + 0.75 * this.rise : 1;
     const flop = this.stun > 0 ? 0.35 : 1;
-    qMul(qY(this.yaw + s.twist * 0.35, Q1), qX(s.bend * 0.25 + (this.kicking ? -0.5 : 0), Q2), Q3);
+    qMul(qY(this.yaw + s.hips, Q1), qX(s.bend * 0.25 + (this.kicking ? -0.5 : 0), Q2), Q3);
     this.#steer(PART.PELVIS, Q3, 24 * soft, 1400, dt);
     qMul(qY(this.yaw + s.twist, Q1), qMul(qX(s.bend, Q2), qZ(-s.tilt, Q4), Q4), Q3);
     this.#steer(PART.CHEST, Q3, 26 * soft, 1700, dt);
@@ -1943,8 +2061,9 @@ export class Fighter {
 
   #groundFoot(f, hip, dt, speed, vx, vz, side) {
     const { fr, ground, pelvis } = this;
-    // The home spot: a bladed stance, off-hand foot forward, wider when wounded or guarding.
-    const fwd = (f.side === side ? -0.2 : 0.2) * (speed > 2.5 ? 0.4 : 1);
+    // The home spot: which foot is in front is a matter of the weapon.
+    const { lead: front } = CARRY[this.w.key];
+    const fwd = (f.side === side ? -front : front) * (speed > 2.5 ? 0.4 : 1);
     const out = 0.15 + (this.legs === 1 ? -0.13 : 0);
     const lead = f.t < 1 ? f.T * (1 - f.t) + 0.11 : 0.11;
     const hx = pelvis.x + fr.r[0] * f.side * out + fr.f[0] * fwd + vx * lead;
@@ -2010,6 +2129,7 @@ export class Fighter {
     let fling = 0;
     const hold = this.hold;
     readyHold(w, fr, aim, side || 1, HOLD_B);
+    this.#short(S, HOLD_B);
     if (this.cond.force < 1 || this.cond.draw > 1) HOLD_B.h[1] -= 0.07; // a bad arm cannot keep it up
     if (this.stun > 0) {
       const k = this.stun / this.stunFull;
@@ -2032,7 +2152,7 @@ export class Fighter {
     } else if (act.kind === 'cock') {
       this.#cockLine(act);
       if (w.kind === 'bomb') throwHold(w, fr, norm(sub(this.look, S, V6), V6, fr.f), 0, side || 1, HOLD_A);
-      else slashHold(w, sub(act.a, S, V6), sub(act.b, S, V7), 0.02, side || 1, HOLD_A);
+      else this.#swing(act, S, 0.02, side || 1, HOLD_A);
       const k = smooth(clamp(act.t / 0.2, 0, 1)) * (0.75 + 0.25 * this.charge);
       if (this.charge >= 1) HOLD_A.h[1] += Math.sin(this.sim.time * 70) * 0.004;
       blendHold(HOLD_B, HOLD_A, k, HOLD_A);
@@ -2079,10 +2199,10 @@ export class Fighter {
       if (act.phase === 'windup') {
         // Down to the grip, turned the way it lies, so that it is already in place when the fingers close.
         const { body } = act.item;
-        set(HOLD_A.h, body.x - S[0], body.y + 0.03 - S[1], body.z - S[2]);
         setQ(Q3, body.qx, body.qy, body.qz, body.qw);
         qRot(Q3, [0, 0, 1], HOLD_A.z);
         qRot(Q3, [0, 1, 0], HOLD_A.y);
+        mad(set(HOLD_A.h, body.x - S[0], body.y + 0.03 - S[1], body.z - S[2]), HOLD_A.z, act.item.w.grip || 0, HOLD_A.h);
         blendHold(act.from, HOLD_A, smooth(act.t / (act.T.windup * 0.85)), hold);
       } else blendHold(act.from, HOLD_B, smooth(act.t / act.T.recover), hold);
       omega = 40;
@@ -2095,7 +2215,7 @@ export class Fighter {
     } else if (act.kind === 'saw') {
       this.spot(this.input.ax, this.input.ay, this.input.yaw, V6);
       norm(sub(V6, S, V6), V6, fr.f);
-      mad(scale(V6, 0.42, HOLD_A.h), fr.u, -0.16, HOLD_A.h);
+      mad(scale(V6, SAW, HOLD_A.h), fr.u, -0.16, HOLD_A.h);
       HOLD_A.h[1] += Math.sin(this.sim.time * 90) * 0.006;
       set(HOLD_A.z, V6[0], V6[1], V6[2]);
       set(HOLD_A.y, 0, 1, 0);
@@ -2104,21 +2224,36 @@ export class Fighter {
     }
     limitHand(hold.h, fr);
     this.#clearChest(hold, S);
+    this.#slip(act, dt);
+
+    // The other hand: on the weapon's second grip if it has one, otherwise free for balance. A pistol has none: there it
+    // closes round the fingers of the first, but only to carry and to aim it.
+    const other = side ? -side : -1;
+    const fore = other > 0 ? PART.FORE_R : PART.FORE_L;
+    const { dangling } = this.cond;
+    const pair = w.kind === 'gun' && w.grip2 === null;
+    const can = side && this.weapon && !this.isOff(fore) && this.stun <= 0 && dangling < 1 && this.aid <= 0;
+    const both = can && (pair ? !this.guard && (!act || act.kind === 'gun') : w.grip2 !== null && act?.kind !== 'throw' && !(w.kind === 'gun' && act?.kind === 'slash'));
+    this.both = clamp(this.both + (both ? 9 : -9) * dt, 0, 1);
+    const S2 = this.#shoulder(other, V7);
+    const grip = add(S, hold.h, V6);
+    if (both && !pair) {
+      this.#along(grip, hold.z, S2, act, dt);
+      // Both arms have to reach: the shorter way of the two sets the limit.
+      sub(mad(grip, hold.z, this.second - this.slide, V9), S2, V9);
+      const over = (len(V9) - STRETCH) * smooth(this.both);
+      if (over > 0) {
+        mad(hold.h, V9, -over / len(V9), hold.h);
+        add(S, hold.h, grip);
+      }
+    }
 
     qZY(hold.z, hold.y, Q3); // weapon rotation wanted at the end of the tick
     setQ(this.wq0, ...this.wq1);
     setQ(this.wq1, ...Q3);
-    const grip = add(S, hold.h, V6);
     const strong = 9000 * flop;
     if (side) this.#arm(side, S, grip, omega * soft * flop, strong, dt);
-    // The other hand: on the weapon's second grip if it has one, otherwise free for balance.
-    const other = side ? -side : -1;
-    const fore = other > 0 ? PART.FORE_R : PART.FORE_L;
     if (!this.isOff(other > 0 ? PART.ARM_R : PART.ARM_L)) {
-      const S2 = this.#shoulder(other, V7);
-      const { dangling } = this.cond;
-      const both = side && w.grip2 !== null && this.weapon && !this.isOff(fore) && this.stun <= 0 && act?.kind !== 'throw' && dangling < 1 && this.aid <= 0;
-      this.both = clamp(this.both + (both ? 9 : -9) * dt, 0, 1);
       if (this.guard && w.kind === 'fists') set(V8, ...guardHold(w, fr, aim, this.guardAngle, other, HOLD_A).h);
       else if (this.aid > 0 && this.job) {
         const sore = this.parts[SORE[Math.max(this.job.region, 0)]];
@@ -2126,15 +2261,73 @@ export class Fighter {
       } else if (dangling >= 1) {
         set(V8, fr.r[0] * other * 0.06, -0.5, fr.r[2] * other * 0.06);
       } else {
-        freeHand(fr, other, fling, V8);
+        freeHand(w, fr, other, fling, V8);
         if (w.kind === 'fists' && side && this.stun <= 0 && (!act || act.punch || act.kind === 'cock')) set(V8, ...readyHold(w, fr, aim, other, HOLD_A).h);
       }
       blendHand(this.free, V8, 1 - Math.exp(-(this.guard ? 26 : 16) * dt), this.free);
       limitHand(this.free, fr);
       add(S2, this.free, V8);
-      if (this.both > 0 && w.grip2 !== null) mix(V8, mad(grip, qRot(Q3, [0, 0, 1], V9), w.grip2, V9), smooth(this.both), V8);
-      this.#arm(other, S2, V8, (both ? Math.max(omega * 0.8, 24) : 20) * soft * flop, both ? strong : 3000, dt);
+      if (this.both > 0) {
+        if (pair) mad(grip, fr.r, other * 0.03, V9);
+        else if (w.grip2 === null) set(V9, V8[0], V8[1], V8[2]);
+        else mad(grip, hold.z, this.second - this.slide, V9);
+        mix(V8, V9, smooth(this.both), V8);
+      }
+      this.#arm(other, S2, V8, (both ? Math.max(omega, 24) : 20) * soft * flop, both ? strong : 3000, dt);
     }
+  }
+
+  // The main hand slides along the haft of an axe: up to the head to lift it, down to the other hand as it falls.
+  #slip(act, dt) {
+    const { w } = this;
+    this.slid = this.slide;
+    let to = w.grip || 0;
+    let rate = 9;
+    if (w.slide && this.weapon) {
+      if (this.guard) to = w.slide[0] * 0.85;
+      else if (act && act.kind === 'cock') to = w.slide[0];
+      else if (act && act.kind === 'slash' && act.phase !== 'recover') {
+        to = act.phase === 'windup' ? w.slide[0] : lerp(w.slide[0], w.slide[1], 1 - Math.max(0, 1 - act.u / 0.4) ** 2); // both hands are at the bottom before it lands
+        rate = act.phase === 'windup' ? 14 : 60;
+      }
+    }
+    this.slide += (to - this.slide) * (1 - Math.exp(-rate * dt));
+  }
+
+  // Works out where the second hand holds on, in metres from the weapon's origin: at its own place, or as near to it as the arm can reach.
+  #along(grip, z, S2, act, dt) {
+    const { w } = this;
+    let want = w.grip2;
+    if (w.feed && act && act.kind === 'stab') want = lerp(w.feed[0], w.feed[1], act.phase === 'strike' ? act.u : act.phase === 'recover' ? 1 - smooth(act.t / act.T.recover) : 0);
+    const room = GRIPS[w.key][1].slide;
+    let to = want;
+    if (room) {
+      let low = w.grip2 - room[0];
+      let high = w.grip2 + room[1];
+      if (w.grip2 < this.slide) high = Math.min(high, this.slide - PALMS);
+      else low = Math.max(low, this.slide + PALMS);
+      want = clamp(want, low, high);
+      // Tries places along the haft: not further than the arm is long, not too near its own shoulder, and never inside the body.
+      let least = 1e9;
+      for (let i = 0; i <= PLACES; i++) {
+        const at = i === 0 ? want : lerp(low, high, (i - 1) / (PLACES - 1));
+        const k = at - this.slide;
+        const x = grip[0] + z[0] * k;
+        const y = grip[1] + z[1] * k;
+        const v = grip[2] + z[2] * k;
+        const d = Math.hypot(x - S2[0], y - S2[1], v - S2[2]);
+        const bx = x - this.pc[0];
+        const bz = v - this.pc[2];
+        const front = bx * this.fr.f[0] + bz * this.fr.f[2];
+        const cost = Math.abs(at - want) + 8 * Math.max(0, d - STRETCH) + 4 * Math.max(0, 0.25 - d)
+          + (y < this.pc[1] + 0.22 ? 5 * Math.max(0, 0.2 - Math.hypot(bx, bz)) + 3 * Math.max(0, -front) : 0);
+        if (cost < least) {
+          least = cost;
+          to = at;
+        }
+      }
+    }
+    this.second += (to - this.second) * (1 - Math.exp(-(act ? 45 : 16) * dt));
   }
 
   // Keeps the main hand from passing through our own ribs.
@@ -2159,24 +2352,35 @@ export class Fighter {
   #arm(side, S, target, omega, torque, dt) {
     const upper = side > 0 ? PART.ARM_R : PART.ARM_L;
     const fore = side > 0 ? PART.FORE_R : PART.FORE_L;
-    limb(S, target, UPPER_ARM, FOREARM, this.#elbow(side, dt), -1, QA, QB, V3);
+    limb(S, target, UPPER_ARM, FOREARM, this.#elbow(side, S, target, dt), -1, QA, QB, V3);
     this.#steer(upper, QA, omega, torque, dt);
     this.#steer(fore, QB, omega * 1.2, torque * 1.3, dt);
   }
 
-  // The direction an elbow points in, turning smoothly from move to move.
-  #elbow(side, dt) {
+  // The direction an elbow points in. From move to move it swings round the line from shoulder to hand, as an elbow does:
+  // never through that line, or it would flip over in an instant.
+  #elbow(side, S, target, dt) {
     const { act, fr } = this;
     const pole = this.poles[side > 0 ? 0 : 1];
     const main = side === this.hand;
     const swing = act && (act.kind === 'slash' || act.kind === 'cock');
     if (swing && (main || (this.w.grip2 !== null && this.weapon))) {
-      const S = this.#shoulder(this.hand || 1, V1);
-      slashPole(fr, sub(act.a, S, V2), sub(act.b, S, V3), side, V2);
+      slashPole(fr, act.a, act.b, act.phase === 'strike' ? act.u : act.phase === 'recover' ? 1 : 0, side, V2);
+      if (act.phase === 'recover') mix(V2, elbowPole(fr, side, V3), smooth(act.t / act.T.recover), V2); // home with the hand, not after it
     } else if (act && (act.kind === 'stab' || act.kind === 'stoop') && main) stabPole(fr, side, V2);
     else if (act && act.kind === 'throw' && main) throwPole(fr, side, V2);
     else elbowPole(fr, side, V2);
-    return norm(mix(pole, V2, 1 - Math.exp(-24 * dt), pole), pole, V2);
+    norm(sub(target, S, V1), V1, DOWN);
+    mad(pole, V1, -dot(pole, V1), pole);
+    mad(V2, V1, -dot(V2, V1), V2);
+    if (len(V2) < 0.1) return norm(pole, pole, fr.f); // the arm points that way itself: stay as we are
+    norm(V2, V2);
+    if (len(pole) < 0.05) return set(pole, V2[0], V2[1], V2[2]);
+    norm(pole, pole);
+    cross(V1, pole, V3);
+    const angle = Math.atan2(dot(V2, V3), dot(V2, pole));
+    const by = clamp(angle * (1 - Math.exp(-24 * dt)), -SWIVEL * dt, SWIVEL * dt);
+    return mad(scale(pole, Math.cos(by), pole), V3, Math.sin(by), pole);
   }
 
   /** After the physics: refresh what others look at. */

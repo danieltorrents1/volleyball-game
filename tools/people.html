@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>People bench</title>
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// People alone under a plain light, without the rest of the game:
+//   ?who=turban,nan  &skin=0..5  &color=  &pose=ready  &w=fists  &off=armR,head  &turn=degrees  &cam=x,y,z,x,y,z,fov  &gap=  &level=0  &face=0,0,1,1...
+import { Kit, THREE } from '../client/render/kit.js';
+import { PersonView, loadLook } from '../client/render/people.js';
+import { HATS } from '../shared/constants.js';
+import { mockFighter } from './mock.js';
+import { weaponMesh } from '../client/render/weapons.js';
+
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setPixelRatio(devicePixelRatio);
+r.setSize(innerWidth, innerHeight, false);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFSoftShadowMap;
+const kit = new Kit(r, { detail: 256 });
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#5c6066');
+const room = new THREE.Scene();
+room.background = new THREE.Color('#8f9db0');
+const lamp = new THREE.Mesh(new THREE.BoxGeometry(6, 0.1, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.5, 8) }));
+lamp.position.set(-1, 5, 2);
+room.add(lamp);
+scene.environment = new THREE.PMREMGenerator(r).fromScene(room, 0.03).texture;
+scene.environmentIntensity = 0.55;
+const sun = new THREE.DirectionalLight('#fff0dc', 2.6);
+sun.position.set(-3, 6, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 4, bottom: -4 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.012;
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: '#45484b', roughness: 0.95 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+const who = q.get('who') === 'all' ? HATS.map((h) => h.key) : (q.get('who') || 'turban').split(',');
+const gap = +(q.get('gap') || 0.95);
+const cam = (q.get('cam') || '0,1.35,4.2,0,1.0,0,28').split(',').map(Number);
+const people = [];
+for (const [i, key] of who.entries()) {
+  const hat = HATS.findIndex((h) => h.key === key);
+  try { await loadLook(hat); } catch (e) { console.log('missing', key); continue; }
+  const f = mockFighter(q.get('pose') || 'ready', { id: i, hat, color: +(q.get('color') ?? i % 10), skin: +(q.get('skin') ?? i % 6), team: -1, w: q.get('w') || 'fists', yaw: (+(q.get('turn') || 0) * Math.PI) / 180, p: [(i - (who.length - 1) / 2) * gap, 0, 0], off: q.get('off')?.split(',') || [] });
+  const v = new PersonView(kit, f, { quality: 'ultra' });
+  for (let k = 0; k < 6; k++) v.update(f, { dt: 0.05, time: 1, ground: null });
+  if (q.has('face')) { const s = q.get('face').split(',').map(Number); v.state.face.set(s); v.state = { ...v.state, face: Float64Array.from(s) }; v.forced = true; v.look.morphs && v.update({ ...f }, { dt: 0, time: 1, ground: null }); }
+  if (q.has('level')) { const l = +q.get('level'); const g = v.look.body.ranges[l]; v.body.geometry.setDrawRange(g.start, g.count); if (v.hair) v.hair.geometry.setDrawRange(v.look.hair.ranges[l].start, v.look.hair.ranges[l].count); }
+  scene.add(v.group);
+  if (f.w) { const o = weaponMesh(kit, q.get('w')); o.position.set(...f.wp); o.quaternion.set(...f.wq); o.traverse((x) => { x.castShadow = true; }); scene.add(o); }
+  people.push(v);
+}
+const c = new THREE.PerspectiveCamera(cam[6], innerWidth / innerHeight, 0.05, 60);
+c.position.set(cam[0], cam[1], cam[2]);
+c.lookAt(cam[3], cam[4], cam[5]);
+r.render(scene, c);
+window.info = `${r.info.render.triangles} triangles, ${r.info.render.calls} calls`;
+window.ready = true;
+</script>

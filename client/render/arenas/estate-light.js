@@ -14,14 +14,14 @@ const SOURCES = [
   ...LAMPS.map(([x, z]) => ({ p: [x * 0.86, LAMP_Y - 0.6, z * 0.72], c: SODIUM, k: 9, reach: 3 })), // a little further in than the lamps, to light the court
   // Along the walkways of the long block.
   ...[-17.6, -12.6, -7.6, -2.6].flatMap((x) => [2.4, 5.2, 8].map((y) => ({ p: [x, y, -14.2], c: WARM, k: 0.9, reach: 1.6 }))),
-  { p: [-14.2, 2.2, -1.2], c: [1, 0.36, 0.26], k: 1.5, reach: 2.4 }, // Organ Doner
-  { p: [-14.2, 2.2, 3.6], c: [0.3, 0.95, 0.8], k: 0.9, reach: 2.2 },
-  { p: [-14.2, 2.2, -5.8], c: [0.7, 0.8, 1], k: 0.9, reach: 2.2 },
+  { p: [-14.2, 2.2, -1.2], c: [1, 0.62, 0.36], k: 1.5, reach: 2.4 }, // Organ Doner
+  { p: [-14.2, 2.2, 5], c: [1, 0.8, 0.55], k: 1.2, reach: 2.2 },
+  { p: [-14.2, 2.2, -5], c: [1, 0.8, 0.5], k: 1.2, reach: 2.2 },
   { p: [-6.6, 3.1, 10.2], c: WARM, k: 0.9, reach: 1.6 }, // over the garages
   { p: [1.8, 3.1, 10.2], c: WARM, k: 0.9, reach: 1.6 },
   { p: [12.6, 3.4, -3], c: WARM, k: 1, reach: 2 },
 ];
-const DUSK = [0.52, 0.56, 0.78];
+const DUSK = [0.60, 0.64, 0.74];
 
 /** The multiplier for a surface at (x, y, z) with normal (nx, ny, nz). */
 export function dusklight(x, y, z, nx, ny, nz, out) {
@@ -54,13 +54,12 @@ export function dusklight(x, y, z, nx, ny, nz, out) {
 const LEVELS = 5;
 export const LEVEL = { steady: 0, flicker: 1, neon: 2, crane: 3, telly: 4 };
 const KINDS = {
-  lamp: [LEVEL.steady, '#ff9a3c', 0.55],
-  tired: [LEVEL.flicker, '#ff9a3c', 0.55],
-  door: [LEVEL.steady, '#ffc070', 0.34],
-  neon: [LEVEL.neon, '#ff4a3c', 0.42],
-  mint: [LEVEL.steady, '#38e0b0', 0.26],
-  crane: [LEVEL.crane, '#ff3030', 0.85],
-  telly: [LEVEL.telly, '#5aa0ff', 0.32],
+  lamp: [LEVEL.steady, '#ffa04c', 0.3],
+  tired: [LEVEL.flicker, '#ffa04c', 0.3],
+  door: [LEVEL.steady, '#ffc888', 0.14],
+  neon: [LEVEL.neon, '#ff7a5c', 0.12],
+  crane: [LEVEL.crane, '#ff3a30', 0.6],
+  telly: [LEVEL.telly, '#7aa8e0', 0.12],
 };
 
 export function haloMaterial() {
@@ -83,15 +82,18 @@ export function haloMaterial() {
         light = tint.rgb * level[int(tint.a + 0.5)];
         gl_Position = projectionMatrix * mv;
       }`,
-    // Two flat steps over a soft falloff: a comic's idea of a glow.
+    // What damp air does to a lamp: a small bright middle and a long, faint skirt.
     fragmentShader: `
       varying vec2 at;
       varying vec3 light;
       void main() {
         float d = length(at);
         float soft = max(0.0, 1.0 - d);
-        float a = soft * soft * 0.75 + (1.0 - smoothstep(0.36, 0.39, d)) * 0.1 + (1.0 - smoothstep(0.66, 0.69, d)) * 0.05;
+        float a = soft * soft * soft * 0.9 + 0.35 * soft * soft * soft * soft * soft * soft * soft * soft;
         gl_FragColor = vec4(light * a, 1.0);
+        #ifndef TONE_MAPPING
+          gl_FragColor.rgb = pow(gl_FragColor.rgb, vec3(2.2)); // the picture is still to be developed: write light
+        #endif
       }`,
   });
 }

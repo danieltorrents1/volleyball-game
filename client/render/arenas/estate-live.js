@@ -16,10 +16,10 @@ export function makeWashing(kit) {
   const g = 0.35;
   const bottoms = (x, color, stripe) => {
     b.slab([[-0.2, 0], [0.2, 0], [0.24, -0.92], [0.05, -0.92], [0, -0.3], [-0.05, -0.92], [-0.24, -0.92]], 0.05, color, { p: [x, -0.02, 0], glow: g });
-    for (const s of [-1, 1]) for (const k of [0.17, 0.21]) b.box(0.018, 0.84, 0.056, stripe, { p: [x + s * k, -0.48, 0], r: [0, 0, s * 0.035], ink: false, bevel: 0, glow: g });
+    for (const s of [-1, 1]) for (const k of [0.17, 0.21]) b.box(0.018, 0.84, 0.056, stripe, { p: [x + s * k, -0.48, 0], r: [0, 0, s * 0.035], bevel: 0, glow: g });
   };
   const top = (x, color, to) => b.slab([[-0.22, 0], [0.22, 0], [0.5, -0.5], [0.36, -0.58], [0.25, -0.36], [0.26, -0.7], [-0.26, -0.7], [-0.25, -0.36], [-0.36, -0.58], [-0.5, -0.5]], 0.07, color, { p: [x, -0.02, 0], to, glow: g });
-  b.box(6.2, 0.02, 0.02, '#e9e6dc', { p: [0, 0, 0], ink: false, bevel: 0 });
+  b.box(6.2, 0.02, 0.02, '#e9e6dc', { p: [0, 0, 0], bevel: 0 });
   top(-2.6, '#d8232a', '#e8474a');
   bottoms(-1.72, '#28407e', '#f4f1e8');
   b.box(1.1, 0.8, 0.03, '#f0ddec', { p: [-0.7, -0.42, 0], glow: g });
@@ -38,14 +38,14 @@ export function makeFox(kit) {
   const b = new Batch();
   const o = { glow: 0.25 };
   b.capsule(0.13, 0.4, red, { p: [0, 0.42, 0], r: [0, 0, HALF_PI], s: [1.05, 1, 0.9], seg: 10, ...o });
-  b.ball(0.11, white, { p: [0.2, 0.36, 0], s: [0.9, 0.9, 0.95], seg: 8, ink: false, ...o });
+  b.ball(0.11, white, { p: [0.2, 0.36, 0], s: [0.9, 0.9, 0.95], seg: 8, ...o });
   b.group([0.42, 0.56, 0], null, () => {
     b.ball(0.125, red, { s: [1, 0.86, 1], seg: 10, ...o });
     b.cyl(0.025, 0.08, 0.2, white, { p: [0.15, -0.04, 0], r: [0, 0, -1.75], seg: 8, ...o });
-    b.ball(0.028, dark, { p: [0.255, -0.05, 0], seg: 6, ink: false });
+    b.ball(0.028, dark, { p: [0.255, -0.05, 0], seg: 6 });
     for (const s of [-1, 1]) {
       b.cyl(0.004, 0.055, 0.14, dark, { p: [-0.02, 0.13, s * 0.07], r: [s * 0.18, 0, 0], seg: 5, ...o });
-      b.ball(0.02, dark, { p: [0.1, 0.03, s * 0.065], seg: 6, ink: false });
+      b.ball(0.02, dark, { p: [0.1, 0.03, s * 0.065], seg: 6 });
     }
   });
   b.pipe([[-0.28, 0.44, 0], [-0.45, 0.4, 0], [-0.62, 0.36, 0], [-0.76, 0.4, 0]], 0.085, red, { seg: 6, sides: 8, ...o });
@@ -101,8 +101,8 @@ export function makePigeons(kit, spots) {
   b.box(0.1, 0.03, 0.18, '#565d80', { p: [0, 0.12, -0.18], r: [0.2, 0, 0], bevel: 0.01, ...o });
   b.cyl(0.045, 0.07, 0.1, '#38c09a', { p: [0, 0.21, 0.09], r: [0.25, 0, 0], seg: 8, ...o });
   b.ball(0.052, '#8790b4', { p: [0, 0.28, 0.11], seg: 8, ...o });
-  b.cyl(0.004, 0.018, 0.05, '#ffb43a', { p: [0, 0.275, 0.175], r: [HALF_PI, 0, 0], seg: 5, ink: false });
-  for (const s of [-1, 1]) b.cyl(0.008, 0.008, 0.06, '#ff7a5c', { p: [s * 0.03, 0.03, 0], seg: 4, ink: false });
+  b.cyl(0.004, 0.018, 0.05, '#ffb43a', { p: [0, 0.275, 0.175], r: [HALF_PI, 0, 0], seg: 5 });
+  for (const s of [-1, 1]) b.cyl(0.008, 0.008, 0.06, '#ff7a5c', { p: [s * 0.03, 0.03, 0], seg: 4 });
   const mesh = kit.instances(b, spots.length, { cast: false, receive: false });
   let fright = 9;
   return {

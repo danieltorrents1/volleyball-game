@@ -159,10 +159,10 @@ export class Timeline {
     for (const ia of a.items) {
       const ib = b.items.find((o) => o.id === ia.id) || ia;
       let it = this.loose.get(ia.id);
-      if (!it) this.loose.set(ia.id, (it = { id: ia.id, w: 0, p: [0, 0, 0], q: [0, 0, 0, 1], flying: false, stuck: false, fuse: 0, near: false }));
+      if (!it) this.loose.set(ia.id, (it = { id: ia.id, w: 0, p: [0, 0, 0], q: [0, 0, 0, 1], flying: false, stuck: false, fist: false, fuse: 0, near: false }));
       mix3(ia.p, ib.p, k, it.p);
       mixQ(ia.q, 0, ib.q, 0, k, it.q, 0);
-      Object.assign(it, { w: ia.w, flying: ia.flying, stuck: ia.stuck, fuse: ia.fuse, near: false });
+      Object.assign(it, { w: ia.w, flying: ia.flying, stuck: ia.stuck, fist: ia.fist, fuse: ia.fuse, near: false }); // fist: the hand that was cut off still holds it
       view.items.push(it);
       if (me && !it.flying && !it.fuse) {
         const d = Math.hypot(it.p[0] - me.pos[6], (it.p[1] - me.pos[7]) * 0.4, it.p[2] - me.pos[8]);
@@ -213,7 +213,8 @@ export class Timeline {
       for (let i = 0; i < cut.length; i++) cut[i] = fa.cut[i] + (later[i] - fa.cut[i]) * k;
     }
     const left = has(FLAG.LEFT);
-    assemble(v.pos, v.wp, { root: ROOT, rot: v.rot, off: fa.off, cut, left });
+    v.slide = fa.slide + (fb.slide - fa.slide) * k;
+    assemble(v.pos, v.wp, { root: ROOT, rot: v.rot, off: fa.off, cut, left, wq: v.wq, slide: v.slide });
     v.me = fa.pid === this.meId;
     v.off = fa.off;
     v.hurt = fa.hurt;
@@ -250,6 +251,10 @@ export class Timeline {
     v.face = also(ALSO.FACE);
     v.sore = also(ALSO.SORE);
     v.aiding = also(ALSO.AID);
+    v.floor = also(ALSO.FLOOR); // beaten, and waiting to hear
+    v.mercy = also(ALSO.MERCY); // somebody lies at their feet: strike to finish, Grab to spare
+    v.spared = also(ALSO.SPARED);
+    v.stoop = also(ALSO.STOOP); // bent over a weapon, back open
     v.aid = v.aiding ? fa.aid + (Math.max(fb.aid, fa.aid) - fa.aid) * k : 0;
     v.nerve = fa.nerve;
     v.bottle = fa.bottle;
@@ -323,9 +328,9 @@ const CUT = new Float32Array(PART_COUNT * 3);
 export const colorOf = (p) => (!p ? 0 : p.team >= 0 ? p.team : p.color);
 
 const newActor = (f) => ({
-  id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, puff: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], hand: 1, ammo: 0, fuel: 1,
+  id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, puff: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1, ammo: 0, fuel: 1,
   alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, gliding: false, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, fog: false,
-  stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, face: false, sore: false, aiding: false, aid: 0, nerve: 0, bottle: 0, wounds: 0, mended: 0, gush: 0, doll: f.doll, kit: f.kit, worn: f.worn,
+  stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, face: false, sore: false, aiding: false, floor: false, mercy: false, spared: false, stoop: false, aid: 0, nerve: 0, bottle: 0, wounds: 0, mended: 0, gush: 0, doll: f.doll, kit: f.kit, worn: f.worn,
   vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0,
 });
 

@@ -5,27 +5,33 @@
 import { Batch, INK, Sheet, THREE, blend, seeded, shade } from '../kit.js';
 import { handAngles } from '../../../shared/maps.js';
 import {
-  Halos, acorn, archBridge, band, block, cathedral, crane, farMesh, fixed, flats, inward, mirrorMap, office, onSky, pane, patch,
-  powerStation, pyramidTower, ribbon, river, skyDome, splinter, stars, steeple, terrace, topHeavy, wedge, wheel,
+  Halos, acorn, archBridge, band, block, cathedral, crane, farMesh, fixed, flats, inward, mirrorMap, office, pane, patch,
+  powerStation, pyramidTower, ribbon, river, splinter, steeple, terrace, topHeavy, wedge, wheel,
 } from './skyline.js';
 
 const TAU = Math.PI * 2;
 const HOUR = TAU / 12;
 
-const GLASS = '#cfc295';
-const GLASS_BRIGHT = '#dbcea1';
-const GLASS_DULL = '#b9ac82';
-const LEAD = '#9d8e64'; // the lines between the panes: bronze, close to the glass, to keep the floor calm
-const ENAMEL = '#26305c';
-const ENAMEL_DARK = '#1d2549';
-const PRUSSIAN = '#33437f';
-const GILT = '#eab43c';
-const GILT_DARK = '#b57d2a';
-const IRON = '#232a4c';
-const STONE = '#8d8398';
-const STONE_LIT = '#d9c6a4';
-const SLATE = '#46548a';
-const LAMP = '#ffdf9a';
+const GLASS = '#c6bd9e';
+const GLASS_BRIGHT = '#d2c9aa';
+const GLASS_DULL = '#b1a88a';
+const LEAD = '#948a6d'; // the lines between the panes: bronze, close to the glass, to keep the floor calm
+const ENAMEL = '#393c49';
+const ENAMEL_DARK = '#2c2f3a';
+const PRUSSIAN = '#4e5264';
+const GILT = '#d0aa56';
+const GILT_DARK = '#a0793f';
+const IRON = '#31333e';
+const STONE = '#8a8d91';
+const STONE_LIT = '#d1c4ac';
+const SLATE = '#5e6272';
+const LAMP = '#f0d9a9';
+/** What things here are made of, by colour. */
+const MADE = {
+  mats: { [LEAD]: 'metal', [GILT]: 'metal', [GILT_DARK]: 'metal', [IRON]: 'metal', [STONE]: 'concrete', [STONE_LIT]: 'concrete', [SLATE]: 'concrete', [GLASS]: 'glass', [GLASS_BRIGHT]: 'glass', [GLASS_DULL]: 'glass' },
+  mat: 'paint',
+  wet: 0.45,
+};
 
 // How far out things are on the dial, in metres.
 const HUB = 0.6;
@@ -37,17 +43,8 @@ const BORDER = 7.72;
 const RIM = 8.6;
 
 const GROUND = -45; // the streets. London is built at a little under half size, so this looks twice as far
-const HAZE = '#5c5a96';
+const HAZE = '#4c4543';
 
-const SKY = {
-  stops: [[-90, '#2b2e5c'], [-8, '#4d4d86'], [0, '#7d739f'], [3.5, '#5f629f'], [9, '#3d4b90'], [20, '#253377'], [42, '#161f55'], [90, '#0c1236']],
-  glow: [
-    { az: 180, el: 9, wide: 26, high: 14, color: '#9fb0ea', power: 0.6 },
-    { az: 95, el: -1, wide: 60, high: 5, color: '#c98f86', power: 0.5 },
-    { az: 300, el: -1, wide: 50, high: 4, color: '#b98494', power: 0.4 },
-  ],
-};
-const MOON = { az: 180, el: 9.6, r: 330, size: 46 };
 
 // ------------------------------------------------------------------------------------------------
 // Drawing on a clock
@@ -215,7 +212,7 @@ function border(b) {
   band(b, edge(8.2, 1), edge(8.27, 1), 0.003, ENAMEL_DARK, { closed: true });
   for (let i = 0; i < inner.length; i++) {
     const j = (i + 1) % inner.length;
-    patch(b, [inner[i], inner[j], outer[j], outer[i]], 0.004, i % 2 ? GILT : '#d09a30', 0.5);
+    patch(b, [inner[i], inner[j], outer[j], outer[i]], 0.004, i % 2 ? GILT : '#b89248', 0.5);
   }
   for (let i = 0; i < 16; i++) patch(b, Array.from({ length: 8 }, (_, j) => {
     const [x, z] = at(8.0, (i + 0.5) * 0.75);
@@ -249,7 +246,7 @@ const paintMotto = (text) => (c, w, h) => {
 
 function paintMaker(c, w, h) {
   c.clearRect(0, 0, w, h);
-  c.fillStyle = '#6f633f';
+  c.fillStyle = '#685f46';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.font = `700 ${h * 0.42}px Cabin`;
@@ -260,7 +257,7 @@ function paintMaker(c, w, h) {
 
 function paintBoast(c, w, h) {
   c.clearRect(0, 0, w, h);
-  c.fillStyle = '#6f633f';
+  c.fillStyle = '#685f46';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.font = `600 ${h * 0.4}px Cabin`;
@@ -272,7 +269,7 @@ function paintBoast(c, w, h) {
 /** The boss in the middle: flat on top, because the best weapon lands there. */
 function hub(b) {
   b.lathe([[HUB, 0], [HUB, 0.05], [0.53, 0.1], [0.46, 0.1], [0.46, 0.5]], IRON, { seg: 20 });
-  b.lathe([[0.45, 0.5], [0.52, 0.53], [0.52, 0.58], [0.44, 0.61], [0.45, 0.74], [0.52, 0.84]], PRUSSIAN, { seg: 20, to: '#4b61ad' });
+  b.lathe([[0.45, 0.5], [0.52, 0.53], [0.52, 0.58], [0.44, 0.61], [0.45, 0.74], [0.52, 0.84]], PRUSSIAN, { seg: 20, to: '#6d748b' });
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * TAU;
     b.ball(0.12, GILT, { p: [Math.sin(a) * 0.47, 0.73, Math.cos(a) * 0.47], r: [0, a, 0], s: [0.85, 1.05, 0.5], seg: 10, glow: 0.2 });
@@ -292,7 +289,7 @@ function hand(b, { to, half }, collar) {
   // Outline of the ironwork from above: a waist, a long blade, a spearhead. Never outside the hazard box.
   const outline = [[0.48, 0.8], [1.05, 0.95], [1.4, 0.62], [2.1, 0.62], [2.45, 0.95], [to - 1.35, 0.8], [to - 1.05, 1], [to - 0.75, 1], [to, 0.12]];
   const pts = [...outline.map(([x, w]) => [x, -w * (half - 0.03)]), ...outline.reverse().map(([x, w]) => [x, w * (half - 0.03)])];
-  b.slab(pts, 0.38, IRON, { p: [0, 0.3, 0], r: [-Math.PI / 2, 0, 0], bevel: 0.03, to: '#33407a' });
+  b.slab(pts, 0.38, IRON, { p: [0, 0.3, 0], r: [-Math.PI / 2, 0, 0], bevel: 0.03, to: '#4c5061' });
   // The bright edge: a bar of gold you can see coming from right across the dial.
   const long = to - 1.35 - 2.3;
   b.box(long, 0.17, 0.07, GILT, { p: [2.35 + long / 2, 0.3, lead - 0.04], bevel: 0.02, glow: 0.75 });
@@ -337,7 +334,7 @@ class Clockwork {
     this.teeth = 20;
     // Multiplying keeps them faint on any pane, lit or in shadow.
     const mat = new THREE.MeshBasicMaterial({
-      color: '#e6dcc4', transparent: true, depthWrite: false, fog: false,
+      color: '#e1dac9', transparent: true, depthWrite: false, fog: false,
       blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
     });
     this.mesh = new THREE.InstancedMesh(gearShape(this.r, this.teeth), mat, 4);
@@ -373,7 +370,7 @@ class DialLight {
     this.#trail(MOVES.minute, 8.16);
     this.#trail(MOVES.hour, 5.36);
     for (const [r0, r1, a] of [[-0.42, 0, 0.75], [-0.85, -0.68, 0.45], [-1.3, -1.2, 0.3]]) {
-      this.#strip(48, (f) => [f * TAU, 0.016, r0], (f) => [f * TAU, 0.016, r1], MOVES.wave, '#fff3c8', () => a);
+      this.#strip(48, (f) => [f * TAU, 0.016, r0], (f) => [f * TAU, 0.016, r1], MOVES.wave, '#f5ebc7', () => a);
     }
     for (let i = 1; i <= 12; i++) {
       for (const s of numeral(i % 12)) this.#shape(grow(s, 0.03), MOVES.hours + i);
@@ -422,7 +419,11 @@ class DialLight {
       fragmentShader: `
         varying vec4 paint;
         void main() {
-          gl_FragColor = vec4(paint.rgb * paint.a, paint.a * 0.85);
+          gl_FragColor = vec4(paint.rgb, 1.0);
+        #ifndef TONE_MAPPING
+          gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)); // the picture is still to be developed: write light
+        #endif
+          gl_FragColor = vec4(gl_FragColor.rgb * paint.a, paint.a * 0.85);
         }`,
     }));
     this.mesh.frustumCulled = false;
@@ -450,16 +451,16 @@ class DialLight {
 
   #trail(kind, to) {
     const y = 0.011;
-    // A wash of amber, with the speed lines a comic would draw in it.
-    this.#strip(10, (f) => [f, y, 0.9], (f) => [f, y, to], kind, '#ff9a34', (f) => 0.42 * (1 - f) ** 1.6);
+    // A wash of amber, with a few brighter streaks in it.
+    this.#strip(10, (f) => [f, y, 0.9], (f) => [f, y, to], kind, '#e19a52', (f) => 0.42 * (1 - f) ** 1.6);
     for (const [r, w, len, a] of [[0.99, 0.11, 1, 0.8], [0.88, 0.05, 0.62, 0.5], [0.76, 0.07, 0.85, 0.55], [0.62, 0.04, 0.5, 0.4], [0.5, 0.06, 0.7, 0.45], [0.36, 0.04, 0.55, 0.35]]) {
-      this.#strip(8, (f) => [f * len, y + 0.003, r * to - w], (f) => [f * len, y + 0.003, r * to], kind, '#fff0bd', (f) => a * (1 - f));
+      this.#strip(8, (f) => [f * len, y + 0.003, r * to - w], (f) => [f * len, y + 0.003, r * to], kind, '#f5eac4', (f) => a * (1 - f));
     }
-    this.#strip(4, (f) => [-f, y, 0.9], (f) => [-f, y, to], kind, '#ffc05a', (f) => 0.55 * (1 - f) ** 1.5);
+    this.#strip(4, (f) => [-f, y, 0.9], (f) => [-f, y, to], kind, '#e6ba73', (f) => 0.55 * (1 - f) ** 1.5);
   }
 
   #shape(pts, kind) {
-    const k = pts.map(([x, z]) => this.#vertex([x, 0.009, z], kind, '#ffb52e', 1));
+    const k = pts.map(([x, z]) => this.#vertex([x, 0.009, z], kind, '#e0ac4d', 1));
     let area = 0;
     pts.forEach(([x, z], i) => {
       const [u, v] = pts[(i + 1) % pts.length];
@@ -496,9 +497,9 @@ class Bong {
     for (let i = 0; i < 54; i++) {
       const r = 1.1 + 7.1 * Math.sqrt(rnd());
       const [x, z] = at(r, rnd() * 12);
-      add([x, 0.03, z], [(rnd() - 0.5) * 0.5, 0.75 + rnd() * 0.8, (rnd() - 0.5) * 0.5], r / WAVE_SPEED, 0.035 + rnd() * 0.05, i % 3 ? '#fff6da' : '#e9d6a2', 0);
+      add([x, 0.03, z], [(rnd() - 0.5) * 0.5, 0.75 + rnd() * 0.8, (rnd() - 0.5) * 0.5], r / WAVE_SPEED, 0.035 + rnd() * 0.05, i % 3 ? '#f6eccd' : '#ded1ad', 0);
     }
-    const shows = [[1.95, 250, 26, '#ff7fb6'], [1.35, 262, 14, '#ffd86b'], [4.4, 255, 20, '#7fe3da'], [7.3, 250, 24, '#ffb14e'], [9.9, 255, 18, '#a9b7ff'], [11.2, 262, 27, '#ff8f7a']];
+    const shows = [[1.95, 250, 26, '#e599ba'], [1.35, 262, 14, '#e9cd81'], [4.4, 255, 20, '#8ed4ce'], [7.3, 250, 24, '#e4ae69'], [9.9, 255, 18, '#bac3ee'], [11.2, 262, 27, '#eb9d8e']];
     shows.forEach(([hour, r, y, color], i) => {
       const [x, z] = at(r, hour);
       const n = 26;
@@ -506,7 +507,7 @@ class Bong {
         const up = 1 - (2 * (j + 0.5)) / n;
         const a = j * 2.39996;
         const s = Math.sqrt(1 - up * up);
-        for (let lag = 0; lag < 3; lag++) add([x, y, z], [Math.cos(a) * s * 19, up * 19, Math.sin(a) * s * 19], 0.15 + ((i * 7) % 6) * 0.28 + lag * 0.07, 1.25 - lag * 0.32, lag ? color : '#fff4d6', 1);
+        for (let lag = 0; lag < 3; lag++) add([x, y, z], [Math.cos(a) * s * 19, up * 19, Math.sin(a) * s * 19], 0.15 + ((i * 7) % 6) * 0.28 + lag * 0.07, 1.25 - lag * 0.32, lag ? color : '#f6eacb', 1);
       }
     });
     const g = new THREE.BufferGeometry();
@@ -556,6 +557,9 @@ class Bong {
         void main() {
           if (dot(at, at) > 1.0) discard;
           gl_FragColor = paint;
+        #ifndef TONE_MAPPING
+          gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)); // the picture is still to be developed: write light
+        #endif
         }`,
     }));
     this.mesh.frustumCulled = false;
@@ -581,7 +585,7 @@ function tower(b, halos) {
     const h = i * 0.75;
     const [x, z] = at(6.92, h);
     b.group([x, -8.4, z], [0, Math.PI - h * HOUR, 0], () => {
-      b.slab([[-0.75, 0], [0.75, 0], [0.75, 3.4], [0.4, 4.4], [0, 4.9], [-0.4, 4.4], [-0.75, 3.4]], 0.1, '#ffb650', { p: [0, 0, -0.12], to: '#ffe3a0', glow: 1 });
+      b.slab([[-0.75, 0], [0.75, 0], [0.75, 3.4], [0.4, 4.4], [0, 4.9], [-0.4, 4.4], [-0.75, 3.4]], 0.1, '#e5b26a', { p: [0, 0, -0.12], to: '#f1ddae', glow: 1 });
       b.box(0.16, 4.6, 0.2, STONE_LIT, { p: [0, 2.3, -0.1], bevel: 0 });
       b.box(1.5, 0.16, 0.2, STONE_LIT, { p: [0, 2.2, -0.1], bevel: 0 });
     });
@@ -589,17 +593,17 @@ function tower(b, halos) {
   // Slates, then the shaft going down for ever.
   b.cyl(7.1, 12.3, 4, SLATE, { seg: 4, r: [0, Math.PI / 4, 0], flat: true, p: [0, -12.2, 0], to: shade(SLATE, 0.8) });
   b.box(17.8, 1.2, 17.8, STONE_LIT, { p: [0, -14.6, 0], bevel: 0.15 });
-  b.box(16.6, 32, 16.6, '#4c4a72', { p: [0, -31, 0], bevel: 0, to: STONE });
+  b.box(16.6, 32, 16.6, '#585d64', { p: [0, -31, 0], bevel: 0, to: STONE });
   for (let s = 0; s < 4; s++) {
     b.group(null, [0, (s * Math.PI) / 2, 0], () => {
       for (let i = -3; i <= 3; i++) {
-        b.box(0.5, 30, 0.5, '#575479', { p: [i * 2.5, -30, 8.4], bevel: 0, to: STONE });
+        b.box(0.5, 30, 0.5, '#61666c', { p: [i * 2.5, -30, 8.4], bevel: 0, to: STONE });
         for (let y = -19; y > -44 && i < 3; y -= 5) if ((i * 3 + y * 7 + s) % 4) block(b, 0.7, 2.2, 0.1, LAMP, i * 2.5 + 1.25, y, 8.34, { glow: 0.9 });
       }
     });
   }
   for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) pinnacle(b, x * 8.05, z * 8.05);
-  halos.pool([0, -7.5, 0], [30, 0, 0], [0, 0, 30], '#ffb060', { power: 0.34, channel: 1 });
+  halos.pool([0, -7.5, 0], [30, 0, 0], [0, 0, 30], '#e7b078', { power: 0.34, channel: 1 });
 }
 
 /** A corner pinnacle. Its gilded tip stops just below the floor, well clear of the edge. */
@@ -608,11 +612,11 @@ function pinnacle(b, x, z) {
   b.group([x, 0, z], [0, Math.PI / 8, 0], () => {
     b.cyl(0.85, 0.95, 9, STONE, { ...eight, p: [0, -11, 0], to: STONE_LIT });
     b.cyl(1.12, 0.9, 0.5, STONE_LIT, { ...eight, p: [0, -6.4, 0] });
-    b.cyl(0.08, 0.86, 4.3, STONE_LIT, { ...eight, p: [0, -4, 0], to: '#f1e2c2' });
+    b.cyl(0.08, 0.86, 4.3, STONE_LIT, { ...eight, p: [0, -4, 0], to: '#eadfc9' });
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * TAU + Math.PI / 8;
       b.cyl(0.02, 0.24, 1.4, STONE_LIT, { seg: 4, p: [Math.cos(a) * 0.86, -5.5, Math.sin(a) * 0.86] });
-      for (let j = 0; j < 3; j++) b.ball(0.13, STONE_LIT, { p: [Math.cos(a) * (0.66 - j * 0.19), -4.9 + j * 1.02, Math.sin(a) * (0.66 - j * 0.19)], seg: 6, ink: false });
+      for (let j = 0; j < 3; j++) b.ball(0.13, STONE_LIT, { p: [Math.cos(a) * (0.66 - j * 0.19), -4.9 + j * 1.02, Math.sin(a) * (0.66 - j * 0.19)], seg: 6 });
     }
     b.cyl(0.05, 0.08, 1, GILT, { p: [0, -1.55, 0], seg: 6, glow: 0.35 });
     b.ball(0.2, GILT, { p: [0, -1.75, 0], seg: 10, glow: 0.35 });
@@ -648,17 +652,17 @@ UNIT_ROOF.setAttribute('position', new THREE.Float32BufferAttribute([
 ], 3));
 UNIT_ROOF.computeVertexNormals();
 
-const LIT = ['#ffcf74', '#ffbe58', '#ffe0a3', '#ffab45', '#fff0c8'];
+const LIT = ['#eac989', '#e6b871', '#f1dcb1', '#e3a861', '#f5e9c7'];
 
 /** An ordinary building seen from above: street light on its walls, moonlight on its roof. */
 function house(b, rnd, w, h, d) {
-  const wall = ['#4a4a80', '#554a78', '#434a86', '#5a5074'][Math.floor(rnd() * 4)];
-  block(b, w, h, d, '#a8683f', 0, 0, 0, { to: wall, glow: 0.35 });
-  const roof = ['#5b6cae', '#6673a6', '#5a5f9c', '#6b6a9f'][Math.floor(rnd() * 4)];
+  const wall = ['#5d646d', '#5a6068', '#5a5d6f', '#5d6167'][Math.floor(rnd() * 4)];
+  block(b, w, h, d, '#986b4f', 0, 0, 0, { to: wall, glow: 0.35 });
+  const roof = ['#787d91', '#7c8090', '#717985', '#7d838c'][Math.floor(rnd() * 4)];
   if (rnd() < 0.68) {
     const turned = rnd() < 0.3;
-    b.add(UNIT_ROOF, roof, { p: [0, h, 0], r: [0, turned ? Math.PI / 2 : 0, 0], s: [turned ? d : w, Math.min(w, d) * (0.28 + rnd() * 0.2), turned ? w : d], ink: false });
-    if (rnd() < 0.5) block(b, w * 0.12, h * 0.4 + 0.8, w * 0.1, '#6a5278', w * (rnd() < 0.5 ? 0.32 : -0.32), h, 0);
+    b.add(UNIT_ROOF, roof, { p: [0, h, 0], r: [0, turned ? Math.PI / 2 : 0, 0], s: [turned ? d : w, Math.min(w, d) * (0.28 + rnd() * 0.2), turned ? w : d] });
+    if (rnd() < 0.5) block(b, w * 0.12, h * 0.4 + 0.8, w * 0.1, '#5f646b', w * (rnd() < 0.5 ? 0.32 : -0.32), h, 0);
   } else {
     block(b, w * 0.94, 0.3, d * 0.94, roof, 0, h, 0);
     block(b, w * 0.3, 1 + rnd() * 1.4, d * 0.3, shade(roof, 0.8), (rnd() - 0.5) * w * 0.4, h, 0);
@@ -676,17 +680,17 @@ function house(b, rnd, w, h, d) {
 const near = (x, z, list) => list.some(([u, v, r]) => (x - u) ** 2 + (z - v) ** 2 < r * r);
 
 function london(halos) {
-  const b = new Batch();
+  const b = new Batch(MADE);
   const rnd = seeded(18);
   const water = course(60);
   const put = (hour, r, fn, k = 1, turn = 0) => {
     const [x, z] = at(r, hour);
     b.group([x, GROUND, z], [0, inward(x, z) + turn, 0], fn, k);
   };
-  const lamp = (x, y, z, color = '#ffc062', size = 1.3, o = {}) => halos.add([x, y, z], size, color, { power: 0.75, pull: 1, ...o });
+  const lamp = (x, y, z, color = '#e7bb7a', size = 1.3, o = {}) => halos.add([x, y, z], size, color, { power: 0.75, pull: 1, ...o });
 
   // The ground glows where the streets are; roofs hide most of it.
-  patch(b, circle(385, 48), GROUND, '#3a3157', 0.6);
+  patch(b, circle(385, 48), GROUND, '#3e434a', 0.6);
   const clear = [[0, 0, 19]];
 
   // Landmarks, each in its own direction so that you can tell where you are facing.
@@ -694,7 +698,7 @@ function london(halos) {
     clear.push([...at(r, hour), room]);
     put(hour, r, fn, k, turn);
   };
-  place(1.62, 146, 17, () => wheel(b, { r: 23, pods: 20, color: '#b9c4f0', rim: '#f47fc0' }), 1);
+  place(1.62, 146, 17, () => wheel(b, { r: 23, pods: 20, color: '#c4cbe5', rim: '#dd96bd' }), 1);
   place(0.86, 214, 34, () => cathedral(b, 1.35));
   place(3.05, 236, 16, () => splinter(b, 1.16));
   place(2.5, 300, 14, () => acorn(b, 1.32));
@@ -717,11 +721,11 @@ function london(halos) {
     const [x, z] = at(r, hour);
     const yaw = inward(x, z);
     b.group([x, GROUND, z], [0, yaw, 0], () => {
-      for (const [lx, ly, lz] of crane(b, o)) lamp(x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, GROUND + ly, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, '#ff4438', 2.6, { channel: 2, power: 1 });
+      for (const [lx, ly, lz] of crane(b, o)) lamp(x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, GROUND + ly, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, '#e15e56', 2.6, { channel: 2, power: 1 });
     });
   }
   const [rx, rz] = at(205, 10.62);
-  lamp(rx, GROUND + 60, rz, '#ff4438', 3, { channel: 2, power: 1 });
+  lamp(rx, GROUND + 60, rz, '#e15e56', 3, { channel: 2, power: 1 });
 
   roads(b, halos, lamp, water);
   embankment(b, halos, lamp, water);
@@ -740,13 +744,13 @@ function roads(b, halos, lamp, water) {
     for (let r = 22; r < 370; r += 6) if (!wet(...at(r, h), water, 1)) dry.push(r);
     const from = dry[0] > 60 ? dry[0] : 22;
     const wide = 3.4;
-    ribbon(b, [at(from, h), at(368, h)], wide, GROUND + 0.12, '#e08a45', { glow: 0.9 });
-    for (let r = from + 8; r < 330; r += 13 + r * 0.06) lamp(...lift(at(r, h + (2.4 / r) * (12 / TAU)), 3.2), '#ffb04f', 1 + r * 0.004, { power: 0.5 });
+    ribbon(b, [at(from, h), at(368, h)], wide, GROUND + 0.12, '#c98d5c', { glow: 0.9 });
+    for (let r = from + 8; r < 330; r += 13 + r * 0.06) lamp(...lift(at(r, h + (2.4 / r) * (12 / TAU)), 3.2), '#e5ad69', 1 + r * 0.004, { power: 0.5 });
     for (let i = 0; i < 7; i++) {
       for (const s of [-1, 1]) {
         const a = lift(at(from, h + ((s * 0.9) / from) * (12 / TAU)), 1);
         const c = lift(at(350, h + ((s * 0.9) / 350) * (12 / TAU)), 1);
-        halos.add(s > 0 ? a : c, 1.15, s > 0 ? '#ff5a3c' : '#fff1c4', { power: 0.85, pull: 1, to: s > 0 ? c : a, laps: (6 + rnd() * 3) / (350 - from), start: rnd() });
+        halos.add(s > 0 ? a : c, 1.15, s > 0 ? '#e26e59' : '#f5eac6', { power: 0.85, pull: 1, to: s > 0 ? c : a, laps: (6 + rnd() * 3) / (350 - from), start: rnd() });
       }
     }
   }
@@ -757,24 +761,24 @@ const lift = ([x, z], y) => [x, GROUND + y, z];
 function embankment(b, halos, lamp, water) {
   for (const s of [-1, 1]) {
     const line = (w) => water.map((q) => [q.x + q.nx * s * w, q.z + q.nz * s * w]);
-    band(b, line(RIVER), line(RIVER + 3), GROUND + 0.25, '#7d6a78', { glow: 0.25 });
+    band(b, line(RIVER), line(RIVER + 3), GROUND + 0.25, '#717376', { glow: 0.25 });
     water.forEach((q, i) => {
       if (i % 2 || Math.hypot(q.x, q.z) > 330) return;
       const x = q.x + q.nx * s * (RIVER + 0.6);
       const z = q.z + q.nz * s * (RIVER + 0.6);
-      lamp(x, GROUND + 2.6, z, i % 4 ? '#ffd68e' : '#fff0c8', 1.7);
+      lamp(x, GROUND + 2.6, z, i % 4 ? '#eed19f' : '#f5e9c7', 1.7);
       // Reflections stretch towards the eye, which is somewhere above the tower.
       const l = Math.hypot(x, z) || 1;
       const reach = 5 + l * 0.05;
-      halos.pool([x - q.nx * s * 1.5 - (x / l) * reach, GROUND + 0.1, z - q.nz * s * 1.5 - (z / l) * reach], [(x / l) * reach, 0, (z / l) * reach], [(-z / l) * 0.8, 0, (x / l) * 0.8], '#ffc87a', { power: 0.45, pull: 0.5 });
+      halos.pool([x - q.nx * s * 1.5 - (x / l) * reach, GROUND + 0.1, z - q.nz * s * 1.5 - (z / l) * reach], [(x / l) * reach, 0, (z / l) * reach], [(-z / l) * 0.8, 0, (x / l) * 0.8], '#ebc58e', { power: 0.45, pull: 0.5 });
     });
   }
   for (const [i, spans] of [[24, 5], [36, 5], [13, 5], [45, 4]]) {
     const q = water[i];
     const yaw = Math.atan2(-q.nz, q.nx);
     b.group([q.x, GROUND, q.z], [0, yaw, 0], () => {
-      for (const [lx, ly, lz] of archBridge(b, { length: RIVER * 2 + 8, spans, h: 3.4, color: '#6d709c', lampEvery: 6.6 })) {
-        lamp(q.x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, GROUND + ly, q.z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, '#ffe0a0', 1.4);
+      for (const [lx, ly, lz] of archBridge(b, { length: RIVER * 2 + 8, spans, h: 3.4, color: '#7d838c', lampEvery: 6.6 })) {
+        lamp(q.x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, GROUND + ly, q.z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, '#f1dbae', 1.4);
       }
     });
   }
@@ -784,8 +788,8 @@ function embankment(b, halos, lamp, water) {
 function park(b, rnd, clear) {
   const [cx, cz] = at(110, 9.2);
   clear.push([cx, cz, 44]);
-  patch(b, Array.from({ length: 24 }, (_, i) => [cx + Math.cos((i / 24) * TAU) * 40, cz + Math.sin((i / 24) * TAU) * 34]), GROUND + 0.1, '#2f4a58');
-  patch(b, Array.from({ length: 20 }, (_, i) => [cx + Math.cos((i / 20) * TAU) * 22, cz + 6 + Math.sin((i / 20) * TAU) * 6]), GROUND + 0.2, '#5a72b8', 0.4);
+  patch(b, Array.from({ length: 24 }, (_, i) => [cx + Math.cos((i / 24) * TAU) * 40, cz + Math.sin((i / 24) * TAU) * 34]), GROUND + 0.1, '#3d454a');
+  patch(b, Array.from({ length: 20 }, (_, i) => [cx + Math.cos((i / 20) * TAU) * 22, cz + 6 + Math.sin((i / 20) * TAU) * 6]), GROUND + 0.2, '#7b8297', 0.4);
   for (let i = 0; i < 70; i++) {
     const a = rnd() * TAU;
     const r = 0.35 + 0.65 * Math.sqrt(rnd());
@@ -793,7 +797,7 @@ function park(b, rnd, clear) {
     const x = cx + Math.cos(a) * 40 * r;
     const z = cz + Math.sin(a) * 34 * r;
     if (Math.abs(x - cx) < 24 && Math.abs(z - cz - 6) < 8) continue;
-    b.ball(1, ['#33595e', '#2b4f5c', '#3d6263'][i % 3], { p: [x, GROUND + s, z], s: [s, s * 0.95, s], seg: 7, ink: false });
+    b.ball(1, ['#395458', '#324c55', '#435d5d'][i % 3], { p: [x, GROUND + s, z], s: [s, s * 0.95, s], seg: 7 });
   }
 }
 
@@ -827,128 +831,85 @@ function terraces(b, rnd, clear, water) {
 
 /** The great square tower at the far end of Parliament, with a flag on it. */
 function victoriaTower(b) {
-  const stone = '#c9a878';
-  block(b, 11, 38, 11, '#8a5c4c', 0, 0, 0, { to: stone, glow: 0.35 });
+  const stone = '#bda684';
+  block(b, 11, 38, 11, '#816055', 0, 0, 0, { to: stone, glow: 0.35 });
   for (const x of [-5.6, 5.6]) {
     for (const z of [-5.6, 5.6]) {
-      b.cyl(1.3, 1.5, 42, stone, { seg: 8, p: [x, 21, z], ink: false, glow: 0.3 });
-      b.cyl(0.05, 1.5, 5, '#8f86a8', { seg: 8, p: [x, 44.4, z], ink: false });
-      b.ball(0.5, GILT, { seg: 5, p: [x, 47.2, z], glow: 0.7, ink: false });
+      b.cyl(1.3, 1.5, 42, stone, { seg: 8, p: [x, 21, z], glow: 0.3 });
+      b.cyl(0.05, 1.5, 5, '#92969c', { seg: 8, p: [x, 44.4, z] });
+      b.ball(0.5, GILT, { seg: 5, p: [x, 47.2, z], glow: 0.7 });
     }
   }
   for (let i = -1; i <= 1; i++) for (const y of [12, 25]) pane(b, 1.7, 8.6, LIT[2], i * 3, y + 4, 5.56, { glow: 0.9 });
-  b.cyl(0.1, 6, 5, '#59628f', { seg: 4, r: [0, Math.PI / 4, 0], p: [0, 40.4, 0], ink: false, flat: true });
-  block(b, 0.3, 12, 0.3, '#d9dcf0', 0, 42, 0);
-  pane(b, 5, 3, '#eceaf2', 2.6, 51.6, 0, { glow: 0.5 });
-  pane(b, 5, 0.8, '#d8434a', 2.6, 51.6, 0.06, { glow: 0.5 });
-  pane(b, 0.8, 3, '#d8434a', 2.2, 51.6, 0.08, { glow: 0.5 });
+  b.cyl(0.1, 6, 5, '#6c6f7c', { seg: 4, r: [0, Math.PI / 4, 0], p: [0, 40.4, 0], flat: true });
+  block(b, 0.3, 12, 0.3, '#dadbe3', 0, 42, 0);
+  pane(b, 5, 3, '#e0e2e4', 2.6, 51.6, 0, { glow: 0.5 });
+  pane(b, 5, 0.8, '#c2595e', 2.6, 51.6, 0.06, { glow: 0.5 });
+  pane(b, 0.8, 3, '#c2595e', 2.2, 51.6, 0.08, { glow: 0.5 });
   // The long roof of the Houses, all spikes.
-  block(b, 13, 11, 70, '#8a5c4c', 0, 0, 44, { to: '#a88a72', glow: 0.35 });
-  b.add(UNIT_ROOF, '#5e6ba6', { p: [0, 11, 44], r: [0, Math.PI / 2, 0], s: [70, 5, 13], ink: false });
-  for (let i = 0; i < 9; i++) for (const x of [-6.3, 6.3]) b.cyl(0.05, 0.7, 6, stone, { seg: 5, p: [x, 13, 12 + i * 8], ink: false, glow: 0.3 });
+  block(b, 13, 11, 70, '#816055', 0, 0, 44, { to: '#a08b7a', glow: 0.35 });
+  b.add(UNIT_ROOF, '#777b8d', { p: [0, 11, 44], r: [0, Math.PI / 2, 0], s: [70, 5, 13] });
+  for (let i = 0; i < 9; i++) for (const x of [-6.3, 6.3]) b.cyl(0.05, 0.7, 6, stone, { seg: 5, p: [x, 13, 12 + i * 8], glow: 0.3 });
 }
 
 function abbey(b) {
-  const stone = '#c8b290';
+  const stone = '#c0b098';
   for (const x of [-4.6, 4.6]) {
-    block(b, 5, 27, 5, '#8a6052', x, 0, 0, { to: stone, glow: 0.35 });
-    for (const u of [-2.2, 2.2]) for (const v of [-2.2, 2.2]) b.cyl(0.05, 0.6, 5, stone, { seg: 5, p: [x + u, 29.4, v], ink: false });
+    block(b, 5, 27, 5, '#82645a', x, 0, 0, { to: stone, glow: 0.35 });
+    for (const u of [-2.2, 2.2]) for (const v of [-2.2, 2.2]) b.cyl(0.05, 0.6, 5, stone, { seg: 5, p: [x + u, 29.4, v] });
     pane(b, 1.6, 5, LIT[0], x, 20, 2.56, { glow: 0.9 });
   }
-  block(b, 6, 18, 5, '#8a6052', 0, 0, -0.4, { to: stone, glow: 0.35 });
-  b.cyl(1.9, 1.9, 0.2, LIT[2], { seg: 14, r: [Math.PI / 2, 0, 0], p: [0, 13, 2.2], glow: 1, ink: false });
-  block(b, 9, 14, 26, '#7d5c58', 0, 0, -14, { to: '#a8987e' });
-  b.add(UNIT_ROOF, '#6474ac', { p: [0, 14, -14], r: [0, Math.PI / 2, 0], s: [26, 5, 9.4], ink: false });
+  block(b, 6, 18, 5, '#82645a', 0, 0, -0.4, { to: stone, glow: 0.35 });
+  b.cyl(1.9, 1.9, 0.2, LIT[2], { seg: 14, r: [Math.PI / 2, 0, 0], p: [0, 13, 2.2], glow: 1 });
+  block(b, 9, 14, 26, '#77605e', 0, 0, -14, { to: '#a29684' });
+  b.add(UNIT_ROOF, '#7d8293', { p: [0, 14, -14], r: [0, Math.PI / 2, 0], s: [26, 5, 9.4] });
 }
 
 function palace(b, halos, hour, r) {
-  block(b, 48, 11, 14, '#c08a55', 0, 0, 0, { to: '#d9c39a', glow: 0.45 });
+  block(b, 48, 11, 14, '#b08a65', 0, 0, 0, { to: '#d0c0a3', glow: 0.45 });
   for (const x of [-21, 0, 21]) {
-    block(b, 9, 13, 16, '#c08a55', x, 0, 0, { to: '#e3cfa6', glow: 0.45 });
-    b.slab([[-4.8, 0], [4.8, 0], [0, 2.4]], 16, '#cbb890', { p: [x, 13, 0], ink: false });
+    block(b, 9, 13, 16, '#b08a65', x, 0, 0, { to: '#daccaf', glow: 0.45 });
+    b.slab([[-4.8, 0], [4.8, 0], [0, 2.4]], 16, '#c2b599', { p: [x, 13, 0] });
   }
   for (let i = -9; i <= 9; i++) for (const y of [2, 6.4]) pane(b, 1.1, 2.6, LIT[2], i * 2.4, y + 1.3, 8.1, { glow: 1 });
-  block(b, 0.25, 8, 0.25, '#d9dcf0', 0, 14, 0);
-  pane(b, 3.4, 2, '#d8434a', 1.8, 20.6, 0, { glow: 0.4 });
+  block(b, 0.25, 8, 0.25, '#dadbe3', 0, 14, 0);
+  pane(b, 3.4, 2, '#c2595e', 1.8, 20.6, 0, { glow: 0.4 });
   const [x, z] = at(r - 9, hour);
-  halos.add([x, GROUND + 6, z], 12, '#ffb765', { power: 0.18, pull: 2 });
+  halos.add([x, GROUND + 6, z], 12, '#e8b67c', { power: 0.18, pull: 2 });
 }
 
 /** A tower that is mostly aerials, with a belt of lights that never says anything interesting. */
 function radioTower(b) {
-  b.cyl(2.6, 3, 36, '#5c679c', { seg: 12, p: [0, 18, 0], ink: false, to: '#8590c4' });
-  for (const [y, r, h, color] of [[37, 4.6, 5, '#8d9bd0'], [43, 3.4, 4, '#707dba'], [47.5, 4.4, 3, '#9aa8dc']]) b.cyl(r, r, h, color, { seg: 14, p: [0, y, 0], ink: false });
-  b.cyl(4.75, 4.75, 1.5, '#ff86c2', { seg: 14, p: [0, 37.4, 0], ink: false, glow: 1 });
-  b.cyl(0.25, 0.8, 10, '#d9def5', { seg: 6, p: [0, 54, 0], ink: false });
+  b.cyl(2.6, 3, 36, '#727686', { seg: 12, p: [0, 18, 0], to: '#9b9eae' });
+  for (const [y, r, h, color] of [[37, 4.6, 5, '#a4a9b9'], [43, 3.4, 4, '#8a8ea0'], [47.5, 4.4, 3, '#b1b5c5']]) b.cyl(r, r, h, color, { seg: 14, p: [0, y, 0] });
+  b.cyl(4.75, 4.75, 1.5, '#e79ec2', { seg: 14, p: [0, 37.4, 0], glow: 1 });
+  b.cyl(0.25, 0.8, 10, '#d4d8ea', { seg: 6, p: [0, 54, 0] });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU;
-    b.ball(1, '#e3e7fa', { seg: 7, p: [Math.cos(a) * 3.4, 43, Math.sin(a) * 3.4], s: [1, 1, 1], ink: false });
+    b.ball(1, '#d6daee', { seg: 7, p: [Math.cos(a) * 3.4, 43, Math.sin(a) * 3.4], s: [1, 1, 1] });
   }
 }
 
 /** The admiral's column. Tonight, as every night, a pigeon has the top spot. */
 function column(b) {
-  const stone = '#b9aa9c';
-  block(b, 9, 3, 9, '#a8784f', 0, 0, 0, { to: stone, glow: 0.35 });
+  const stone = '#b5aaa0';
+  block(b, 9, 3, 9, '#9b795c', 0, 0, 0, { to: stone, glow: 0.35 });
   block(b, 5, 5, 5, stone, 0, 3, 0);
-  b.cyl(1.35, 1.6, 27, '#b5835a', { seg: 12, p: [0, 21, 0], ink: false, to: '#d6cfd2', glow: 0.3 });
-  block(b, 4, 1.4, 4, '#d6cfd2', 0, 34.4, 0);
+  b.cyl(1.35, 1.6, 27, '#a78468', { seg: 12, p: [0, 21, 0], to: '#d1d2d4', glow: 0.3 });
+  block(b, 4, 1.4, 4, '#d1d2d4', 0, 34.4, 0);
   b.group([0, 35.8, 0], [0, 0.7, 0], () => {
-    const grey = '#8f9ac4';
-    b.ball(1.5, grey, { p: [0, 1.8, 0], s: [0.85, 0.9, 1.35], seg: 10, ink: false });
-    b.ball(0.8, '#6f7cb0', { p: [0, 3.7, 1.35], seg: 9, ink: false });
-    b.cyl(0.55, 0.95, 1.6, '#7be0c0', { p: [0, 2.8, 1.1], r: [0.35, 0, 0], seg: 9, ink: false });
-    b.cyl(0.02, 0.24, 0.8, '#f0b04a', { p: [0, 3.6, 2.4], r: [Math.PI / 2, 0, 0], seg: 5, ink: false });
-    block(b, 0.8, 0.5, 2.6, '#6f7cb0', 0, 1.7, -2.6);
-    b.slab([[-1.5, 0], [1.5, 0], [0.9, 1.1], [0, 0.75], [-0.9, 1.1]], 0.9, '#2e3560', { p: [0, 4.25, 1.3], ink: false });
+    const grey = '#a2a5b1';
+    b.ball(1.5, grey, { p: [0, 1.8, 0], s: [0.85, 0.9, 1.35], seg: 10 });
+    b.ball(0.8, '#868a99', { p: [0, 3.7, 1.35], seg: 9 });
+    b.cyl(0.55, 0.95, 1.6, '#8ad1ba', { p: [0, 2.8, 1.1], r: [0.35, 0, 0], seg: 9 });
+    b.cyl(0.02, 0.24, 0.8, '#d7aa63', { p: [0, 3.6, 2.4], r: [Math.PI / 2, 0, 0], seg: 5 });
+    block(b, 0.8, 0.5, 2.6, '#868a99', 0, 1.7, -2.6);
+    b.slab([[-1.5, 0], [1.5, 0], [0.9, 1.1], [0, 0.75], [-0.9, 1.1]], 0.9, '#40424e', { p: [0, 4.25, 1.3] });
   });
 }
 
 // ------------------------------------------------------------------------------------------------
 // Sky and weather
-
-/** The moon, close enough to be nosy. */
-function sky(b) {
-  const { az, el, r, size } = MOON;
-  const disc = (x, y, rx, ry, color, z = 0.5, tilt = 0) => b.add(new THREE.CircleGeometry(1, 36), color, { p: [x * size, y * size, z], s: [rx * size, ry * size, 1], r: [0, 0, tilt], glow: 2, ink: false });
-  onSky(b, az, el, r, () => {
-    disc(0, 0, 1.03, 1.03, '#fff9e2', 0);
-    disc(0, 0, 1, 1, '#f3e6bd');
-    // Seas and craters that happen to look like a face watching a fight.
-    disc(-0.36, 0.22, 0.2, 0.25, '#ddcb98', 1);
-    disc(0.34, 0.26, 0.22, 0.27, '#ddcb98', 1);
-    disc(-0.33, 0.19, 0.09, 0.12, '#b9a473', 1.5);
-    disc(0.36, 0.22, 0.09, 0.12, '#b9a473', 1.5);
-    disc(0.02, -0.4, 0.17, 0.21, '#d2bf8c', 1);
-    disc(0.03, -0.42, 0.1, 0.13, '#b9a473', 1.5);
-    disc(-0.62, -0.28, 0.15, 0.13, '#e6d6a6', 1);
-    disc(0.64, -0.2, 0.17, 0.15, '#e6d6a6', 1);
-    disc(-0.12, 0.7, 0.14, 0.1, '#e2d19f', 1);
-    disc(0.28, 0.72, 0.07, 0.06, '#d8c692', 1);
-    disc(-0.72, 0.2, 0.07, 0.09, '#dfcd9b', 1);
-    disc(0.52, -0.62, 0.1, 0.09, '#e2d19f', 1);
-  });
-  stars(b, seeded(9), 90, 9);
-  return b;
-}
-
-/** Clouds below the edge, as thick as pillows. The whole layer turns slowly round the tower. */
-function clouds(list, seed) {
-  const b = new Batch();
-  const rnd = seeded(seed);
-  for (const [hour, r, y, w] of list) {
-    const [x, z] = at(r, hour);
-    b.group([x, y, z], [0, inward(x, z) + (rnd() - 0.5) * 0.6, 0], () => {
-      const n = 5 + Math.floor(rnd() * 3);
-      for (let i = 0; i < n; i++) {
-        const v = (i + 0.5) / n - 0.5;
-        const k = w * (0.2 + 0.16 * Math.cos(v * Math.PI)) * (0.85 + rnd() * 0.35);
-        b.dome(1, '#7480bd', { p: [v * w, 0, (rnd() - 0.5) * w * 0.24], s: [k * 1.15, k * (0.62 + rnd() * 0.25), k], seg: 12, to: '#a6b2e4', ink: false });
-      }
-    });
-  }
-  return b;
-}
 
 // ------------------------------------------------------------------------------------------------
 
@@ -958,54 +919,45 @@ export function build(kit, map) {
 
   // Far away.
   const city = london(halos);
-  const light = { from: [0.25, 0.75, -0.6], sun: '#8c9ae0', sky: '#3d4888', ground: '#6a4c62' };
+  const light = { from: [0.25, 0.75, -0.6], sun: '#a08a78', sky: '#4d525c', ground: '#5c4a3e' };
   const haze = { color: HAZE, near: 70, far: 370, most: 0.86, low: 0.3, floor: GROUND, top: 11 };
-  group.add(skyDome(SKY), farMesh(sky(new Batch()), { light, haze }), farMesh(city, { light, haze }));
+  group.add(kit.sky({ top: '#141c2c', horizon: '#6d5c58', bottom: '#1c1d22', bend: 0.42, radius: 380, clouds: 0.6, under: '#584844', over: '#1a2230', last: ['#8f6248', 2.6] }), farMesh(city, { light, haze }));
   const line = course(60);
-  const banks = new Batch();
-  band(banks, line.map((q) => [q.x + q.nx * RIVER, q.z + q.nz * RIVER]), line.map((q) => [q.x - q.nx * RIVER, q.z - q.nz * RIVER]), 0, '#ffffff');
+  const banks = new Batch(MADE);
+  band(banks, line.map((q) => [q.x + q.nx * RIVER, q.z + q.nz * RIVER]), line.map((q) => [q.x - q.nx * RIVER, q.z - q.nz * RIVER]), 0, '#e8e8e8');
   const water = river({
     y: GROUND + 0.05,
     shape: kit.geometry(banks),
     mirror: mirrorMap([], [], GROUND),
-    colors: { deep: '#1c2a62', low: '#7c86c4', high: '#33479c', city: '#2a3370', haze: HAZE, foam: '#c4d2f0' },
+    colors: { deep: '#23282c', low: '#8a7a72', high: '#454c58', city: '#2c2c2e', haze: HAZE, foam: '#b9bab4' },
     fade: [90, 380, 0.8],
   });
   group.add(water);
 
   // The tower and the dial.
-  const stone = new Batch();
+  const stone = new Batch(MADE);
   tower(stone, halos);
   hub(stone);
-  const face = new Batch();
+  const face = new Batch({ mat: 'glass', wet: 0.3 });
   dial(face);
   const art = new Sheet(1024, 170);
   lettering(art);
   const letters = art.mesh(kit, { transparent: true });
   letters.renderOrder = 1;
-  group.add(kit.mesh(stone, { ink: 0.025, fixed: true, cast: true }), kit.mesh(face, { ink: 0, fixed: true, cast: false }), fixed(letters));
+  group.add(kit.mesh(stone, { fixed: true, cast: true }), kit.mesh(face, { fixed: true, cast: false }), fixed(letters));
   const clockwork = new Clockwork();
   const glow = new DialLight();
   const bong = new Bong();
   group.add(clockwork.mesh, glow.mesh, bong.mesh);
 
   const hands = [[MINUTE, [0.3, 0.48, GILT]], [HOURS, [0.12, 0.3, GILT_DARK]]].map(([size, collar]) => {
-    const b = new Batch();
+    const b = new Batch(MADE);
     hand(b, size, collar);
-    const mesh = kit.mesh(b, { ink: 0.02 });
+    const mesh = kit.mesh(b);
     group.add(mesh);
     return mesh;
   });
 
-  // Weather.
-  const layers = [
-    clouds([[0.6, 34, -12, 13], [2.1, 46, -15, 17], [3.7, 38, -11, 12], [5.2, 52, -16, 18], [6.6, 36, -13, 13], [8.1, 48, -14, 16], [9.6, 35, -11, 12], [11, 50, -16, 18]], 3),
-    clouds([[0.2, 92, -19, 26], [1.5, 110, -23, 32], [2.8, 96, -18, 25], [4.2, 118, -24, 34], [5.7, 98, -20, 27], [7.2, 115, -22, 32], [8.8, 95, -18, 26], [10.3, 112, -24, 33]], 8),
-  ].map((b) => {
-    const mesh = kit.mesh(b, { ink: 0, cast: false, receive: false });
-    group.add(mesh);
-    return mesh;
-  });
   group.add(halos.mesh());
 
   const cues = map.cues(0, 100).filter((c) => c.key === 'bong');
@@ -1032,18 +984,16 @@ export function build(kit, map) {
     halos.time.value = time;
     halos.level.value.set(1, 1 + 1.3 * Math.max(0, 1 - since / 0.9), time % 2 < 1.1 ? 1 : 0, 1);
     water.material.uniforms.time.value = time;
-    layers[0].rotation.y = time * 0.009;
-    layers[1].rotation.y = time * 0.005;
   }
   update(0, 0, null);
 
   return {
     group,
     light: {
-      sun: { color: '#e6ebff', power: 1.95, from: [2.2, 8, -5] },
-      sky: { top: '#8f9fe8', ground: '#e8b878', power: 1.75 },
+      sun: { color: '#d3d9f4', power: 1.95, from: [2.2, 8, -5] },
+      sky: { top: '#8a97ad', ground: '#c9a878', power: 1 },
       fog: { color: HAZE, near: 24, far: 190 },
-      background: '#3d4b90',
+      background: '#4c4543',
     },
     update,
   };

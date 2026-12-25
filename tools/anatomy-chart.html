@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<title>Chart of the body, bench</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../client/fonts/fonts.css">
+<link rel="stylesheet" href="../client/style.css">
+<style>#ui { overflow: auto; pointer-events: auto; padding: 10px; } #ui > div { max-width: var(--wide, 58rem); }</style>
+<div id="ui" class="ui"><div id="box"></div></div>
+<script type="module">
+// The chart by itself.  ?pick=2 goes to the third injury   &help=1 "What hurts"   &none=1 nobody hurt   &layer=organs   &wide=30rem
+import { BodyChart } from '../client/ui/anatomy.js';
+import { Harm, WORST } from '../client/ui/anatomy-words.js';
+import { insideId } from '../shared/anatomy.js';
+const q = new URLSearchParams(location.search);
+if (q.get('wide')) document.body.style.setProperty('--wide', q.get('wide'));
+const chart = new BodyChart(q.get('help') ? { title: 'What hurts' } : {});
+document.getElementById('box').append(chart.node);
+const harm = new Harm();
+if (!q.get('none')) {
+  for (const [key, side] of [['radius', 1], ['lowerRibs', -1], ['liver', 0], ['femoral', 1], ['achilles', -1]]) harm.event({ k: 'injury', o: insideId(key, side) });
+  harm.event({ k: 'sever', part: 6 });
+}
+chart.set(q.get('help') ? WORST : harm.list);
+if (q.get('layer')) { await wait(); [...chart.tabs.node.children][['skin', 'muscles', 'vessels', 'organs', 'bones'].indexOf(q.get('layer'))].click(); }
+async function wait() { while (!chart.renderer) await new Promise((r) => setTimeout(r, 30)); }
+await wait();
+if (q.get('pick')) chart.pick(+q.get('pick'));
+await new Promise((r) => setTimeout(r, 1500));
+window.ready = true;
+</script>

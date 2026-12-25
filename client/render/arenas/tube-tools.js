@@ -1,5 +1,5 @@
 // Tools shared by the two arenas that are covered in lettering and lamps: the Underground station and the night bus.
-import { Sheet, THREE } from '../kit.js';
+import { Sheet, THREE, surfaceData } from '../kit.js';
 
 const V = new THREE.Vector3();
 const A = new THREE.Vector3();
@@ -24,14 +24,14 @@ export function textureOf(canvas, { repeat = false, anisotropy = 4 } = {}) {
 }
 
 /** A geometry with the attributes the kit's material expects, from plain arrays. */
-export function geometryOf({ pos, nor, uv, col, glow, idx, bone }) {
+export function geometryOf({ pos, nor, uv, col, glow, made, wets, idx, bone }) {
   const g = new THREE.BufferGeometry();
   const set = (name, list, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
   set('position', pos, 3);
   set('normal', nor, 3);
   set('uv', uv, 2);
   set('color', col, 3);
-  set('glow', glow, 1);
+  g.setAttribute('glow', surfaceData(glow, made, wets));
   g.setIndex(idx);
   if (bone) boneAttributes(g, bone);
   return g;
@@ -64,7 +64,7 @@ export class Paint extends Sheet {
 
   add(wm, hm, draw, o = {}) {
     super.add(wm, hm, draw, o);
-    LO.set(o.tint || '#ffffff');
+    LO.set(o.tint || '#e8e8e8');
     for (let i = 0; i < 4; i++) {
       this.tint.push(LO.r, LO.g, LO.b);
       this.bone.push(o.bone || 0);
@@ -81,7 +81,7 @@ export class Paint extends Sheet {
 
   material(kit, transparent = false) {
     this.map ||= textureOf(this.canvas);
-    return kit.toon({ map: this.map, transparent });
+    return kit.surface({ map: this.map, transparent });
   }
 
   mesh(kit, { transparent = false, receive = true } = {}) {
@@ -201,7 +201,7 @@ const HALO_FRAGMENT = `
   varying vec3 vTint;
   void main() {
     float d = max(0.0, 1.0 - length(vAt));
-    gl_FragColor = vec4(vTint * power * d * d, 1.0);
+    gl_FragColor = vec4(vTint * power * d * d * d * 0.8, 1.0);
     #include <colorspace_fragment>
   }`;
 

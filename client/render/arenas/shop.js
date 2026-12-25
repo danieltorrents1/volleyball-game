@@ -4,12 +4,10 @@ import { THREE } from '../kit.js';
 import { ROOM, SPITS, lamplight } from './shop-light.js';
 import { Flat } from './shop-flat.js';
 import { paintShop } from './shop-paint.js';
-import { makeProps } from './shop-props.js';
+import { MADE_OF, makeProps } from './shop-props.js';
 import { WALLS } from './shop-walls.js';
 import { ceiling, footShadow, furnish, stripLights } from './shop-room.js';
 import { haloMaterial, haloMesh, makeBulbs, makeCar, makeDoner, makeDyingTube, makeRain, makeScreens } from './shop-live.js';
-
-const LINE = '#1d1a2a'; // soft ink: scenery is drawn more softly than the people in front of it
 
 export function build(kit, map, { quality = 'high' } = {}) {
   const atlas = paintShop(quality === 'low' ? 0.5 : 1);
@@ -24,11 +22,11 @@ export function build(kit, map, { quality = 'high' } = {}) {
       f.halos.push({ p: [at.x, at.y, at.z], size, kind });
     },
   };
-  const flat = () => Object.assign(new Flat(atlas), { halos: [], glass: new Flat(atlas) });
-  const finish = (f, fill, o) => {
+  const flat = () => Object.assign(new Flat(atlas), { halos: [], glass: new Flat(atlas), mats: MADE_OF, mat: 'paint' });
+  const finish = (f, fill, o = {}) => {
     const g = new THREE.Group();
-    g.add(f.bake(o.light || lamplight, fill).mesh(kit, { ink: 0.009, inkColor: LINE, cast: false, fixed: true, ...o }));
-    if (!f.glass.empty) g.add(f.glass.mesh(kit, { ink: 0, transparent: true, cast: false, fixed: true }));
+    g.add(f.bake(o.light || lamplight, fill).mesh(kit, { cast: false, fixed: true, ...o }));
+    if (!f.glass.empty) g.add(f.glass.mesh(kit, { transparent: true, cast: false, fixed: true }));
     if (f.halos.length) g.add(haloMesh(f.halos, glow));
     group.add(g);
     return g;
@@ -54,26 +52,29 @@ export function build(kit, map, { quality = 'high' } = {}) {
   for (const [key, w] of Object.entries(WALLS)) {
     const f = flat();
     f.group(w.p, [0, w.yaw, 0], () => f.glass.group(w.p, [0, w.yaw, 0], () => w.draw(f, room)));
-    wall[key] = finish(f, w.n[2] > 0 || w.n[0] > 0 ? 0.5 : 0.2, {});
+    wall[key] = finish(f, w.n[2] > 0 || w.n[0] > 0 ? 0.5 : 0.2);
     sides.push({ group: wall[key], n: w.n, d: w.d });
   }
   const roof = flat();
   ceiling(roof);
-  sides.push({ group: finish(roof, 0.55, {}), n: [0, 1, 0], d: ROOM.top - 0.15 });
+  sides.push({ group: finish(roof, 0.55), n: [0, 1, 0], d: ROOM.top - 0.15 });
   const lamps = flat();
   stripLights(lamps, room);
-  const lampGroup = finish(lamps, 0.4, {});
+  const lampGroup = finish(lamps, 0.4);
   sides.push({ group: lampGroup, n: [0, 1, 0], d: 2.6 });
 
   const live = animate(kit, atlas, { ...wall, lamps: lampGroup }, glow.uniforms.level.value);
   return {
     group,
     light: {
-      sun: { color: '#f2f6ff', power: 2.1, from: [3.5, 8, 5] },
-      sky: { top: '#e2ecff', ground: '#94807a', power: 2 },
-      fog: { color: '#4c5670', near: 9, far: 46 },
-      background: '#10131f',
+      sun: { color: '#d6e0f5', power: 2.1, from: [3.5, 8, 5] },
+      sky: { top: '#dfe6e8', ground: '#7d766c', power: 0.9 },
+      fog: { color: '#3c4044', near: 9, far: 46 },
+      background: '#15161a',
       shadowSpan: 9,
+      exposure: 1.25,
+      mirror: 0.8,
+      room: [[-8, 0, -6], [8, 3.6, 6]],
     },
     update: live.update,
     event: live.event,

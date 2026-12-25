@@ -11,10 +11,10 @@ const EVERY = 15.5; // ms between two input packets
 export class Session {
   /**
    * open(handlers) opens a line to the room: { send(text or bytes), close() }; handlers are up(), data(text or bytes)
-   * and down(). hooks: welcome(id), room(room, newRound), join(join), state('ok' | 'retrying' | 'lost'), refused(why).
+   * and down(). life(): what we own in One Life, asked for on every new line. hooks: welcome(id), room(room, newRound), join(join), state('ok' | 'retrying' | 'lost'), refused(why).
    */
-  constructor({ open, look, token, hooks, clock = () => performance.now() }) {
-    Object.assign(this, { open, look, token, hooks, clock });
+  constructor({ open, look, life = () => undefined, token, hooks, clock = () => performance.now() }) {
+    Object.assign(this, { open, look, life, token, hooks, clock });
     this.timeline = new Timeline();
     this.id = -1;
     this.room = null;
@@ -38,7 +38,7 @@ export class Session {
       this.#lost();
     };
     this.line = this.open({
-      up: () => mine && this.say('hello', { protocol: PROTOCOL, token: this.token, look: this.look }),
+      up: () => mine && this.say('hello', { protocol: PROTOCOL, token: this.token, look: this.look, life: this.life() }),
       data: (data) => mine && !this.over && this.#hear(data),
       down: drop,
     });

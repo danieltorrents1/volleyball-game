@@ -3,17 +3,19 @@ import { MAPS } from '../../shared/maps.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
 import { Kit, THREE } from './kit.js';
 import { ARENAS } from './arenas/index.js';
-import { BirdView, FighterView } from './fighters.js';
+import { BirdView, PersonView, loadLook } from './people.js';
 import { animateWeapon, weaponMesh } from './weapons.js';
 import { Pads } from './pads.js';
 import { Fx } from './fx.js';
+import { Post } from './post/index.js';
+import { Feet } from './post/feet.js';
+import { LEVELS, Pace, pickLevel } from './post/levels.js';
 
-const QUALITY = {
-  high: { dpr: 2, shadow: 2048, msaa: true },
-  medium: { dpr: 1.6, shadow: 1024, msaa: true },
-  low: { dpr: 1.15, shadow: 0, msaa: false },
-};
-
+const LIGHT_NOT_SCREEN = `
+  #ifndef TONE_MAPPING
+    gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2));
+  #endif
+`;
 const NO_SHIFT = [0, 0];
 const LENS = 0.85; // metres: whatever is nearer to the camera than this would only be in the way
 
@@ -21,18 +23,22 @@ const near = (p, q, k) => Math.hypot(p[0] - q[k], p[1] - q[k + 1], p[2] - q[k + 
 
 export class Stage {
   constructor(canvas, { quality = 'high', gore = 'red', dpr = null } = {}) {
-    this.q = QUALITY[quality] || QUALITY.high;
-    this.quality = quality;
     this.gore = gore;
-    this.maxDpr = dpr || Math.min(globalThis.devicePixelRatio || 1, this.q.dpr);
     this.scale = 1;
-    const r = new THREE.WebGLRenderer({ canvas, antialias: this.q.msaa, powerPreference: 'high-performance', stencil: false });
+    /** 'low', 'medium', 'high' or 'ultra'; anything else (`auto`) finds out what the graphics card can do. */
+    this.quality = LEVELS[quality] ? quality : pickLevel();
+    this.q = LEVELS[this.quality];
+    // With after effects the picture goes through a target that smooths its own edges.
+    const r = new THREE.WebGLRenderer({ canvas, antialias: this.q.msaa && !this.q.post, powerPreference: 'high-performance', stencil: false });
     r.outputColorSpace = THREE.SRGBColorSpace;
-    r.toneMapping = THREE.NoToneMapping;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    this.maxDpr = dpr || Math.min(globalThis.devicePixelRatio || 1, this.q.dpr);
+    this.post = this.q.post ? new Post(r, this.q.post) : null;
+    this.pace = new Pace();
     r.shadowMap.enabled = this.q.shadow > 0;
-    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.type = this.q.post ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer = r;
-    this.kit = new Kit();
+    this.kit = new Kit(r, this.q);
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog('#223', 20, 80);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.08, 400);
@@ -41,24 +47,31 @@ export class Stage {
     this.sun = new THREE.DirectionalLight('#ffffff', 2.4);
     this.sun.castShadow = this.q.shadow > 0;
     this.sun.shadow.mapSize.set(this.q.shadow || 256, this.q.shadow || 256);
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.045;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.02; // more would lift the shadow off the feet
     this.sun.shadow.radius = 2;
     this.hemi = new THREE.HemisphereLight('#cfe0ff', '#40364a', 1.6);
     this.flashLight = new THREE.PointLight('#ffd28a', 0, 14, 1.6);
-    this.scene.add(this.sun, this.sun.target, this.hemi, this.flashLight);
+    this.scene.add(this.sun, this.sun.target, this.hemi);
+    // A light costs something in every pixel even when it is out, so weak machines do without this one.
+    if (!this.q.plain) this.scene.add(this.flashLight);
     this.flashLeft = 0;
     this.flashTime = 1;
     this.flashPower = 0;
 
     this.arenas = new Map();
     this.arena = null;
-    this.views = new Map(); // fighter id -> FighterView
+    this.views = new Map(); // fighter id -> PersonView
+    this.frame = 0;
     this.held = new Map(); // fighter id -> {w, obj}
     this.loose = new Map(); // item id -> {w, obj}
     this.birds = new Map(); // player id -> BirdView
     this.pads = new Pads({ kit: this.kit, scene: this.scene });
     this.fx = new Fx({ kit: this.kit, scene: this.scene, stage: this, gore });
+    this.fx.gore.coat = (id) => this.views.get(id)?.coat();
+    this.feet = this.q.shadow ? null : new Feet(this.fx.box);
+    if (this.feet) this.scene.add(this.feet.mesh);
+    readable(this.fx.box.sprites.mesh, this.fx.box.ribbons.mesh);
     this.resize(canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height);
   }
 
@@ -92,7 +105,7 @@ export class Stage {
     this.gore = gore;
     this.fx.gore.mode = gore;
     this.fx.gore.reset();
-    for (const v of this.views.values()) v.look = null; // dressed again in the next frame
+    for (const v of this.views.values()) v.shows.color = null; // dressed again in the next frame
   }
 
   /** Shows an arena by key, building it the first time. 'studio' is a plain floor for the bench. */
@@ -108,13 +121,59 @@ export class Stage {
     this.sunFrom = new THREE.Vector3(...(L.sun?.from || [5, 10, 4])).normalize();
     this.hemi.color.set(L.sky?.top || '#cfe0ff');
     this.hemi.groundColor.set(L.sky?.ground || '#40364a');
-    this.hemi.intensity = L.sky?.power ?? 1.6;
+    // `mirror` is how strongly the arena's own picture lights and is reflected; the plain light makes up for its absence.
+    this.hemi.intensity = (L.sky?.power ?? 1.6) * (this.q.plain ? 1.35 : 1);
+    this.renderer.toneMappingExposure = L.exposure ?? 1;
+    this.kit.horizon.skyHigh.value.set(L.sky?.top || '#cfe0ff').multiplyScalar(0.5);
+    this.kit.horizon.skyLow.value.set(L.fog?.color || '#223');
     this.scene.fog.color.set(L.fog?.color || '#223');
     this.scene.fog.near = L.fog?.near ?? 20;
     this.scene.fog.far = L.fog?.far ?? 80;
     this.scene.background = new THREE.Color(L.background || L.fog?.color || '#223');
+    this.scene.environment = this.#mirror(a);
+    this.scene.environmentIntensity = L.mirror ?? 1;
+    const { roomLow, roomHigh, roomEye } = this.kit.room;
+    roomLow.value.fromArray(L.room?.[0] || [-20, -0.5, -20]);
+    roomHigh.value.fromArray(L.room?.[1] || [20, 12, 20]);
+    roomEye.value.fromArray(L.stand || [0, 1.7, 0]);
     this.fx.reset();
+    this.pace.restart();
     return a;
+  }
+
+  /** What wet ground and steel see: the arena itself, photographed once in all directions from head height in its middle. */
+  #mirror(a) {
+    if (!this.q.mirror) return null;
+    if (a.mirror) return a.mirror.texture;
+    const { scene, renderer } = this;
+    const hidden = scene.children.filter((c) => c !== a.group && !c.isLight && c.visible);
+    for (const c of hidden) c.visible = false;
+    scene.environment = null;
+    const shadows = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    const maker = new THREE.PMREMGenerator(renderer);
+    const [x, y, z] = a.light.stand || [0, 1.7, 0];
+    a.mirror = maker.fromScene(scene, 0, 0.1, 200, { size: this.q.mirror, position: new THREE.Vector3(x, y, z) });
+    maker.dispose();
+    renderer.shadowMap.autoUpdate = shadows;
+    for (const c of hidden) c.visible = true;
+    return a.mirror.texture;
+  }
+
+  /** Compiles everything the fight will need, so that the first blow does not stutter. Resolves when it is done. */
+  async warm(view, cam) {
+    // Whose files do not come is not there, but the others can fight.
+    await Promise.allSettled(view.fighters.map((f) => loadLook(f.hat, this.quality === 'low')));
+    this.draw(view, cam);
+    await this.renderer.compileAsync(this.scene, this.camera);
+  }
+
+  /** Feed the milliseconds between two frames: the picture gets coarser where the machine cannot keep up. */
+  measure(ms) {
+    const scale = this.pace.frame(ms);
+    if (scale === null) return;
+    this.scale = scale;
+    this.resize(this.w, this.h);
   }
 
   /** A brief burst of light at p, for muzzle flashes and explosions. */
@@ -170,25 +229,21 @@ export class Stage {
       this.shiftX = sx;
       this.shiftY = sy;
     }
-    // World units per pixel at one metre, for outline widths.
-    this.kit.pixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / (this.h * Math.max(1, this.maxDpr * this.scale * 0.75));
-
-    const seen = new Set();
+    const now = ++this.frame; // whoever is not seen in this frame has left
     for (const f of view.fighters) {
-      seen.add(f.id);
       let v = this.views.get(f.id);
-      const look = `${f.color},${f.hat},${f.skin},${f.team}`;
-      if (!v || v.look !== look) {
+      if (!v || v.shows.color !== f.color || v.shows.hat !== f.hat || v.shows.skin !== f.skin || v.shows.team !== f.team) {
         if (v) {
           scene.remove(v.group);
           v.dispose();
         }
-        v = new FighterView(this.kit, f, { gore: this.gore, quality: this.quality });
-        v.look = look;
+        v = new PersonView(this.kit, f, { quality: this.quality });
+        v.shows = { color: f.color, hat: f.hat, skin: f.skin, team: f.team };
         this.views.set(f.id, v);
         scene.add(v.group);
       }
-      v.update(f, view);
+      v.seen = now;
+      v.update(f, view, cam.p);
       const obj = this.#weapon(this.held, f.id, f.w);
       v.group.visible = f.me || !near(cam.p, f.pos, 6) && !near(cam.p, f.pos, 0);
       obj.visible = f.w > 0 && f.alive && v.group.visible;
@@ -199,7 +254,7 @@ export class Stage {
       }
     }
     for (const [id, v] of this.views) {
-      if (seen.has(id)) continue;
+      if (v.seen === now) continue;
       scene.remove(v.group);
       v.dispose();
       this.views.delete(id);
@@ -208,34 +263,32 @@ export class Stage {
       this.held.delete(id);
     }
 
-    const items = new Set();
     for (const it of view.items) {
-      items.add(it.id);
       const obj = this.#weapon(this.loose, it.id, it.w);
+      this.loose.get(it.id).seen = now;
       obj.position.set(it.p[0], it.p[1], it.p[2]);
       obj.quaternion.set(it.q[0], it.q[1], it.q[2], it.q[3]);
       obj.visible = !near(cam.p, it.p, 0);
       animateWeapon(obj, { key: WEAPON_LIST[it.w].key, held: false, item: it, view });
     }
     for (const [id, slot] of this.loose) {
-      if (items.has(id)) continue;
+      if (slot.seen === now) continue;
       scene.remove(slot.obj);
       this.loose.delete(id);
     }
 
-    const birds = new Set();
     for (const b of view.birds) {
-      birds.add(b.pid);
       let v = this.birds.get(b.pid);
       if (!v) {
         v = new BirdView(this.kit, b);
         this.birds.set(b.pid, v);
         scene.add(v.group);
       }
+      v.seen = now;
       v.update(b, view);
     }
     for (const [pid, v] of this.birds) {
-      if (birds.has(pid)) continue;
+      if (v.seen === now) continue;
       scene.remove(v.group);
       v.dispose();
       this.birds.delete(pid);
@@ -245,6 +298,7 @@ export class Stage {
     this.arena.update?.(view.t, view.dt, view);
     this.#openSides(cam.p);
     this.fx.update(view, camera);
+    this.feet?.update(view);
 
     // The shadow map follows the action, moving in whole texels so edges do not crawl.
     if (this.sun.castShadow) {
@@ -271,6 +325,16 @@ export class Stage {
       this.flashLeft -= view.dt;
     } else this.flashLight.intensity = 0;
 
-    this.renderer.render(scene, camera);
+    if (this.post) this.post.render(scene, camera);
+    else this.renderer.render(scene, camera);
+  }
+}
+
+/** Effects that write screen colours straight away: where the picture is still to be developed, they must write light instead. */
+export function readable(...meshes) {
+  for (const { material: m } of meshes) {
+    if (!m?.isShaderMaterial || m.fragmentShader.includes('TONE_MAPPING') || m.fragmentShader.includes('colorspace_fragment')) continue;
+    const end = m.fragmentShader.lastIndexOf('}');
+    m.fragmentShader = `${m.fragmentShader.slice(0, end)}${LIGHT_NOT_SCREEN}}`;
   }
 }

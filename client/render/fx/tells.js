@@ -3,7 +3,7 @@
 import { landsIn } from '../../audio/timing.js';
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qRot } from '../../../shared/math3.js';
-import { GOLD, LOOK, VOLT, WHITE, tint } from './looks.js';
+import { LOOK, WHITE, tint } from './looks.js';
 
 const RED = tint('#ff3b2f');
 const P = [0, 0, 0];
@@ -56,7 +56,7 @@ export class Tells {
     if (this.states.size > view.fighters.length) for (const [id, s] of this.states) if (s.seen !== view.time) this.states.delete(id);
   }
 
-  /** A star on the weapon and a ring that closes round it at the moment the blow lands. */
+  /** Light runs along the edge of the weapon while it is on its way: brighter as the moment comes, red if it is meant for you. */
   #coming(f, s, dt, forMe) {
     const { sprites } = this.box;
     const w = WEAPON_LIST[f.w];
@@ -73,10 +73,8 @@ export class Tells {
     const x = P[0] + f.wp[0];
     const y = P[1] + f.wp[1];
     const z = P[2] + f.wp[2];
-    const ring = 0.16 + 0.8 * left;
-    const star = left > 0.6 ? 0.16 + 0.5 * (left - 0.6) : 0.16;
-    sprites.add(LOOK.closing, x, y, z, 0, 0, 0, 1, forMe ? RED.screen : GOLD.screen).shape(ring, ring, forMe ? 0.95 : 0.7);
-    sprites.add(LOOK.shimmer, x, y, z, 0, 0, 0, 1, WHITE.screen).shape(star * 1.5, star * 1.5, 1);
+    const size = 0.1 + 0.16 * (1 - left);
+    sprites.add(LOOK.shimmer, x, y, z, 0, 0, 0, 1, forMe ? RED.screen : WHITE.screen).shape(size * 1.5, size * 1.5, forMe ? 0.75 : 0.4);
   }
 
   #floor(f) {
@@ -113,19 +111,14 @@ export class Tells {
     D[1] = 0.3;
     D[2] = -Math.cos(f.yaw);
     box.spray(LOOK.dust, 9, P, D, 0.4, 1.6, 4, 1.1, [dust]);
-    box.sprites.add(LOOK.shock, P[0], P[1] - 0.02, P[2], 0, 0, 0, 0.4, dust.screen).aim(0, 1, 0);
   }
 
-  /** Hyped: an electric ring on the floor for as long as it lasts, bolts jumping off it, blinking when it is nearly over. */
+  /** Hyped: a faint ring on the floor for as long as it lasts, blinking when it is nearly over. */
   #proud(f, view) {
     if (!this.#floor(f)) return;
     const { box } = this;
     const over = f.nerve < 0.25 && Math.sin(view.time * 22) < 0;
     const size = 1.15 + 0.05 * Math.sin(view.time * 7);
     box.sprites.add(LOOK.proud, P[0], P[1] - 0.02, P[2], 0, 0, 0, 1).aim(0, 1, 0).shape(size, size, over ? 0.25 : 0.9);
-    if (box.rnd() < view.dt * 9 * box.many) {
-      const a = box.rnd() * 6.28;
-      box.sprites.add(LOOK.zap, P[0] + Math.cos(a) * 0.52, P[1] + box.range(0.1, 1.5), P[2] + Math.sin(a) * 0.52, 0, 0.8, 0, 1, (box.rnd() < 0.25 ? WHITE : VOLT).screen);
-    }
   }
 }

@@ -5,31 +5,40 @@
 import { Batch, INK, Sheet, THREE, blend, seeded, shade } from '../kit.js';
 import { bridgeAngle } from '../../../shared/maps.js';
 import {
-  Halos, acorn, archBridge, block, cardCloud, cathedral, crane, farMesh, fixed, flats, inward, mirrorMap, office, onSky, pane, patch,
-  powerStation, pyramidTower, river, skyDome, splinter, stars, steeple, terrace, topHeavy, warehouse, wedge,
+  Halos, acorn, archBridge, block, cathedral, crane, farMesh, fixed, flats, inward, mirrorMap, office, pane, patch,
+  powerStation, pyramidTower, river, splinter, steeple, terrace, topHeavy, warehouse, wedge,
 } from './skyline.js';
 import { SUNK, letSink, markSinking, sinkable, sinking } from './bridge-open.js';
 
 // Stone is lit from below by floodlights: warm at the foot, fading as it climbs.
-const STONE = '#e9cd98';
-const STONE_UP = '#b99f80';
-const STONE_HIGH = '#f7e6bf';
-const STONE_LOW = '#c9a873';
-const SLATE = '#4a5b85';
-const BLUE = '#86b0dc';
-const BLUE_LOW = '#5a83b8';
-const WHITE = '#eceee9';
-const GOLD = '#f3bc3c';
-const IRON = '#2b3350';
-const YELLOW = '#e5aa2b';
-const TAR = '#2f2e3d';
-const LAMP = '#ffdf9a';
+const STONE = '#ddc9a4';
+const STONE_UP = '#b09e89';
+const STONE_HIGH = '#efe3c7';
+const STONE_LOW = '#bca580';
+const SLATE = '#5f6470';
+const BLUE = '#7296ac';
+const BLUE_LOW = '#46687e';
+const WHITE = '#c9cac4';
+const GOLD = '#d8b157';
+const IRON = '#383a43';
+const YELLOW = '#c9a047';
+const TAR = '#333538';
+const LAMP = '#f0d9a9';
 
-const ROAD = '#737a93';
-const ROAD_WORN = '#7b829b';
-const ROAD_PATCH = '#6b718a';
-const PAVING = '#a9aaba';
-const KERB = '#c4c3cc';
+const ROAD = '#7e8088';
+const ROAD_WORN = '#868890';
+const ROAD_PATCH = '#76787f';
+const PAVING = '#afb1b4';
+const KERB = '#c6c7c9';
+/** What things here are made of, by colour. It has rained: everything that faces up is wet. */
+const MADE = {
+  mats: {
+    [STONE]: 'concrete', [STONE_UP]: 'concrete', [STONE_HIGH]: 'concrete', [STONE_LOW]: 'concrete', [PAVING]: 'concrete', [KERB]: 'concrete', [SLATE]: 'concrete',
+    [ROAD]: 'asphalt', [ROAD_WORN]: 'asphalt', [ROAD_PATCH]: 'asphalt', [TAR]: 'asphalt', [GOLD]: 'metal', [IRON]: 'metal',
+  },
+  mat: 'paint',
+  wet: 0.7,
+};
 
 
 const WATER = -7;
@@ -38,14 +47,7 @@ const GATE = 14; // the towers' faces
 const LEAF = 9; // length of a leaf
 const RAIL_END = 5.6; // where the parapet on a leaf stops
 
-const SKY = {
-  stops: [[-90, '#5a6f9f'], [-6, '#6f83b4'], [0, '#a9b3d8'], [5, '#8ea2d6'], [12, '#6483c9'], [24, '#3f5fae'], [45, '#28418a'], [90, '#182a62']],
-  glow: [
-    { az: 262, el: 0, wide: 58, high: 9, color: '#ffc39a', power: 0.85 },
-    { az: 262, el: 0, wide: 26, high: 5, color: '#ffd9a8', power: 0.7 },
-  ],
-};
-const HAZE = '#93a0cc';
+const HAZE = '#6a625f';
 
 // ------------------------------------------------------------------------------------------------
 // Small helpers
@@ -87,8 +89,8 @@ function archShape(w, spring, top, foot = 0, n = 7) {
 
 function paintPanel(c, w, h) {
   const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#94bbe3');
-  g.addColorStop(1, '#5f88bc');
+  g.addColorStop(0, '#a4bbd3');
+  g.addColorStop(1, '#808c9b');
   c.fillStyle = g;
   c.fillRect(-2, -2, w + 4, h + 4);
   c.lineJoin = 'round';
@@ -104,17 +106,17 @@ function paintPanel(c, w, h) {
   for (let i = 0; i < 3; i++) {
     const x = w * (0.19 + 0.31 * i);
     lancet(x, w * 0.115, h * 0.93, h * 0.42, h * 0.1);
-    c.fillStyle = '#4c73a6';
+    c.fillStyle = '#6b7786';
     c.fill();
     c.lineWidth = w * 0.062;
     c.strokeStyle = INK;
     c.stroke();
     c.lineWidth = w * 0.036;
-    c.strokeStyle = '#eef0ec';
+    c.strokeStyle = '#e2e4df';
     c.stroke();
     c.beginPath();
     c.arc(x, h * 0.47, w * 0.045, 0, 7);
-    c.fillStyle = i === 1 ? '#d8434a' : GOLD;
+    c.fillStyle = i === 1 ? '#c2595e' : GOLD;
     c.fill();
     c.lineWidth = w * 0.014;
     c.strokeStyle = INK;
@@ -134,16 +136,16 @@ function paintBus(c, w, h) {
     c.fillStyle = fill;
     c.fill();
   };
-  c.fillStyle = '#b3262d';
+  c.fillStyle = '#9e3b40';
   c.fillRect(-2, -2, w + 4, h + 4);
-  c.fillStyle = '#c9343a';
+  c.fillStyle = '#b34a4f';
   c.fillRect(0, 0, w, h * 0.06);
   // Top deck: two windows full of people who should be on their way home.
   for (const x of [0.07, 0.52]) {
-    box(x, 0.085, 0.41, 0.2, 0.05, '#ffd98a');
+    box(x, 0.085, 0.41, 0.2, 0.05, '#edd39c');
     c.save();
     c.clip();
-    c.fillStyle = '#f0b85c';
+    c.fillStyle = '#dab372';
     c.fillRect(0, h * 0.235, w, h * 0.1);
     c.restore();
     ink(1.2);
@@ -176,29 +178,29 @@ function paintBus(c, w, h) {
     }
     c.beginPath();
     c.ellipse(x * w, (y + 0.0165) * h, r * 0.22 * w, r * 0.3 * w, 0, 0, 7);
-    c.fillStyle = '#7c2b2b';
+    c.fillStyle = '#703737';
     c.fill();
   };
-  face(0.17, 0.215, 0.062, '#f0bd92', '#3a6fb8', 0.004);
-  face(0.36, 0.205, 0.066, '#87532f', '#3b9a5f', -0.004);
-  face(0.63, 0.21, 0.064, '#ffd9b8', '#8f5bc4', 0.004);
-  face(0.82, 0.215, 0.06, '#d99c6c', '#e8863c', -0.006);
+  face(0.17, 0.215, 0.062, '#e2bea0', '#66768c', 0.004);
+  face(0.36, 0.205, 0.066, '#7a553c', '#498c62', -0.004);
+  face(0.63, 0.21, 0.064, '#f4dac2', '#808d9f', 0.004);
+  face(0.82, 0.215, 0.06, '#c99e7c', '#ce8a56', -0.006);
   // The blind: black, with the only words anyone remembers.
-  box(0.1, 0.325, 0.8, 0.115, 0.02, '#17161f');
+  box(0.1, 0.325, 0.8, 0.115, 0.02, '#191a1c');
   ink();
-  c.fillStyle = '#ffe9a8';
+  c.fillStyle = '#f2e3b5';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.font = `700 ${h * 0.05}px "Archivo Narrow"`;
   c.fillText('SORRY', w * 0.5, h * 0.355);
   c.font = `700 ${h * 0.043}px "Archivo Narrow"`;
   c.fillText('NOT IN SERVICE', w * 0.5, h * 0.408);
-  box(0, 0.462, 1, 0.035, 0, '#efe2bf');
+  box(0, 0.462, 1, 0.035, 0, '#e8dfc6');
   // Cab on one side, bonnet and radiator on the other.
-  box(0.06, 0.53, 0.42, 0.19, 0.03, '#2e3d5c');
+  box(0.06, 0.53, 0.42, 0.19, 0.03, '#3e434c');
   c.save();
   c.clip();
-  c.fillStyle = '#7f9cc4';
+  c.fillStyle = '#97a0ac';
   c.beginPath();
   c.moveTo(w * 0.08, h * 0.73);
   c.lineTo(w * 0.24, h * 0.52);
@@ -207,20 +209,20 @@ function paintBus(c, w, h) {
   c.fill();
   c.restore();
   ink(1.2);
-  box(0.56, 0.53, 0.38, 0.1, 0.03, '#ffd98a');
+  box(0.56, 0.53, 0.38, 0.1, 0.03, '#edd39c');
   ink();
-  box(0.58, 0.665, 0.34, 0.2, 0.04, '#d6d3cb');
+  box(0.58, 0.665, 0.34, 0.2, 0.04, '#d4d2cd');
   ink();
-  for (let i = 0; i < 6; i++) box(0.62 + i * 0.045, 0.69, 0.022, 0.15, 0.01, '#4c5063');
-  box(0.02, 0.9, 0.96, 0.045, 0.02, '#26242f');
+  for (let i = 0; i < 6; i++) box(0.62 + i * 0.045, 0.69, 0.022, 0.15, 0.01, '#54555b');
+  box(0.02, 0.9, 0.96, 0.045, 0.02, '#28292b');
   for (const x of [0.17, 0.83]) {
     c.beginPath();
     c.arc(x * w, 0.83 * h, 0.075 * w, 0, 7);
-    c.fillStyle = '#fff6d4';
+    c.fillStyle = '#f6edcb';
     c.fill();
     ink(1.3);
   }
-  box(0.36, 0.895, 0.28, 0.045, 0.01, '#f5f2e6');
+  box(0.36, 0.895, 0.28, 0.045, 0.01, '#eae7d9');
   c.fillStyle = INK;
   c.font = `700 ${h * 0.034}px "Archivo Narrow"`;
   c.fillText('OUCH 1', w * 0.5, h * 0.919);
@@ -232,9 +234,9 @@ function paintVan(c, w, h) {
     c.strokeStyle = INK;
     c.stroke();
   };
-  c.fillStyle = '#f0e2c6';
+  c.fillStyle = '#eae0cc';
   c.fillRect(-2, -2, w + 4, h + 4);
-  c.fillStyle = '#d9789a';
+  c.fillStyle = '#ca879e';
   c.fillRect(0, h * 0.6, w, h * 0.4);
   // Raspberry sauce, running down from the roof.
   c.beginPath();
@@ -250,19 +252,19 @@ function paintVan(c, w, h) {
   ink(0.8);
   c.beginPath();
   c.roundRect(w * 0.1, h * 0.17, w * 0.8, h * 0.34, w * 0.07);
-  c.fillStyle = '#ffdf9a';
+  c.fillStyle = '#f0d9a9';
   c.fill();
   c.save();
   c.clip();
   // The man himself, watching the fight and thinking about wafers.
   c.beginPath();
   c.ellipse(w * 0.34, h * 0.56, w * 0.17, h * 0.14, 0, 0, 7);
-  c.fillStyle = '#f7f4ea';
+  c.fillStyle = '#ece7da';
   c.fill();
   ink(0.8);
   c.beginPath();
   c.arc(w * 0.34, h * 0.36, w * 0.095, 0, 7);
-  c.fillStyle = '#f0bd92';
+  c.fillStyle = '#e2bea0';
   c.fill();
   ink(0.8);
   c.beginPath();
@@ -271,14 +273,14 @@ function paintVan(c, w, h) {
   c.lineTo(w * 0.41, h * 0.245);
   c.lineTo(w * 0.44, h * 0.325);
   c.closePath();
-  c.fillStyle = '#f7f4ea';
+  c.fillStyle = '#ece7da';
   c.fill();
   ink(0.8);
   c.fillStyle = INK;
   for (const x of [-0.034, 0.034]) c.fillRect(w * (0.34 + x) - w * 0.012, h * 0.345, w * 0.024, h * 0.026);
   c.beginPath();
   c.ellipse(w * 0.34, h * 0.402, w * 0.06, h * 0.014, 0, 0, 7);
-  c.fillStyle = '#6b4a35';
+  c.fillStyle = '#634c3d';
   c.fill();
   c.globalAlpha = 0.3;
   c.fillStyle = '#fff';
@@ -295,21 +297,21 @@ function paintVan(c, w, h) {
   ink(1.2);
   c.beginPath();
   c.roundRect(w * 0.29, h * 0.645, w * 0.42, h * 0.15, w * 0.05);
-  c.fillStyle = '#e4e2da';
+  c.fillStyle = '#e0dfd9';
   c.fill();
   ink();
-  c.fillStyle = '#6a6378';
+  c.fillStyle = '#6a6d71';
   for (let i = 0; i < 4; i++) c.fillRect(w * 0.325, h * (0.667 + i * 0.03), w * 0.35, h * 0.013);
   for (const x of [0.15, 0.85]) {
     c.beginPath();
     c.arc(w * x, h * 0.72, w * 0.085, 0, 7);
-    c.fillStyle = '#fff3c4';
+    c.fillStyle = '#f5ebc6';
     c.fill();
     ink(1.2);
   }
-  c.fillStyle = '#bfc3cf';
+  c.fillStyle = '#c5c6c9';
   c.fillRect(0, h * 0.9, w, h * 0.055);
-  c.fillStyle = '#f7f4ea';
+  c.fillStyle = '#ece7da';
   c.fillRect(w * 0.35, h * 0.845, w * 0.3, h * 0.085);
   c.fillStyle = INK;
   c.textAlign = 'center';
@@ -319,22 +321,22 @@ function paintVan(c, w, h) {
 }
 
 function paintChoppy(c, w, h) {
-  c.fillStyle = '#d13f6f';
+  c.fillStyle = '#bb5576';
   c.fillRect(-2, -2, w + 4, h + 4);
-  c.fillStyle = '#fff1cf';
+  c.fillStyle = '#f6e9c9';
   c.fillRect(h * 0.07, h * 0.07, w - h * 0.14, h * 0.86);
-  c.fillStyle = '#c22f61';
+  c.fillStyle = '#ac4568';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.font = `700 ${h * 0.55}px Cabin`;
   c.fillText('MR CHOPPY', w / 2, h * 0.4, w * 0.88);
-  c.fillStyle = '#7a5a48';
+  c.fillStyle = '#725c4f';
   c.font = `700 ${h * 0.2}px "Archivo Narrow"`;
   c.fillText('OFTEN LICKED, NEVER BEATEN', w / 2, h * 0.78, w * 0.88);
 }
 
 function paintClosed(c, w, h) {
-  c.fillStyle = '#c8252c';
+  c.fillStyle = '#b03d42';
   c.fillRect(-2, -2, w + 4, h + 4);
   c.strokeStyle = '#fff';
   c.lineWidth = h * 0.05;
@@ -347,7 +349,7 @@ function paintClosed(c, w, h) {
 }
 
 function paintLiftSign(c, w, h) {
-  c.fillStyle = '#f2c230';
+  c.fillStyle = '#d5b34d';
   c.fillRect(-2, -2, w + 4, h + 4);
   c.lineJoin = 'round';
   c.beginPath();
@@ -355,10 +357,10 @@ function paintLiftSign(c, w, h) {
   c.lineTo(w * 0.93, h * 0.74);
   c.lineTo(w * 0.07, h * 0.74);
   c.closePath();
-  c.fillStyle = '#fbf8ee';
+  c.fillStyle = '#f0ead8';
   c.fill();
   c.lineWidth = w * 0.085;
-  c.strokeStyle = '#cf2b33';
+  c.strokeStyle = '#b64449';
   c.stroke();
   // Two halves of a road and some water.
   c.strokeStyle = INK;
@@ -379,7 +381,7 @@ function paintLiftSign(c, w, h) {
 }
 
 function paintNotice(c, w, h) {
-  c.fillStyle = '#27518c';
+  c.fillStyle = '#3b5478';
   c.fillRect(-2, -2, w + 4, h + 4);
   c.strokeStyle = '#fff';
   c.lineWidth = h * 0.03;
@@ -397,7 +399,7 @@ function paintNotice(c, w, h) {
 function paintLook(c, w, h) {
   c.fillStyle = ROAD;
   c.fillRect(-2, -2, w + 4, h + 4);
-  c.fillStyle = '#ccd0da';
+  c.fillStyle = '#d1d2d5';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.font = `700 ${h * 0.5}px "Archivo Narrow"`;
@@ -421,10 +423,10 @@ function paintShield(c, w, h) {
   c.quadraticCurveTo(w * 0.12, h * 0.82, w * 0.1, h * 0.5);
   c.closePath();
   c.save();
-  c.fillStyle = '#efeadb';
+  c.fillStyle = '#e7e3d6';
   c.fill();
   c.clip();
-  c.fillStyle = '#cf3038';
+  c.fillStyle = '#b7484d';
   c.fillRect(w * 0.41, 0, w * 0.18, h);
   c.fillRect(0, h * 0.34, w, h * 0.15);
   c.restore();
@@ -433,7 +435,7 @@ function paintShield(c, w, h) {
   c.stroke();
   // Quarterly: a doner, crossed swords, crossed swords, and the doner again, because it matters.
   const spit = (x, y, s) => {
-    c.fillStyle = '#3c6bb0';
+    c.fillStyle = '#657387';
     c.beginPath();
     c.moveTo(x - s * 1.05, y - s * 0.9);
     c.quadraticCurveTo(x, y - s * 1.3, x + s * 1.05, y - s * 0.9);
@@ -445,7 +447,7 @@ function paintShield(c, w, h) {
   };
   spit(w * 0.27, h * 0.22, w * 0.07);
   spit(w * 0.7, h * 0.62, w * 0.07);
-  c.strokeStyle = '#3c6bb0';
+  c.strokeStyle = '#657387';
   c.lineWidth = w * 0.03;
   for (const [x, y] of [[0.72, 0.21], [0.27, 0.62]]) {
     c.beginPath();
@@ -462,10 +464,10 @@ function paintManhole(c, w) {
   c.fillRect(-2, -2, w + 4, w + 4);
   c.beginPath();
   c.arc(w / 2, w / 2, w * 0.46, 0, 7);
-  c.fillStyle = '#656b83';
+  c.fillStyle = '#6f7178';
   c.fill();
   c.lineWidth = w * 0.05;
-  c.strokeStyle = '#555b73';
+  c.strokeStyle = '#606168';
   c.stroke();
   c.lineWidth = w * 0.035;
   for (let i = -2; i <= 2; i++) {
@@ -486,10 +488,10 @@ function surface(b, x0, x1, rnd = null) {
     const band = (z0, z1, y, color) => strip(b, x0, x1, Math.min(s * z0, s * z1), Math.max(s * z0, s * z1), y, color);
     band(3.3, 4.5, 0, PAVING);
     band(3.3, 3.5, 0.004, KERB);
-    band(3.02, 3.1, 0.004, '#cda23a');
-    band(3.18, 3.26, 0.004, '#cda23a');
+    band(3.02, 3.1, 0.004, '#b79950');
+    band(3.18, 3.26, 0.004, '#b79950');
     if (rnd) band(1.1, 1.55, 0.002, ROAD_WORN);
-    for (let x = Math.ceil(x0 / 0.9) * 0.9; x < x1 - 0.1; x += 0.9) strip(b, x, x + 0.035, s > 0 ? 3.5 : -4.5, s > 0 ? 4.5 : -3.5, 0.004, '#9192a4');
+    for (let x = Math.ceil(x0 / 0.9) * 0.9; x < x1 - 0.1; x += 0.9) strip(b, x, x + 0.035, s > 0 ? 3.5 : -4.5, s > 0 ? 4.5 : -3.5, 0.004, '#989a9d');
   }
   // Decades of patching by three different water companies.
   for (let i = 0; rnd && i < 3; i++) {
@@ -508,12 +510,12 @@ function parapet(b, art, x0, x1, z, bays) {
   const step = len / bays;
   b.box(len, 0.16, 0.4, BLUE_LOW, { p: [mid, 0.08, z], bevel: 0.02 });
   sinking([b, b.hull, art], () => {
-    b.box(len, 0.74, 0.18, BLUE_LOW, { p: [mid, 0.53, z], bevel: 0, ink: false });
+    b.box(len, 0.74, 0.18, BLUE_LOW, { p: [mid, 0.53, z], bevel: 0 });
     b.box(len + 0.04, 0.11, 0.44, WHITE, { p: [mid, 0.945, z], bevel: 0.03 });
     for (let i = 0; i <= bays; i++) {
       const end = i === 0 || i === bays;
       const x = x0 + step * i + (i === 0 ? 0.13 : i === bays ? -0.13 : 0);
-      b.box(end ? 0.26 : 0.16, 0.8, 0.34, end ? BLUE : WHITE, { p: [x, 0.5, z], bevel: 0.02, to: end ? '#a9c8e8' : undefined });
+      b.box(end ? 0.26 : 0.16, 0.8, 0.34, end ? BLUE : WHITE, { p: [x, 0.5, z], bevel: 0.02, to: end ? '#b6c8db' : undefined });
     }
     for (let i = 0; i < bays; i++) {
       for (const s of [-1, 1]) art.add(step - 0.14, 0.74, paintPanel, { p: [x0 + step * (i + 0.5), 0.53, z + s * 0.094], r: [0, s > 0 ? 0 : Math.PI, 0], name: 'panel' });
@@ -526,13 +528,13 @@ function leaf(b, art, rnd) {
   b.box(LEAF, 0.68, 9, BLUE_LOW, { p: [LEAF / 2, -0.35, 0], bevel: 0, to: BLUE });
   for (const s of [-1, 1]) b.box(LEAF, 0.12, 0.1, WHITE, { p: [LEAF / 2, -0.07, s * 4.5], bevel: 0.02 });
   surface(b, 0, LEAF, rnd);
-  for (let i = 0; i < 4; i++) strip(b, 0.7 + i * 2.05, 1.95 + i * 2.05, -0.08, 0.08, 0.005, '#d5d7df');
-  strip(b, 0, 0.22, -4.5, 4.5, 0.006, '#8c94aa');
-  for (let z = -4.2; z < 4.4; z += 0.6) strip(b, 0.07, 0.15, z, z + 0.3, 0.009, '#5d6379');
+  for (let i = 0; i < 4; i++) strip(b, 0.7 + i * 2.05, 1.95 + i * 2.05, -0.08, 0.08, 0.005, '#d8d9dc');
+  strip(b, 0, 0.22, -4.5, 4.5, 0.006, '#9799a0');
+  for (let z = -4.2; z < 4.4; z += 0.6) strip(b, 0.07, 0.15, z, z + 0.3, 0.009, '#67696f');
   hazard(b, LEAF - 0.36, LEAF, -4.5, 4.5, 0.007);
   for (const s of [-1, 1]) hazard(b, RAIL_END, LEAF - 0.36, s > 0 ? 4.12 : -4.5, s > 0 ? 4.5 : -4.12, 0.007);
   // Steel teeth on the tip, which lock into the other leaf's.
-  for (let i = 0; i < 9; i++) b.box(0.1, 0.4, 0.5, '#8f98ad', { p: [LEAF + 0.02, -0.3, -4 + i + (i % 2) * 0.06], bevel: 0.02 });
+  for (let i = 0; i < 9; i++) b.box(0.1, 0.4, 0.5, '#9a9ca3', { p: [LEAF + 0.02, -0.3, -4 + i + (i % 2) * 0.06], bevel: 0.02 });
   for (const s of [-1, 1]) {
     parapet(b, art, 0.2, RAIL_END, s * 4.6, 6);
     sinking([b, b.hull], () => brokenEdge(b, s));
@@ -548,14 +550,14 @@ function brokenEdge(b, s) {
   for (const [x, h, lean, turn] of [[6.55, 0.42, 0.35, 0.3], [7.4, 0.26, 0.15, -0.35], [8.25, 0.55, 0.42, -0.2]]) {
     b.group([x, -0.12, z], [s * lean, 0, turn], () => {
       b.box(0.13, h, 0.13, BLUE, { p: [0, h / 2, 0], bevel: 0.02 });
-      b.cyl(0.01, 0.075, 0.12, '#8fbbe6', { p: [0.02, h + 0.05, 0], seg: 4 });
+      b.cyl(0.01, 0.075, 0.12, '#a0bbd5', { p: [0.02, h + 0.05, 0], seg: 4 });
     });
   }
   // Somebody always puts a cone on it.
   b.group([8.32, 0.42, z + s * 0.2], [s * 0.42, 0.4, -0.2], () => {
-    b.cyl(0.035, 0.15, 0.44, '#ff7a2a', { p: [0, 0.22, 0], seg: 12 });
-    b.cyl(0.077, 0.105, 0.1, '#f6f1e6', { p: [0, 0.25, 0], seg: 12, ink: false, s: [1.03, 1, 1.03] });
-    b.box(0.36, 0.045, 0.36, '#e8641c', { bevel: 0.01 });
+    b.cyl(0.035, 0.15, 0.44, '#df824a', { p: [0, 0.22, 0], seg: 12 });
+    b.cyl(0.077, 0.105, 0.1, '#ebe5d8', { p: [0, 0.25, 0], seg: 12, s: [1.03, 1, 1.03] });
+    b.box(0.36, 0.045, 0.36, '#c96d3b', { bevel: 0.01 });
   });
   // One panel still dangles by a bolt.
   b.group([6.95, -0.75, z + s * 0.05], [0, 0, -1.15], () => {
@@ -600,21 +602,21 @@ function roadEnd(b, art, halos, s) {
   const place = ([x, y, z]) => [-s * x, y, -s * z];
   const from = art.pos.length;
   b.group(null, [0, s < 0 ? 0 : Math.PI, 0], () => {
-    b.box(6.6, 0.98, 9, '#8a8796', { p: [-12.3, -0.5, 0], bevel: 0, to: '#a9a5ae' });
+    b.box(6.6, 0.98, 9, '#8c8e91', { p: [-12.3, -0.5, 0], bevel: 0, to: '#a8a9ab' });
     surface(b, -GATE - 0.6, -HINGE);
-    for (let i = 0; i < 2; i++) strip(b, -13.4 + i * 2.2, -12.2 + i * 2.2, -0.08, 0.08, 0.005, '#d5d7df');
+    for (let i = 0; i < 2; i++) strip(b, -13.4 + i * 2.2, -12.2 + i * 2.2, -0.08, 0.08, 0.005, '#d8d9dc');
     for (const q of [-1, 1]) {
       parapet(b, art, -GATE, -9.2, q * 4.6, 5);
       sinking([b, b.hull], () => {
         lampPost(b, LAMP_POST, q * 4.6);
         signalPost(b, -HINGE, q * 5.02);
       });
-      halos.add(place([LAMP_POST, 3.18, q * 4.6]), 0.95, '#ffcf7a', { power: 0.85, end: 2 });
-      halos.pool(place([LAMP_POST, 0.02, q * 4.38]), [2.7, 0, 0], [0, 0, s * q * 3], '#ffb95c', { power: 0.42, part: [-1, 1, 0, 1] });
+      halos.add(place([LAMP_POST, 3.18, q * 4.6]), 0.95, '#ebc98e', { power: 0.85, end: 2 });
+      halos.pool(place([LAMP_POST, 0.02, q * 4.38]), [2.7, 0, 0], [0, 0, s * q * 3], '#e7b674', { power: 0.42, part: [-1, 1, 0, 1] });
     }
     sinking([b, b.hull], () => lifebuoy(b, -13.52, 4.43));
-    b.box(4.6, 6.6, 8.2, '#4d5570', { p: [-11.9, -4.3, 0], bevel: 0, to: '#9d9aa8' });
-    b.box(4.9, 0.5, 8.6, '#b4b0b8', { p: [-11.8, -1.25, 0], bevel: 0.05 });
+    b.box(4.6, 6.6, 8.2, '#595c64', { p: [-11.9, -4.3, 0], bevel: 0, to: '#9fa1a3' });
+    b.box(4.9, 0.5, 8.6, '#b3b4b5', { p: [-11.8, -1.25, 0], bevel: 0.05 });
   });
   const flat = [-Math.PI / 2, 0, Math.PI / 2];
   art.add(2.5, 0.95, paintLook, { p: [-12.55, 0.008, -1.62], r: flat, name: 'look', density: 90 });
@@ -637,7 +639,7 @@ function lampPost(b, x, z) {
 }
 
 function lifebuoy(b, x, z) {
-  for (let i = 0; i < 8; i++) b.torus(0.27, 0.07, i % 2 ? '#e4404a' : WHITE, { arc: Math.PI / 4, seg: 3, tseg: 6, p: [x, 0.53, z], r: [0, 0, (i * Math.PI) / 4 + 0.4] });
+  for (let i = 0; i < 8; i++) b.torus(0.27, 0.07, i % 2 ? '#cb5960' : WHITE, { arc: Math.PI / 4, seg: 3, tseg: 6, p: [x, 0.53, z], r: [0, 0, (i * Math.PI) / 4 + 0.4] });
 }
 
 /** A post with two red lamps and a brass bell under a little hood. The bell itself is a separate, moving part. */
@@ -645,13 +647,13 @@ function signalPost(b, x, z) {
   b.group([x, 0, z], null, () => {
     b.box(0.3, 0.7, 0.3, BLUE_LOW, { p: [0, -0.3, 0], bevel: 0.03 });
     b.cyl(0.055, 0.08, 2.9, WHITE, { p: [0, 1.4, 0], seg: 8 });
-    for (let i = 0; i < 4; i++) b.cyl(0.074 - i * 0.004, 0.077 - i * 0.004, 0.28, '#cf3a3f', { p: [0, 0.42 + i * 0.62, 0], seg: 8, ink: false });
+    for (let i = 0; i < 4; i++) b.cyl(0.074 - i * 0.004, 0.077 - i * 0.004, 0.28, '#b95054', { p: [0, 0.42 + i * 0.62, 0], seg: 8 });
     b.box(1.05, 0.08, 0.08, BLUE, { p: [0, 2.72, 0], bevel: 0.015 });
-    b.slab([[-0.62, 0], [0.62, 0], [0, 0.42]], 0.42, BLUE, { p: [0, 2.78, 0], to: '#a9c8e8' });
+    b.slab([[-0.62, 0], [0.62, 0], [0, 0.42]], 0.42, BLUE, { p: [0, 2.78, 0], to: '#b6c8db' });
     b.ball(0.06, GOLD, { p: [0, 3.27, 0], seg: 6 });
     for (const s of [-1, 1]) {
       b.cyl(0.13, 0.13, 0.05, IRON, { p: [s * 0.46, 2.62, 0], seg: 10 });
-      b.ball(0.105, '#8f2028', { p: [s * 0.46, 2.51, 0], seg: 10 });
+      b.ball(0.105, '#7e3136', { p: [s * 0.46, 2.51, 0], seg: 10 });
     }
   });
 }
@@ -659,7 +661,7 @@ function signalPost(b, x, z) {
 // ------------------------------------------------------------------------------------------------
 // The towers. Built facing +z with x across the road, then turned to face the fight.
 
-const LIT = 0.42; // how much floodlight the stone holds, whichever way it faces
+const LIT = 0.2; // how much floodlight the stone holds, whichever way it faces
 
 function tower(b, halos, place, end) {
   const lit = { to: STONE_UP, glow: LIT };
@@ -698,8 +700,8 @@ function tower(b, halos, place, end) {
     b.box(0.12, 0.12, 0.6, IRON, { p: [x, 3.95, 0.25], bevel: 0.02 });
     b.cyl(0.24, 0.15, 0.5, LAMP, { p: [x, 3.5, 0.5], seg: 6, glow: 1 });
     b.cyl(0.05, 0.32, 0.22, IRON, { p: [x, 3.86, 0.5], seg: 6 });
-    halos.add(place([x, 3.5, 0.5]), 0.9, '#ffcf7a', { power: 0.8, pull: 0.3, end });
-    halos.pool(place([x, 3.3, 0.04]), along([1.9, 0, 0]), along([0, 2.6, 0]), '#ffb95c', { power: 0.5, end });
+    halos.add(place([x, 3.5, 0.5]), 0.9, '#ebc98e', { power: 0.8, pull: 0.3, end });
+    halos.pool(place([x, 3.3, 0.04]), along([1.9, 0, 0]), along([0, 2.6, 0]), '#e7b674', { power: 0.5, end });
   }
   walkway(b);
   pier(b);
@@ -754,56 +756,56 @@ function archStones(b) {
 
 /** The way through under the tower: ribs, lanterns, and a portcullis nobody has lowered since 1974. */
 function passage(b, halos, place, end) {
-  for (const s of [-1, 1]) block(b, 0.5, 6.8, 9, '#6a5f78', s * 3.7, 0, -5.2, { to: '#4a4a70', glow: 0.25 });
-  block(b, 7.8, 0.5, 9, '#434468', 0, 6.5, -5.2);
-  block(b, 6.9, 0.04, 12.4, '#5f6680', 0, -0.05, -6.6);
+  for (const s of [-1, 1]) block(b, 0.5, 6.8, 9, '#686b6f', s * 3.7, 0, -5.2, { to: '#575c63', glow: 0.25 });
+  block(b, 7.8, 0.5, 9, '#50555b', 0, 6.5, -5.2);
+  block(b, 6.9, 0.04, 12.4, '#6b6d74', 0, -0.05, -6.6);
   [-3, -5.8, -8.8].forEach((z, i) => {
-    b.slab(archShape(3.5, 3.4, 6.7, 0, 5), 0.6, ['#a08d88', '#84788a', '#6f6c90'][i], { p: [0, 0, z], holes: [archShape(2.95, 3.2, 6, 0.01, 5)], glow: 0.3 });
+    b.slab(archShape(3.5, 3.4, 6.7, 0, 5), 0.6, ['#9c8f8c', '#7e8184', '#797d83'][i], { p: [0, 0, z], holes: [archShape(2.95, 3.2, 6, 0.01, 5)], glow: 0.3 });
   });
   for (const z of [-4.4, -7.3]) {
-    b.cyl(0.02, 0.02, 1.1, IRON, { p: [1.9, 5.7, z], seg: 4, ink: false });
+    b.cyl(0.02, 0.02, 1.1, IRON, { p: [1.9, 5.7, z], seg: 4 });
     b.cyl(0.2, 0.12, 0.4, LAMP, { p: [1.9, 5, z], seg: 6, glow: 1 });
-    halos.add(place([1.9, 5, z]), 1.2, '#ffcf7a', { power: 0.6, end });
+    halos.add(place([1.9, 5, z]), 1.2, '#ebc98e', { power: 0.6, end });
   }
   for (let i = -5; i <= 5; i++) {
     b.box(0.1, 2, 0.1, IRON, { p: [i * 0.56, 5.92, -0.62], bevel: 0 });
     b.cyl(0.075, 0.005, 0.24, IRON, { p: [i * 0.56, 4.8, -0.62], seg: 4 });
   }
-  for (const y of [5.12, 5.68, 6.24]) b.box(6.4, 0.1, 0.07, '#3a4468', { p: [0, y, -0.55], bevel: 0 });
+  for (const y of [5.12, 5.68, 6.24]) b.box(6.4, 0.1, 0.07, '#4a4d58', { p: [0, y, -0.55], bevel: 0 });
 }
 
 /** A pointed window with warm light behind it. */
 function lancet(b, x, y, w, h, z) {
   b.slab(archShape(w / 2 + 0.16, h * 0.62, h + 0.2, -0.16, 3), 0.16, STONE_HIGH, { p: [x, y, z], glow: LIT * 0.8 });
-  b.slab(archShape(w / 2, h * 0.62, h, 0, 3), 0.06, '#ffb34a', { p: [x, y, z + 0.09], to: '#ffe3a0', glow: 1, ink: false });
-  b.box(0.07, h * 0.9, 0.08, IRON, { p: [x, y + h * 0.45, z + 0.12], bevel: 0, ink: false });
-  b.box(w, 0.07, 0.08, IRON, { p: [x, y + h * 0.5, z + 0.12], bevel: 0, ink: false });
+  b.slab(archShape(w / 2, h * 0.62, h, 0, 3), 0.06, '#e4af65', { p: [x, y, z + 0.09], to: '#f1ddae', glow: 1 });
+  b.box(0.07, h * 0.9, 0.08, IRON, { p: [x, y + h * 0.45, z + 0.12], bevel: 0 });
+  b.box(w, 0.07, 0.08, IRON, { p: [x, y + h * 0.5, z + 0.12], bevel: 0 });
 }
 
 /** Half of the high walkways, reaching from this tower to the middle of the bridge. */
 function walkway(b) {
   for (const x of [-3.6, 3.6]) {
     for (const y of [13.5, 16.1]) b.box(1.9, 0.4, 14.2, WHITE, { p: [x, y, 6.9], bevel: 0 });
-    b.box(1.3, 2.2, 14.2, '#e0a850', { p: [x, 14.8, 6.9], bevel: 0, glow: 0.8, to: '#ffdc94', ink: false });
+    b.box(1.3, 2.2, 14.2, '#caa366', { p: [x, 14.8, 6.9], bevel: 0, glow: 0.8, to: '#efd6a4' });
     for (let i = 0; i < 7; i++) {
       for (const s of [-1, 1]) {
-        for (const d of [-1, 1]) b.box(0.1, 0.14, 2.9, BLUE, { p: [x + s * 0.72, 14.8, 1 + i * 2], r: [d * 0.83, 0, 0], bevel: 0, ink: false });
-        b.box(0.14, 2.3, 0.16, BLUE_LOW, { p: [x + s * 0.72, 14.8, i * 2], bevel: 0, ink: false });
+        for (const d of [-1, 1]) b.box(0.1, 0.14, 2.9, BLUE, { p: [x + s * 0.72, 14.8, 1 + i * 2], r: [d * 0.83, 0, 0], bevel: 0 });
+        b.box(0.14, 2.3, 0.16, BLUE_LOW, { p: [x + s * 0.72, 14.8, i * 2], bevel: 0 });
       }
     }
-    for (let i = 0; i < 3; i++) b.pipe([[x, 13.3, i * 4.7 - 0.2], [x, 12.6, i * 4.7 + 2.35], [x, 13.3, i * 4.7 + 4.5]], 0.12, BLUE, { sides: 4, seg: 6, ink: false });
+    for (let i = 0; i < 3; i++) b.pipe([[x, 13.3, i * 4.7 - 0.2], [x, 12.6, i * 4.7 + 2.35], [x, 13.3, i * 4.7 + 4.5]], 0.12, BLUE, { sides: 4, seg: 6 });
   }
 }
 
 /** The great granite foot of a tower, standing in the river. */
 function pier(b) {
-  const low = '#4d5570';
-  const high = '#9d9aa8';
+  const low = '#595c64';
+  const high = '#9fa1a3';
   b.box(13.6, 6.2, 12.6, low, { p: [0, -4.4, -6.3], bevel: 0, to: high });
-  b.box(14.4, 0.6, 13.2, '#b4b0b8', { p: [0, -1.2, -6.4], bevel: 0.06 });
+  b.box(14.4, 0.6, 13.2, '#b3b4b5', { p: [0, -1.2, -6.4], bevel: 0.06 });
   for (const s of [-1, 1]) {
     b.cyl(6.2, 6.4, 6.2, low, { seg: 8, r: [0, Math.PI / 8, 0], s: [0.42, 1, 0.98], p: [s * 6.8, -4.4, -6.3], flat: true, to: high });
-    b.cyl(6.6, 6.5, 0.6, '#b4b0b8', { seg: 8, r: [0, Math.PI / 8, 0], s: [0.44, 1, 0.98], p: [s * 6.8, -1.2, -6.3], flat: true });
+    b.cyl(6.6, 6.5, 0.6, '#b3b4b5', { seg: 8, r: [0, Math.PI / 8, 0], s: [0.44, 1, 0.98], p: [s * 6.8, -1.2, -6.3], flat: true });
   }
 }
 
@@ -817,9 +819,9 @@ function gates(b, art) {
     for (const [y, h] of [[0.22, 0.13], [1.42, 0.15], [0.82, 0.09]]) b.box(3.2, h, 0.11, WHITE, { p: [s * 1.66, y, z], bevel: 0.015 });
     for (const x of [0.12, 1.1, 2.2, 3.2]) b.box(0.12, 1.42, 0.13, WHITE, { p: [s * x, 0.78, z], bevel: 0.015 });
     b.box(3.2, 0.09, 0.08, WHITE, { p: [s * 1.66, 0.8, z], r: [0, 0, s * 0.36], bevel: 0.01 });
-    b.cyl(0.36, 0.36, 0.06, '#d8303a', { p: [s * 1.66, 0.84, z + 0.1], r: [Math.PI / 2, 0, 0], seg: 18 });
+    b.cyl(0.36, 0.36, 0.06, '#bf4950', { p: [s * 1.66, 0.84, z + 0.1], r: [Math.PI / 2, 0, 0], seg: 18 });
     b.box(0.3, 2, 0.3, WHITE, { p: [s * 3.32, 1, z], bevel: 0.03 });
-    b.ball(0.14, '#d8303a', { p: [s * 3.32, 2.1, z], seg: 10 });
+    b.ball(0.14, '#bf4950', { p: [s * 3.32, 2.1, z], seg: 10 });
   }
   art.add(1.5, 0.42, paintClosed, { p: [0, 1.13, z + 0.13], name: 'closed', density: 150 });
   b.box(1.56, 0.48, 0.06, IRON, { p: [0, 1.13, z + 0.08], bevel: 0.01 });
@@ -827,36 +829,36 @@ function gates(b, art) {
 
 function bus(b, art, halos, place, end) {
   const x = -0.35;
-  const red = '#a5242b';
+  const red = '#92373c';
   b.box(2.56, 4.2, 6.4, shade(red, 0.75), { p: [x, 2.4, -4], bevel: 0.14, to: red });
-  b.box(2.4, 0.5, 6, '#22212c', { p: [x, 0.3, -4], bevel: 0.05 });
+  b.box(2.4, 0.5, 6, '#252628', { p: [x, 0.3, -4], bevel: 0.05 });
   for (const s of [-1, 1]) {
-    b.cyl(0.46, 0.46, 0.34, '#1c1b24', { p: [x + s * 1.06, 0.46, -1.6], r: [0, 0, Math.PI / 2], seg: 14 });
-    block(b, 0.06, 0.8, 5.2, '#ffd98a', x + s * 1.28, 3.05, -4, { glow: 0.8 });
-    b.box(0.1, 0.34, 0.2, '#22212c', { p: [x + s * 1.45, 2.75, -0.85], bevel: 0.03 });
-    b.box(0.22, 0.05, 0.05, '#22212c', { p: [x + s * 1.33, 2.95, -0.85], bevel: 0 });
-    halos.add(place([x + s * 0.78, 1.09, -0.7]), 0.55, '#fff0bd', { power: 0.45, end });
+    b.cyl(0.46, 0.46, 0.34, '#1e1f21', { p: [x + s * 1.06, 0.46, -1.6], r: [0, 0, Math.PI / 2], seg: 14 });
+    block(b, 0.06, 0.8, 5.2, '#edd39c', x + s * 1.28, 3.05, -4, { glow: 0.8 });
+    b.box(0.1, 0.34, 0.2, '#252628', { p: [x + s * 1.45, 2.75, -0.85], bevel: 0.03 });
+    b.box(0.22, 0.05, 0.05, '#252628', { p: [x + s * 1.33, 2.95, -0.85], bevel: 0 });
+    halos.add(place([x + s * 0.78, 1.09, -0.7]), 0.55, '#f5eac4', { power: 0.45, end });
   }
   art.add(2.36, 4.02, paintBus, { p: [x, 2.42, -0.79], name: 'bus', density: 108, glow: 0.42 });
 }
 
 function iceCreamVan(b, art, halos, place, end) {
   const x = 0.15;
-  b.box(2.16, 2.36, 4.8, '#c9b697', { p: [x, 1.56, -3.3], bevel: 0.16, to: '#efe0c2', glow: 0.2 });
-  b.box(2.22, 0.75, 4.6, '#c2688a', { p: [x, 0.72, -3.3], bevel: 0.1, glow: 0.2 });
+  b.box(2.16, 2.36, 4.8, '#c2b49e', { p: [x, 1.56, -3.3], bevel: 0.16, to: '#e8dec9', glow: 0.2 });
+  b.box(2.22, 0.75, 4.6, '#b4758d', { p: [x, 0.72, -3.3], bevel: 0.1, glow: 0.2 });
   for (const s of [-1, 1]) {
-    b.cyl(0.36, 0.36, 0.26, '#1c1b24', { p: [x + s * 0.94, 0.36, -1.9], r: [0, 0, Math.PI / 2], seg: 14 });
-    halos.add(place([x + s * 0.7, 0.98, -0.78]), 0.55, '#fff0bd', { power: 0.45, end });
+    b.cyl(0.36, 0.36, 0.26, '#1e1f21', { p: [x + s * 0.94, 0.36, -1.9], r: [0, 0, Math.PI / 2], seg: 14 });
+    halos.add(place([x + s * 0.7, 0.98, -0.78]), 0.55, '#f5eac4', { power: 0.45, end });
   }
   art.add(1.98, 2.18, paintVan, { p: [x, 1.52, -0.89], name: 'van', density: 104, glow: 0.4 });
-  b.box(2.1, 0.6, 0.12, '#d13f6f', { p: [x, 3.02, -1.12], bevel: 0.03, glow: 0.4 });
+  b.box(2.1, 0.6, 0.12, '#bb5576', { p: [x, 3.02, -1.12], bevel: 0.03, glow: 0.4 });
   art.add(2, 0.52, paintChoppy, { p: [x, 3.02, -1.055], name: 'choppy', density: 120, glow: 0.8 });
   // The cornet on the roof, with a flake the size of a fence post.
   b.group([x, 2.72, -2], [0.12, 0, -0.1], () => {
-    b.cyl(0.42, 0.1, 1.05, '#c98c45', { p: [0, 0.52, 0], seg: 12, to: '#e8b368', glow: 0.35 });
-    for (const y of [0.3, 0.6, 0.88]) b.torus(0.18 + y * 0.24, 0.025, '#a86c30', { p: [0, y, 0], r: [Math.PI / 2, 0, 0], seg: 12, tseg: 4, ink: false });
-    b.lathe([[0.36, 1], [0.52, 1.1], [0.5, 1.25], [0.33, 1.32], [0.42, 1.42], [0.38, 1.55], [0.22, 1.62], [0.28, 1.7], [0.2, 1.83], [0.02, 1.98]], '#efdcc0', { seg: 14, to: '#fffaf0', glow: 0.4 });
-    b.box(0.13, 0.95, 0.13, '#6b4330', { p: [0.24, 1.65, 0.02], r: [0, 0.4, -0.5], bevel: 0.02, glow: 0.2 });
+    b.cyl(0.42, 0.1, 1.05, '#b58b59', { p: [0, 0.52, 0], seg: 12, to: '#d5b07b', glow: 0.35 });
+    for (const y of [0.3, 0.6, 0.88]) b.torus(0.18 + y * 0.24, 0.025, '#966c42', { p: [0, y, 0], r: [Math.PI / 2, 0, 0], seg: 12, tseg: 4 });
+    b.lathe([[0.36, 1], [0.52, 1.1], [0.5, 1.25], [0.33, 1.32], [0.42, 1.42], [0.38, 1.55], [0.22, 1.62], [0.28, 1.7], [0.2, 1.83], [0.02, 1.98]], '#e8dbc7', { seg: 14, to: '#f7ebd3', glow: 0.4 });
+    b.box(0.13, 0.95, 0.13, '#624639', { p: [0.24, 1.65, 0.02], r: [0, 0.4, -0.5], bevel: 0.02, glow: 0.2 });
   });
 }
 
@@ -884,20 +886,20 @@ function sideSpans(b, halos, s) {
     for (let i = 0; i < n; i++) {
       const [ax, ay] = i % 2 ? upper[i] : lower[i];
       const [bx, by] = i % 2 ? lower[i + 1] : upper[i + 1];
-      b.box(Math.hypot(bx - ax, by - ay), 0.2, 0.12, BLUE, { p: [(ax + bx) / 2, (ay + by) / 2, z], r: [0, 0, Math.atan2(by - ay, bx - ax)], bevel: 0, ink: false });
+      b.box(Math.hypot(bx - ax, by - ay), 0.2, 0.12, BLUE, { p: [(ax + bx) / 2, (ay + by) / 2, z], r: [0, 0, Math.atan2(by - ay, bx - ax)], bevel: 0 });
       const foot = lower[i][1];
-      if (i && foot > 0.4) b.box(0.13, foot, 0.13, WHITE, { p: [lower[i][0], foot / 2, z], bevel: 0, ink: false });
+      if (i && foot > 0.4) b.box(0.13, foot, 0.13, WHITE, { p: [lower[i][0], foot / 2, z], bevel: 0 });
     }
   }
   const mid = s * ((26 + 64) / 2);
-  b.box(38, 0.9, 9.4, BLUE_LOW, { p: [mid, -0.5, 0], bevel: 0, to: '#8d9ab8' });
+  b.box(38, 0.9, 9.4, BLUE_LOW, { p: [mid, -0.5, 0], bevel: 0, to: '#9ca0a9' });
   for (const z of [-4.6, 4.6]) {
     b.box(38, 0.9, 0.3, BLUE, { p: [mid, 0.4, z], bevel: 0, to: WHITE });
     for (let i = 0; i < 5; i++) {
       const x = s * (29.5 + i * 7.4);
-      b.box(0.12, 2.4, 0.12, IRON, { p: [x, 1.9, z], bevel: 0, ink: false });
-      b.ball(0.24, LAMP, { p: [x, 3.3, z], seg: 6, glow: 1, ink: false });
-      halos.add([x, 3.3, z], 1.3, '#ffcf7a', { power: 0.6 });
+      b.box(0.12, 2.4, 0.12, IRON, { p: [x, 1.9, z], bevel: 0 });
+      b.ball(0.24, LAMP, { p: [x, 3.3, z], seg: 6, glow: 1 });
+      halos.add([x, 3.3, z], 1.3, '#ebc98e', { power: 0.6 });
     }
   }
 }
@@ -907,53 +909,53 @@ function abutment(b, s) {
   b.group([s * 66, 0, 0], null, () => {
     for (const z of [-5.6, 5.6]) {
       block(b, 5, 13, 3.6, STONE_LOW, 0, -4, z, { to: STONE });
-      b.cyl(0.05, 3, 4.6, SLATE, { seg: 4, r: [0, Math.PI / 4, 0], p: [0, 11.2, z], flat: true, ink: false });
+      b.cyl(0.05, 3, 4.6, SLATE, { seg: 4, r: [0, Math.PI / 4, 0], p: [0, 11.2, z], flat: true });
     }
     block(b, 4.4, 3, 9, STONE, 0, 5.6, 0);
-    block(b, 9, 7.6, 20, '#8b8794', s * 3, -8, 0, { to: '#a7a1a8' });
+    block(b, 9, 7.6, 20, '#8c8d8f', s * 3, -8, 0, { to: '#a3a4a6' });
   });
 }
 
 function farLondon(halos) {
-  const b = new Batch();
+  const b = new Batch(MADE);
   const rnd = seeded(11);
   const put = (x, z, y, fn, k = 1, turn = 0) => b.group([x, y, z], [0, inward(x, z) + turn, (rnd() - 0.5) * 0.03], fn, k);
 
   // Both banks: a stone wall, a string of lamps and a row of buildings.
   for (const s of [-1, 1]) {
     for (const q of [-1, 1]) {
-      block(b, 3, 5, 112, '#5f647f', s * 60.5, -8, q * 66, { to: '#8b8da3' });
-      block(b, 40, 0.4, 112, '#59617f', s * 81, -3.4, q * 66);
+      block(b, 3, 5, 112, '#6a6c74', s * 60.5, -8, q * 66, { to: '#93949b' });
+      block(b, 40, 0.4, 112, '#666972', s * 81, -3.4, q * 66);
       for (let i = 0; i < 11; i++) {
         const z = q * (14 + i * 9.6);
-        block(b, 0.2, 3, 0.2, '#30364f', s * 59.6, -3, z);
-        b.ball(0.32, LAMP, { p: [s * 59.6, 0.3, z], seg: 6, glow: 1, ink: false });
-        halos.add([s * 59.6, 0.3, z], 1.15, i % 4 === 3 ? '#ffe2a0' : '#ffbe55', { power: 0.7 });
+        block(b, 0.2, 3, 0.2, '#3b3d44', s * 59.6, -3, z);
+        b.ball(0.32, LAMP, { p: [s * 59.6, 0.3, z], seg: 6, glow: 1 });
+        halos.add([s * 59.6, 0.3, z], 1.15, i % 4 === 3 ? '#f1dcae' : '#e6b86e', { power: 0.7 });
       }
     }
   }
   const banks = [
     // side, z, kind, size
-    [-1, 16, 'warehouse', { w: 14, h: 13, wall: '#96705a' }],
-    [-1, 32, 'terrace', { w: 15, h: 10, wall: '#cbbfa6' }],
-    [-1, 49, 'warehouse', { w: 15, h: 17, wall: '#8a6455' }],
+    [-1, 16, 'warehouse', { w: 14, h: 13, wall: '#8d7263' }],
+    [-1, 32, 'terrace', { w: 15, h: 10, wall: '#c5bdac' }],
+    [-1, 49, 'warehouse', { w: 15, h: 17, wall: '#82675d' }],
     [-1, 66, 'flats', { w: 8, h: 24 }],
-    [-1, 82, 'terrace', { w: 14, h: 9, wall: '#b5a894' }],
-    [-1, -17, 'terrace', { w: 14, h: 11, wall: '#d0c4ab' }],
+    [-1, 82, 'terrace', { w: 14, h: 9, wall: '#b0a799' }],
+    [-1, -17, 'terrace', { w: 14, h: 11, wall: '#cac2b1' }],
     [-1, -34, 'office', { w: 12, h: 20 }],
-    [-1, -50, 'terrace', { w: 13, h: 12, wall: '#c4b69c' }],
+    [-1, -50, 'terrace', { w: 13, h: 12, wall: '#beb4a2' }],
     [-1, -67, 'office', { w: 10, h: 27, step: 4 }],
     [-1, -84, 'office', { w: 13, h: 19 }],
-    [1, 16, 'warehouse', { w: 14, h: 15, wall: '#9b7a5c' }],
-    [1, 33, 'warehouse', { w: 16, h: 12, wall: '#87604f' }],
-    [1, 50, 'warehouse', { w: 13, h: 18, wall: '#a07f62' }],
-    [1, 66, 'terrace', { w: 14, h: 10, wall: '#c2b49a' }],
-    [1, 83, 'flats', { w: 9, h: 21, wall: '#9a8f92' }],
-    [1, -17, 'warehouse', { w: 15, h: 12, wall: '#8d6a55' }],
-    [1, -35, 'terrace', { w: 15, h: 9, wall: '#cdbf9f' }],
-    [1, -52, 'warehouse', { w: 14, h: 16, wall: '#99735b' }],
+    [1, 16, 'warehouse', { w: 14, h: 15, wall: '#927a65' }],
+    [1, 33, 'warehouse', { w: 16, h: 12, wall: '#7f6357' }],
+    [1, 50, 'warehouse', { w: 13, h: 18, wall: '#97806b' }],
+    [1, 66, 'terrace', { w: 14, h: 10, wall: '#bcb2a0' }],
+    [1, 83, 'flats', { w: 9, h: 21, wall: '#989193' }],
+    [1, -17, 'warehouse', { w: 15, h: 12, wall: '#856c5d' }],
+    [1, -35, 'terrace', { w: 15, h: 9, wall: '#c6bca6' }],
+    [1, -52, 'warehouse', { w: 14, h: 16, wall: '#907564' }],
     [1, -69, 'office', { w: 10, h: 22 }],
-    [1, -86, 'terrace', { w: 14, h: 12, wall: '#bfb199' }],
+    [1, -86, 'terrace', { w: 14, h: 12, wall: '#b9b09f' }],
   ];
   const kinds = { warehouse, terrace, flats, office };
   for (const [s, z, kind, o] of banks) b.group([s * (68 + rnd() * 3), -3.1, z], [0, -s * (Math.PI / 2 - 0.12 * Math.sign(z)), (rnd() - 0.5) * 0.03], () => kinds[kind](b, rnd, o));
@@ -976,19 +978,19 @@ function farLondon(halos) {
   put(56, 112, -3.4, () => powerStation(b, 0.9), 1, 0.45);
   put(-58, 112, -3.4, () => steeple(b, 1));
   put(-74, 104, -3.4, () => office(b, rnd, { w: 10, h: 22, d: 9 }));
-  halos.add([6 * 0.99, 34.6, 137], 1.5, '#ff4a3a', { channel: 1 });
+  halos.add([6 * 0.99, 34.6, 137], 1.5, '#e16358', { channel: 1 });
   for (const [x, z, o] of [[-40, -128, { h: 33, jib: 17, turn: 0.5 }], [40, 130, { h: 30, jib: 18, turn: 2.6 }], [-38, 128, { h: 26, jib: 15, turn: -0.4 }]]) {
     const yaw = inward(x, z);
     b.group([x, -3.4, z], [0, yaw, 0], () => {
       for (const [lx, ly, lz] of crane(b, o)) {
-        halos.add([x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, ly - 3.4, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz], 1.3, '#ff4a3a', { channel: 1 });
+        halos.add([x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, ly - 3.4, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz], 1.3, '#e16358', { channel: 1 });
       }
     });
   }
   // The next bridges up and down the river close off the view of the water.
   for (const s of [-1, 1]) {
     b.group([0, WATER, s * 104], [0, s > 0 ? Math.PI : 0, 0], () => {
-      for (const [x, y] of archBridge(b, { length: 124, spans: s > 0 ? 7 : 5, h: 5.4 })) halos.add([-s * x, WATER + y, s * 101.6], 1.1, '#ffc766', { power: 0.6 });
+      for (const [x, y] of archBridge(b, { length: 124, spans: s > 0 ? 7 : 5, h: 5.4 })) halos.add([-s * x, WATER + y, s * 101.6], 1.1, '#e8c17d', { power: 0.6 });
     });
   }
   // Filler, so that no gap between the landmarks shows a bare horizon.
@@ -1000,36 +1002,12 @@ function farLondon(halos) {
   // Lighters moored for the night.
   for (const [x, z, turn] of [[-39, -46, 0.1], [-43, -41, 0.05], [41, 52, -0.08], [37, -60, 0.12], [-36, 63, 0]]) {
     b.group([x, WATER, z], [0, turn, 0], () => {
-      block(b, 4.4, 1.5, 13, '#1d2238', 0, -0.2, 0, { to: '#343b58' });
-      block(b, 3.4, 0.5, 10, '#4b4048', 0, 1.2, -0.6);
-      block(b, 2, 1.3, 2, '#4a5070', 0, 1.3, 4.4);
+      block(b, 4.4, 1.5, 13, '#26282f', 0, -0.2, 0, { to: '#41434b' });
+      block(b, 3.4, 0.5, 10, '#444547', 0, 1.2, -0.6);
+      block(b, 2, 1.3, 2, '#575963', 0, 1.3, 4.4);
       pane(b, 0.9, 0.5, LAMP, 0, 2, 5.42, { glow: 1 });
     });
   }
-  return b;
-}
-
-/** Clouds with the sunset under them, a young moon and the first few stars. */
-function sky(b) {
-  const rnd = seeded(23);
-  const clouds = [
-    // direction, height above the horizon, width, thickness (degrees round and up; metres at 300 m)
-    [262, 6.5, 120, 9], [238, 9.5, 84, 7], [284, 10.5, 96, 7], [250, 14, 60, 5], [214, 6.8, 70, 6], [190, 11, 88, 7],
-    [165, 8.5, 60, 5], [140, 12.5, 96, 7], [112, 8, 74, 6], [82, 11.5, 104, 8], [52, 8.2, 66, 5], [28, 12.8, 90, 7], [2, 9.6, 72, 6], [334, 7.6, 84, 6], [308, 13.5, 70, 6],
-    [95, 24, 120, 11], [215, 27, 130, 12], [330, 25, 110, 10],
-  ];
-  for (const [az, el, w, h] of clouds) {
-    const west = Math.exp(-(((((az - 262 + 540) % 360) - 180) / 62) ** 2)) * Math.max(0.3, 1 - el / 30);
-    const base = blend('#8c9fd6', '#5672be', Math.min(1, el / 24));
-    onSky(b, az, el, 300, () => cardCloud(b, rnd, w, h, blend(base, '#c59dba', west * 0.8), blend(shade(base, 1.12), '#ffb48e', west)));
-  }
-  onSky(b, 228, 11.6, 305, () => {
-    const pts = [];
-    for (let i = 0; i <= 14; i++) pts.push([Math.sin((i / 14) * Math.PI) * 6.5, Math.cos((i / 14) * Math.PI) * 6.5]);
-    for (let i = 14; i >= 0; i--) pts.push([Math.sin((i / 14) * Math.PI) * 3.4, Math.cos((i / 14) * Math.PI) * 6.5]);
-    b.slab(pts, 0.1, '#fff3cf', { r: [0, 0, -0.5], glow: 2, ink: false });
-  });
-  stars(b, rnd, 46, 15);
   return b;
 }
 
@@ -1038,37 +1016,37 @@ function sky(b) {
 
 /** A Thames sailing barge: the reason the bridge has to open. Bow towards +z, waterline at y = 0. */
 function barge(b) {
-  const hull = '#2c2c3e';
+  const hull = '#323538';
   const shape = (k, y) => [[-7.6, 1.5 * k], [-6.8, 1.75 * k], [4.8, 1.8 * k], [7, 1.1 * k], [8.1, 0.12], [8.1, -0.12], [7, -1.1 * k], [4.8, -1.8 * k], [-6.8, -1.75 * k], [-7.6, -1.5 * k]].map(([p, q]) => [p, q, y]);
   const deckLine = shape(1, 1.5).map(([p, q]) => [q, p]);
   b.group([0, 0.55, 0], [-Math.PI / 2, 0, 0], () => {
     b.slab(deckLine.map(([p, q]) => [p, -q]), 1.7, hull);
-    b.slab(deckLine.map(([p, q]) => [p * 1.03, -q * 1.01]), 0.16, '#e9e2cf', { p: [0, 0, 0.75] });
-    b.slab(deckLine.map(([p, q]) => [p * 0.9, -q * 0.95]), 0.1, '#8d6f52', { p: [0, 0, 0.9], ink: false });
+    b.slab(deckLine.map(([p, q]) => [p * 1.03, -q * 1.01]), 0.16, '#e5e0d2', { p: [0, 0, 0.75] });
+    b.slab(deckLine.map(([p, q]) => [p * 0.9, -q * 0.95]), 0.1, '#846f5b', { p: [0, 0, 0.9] });
   });
-  b.box(1.9, 0.6, 3.6, '#3f7a56', { p: [0, 1.75, 1.6], bevel: 0.04 });
-  b.box(1.6, 0.9, 2.2, '#c9b48c', { p: [0, 1.9, -5.2], bevel: 0.05 });
-  for (const s of [-1, 1]) block(b, 0.05, 0.4, 1.4, '#ffd27a', s * 0.82, 1.75, -5.2, { glow: 1 });
+  b.box(1.9, 0.6, 3.6, '#487158', { p: [0, 1.75, 1.6], bevel: 0.04 });
+  b.box(1.6, 0.9, 2.2, '#c0b195', { p: [0, 1.9, -5.2], bevel: 0.05 });
+  for (const s of [-1, 1]) block(b, 0.05, 0.4, 1.4, '#ebcc8e', s * 0.82, 1.75, -5.2, { glow: 1 });
   // Mast and sails, brailed up tight so that they fit through the gap.
-  b.cyl(0.1, 0.17, 13.4, '#c79a5b', { p: [0, 7.9, 2], seg: 8 });
-  b.cyl(0.07, 0.05, 9.6, '#c79a5b', { p: [0, 6.2, -1.1], r: [-0.66, 0, 0], seg: 6 });
-  b.capsule(0.32, 5.4, '#a5442f', { p: [0, 5.2, 1.7], seg: 8, s: [0.8, 1, 1], to: '#c65a3a' });
-  b.capsule(0.26, 3.6, '#a5442f', { p: [0, 5.6, -0.9], r: [-0.66, 0, 0], seg: 8, s: [0.8, 1, 1], to: '#c65a3a' });
-  for (const y of [3.4, 4.6, 5.8, 7]) b.cyl(0.34, 0.34, 0.1, '#e9e2cf', { p: [0, y, 1.7], seg: 8, s: [0.86, 1, 1.05], ink: false });
-  b.slab([[0, 0], [-1.5, 0.22], [0, 0.55]], 0.03, '#e8363c', { p: [0, 14.1, 1.9], r: [0, -Math.PI / 2, 0] });
+  b.cyl(0.1, 0.17, 13.4, '#b7976b', { p: [0, 7.9, 2], seg: 8 });
+  b.cyl(0.07, 0.05, 9.6, '#b7976b', { p: [0, 6.2, -1.1], r: [-0.66, 0, 0], seg: 6 });
+  b.capsule(0.32, 5.4, '#934f41', { p: [0, 5.2, 1.7], seg: 8, s: [0.8, 1, 1], to: '#b1654f' });
+  b.capsule(0.26, 3.6, '#934f41', { p: [0, 5.6, -0.9], r: [-0.66, 0, 0], seg: 8, s: [0.8, 1, 1], to: '#b1654f' });
+  for (const y of [3.4, 4.6, 5.8, 7]) b.cyl(0.34, 0.34, 0.1, '#e5e0d2', { p: [0, y, 1.7], seg: 8, s: [0.86, 1, 1.05] });
+  b.slab([[0, 0], [-1.5, 0.22], [0, 0.55]], 0.03, '#cd5155', { p: [0, 14.1, 1.9], r: [0, -Math.PI / 2, 0] });
   b.ball(0.13, GOLD, { p: [0, 14.75, 2], seg: 6 });
   b.ball(0.16, LAMP, { p: [0, 9.6, 2.24], seg: 6, glow: 1 });
 }
 
 /** The river bus: a low white catamaran with everybody's phone lit up inside. */
 function riverBus(b) {
-  for (const s of [-1, 1]) b.box(1, 1, 15, '#e7eaf0', { p: [s * 1.7, 0.45, 0], bevel: 0.2 });
-  b.box(4.6, 0.5, 14, '#2f4f86', { p: [0, 1.15, -0.3], bevel: 0.1 });
-  b.box(4.3, 1.5, 10.5, '#e7eaf0', { p: [0, 2.1, -1], bevel: 0.25 });
-  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) block(b, 0.05, 0.7, 1, '#ffe1a0', s * 2.16, 1.85, -5 + i * 1.4, { glow: 1 });
-  pane(b, 3.4, 0.7, '#ffe1a0', 0, 2.2, 4.28, { glow: 1 });
-  b.box(2.6, 0.8, 2.6, '#d3473f', { p: [0, 3.2, 0.8], bevel: 0.12 });
-  pane(b, 2.2, 0.45, '#30406a', 0, 3.3, 2.12);
+  for (const s of [-1, 1]) b.box(1, 1, 15, '#dfe0e3', { p: [s * 1.7, 0.45, 0], bevel: 0.2 });
+  b.box(4.6, 0.5, 14, '#4d5768', { p: [0, 1.15, -0.3], bevel: 0.1 });
+  b.box(4.3, 1.5, 10.5, '#dfe0e3', { p: [0, 2.1, -1], bevel: 0.25 });
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) block(b, 0.05, 0.7, 1, '#f1dcae', s * 2.16, 1.85, -5 + i * 1.4, { glow: 1 });
+  pane(b, 3.4, 0.7, '#f1dcae', 0, 2.2, 4.28, { glow: 1 });
+  b.box(2.6, 0.8, 2.6, '#bd5b55', { p: [0, 3.2, 0.8], bevel: 0.12 });
+  pane(b, 2.2, 0.45, '#444956', 0, 3.3, 2.12);
   b.cyl(0.03, 0.05, 1.4, IRON, { p: [0, 4.2, 0.4], seg: 5 });
 }
 
@@ -1091,8 +1069,8 @@ class Tape {
     this.pos = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const nor = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
-    const red = new THREE.Color('#e23b40');
-    const white = new THREE.Color('#f4f1e8');
+    const red = new THREE.Color('#c95458');
+    const white = new THREE.Color('#e9e5db');
     const idx = [];
     for (let r = 0; r < this.runs; r++) {
       for (let i = 0; i < n; i++) {
@@ -1191,22 +1169,22 @@ export function build(kit, map) {
   const far = farLondon(halos);
   for (const s of [-1, 1]) abutment(far, s);
   const lamps = halos.list.slice();
-  const farLight = { from: [-0.75, 0.5, 0.35], sun: '#c99a86', sky: '#8e9cd0', ground: '#4a4f7e' };
+  const farLight = { from: [-0.75, 0.5, 0.35], sun: '#b09078', sky: '#767c86', ground: '#4a4640' };
   const farHaze = { color: HAZE, near: 40, far: 175, most: 0.82, low: 0.25, floor: -7, top: 16 };
   const mirror = mirrorMap([far], lamps, WATER);
-  group.add(skyDome(SKY), farMesh(sky(far), { light: farLight, haze: farHaze }));
+  group.add(kit.sky({ top: '#1f2b40', horizon: '#8d7a70', bottom: '#3a3c42', bend: 0.45, radius: 380, clouds: 0.66, under: '#7a6660', over: '#2c3646', last: ['#e0a070', -1.71] }), farMesh(far, { light: farLight, haze: farHaze }));
   const water = river({
     y: WATER,
     mirror,
-    colors: { deep: '#1b2c58', low: '#94a3d3', high: '#4562ae', city: '#35457a', haze: HAZE, foam: '#c4d2f0' },
+    colors: { deep: '#3b3f3a', low: '#9a877a', high: '#4a5058', city: '#33322f', haze: HAZE, foam: '#b9b8ae' },
     piers: [[20.4, 0, 6.6, 9.3, 2.2], [11.9, 0, 2.3, 4.1, 0]],
   });
   group.add(water);
 
   // The deck.
-  const leafBatch = new Batch();
+  const leafBatch = new Batch(MADE);
   painted(() => leaf(leafBatch, art, rnd));
-  const still = new Batch();
+  const still = new Batch(MADE);
   painted(() => {
     for (const s of [-1, 1]) roadEnd(still, art, halos, s);
   });
@@ -1214,7 +1192,7 @@ export function build(kit, map) {
 
   // Towers, with whatever is parked in the arch.
   const ends = [-1, 1].map((s) => {
-    const b = new Batch();
+    const b = new Batch(MADE);
     const turn = (s < 0 ? 1 : -1) * (Math.PI / 2);
     const place = ([x, y, z]) => (s < 0 ? [-GATE + z, y, -x] : [GATE - z, y, x]);
     painted(() => {
@@ -1233,7 +1211,7 @@ export function build(kit, map) {
   });
 
   const [artLeaf, artStill, artW, artE] = sheetParts(kit, art, cuts);
-  const leafMesh = letSink(kit, kit.mesh(leafBatch, { ink: 0.022 }), leafBatch);
+  const leafMesh = letSink(kit, kit.mesh(leafBatch), leafBatch);
   const leaves = [-1, 1].map((s) => {
     const g = new THREE.Group();
     const body = s < 0 ? leafMesh : leafMesh.clone();
@@ -1242,37 +1220,37 @@ export function build(kit, map) {
     group.add(g);
     return g;
   });
-  const deck = letSink(kit, kit.mesh(still, { ink: 0.022, fixed: true }), still);
+  const deck = letSink(kit, kit.mesh(still, { fixed: true }), still);
   group.add(deck, fixed(artStill));
   const sides = ends.map((b, i) => {
     const g = new THREE.Group();
-    g.add(kit.mesh(b, { ink: 0.035, fixed: true, cast: false }), fixed(i ? artE : artW));
+    g.add(kit.mesh(b, { fixed: true, cast: false }), fixed(i ? artE : artW));
     group.add(g);
     return { group: g, n: [i ? 1 : -1, 0, 0], d: GATE };
   });
 
   // Bells and lamps for the lift. Halos on channels 2 and 3 flash in turn.
-  const bell = new Batch();
-  bell.lathe([[0.16, -0.36], [0.17, -0.33], [0.12, -0.26], [0.1, -0.12], [0.06, -0.05], [0.001, -0.04]], '#d99a2b', { seg: 12 });
+  const bell = new Batch(MADE);
+  bell.lathe([[0.16, -0.36], [0.17, -0.33], [0.12, -0.26], [0.1, -0.12], [0.06, -0.05], [0.001, -0.04]], '#bf9345', { seg: 12 });
   bell.ball(0.04, IRON, { p: [0, -0.37, 0], seg: 6 });
-  const bells = letSink(kit, kit.instances(bell, 4, { ink: 0.014 }));
+  const bells = letSink(kit, kit.instances(bell, 4));
   const bellSpots = [];
   for (const s of [-1, 1]) {
     for (const q of [-1, 1]) {
       const p = [s * HINGE, 2.72, q * 5.02];
       bellSpots.push(p);
-      halos.add([p[0] - 0.46, 2.51, p[2]], 0.85, '#ff2a2a', { channel: 2, power: 1.3, pull: 0.2, end: 2 });
-      halos.add([p[0] + 0.46, 2.51, p[2]], 0.85, '#ff2a2a', { channel: 3, power: 1.3, pull: 0.2, end: 2 });
+      halos.add([p[0] - 0.46, 2.51, p[2]], 0.85, '#df4a4a', { channel: 2, power: 1.3, pull: 0.2, end: 2 });
+      halos.add([p[0] + 0.46, 2.51, p[2]], 0.85, '#df4a4a', { channel: 3, power: 1.3, pull: 0.2, end: 2 });
     }
   }
   group.add(bells);
 
-  const bargeBatch = new Batch();
+  const bargeBatch = new Batch(MADE);
   barge(bargeBatch);
-  const bargeMesh = kit.mesh(bargeBatch, { ink: 0.03, cast: false });
-  const busBatch = new Batch();
+  const bargeMesh = kit.mesh(bargeBatch, { cast: false });
+  const busBatch = new Batch(MADE);
   riverBus(busBatch);
-  const riverBusMesh = kit.mesh(busBatch, { ink: 0.03, cast: false });
+  const riverBusMesh = kit.mesh(busBatch, { cast: false });
   group.add(bargeMesh, riverBusMesh);
 
   halos.cut.value = GATE;
@@ -1318,10 +1296,10 @@ export function build(kit, map) {
   return {
     group,
     light: {
-      sun: { color: '#ffe6c8', power: 2.35, from: [-4.5, 10, 5.5] },
-      sky: { top: '#a9bdf5', ground: '#6b5a78', power: 1.75 },
+      sun: { color: '#ffdcb4', power: 2.3, from: [-4.5, 10, 5.5] },
+      sky: { top: '#93a4bd', ground: '#5a5048', power: 1 },
       fog: { color: HAZE, near: 16, far: 170 },
-      background: '#8ea2d6',
+      background: '#6a625f',
     },
     update,
     sides,

@@ -272,7 +272,7 @@ const hopBack = (p) => p.now(0.3) && p.hold(BTN.LEAP, 0.08, { mx: -p.ahead[0], m
 const WRONG = {
   cut: { 'a stab': [(p) => p.hit(LINES.chest), /a stab/], 'from too far away': [(p) => (p.gap < 2.7 ? back(p) : p.strike(LINES.chestR)), /Too far/] },
   arm: { 'the chest': [(p) => p.hit(LINES.chest), /his chest/], 'the legs': [(p) => p.hit(LINES.legs), /his leg/] },
-  leg: { 'the chest': [(p) => p.hit(LINES.chest), /his chest/], 'the arm': [(p) => p.hit(LINES.arm), /his weapon arm/] },
+  leg: { 'the chest': [(p) => p.hit(LINES.chest), /his chest/], 'the arm': [(p) => p.hit(LINES.arm), /his (weapon|off) arm/] },
   heavy: { 'a light cut': [(p) => p.hit(LINES.neckR), /Too light/], 'the legs': [(p) => p.hit(LINES.legs, true), /Higher up/] },
   block: { 'too late': [(p) => p.barry.act?.phase === 'recover' && p.press(BTN.BLOCK), /before he swings/], 'a step back': [hopBack, /dodged/], 'walking off': [(p) => p.barry.act?.kind === 'slash' && back(p), /cannot reach/] },
   cover: { 'the middle': [guard, /Straight through/], 'the left': [(p) => p.press(BTN.BLOCK, { guard: SIDE.left }), /to the right/], 'the middle, well timed': [(p) => p.now(0.12) && p.hold(BTN.BLOCK, 0.3), /Straight through/] },

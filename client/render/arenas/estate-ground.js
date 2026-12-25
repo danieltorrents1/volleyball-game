@@ -1,13 +1,14 @@
 // The parts of The Ends that are always there: the old football court, the tarmac round it, the furniture
 // people climb on and the puddles. Built round the boxes in shared/maps.js: what you see is what you stand on.
-import { THREE } from '../kit.js';
-import { LAMPS, LAMP_Y, YARD } from './estate-light.js';
+import { Batch, THREE, seeded } from '../kit.js';
+import { LAMPS, YARD } from './estate-light.js';
 import { TONE, wheelieBin } from './estate-props.js';
 
 const HALF_PI = Math.PI / 2;
 const TAU = Math.PI * 2;
 const FLAT_UP = [-HALF_PI, 0, 0];
-const FELT = { green: '#4d7a70', red: '#8a4650' };
+const FELT = { green: '#46534f', red: '#6b4440' }; // colour rolled on over asphalt years ago
+const WET = { court: 0.8, road: 0.95 };
 const D = { x: 2.6, z: 2.5 }; // the red goal areas at both ends
 
 const boxesOf = (map, tag) => map.boxes.filter((b) => b.tag === tag);
@@ -18,6 +19,7 @@ export function layGround(f, map) {
   for (const [x, z] of LAMPS) f.decal('pool', { p: [x * 0.86, 0.003, z * 0.62], r: FLAT_UP, w: 7, h: 4.6, glow: 1 });
   markings(f.glass);
   apron(f);
+  litter(f);
   for (const b of boxesOf(map, 'table')) table(f, b);
   for (const b of boxesOf(map, 'bench')) bench(f, b);
   for (const b of boxesOf(map, 'cube')) cube(f, b);
@@ -30,9 +32,27 @@ function court(f, map) {
   const edges = (axis) => near.flatMap((b) => [-1, 1].flatMap((s) => [0, 0.24].map((k) => b.c[axis] + s * (b.h[axis] + k))));
   const holes = [-1, 1].map((s) => [s < 0 ? 0 : x * 2 - D.x, s < 0 ? D.x : x * 2, z - D.z, z + D.z]);
   f.group([-x, 0, z], FLAT_UP, () => {
-    f.tiled('court', x * 2, z * 2, { tint: FELT.green, holes, cell: 0.6, cutX: edges(0).map((v) => v + x), cutY: edges(2).map((v) => z - v) });
+    f.tiled('court', x * 2, z * 2, { wet: WET.court, tint: FELT.green, holes, cell: 0.6, cutX: edges(0).map((v) => v + x), cutY: edges(2).map((v) => z - v) });
   });
-  for (const s of [-1, 1]) f.group([s < 0 ? -x : x - D.x, 0, D.z], FLAT_UP, () => f.tiled('court', D.x, D.z * 2, { tint: FELT.red, cell: 0.6 }));
+  for (const s of [-1, 1]) f.group([s < 0 ? -x : x - D.x, 0, D.z], FLAT_UP, () => f.tiled('court', D.x, D.z * 2, { wet: WET.court, tint: FELT.red, cell: 0.6 }));
+}
+
+/** What wind and people have left along the fence: leaves, a flat can, chicken boxes, a drain. */
+function litter(f) {
+  const rnd = seeded(77);
+  const { x, z } = YARD;
+  for (let i = 0; i < 170; i++) {
+    const along = rnd() < 0.6;
+    const edge = 0.08 + 1.1 * rnd() ** 3;
+    const s = rnd() < 0.5 ? -1 : 1;
+    const p = along ? [(rnd() * 2 - 1) * (x - 0.1), 0, s * (z - edge)] : [s * (x - edge), 0, (rnd() * 2 - 1) * (z - 0.1)];
+    p[1] = 0.006 + rnd() * 0.012;
+    const w = 0.05 + rnd() * 0.06;
+    f.card(w, w * 0.8, ['#6b4f22', '#55401f', '#7a5f2a', '#3f3420'][i % 4], { p, r: [-HALF_PI + (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.4, rnd() * TAU], mat: 'plaster' });
+  }
+  for (const [px, pz, turn, c] of [[-8.6, 1.9, 0.4, '#8f2a26'], [6.1, -6.15, 1.2, '#c9c2ae'], [2.2, 6.2, 2.2, '#8f2a26'], [-3.9, -6.2, 0.1, '#b9a36a']]) f.box(0.2, 0.05, 0.15, c, { p: [px, 0.03, pz], r: [0, turn, 0.08], bevel: 0.004, mat: 'plaster' });
+  for (const [px, pz, turn] of [[-8.7, -3.2, 1], [8.6, 2.2, 2.4], [0.9, -6.2, 0.4]]) f.cyl(0.033, 0.033, 0.115, '#8f9296', { p: [px, 0.034, pz], r: [HALF_PI, 0, turn], seg: 9, mat: 'metal' });
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) f.box(0.36, 0.006, 0.022, '#17181a', { p: [s * 7.6, 0.004, s * 6.2 + (i - 3) * 0.045], bevel: 0, mat: 'metal' });
 }
 
 /** The worn white lines of a five-a-side pitch. */
@@ -80,18 +100,18 @@ function apron(f) {
   const { x, z } = YARD;
   const [w, d] = [34, 40];
   const put = (x0, x1, z0, z1, name, tint, cell, y = -0.012) =>
-    f.group([x0, y, z1], FLAT_UP, () => f.tiled(name, x1 - x0, z1 - z0, { tint, cell }));
-  put(-w, w, -d, -z, 'tarmac', '#ffffff', 2);
-  put(-w, w, z, d, 'tarmac', '#ffffff', 2);
-  put(-w, -x, -z, z, 'tarmac', '#ffffff', 2);
-  put(x, w, -z, z, 'tarmac', '#ffffff', 2);
+    f.group([x0, y, z1], FLAT_UP, () => f.tiled(name, x1 - x0, z1 - z0, { tint, cell, wet: WET.road }));
+  put(-w, w, -d, -z, 'tarmac', null, 2);
+  put(-w, w, z, d, 'tarmac', null, 2);
+  put(-w, -x, -z, z, 'tarmac', null, 2);
+  put(x, w, -z, z, 'tarmac', null, 2);
   // The kerb the cage stands on.
   for (const s of [-1, 1]) {
     f.box(x * 2 + 0.6, 0.08, 0.3, TONE.concrete, { p: [0, 0, s * (z + 0.17)], bevel: 0.01 });
     f.box(0.3, 0.08, z * 2, TONE.concrete, { p: [s * (x + 0.17), 0, 0], bevel: 0.01 });
   }
   // Tired grass and a path in front of the long block.
-  for (const [x0, x1] of [[-16, -3.2], [-1, 8]]) f.box(x1 - x0, 0.14, 1.7, '#2f5a4a', { p: [(x0 + x1) / 2, 0.02, -9.7], bevel: 0.04, to: '#3f7458' });
+  for (const [x0, x1] of [[-16, -3.2], [-1, 8]]) f.box(x1 - x0, 0.14, 1.7, '#35402a', { p: [(x0 + x1) / 2, 0.02, -9.7], bevel: 0.04, to: '#46543a', mat: 'foliage' });
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -103,7 +123,7 @@ function table(f, b) {
   f.group([b.c[0], 0, b.c[2]], null, () => {
     f.box(w, 0.12, d, TONE.concrete, { p: [0, h - 0.06, 0], bevel: 0.025 });
     f.picture('table', { p: [0, h + 0.003, 0], r: FLAT_UP, w: w - 0.06, h: d - 0.06, nx: 6, ny: 3 });
-    f.box(w - 0.24, h - 0.12, d - 0.3, '#6d6a72', { p: [0, (h - 0.12) / 2, 0], bevel: 0.03 });
+    f.box(w - 0.24, h - 0.12, d - 0.3, '#5f5e5c', { p: [0, (h - 0.12) / 2, 0], bevel: 0.03 });
     for (const s of [-1, 1]) f.box(0.3, h - 0.12, d - 0.12, TONE.concrete, { p: [s * (w / 2 - 0.42), (h - 0.12) / 2, 0], bevel: 0.03 });
     f.decal('safe', { p: [0, 0.34, d / 2 - 0.145], w: 1.2, h: 0.5 });
     f.decal('tag-gassed', { glow: 0.6, p: [0.1, 0.34, -d / 2 + 0.145], r: [0, Math.PI, 0], w: 0.9, h: 0.3 });
@@ -114,8 +134,8 @@ function bench(f, b) {
   const [w, h, d] = b.h.map((v) => v * 2);
   f.group([b.c[0], 0, b.c[2]], null, () => {
     for (const s of [-1, 1]) f.box(0.2, h - 0.07, d - 0.04, TONE.concrete, { p: [s * (w / 2 - 0.24), (h - 0.07) / 2, 0], bevel: 0.02 });
-    f.box(w - 0.7, h - 0.12, 0.1, '#4a4452', { p: [0, (h - 0.12) / 2, 0.05], bevel: 0.01 });
-    for (let i = 0; i < 3; i++) f.box(w, 0.07, d / 3 - 0.02, ['#a8643e', '#96573a', '#b06c44'][i], { p: [0, h - 0.035, (i - 1) * (d / 3)], bevel: 0.015 });
+    f.box(w - 0.7, h - 0.12, 0.1, '#3c3c3d', { p: [0, (h - 0.12) / 2, 0.05], bevel: 0.01 });
+    for (let i = 0; i < 3; i++) f.box(w, 0.07, d / 3 - 0.02, ['#7d5a3e', '#6f4f37', '#866347'][i], { mat: 'wood', p: [0, h - 0.035, (i - 1) * (d / 3)], bevel: 0.015 });
   });
 }
 
@@ -123,19 +143,19 @@ function bench(f, b) {
 function cube(f, b) {
   const [w, h, d] = b.h.map((v) => v * 2);
   f.group([b.c[0], 0, b.c[2]], null, () => {
-    f.box(w, h, d, '#8e8b8a', { p: [0, h / 2, 0], to: '#b2b0aa', bevel: 0.05 });
+    f.box(w, h, d, '#84827c', { p: [0, h / 2, 0], to: '#97958e', mat: 'concrete', bevel: 0.05 });
     const side = b.c[0] < 0 ? 1 : -1;
     f.decal('e21', { glow: 0.6, p: [0, h * 0.52, -d / 2 - 0.004], r: [0, Math.PI, 0] });
     f.decal('tag-allow', { glow: 0.6, p: [side * (w / 2 + 0.004), h * 0.5, 0], r: [0, side * HALF_PI, 0], w: 0.84, h: 0.28 });
     f.decal('tag-bare', { glow: 0.6, p: [0, h * 0.5, d / 2 + 0.004], w: 0.9, h: 0.3 });
-    for (const s of [-1, 1]) f.box(0.12, 0.012, d - 0.12, '#d9b23a', { p: [s * (w / 2 - 0.16), h, 0], ink: false, bevel: 0 });
+    for (const s of [-1, 1]) f.box(0.12, 0.012, d - 0.12, '#a88c3a', { p: [s * (w / 2 - 0.16), h, 0], bevel: 0 });
   });
 }
 
 function bins(f, b) {
   const w = b.h[0];
   const facing = b.c[2] < 0 ? 0 : Math.PI;
-  ['#3f6f52', '#3a5f94'].forEach((color, i) => {
+  ['#38523f', '#33455c'].forEach((color, i) => {
     f.group([b.c[0] + (i ? 0.5 : -0.5) * w, 0, b.c[2]], [0, facing, 0], () => f.group(null, null, () => wheelieBin(f, color, true), [w / 0.62, (b.h[1] * 2) / 1.0025, 1]));
   });
 }
@@ -162,89 +182,27 @@ const PUDDLES = [
   [-10.8, 3, 1.1, 1.7, 7], [11, -2, 1, 1.8, 8], [3, -8, 1.9, 0.7, 9], [-5, 8.6, 1.8, 0.75, 10], [5, 9, 1.5, 0.6, 11],
 ];
 
-/** Still water that mirrors the sky, the lamps and the lit windows of the long block, worked out per pixel. */
-export function makePuddles() {
-  const pos = [];
-  const rim = [];
-  const idx = [];
+/** Still water. What it mirrors is the arena's own picture (Stage: `mirror`), like every other wet thing. */
+export function makePuddles(kit) {
+  const b = new Batch();
   const n = 26;
   for (const [x, z, rx, rz, seed] of PUDDLES) {
     const y = Math.abs(x) < YARD.x && Math.abs(z) < YARD.z ? 0.004 : -0.006;
-    const c = pos.length / 3;
-    pos.push(x, y, z);
-    rim.push(0);
+    const pos = [x, y, z];
+    const idx = [];
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU;
       const r = 0.82 + 0.16 * Math.sin(a * 2 + seed) + 0.1 * Math.sin(a * 3 + seed * 2.3) + 0.06 * Math.sin(a * 5 + seed * 4.1);
       pos.push(x + Math.cos(a) * rx * r, y, z + Math.sin(a) * rz * r);
-      rim.push(1);
-      idx.push(c, c + 1 + ((i + 1) % n), c + 1 + i);
+      idx.push(0, 1 + ((i + 1) % n), 1 + i);
     }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    b.add(g, '#454840', { mat: 'water', wet: 1 });
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('rim', new THREE.Float32BufferAttribute(rim, 1));
-  g.setIndex(idx);
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { time: { value: 0 } },
-    vertexShader: `
-      attribute float rim;
-      varying float vRim;
-      varying vec3 at;
-      void main() {
-        vRim = rim;
-        at = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      uniform float time;
-      varying float vRim;
-      varying vec3 at;
-      const vec3 HIGH = vec3(0.03, 0.045, 0.2);
-      const vec3 LOW = vec3(0.42, 0.17, 0.27);
-      /** Windows on a wall of the given colour: q counts them along and up, and some are lit. */
-      vec3 home(vec2 q, vec3 wall, float dark) {
-        vec2 f = fract(q);
-        float lit = fract(sin(dot(floor(q), vec2(12.99, 78.23))) * 437.5);
-        if (f.x < 0.2 || f.x > 0.75 || f.y < 0.4 || f.y > 0.82 || lit < dark) return wall;
-        return lit > 0.92 ? vec3(0.2, 0.42, 0.8) : vec3(0.85, 0.5, 0.16);
-      }
-      void main() {
-        vec2 w = vec2(sin(at.x * 7.0 + time * 1.1) + sin(at.z * 11.0 - time * 0.9), cos(at.z * 8.0 + time) + sin(at.x * 13.0 + time * 1.3)) * 0.007;
-        vec3 view = normalize(at - cameraPosition);
-        vec3 r = normalize(reflect(view, normalize(vec3(w.x, 1.0, w.y))));
-        vec3 c = mix(LOW, HIGH, smoothstep(0.05, 0.6, r.y));
-        // The city all round, as a dark edge with lights in it.
-        float turn = atan(r.x, r.z) * 9.0;
-        float roof = 0.1 + 0.07 * fract(sin(floor(turn) * 91.7) * 43.3) + 0.09 * fract(sin(floor(turn * 0.31) * 17.3) * 91.1);
-        if (r.y < roof) c = home(vec2(turn * 1.3, r.y * 26.0), vec3(0.055, 0.035, 0.11), 0.7);
-        // The houses near by: whichever wall the ray meets first. North, south, west, east.
-        vec4 t = vec4(-15.0 - at.z, 10.8 - at.z, -15.0 - at.x, 13.8 - at.x) / vec4(r.z, r.z, r.x, r.x);
-        vec4 up = r.y * t;
-        float nx = at.x + r.x * t.x;
-        float wz = at.z + r.z * t.z;
-        float ez = at.z + r.z * t.w;
-        if (t.x > 0.0 && nx > -20.0 && nx < 2.2 && up.x < 9.0) c = home(vec2(nx / 1.5, up.x / 2.8), vec3(0.11, 0.07, 0.09), 0.45);
-        if (t.y > 0.0 && abs(at.x + r.x * t.y) < 9.8 && up.y < 3.0) c = vec3(0.1, 0.05, 0.06);
-        if (t.z > 0.0 && abs(wz) < 7.3 && up.z < 9.0) c = up.z < 3.0 ? (abs(wz) < 2.3 ? vec3(0.85, 0.35, 0.12) : vec3(0.3, 0.4, 0.4)) : home(vec2(wz / 2.4, up.z / 2.4), vec3(0.11, 0.05, 0.06), 0.45);
-        if (t.w > 0.0 && ez > -3.4 && ez < 7.0 && up.w < 7.4) c = vec3(0.12, 0.08, 0.07);
-        for (int i = 0; i < 4; i++) {
-          vec3 l = vec3(i < 2 ? ${LAMPS[0][0].toFixed(1)} : ${LAMPS[1][0].toFixed(1)}, ${(LAMP_Y - 0.1).toFixed(1)}, i == 0 || i == 2 ? ${LAMPS[0][1].toFixed(1)} : ${LAMPS[2][1].toFixed(1)});
-          vec3 d = normalize(l - at);
-          vec3 off = r - d;
-          float s = length(vec3(off.x, off.y * 0.16, off.z)); // stretched, as wet ground does
-          c += vec3(1.0, 0.5, 0.14) * (step(s, 0.05) * 0.9 + 0.35 * smoothstep(0.3, 0.05, s));
-        }
-        float shore = smoothstep(0.985, 0.93, vRim);
-        float a = mix(0.5, 0.94, pow(1.0 - clamp(r.y, 0.0, 1.0), 1.5));
-        gl_FragColor = vec4(mix(vec3(0.03, 0.03, 0.06), c, shore), mix(0.55, a, shore));
-        #include <colorspace_fragment>
-      }`,
-  });
-  const mesh = new THREE.Mesh(g, material);
-  mesh.renderOrder = -2;
-  mesh.matrixAutoUpdate = false;
-  return { mesh, update: (time) => { material.uniforms.time.value = time; } };
+  const mesh = kit.mesh(b, { cast: false, fixed: true });
+  mesh.name = 'puddles';
+  return mesh;
 }

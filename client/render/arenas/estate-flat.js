@@ -1,6 +1,6 @@
 // The scene shop of The Ends. An Atlas keeps every painted picture on one canvas. A Flat (theatre word for a
 // piece of painted scenery) is a Batch that mixes those pictures with plain shapes in a single mesh, so a
-// whole side of the estate costs two draw calls: the scenery and its ink.
+// whole side of the estate costs one draw call, and one more for what can be seen through.
 import { Batch, THREE } from '../kit.js';
 
 const PAD = 4; // pixels of spare edge round every picture, so that distant views do not blend neighbours
@@ -104,6 +104,11 @@ export class Atlas {
   }
 }
 
+/** Names for `tiled` that are no pictures: [material, colour]. */
+const STUFF = {
+  stock: ['brick', '#8d6f4c'], red: ['brick', '#7c4234'], tarmac: ['asphalt', '#5b5c60'], court: ['asphalt', '#777777'], concrete: ['concrete', '#8d8b86'],
+};
+
 const cache = new Map();
 function cached(key, make) {
   let g = cache.get(key);
@@ -122,16 +127,16 @@ export class Flat extends Batch {
     this.uvAt = []; // [vertex, u, v, ...] of painted corners; every other corner samples the white patch
   }
 
-  /** A flat rectangle facing +z in one colour, without ink. */
+  /** A flat rectangle facing +z in one colour. */
   card(w, h, color, o = {}) {
-    return this.add(plane(w, h, o.nx || 1, o.ny || 1), color, { ink: false, ...o });
+    return this.add(plane(w, h, o.nx || 1, o.ny || 1), color, o);
   }
 
   /** Any geometry with 0..1 uv coordinates, painted with a picture. */
   paint(name, geometry, o = {}) {
     const a = this.atlas.pictures.get(name);
     const base = this.pos.length / 3;
-    this.add(geometry, o.tint || '#ffffff', { ink: false, ...o });
+    this.add(geometry, o.tint || '#ffffff', { mat: 'plain', ...o });
     const uv = geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       this.uvAt.push(base + i, a.u0 + uv.getX(i) * (a.u1 - a.u0), a.v0 + uv.getY(i) * (a.v1 - a.v0));
@@ -159,7 +164,9 @@ export class Flat extends Batch {
    * `cutX` and `cutY` add corners where that light changes quickly.
    */
   tiled(name, w, h, o = {}) {
-    const a = this.atlas.pictures.get(name);
+    // Brick, concrete and asphalt come from the kit's own surfaces; only what is really painted needs the picture.
+    const stuff = STUFF[name];
+    const a = stuff ? { w: w + 1, h: h + 1 } : this.atlas.pictures.get(name);
     const holes = o.holes || [];
     const xs = cuts(w, a.w, o.cell || 0.4, [...holes.flatMap((q) => [q[0], q[1]]), ...(o.cutX || [])]);
     const ys = cuts(h, a.h, o.cell || 0.4, [...holes.flatMap((q) => [q[2], q[3]]), ...(o.cutY || [])]);
@@ -186,6 +193,7 @@ export class Flat extends Batch {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
+    if (stuff) return this.add(g, o.tint || stuff[1], { mat: stuff[0], ...o });
     return this.paint(name, g, o);
   }
 
@@ -209,7 +217,7 @@ export class Flat extends Batch {
     return this;
   }
 
-  /** The finished mesh, painted and plain parts together, with its outline as a child. */
+  /** The finished mesh, painted and plain parts together. */
   mesh(kit, o = {}) {
     const mesh = kit.mesh(this, o);
     const white = this.atlas.pictures.get('white');
@@ -223,7 +231,7 @@ export class Flat extends Batch {
       uv[this.uvAt[i] * 2 + 1] = this.uvAt[i + 2];
     }
     mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    mesh.material = kit.toon({ map: this.atlas.texture, transparent: !!o.transparent });
+    mesh.material = kit.surface({ map: this.atlas.texture, transparent: !!o.transparent, ground: o.ground });
     if (o.transparent) mesh.material.depthWrite = false; // only used for this atlas: wire and lines hide nothing behind them
     return mesh;
   }

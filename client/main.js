@@ -7,27 +7,35 @@ import { Room } from '../shared/room.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { Sound } from './audio.js';
 import { Camera } from './camera.js';
+import { Governor, forgetLevel } from './governor.js';
 import { Controls } from './input/controls.js';
 import { Marks } from './input/mark.js';
 import { Lock } from './lock.js';
+import { Life } from './life.js';
+import { armourShot } from './life-shots.js';
 import { hostLine, localLine, peerLine, socketLine } from './net/lines.js';
 import { Session } from './net/session.js';
 import { News } from './news.js';
 import { Overlay } from './overlay.js';
 import { Parade } from './parade.js';
 import { pilot } from './pilot.js';
+import { grabDoes, weaponName } from './prompts.js';
 import { portrait } from './render/fighters.js';
 import { Stage } from './render/stage.js';
 import { weaponIcons } from './render/weapons.js';
 import { UI } from './ui.js';
+import { Harm } from './ui/anatomy-words.js';
+import { capOn } from './ui/keys.js';
+import { Verdict } from './verdict.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const touch = matchMedia('(pointer: coarse)').matches || params.has('touch');
-const IDLE = { move: [0, 0], buttons: 0, guard: null, at: null, strokes: [], next: false };
+const IDLE = { move: [0, 0], buttons: 0, guard: null, at: null, strokes: [], next: 0 };
 const RESULTS_AFTER = 2.4; // seconds the winner is admired before the table comes up
 const HUD_EVERY = 90; // ms
-const REACH = 1.35; // how far Grab reaches: the same as in shared/sim.js
+const OUT_FOR = 3; // seconds somebody who is out for the night still watches the street
+const TURN = Math.tan((21 * Math.PI) / 180); // half the height of the picture of the menus, a metre away
 
 /** Remembers for this visit who we are, so that a reload brings us back to our place. */
 function token() {
@@ -51,21 +59,28 @@ class Game {
     this.busy = false;
     this.hudAt = 0;
     this.last = performance.now();
-    this.pace = { bad: 0, good: 0, scale: 1 };
 
-    this.ui = new UI({ root: $('ui'), touch, actions: this.#actions(), portrait: (look, px) => this.#portrait(look, px), icon: (key, px) => this.#icon(key, px) });
+    this.life = new Life();
+    this.ui = new UI({ root: $('ui'), touch, life: this.life, actions: this.#actions(), portrait: (look, px) => this.#portrait(look, px), icon: (key, px) => this.#icon(key, px) });
     const { options } = this.ui;
     this.options = options;
     this.sound = new Sound(options);
-    this.quality = params.get('quality') || (options.quality === 'auto' ? (touch ? 'medium' : 'high') : options.quality);
+    this.governor = new Governor({ options, touch, fixed: params.get('quality'), apply: () => this.#sharpen() });
+    this.quality = this.governor.level;
+    this.ui.picks = { started: options.quality, now: this.governor.auto };
     this.stage = new Stage($('game'), { quality: this.quality, gore: options.gore });
+    this.stage.setXray?.(options.xray);
     this.camera = new Camera();
-    this.controls = new Controls($('touch'), { place: (x, y) => this.#place(x, y), options });
+    this.controls = new Controls($('touch'), { place: (x, y) => this.#place(x, y), options, freed: () => !this.ui.busy && this.ui.openPause() });
     this.overlay = new Overlay($('touch'));
     this.lock = new Lock();
     this.marks = new Marks();
     this.parade = new Parade();
+    this.verdict = new Verdict();
+    this.harm = new Harm(); // what happened to us in this match, for the chart of the body
+    this.ui.harm = this.harm;
     this.news = new News({ ui: this.ui, sound: this.sound, options, call: (text, p, tone) => this.overlay.call(text, p, tone) });
+    this.stage.scale = this.governor.share;
     this.#layout();
     this.#listen();
   }
@@ -74,9 +89,17 @@ class Game {
     const kind = await whichDoor();
     this.kind = kind;
     this.#title();
+    this.life.say = (m, more) => this.session?.say(m, more);
+    this.life.changed = () => {
+      this.ui.lifeChanged();
+      if (!this.session) this.#title();
+    };
     this.stage.prepare(HOME);
     this.#draw(performance.now(), 0); // compiles everything while the sign is still up
     this.ui.boot({ kind });
+    // Reloaded in the middle of a night with others: our place there is kept for a while.
+    if (kind === 'server' && this.life.before && !this.life.street) this.#actions().join(this.ui.look);
+    else this.ui.tellPrice();
     if (kind === 'static' && location.hash.length > 1) this.ui.openCode(location.hash.slice(1));
     this.sound.music('title');
     requestAnimationFrame((t) => this.#frame(t));
@@ -95,6 +118,7 @@ class Game {
     // The browser takes the lock away whenever nobody looks at the page.
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
+      this.governor.restart();
       this.awake = null;
       if (this.session) this.#stayAwake();
     });
@@ -150,7 +174,7 @@ class Game {
 
   #icon(key, px) {
     this.icons ||= weaponIcons(this.stage.kit, this.stage.renderer, 96);
-    const c = this.icons[key];
+    const c = (this.icons[key] ??= armourShot(this.stage.kit, this.stage.renderer, key, 96));
     if (c) Object.assign(c.style, { width: `${px}px`, height: `${px}px` });
     return c;
   }
@@ -179,9 +203,14 @@ class Game {
       kick: (id) => this.session?.say('kick', { id }),
       team: tell('team'),
       start: tell('start'),
-      stop: tell('stop'),
-      leave: () => this.#leave(),
+      // A night cannot be called off once it has begun: whoever wants to go pays for it.
+      stop: () => (this.life.out ? this.ui.openLeave() : this.session?.say('stop')),
+      street: (look) => this.#street(look),
+      dress: (life) => this.#title(life),
+      expect: (map) => (this.soon = map), // built while people dress, not when they step out
+      leave: (to) => this.#leave(true, to),
       options: (patch) => this.#options(patch),
+      restart: () => location.reload(),
       sound: (name) => this.sound.ui(name),
       busy: (on) => (this.busy = on),
       window: (rect) => (this.home = rect),
@@ -192,6 +221,9 @@ class Game {
     Object.assign(this.options, patch);
     this.sound.setVolumes(patch);
     if (patch.gore) this.stage.setGore(patch.gore);
+    if ('xray' in patch) this.stage.setXray?.(patch.xray);
+    if (patch.quality === 'auto') forgetLevel(); // what was too much once may do now
+    if ('sharp' in patch) this.#sharpen();
     this.controls.layout(this.size, this.edges);
   }
 
@@ -202,6 +234,7 @@ class Game {
     this.session = new Session({
       open,
       look: { ...look },
+      life: () => this.life.bring(),
       token: token(),
       hooks: {
         welcome: () => {
@@ -235,7 +268,18 @@ class Game {
     });
   }
 
-  #leave(home = true) {
+  /** One Life, alone: out onto the street, where tonight's people wait. */
+  #street(look) {
+    this.room = new Room({ street: true });
+    this.#enter(localLine(this.room), look, (s) => {
+      s.say('settings', { mode: 'life' });
+      s.say('start');
+    });
+  }
+
+  /** home: back to our own front door, to the screen `to`. Otherwise straight on to somewhere else. */
+  #leave(home = true, to = 'title') {
+    const cost = home && this.life.walkOut(true);
     this.session?.leave();
     this.session = null;
     if (home) {
@@ -245,10 +289,12 @@ class Game {
     this.ui.connection('ok');
     if (!home) return;
     this.ui.setJoin(null);
-    this.ui.show('title');
+    this.ui.setRoom(null, -1);
+    this.ui.show(to);
     this.#title();
     this.#layout();
     this.sound.music('title');
+    if (cost) this.ui.tellPrice();
   }
 
   #refused(why) {
@@ -260,9 +306,12 @@ class Game {
 
   #news(room, newRound) {
     const { ui } = this;
+    this.life.room(room, this.session.id, !!this.room?.street);
     ui.setRoom(room, this.session.id);
     if (room.phase === PHASE.LOBBY) {
-      if (ui.screen !== 'lobby') {
+      const dressing = ui.screen === 'ready' && this.waiting; // in the wardrobe, and may stay there
+      this.waiting = true;
+      if (ui.screen !== 'lobby' && !dressing) {
         ui.show('lobby');
         this.news.reset();
         this.sound.music('title');
@@ -270,25 +319,35 @@ class Game {
       }
       this.parade.show(room.players);
       this.soon = room.next;
+      ui.tellPrice();
       return;
     }
+    this.waiting = false;
     if (newRound) {
       this.camera.cut();
       this.overlay.forget();
       this.lock = new Lock();
       this.news.stop = -1;
+      this.verdict.clear();
+      this.governor.restart();
     }
     this.soon = room.phase === PHASE.ROUND_OVER || room.phase === PHASE.COUNTDOWN ? room.next : null;
+    if (room.phase === PHASE.MATCH_OVER && ui.screen === 'title') ui.show('lobby'); // came in when it was all over
     if (room.phase !== PHASE.MATCH_OVER && ui.screen !== 'game') {
       ui.show('game');
+      this.harm.clear();
+      this.governor.match();
       this.#layout();
       this.controls.reset();
       this.sound.music('fight');
     }
+    ui.tellPrice();
   }
 
-  #title() {
-    this.parade.show([{ ...this.ui.look, id: 1, team: -1, name: '' }], this.#menuCamera().stand);
+  /** life: something else than what they own, to try it on. */
+  #title(life = this.life.life) {
+    if (this.session) return this.parade.show(this.session.room.players.map((p) => (p.id === this.session.id ? { ...p, life } : p)));
+    this.parade.show([{ ...this.ui.look, id: 1, team: -1, name: '', life }], this.#menuCamera().stand);
   }
 
   #menuCamera() {
@@ -304,8 +363,8 @@ class Game {
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
     if (document.hidden) return;
-    this.#governor(dt);
     this.#draw(now, dt);
+    this.governor.frame(dt * 1000, performance.now() - now);
   }
 
   #draw(now, dt) {
@@ -323,6 +382,7 @@ class Game {
     if (this.soon && !stage.has(this.soon) && this.#quiet()) {
       stage.prepare(this.soon);
       this.soon = null;
+      this.governor.restart();
     }
     this.sound.frame(this.shown, { p: this.camera.p, right: this.camera.right }, dt);
     ui.lastFrame = now;
@@ -343,13 +403,18 @@ class Game {
     if (this.session?.room) {
       const n = Math.max(1, Math.ceil(this.session.room.players.length / (this.session.room.players.length > 4 ? 2 : 1)));
       const { home } = this;
-      const tan = Math.tan((21 * Math.PI) / 180);
-      const away = Math.max((n * 0.95 + 0.9) / (2 * tan * (home.w / size.h)), 2.7 / (2 * tan * (home.h / size.h)), 3.4);
+      const away = Math.max((n * 0.95 + 0.9) / (2 * TURN * (home.w / size.h)), 2.7 / (2 * TURN * (home.h / size.h)), 3.4);
       camera.still({ p: [0, 1.45, away - 1.9], look: [0, 1.02, -1.9], fov: 42 }, size, home);
     } else {
       const m = this.#menuCamera();
       camera.shift = [0, 0];
-      camera.still(m, size);
+      if (this.ui.screen === 'ready') {
+        // Dressing: all of them, in the middle of what the board leaves free.
+        const { home } = this;
+        const [x, , z] = m.stand;
+        const away = Math.max(1.35 / (2 * TURN * (home.w / size.h)), 2.3 / (2 * TURN * (home.h / size.h)));
+        camera.still({ p: [x - 0.35, 1.35, z + away], look: [x, 0.98, z], fov: 42 }, size, home);
+      } else camera.still(m, size);
     }
     this.#happen(parade.timeline.news, view);
     stage.draw(view, camera);
@@ -368,18 +433,21 @@ class Game {
     const target = this.lock.update(view, me, wish, camera, size);
     const alive = me?.alive ? me : null;
     controls.brave = !!alive && alive.bottle >= BOTTLE.max && alive.nerve <= 0;
+    controls.boxing = !!alive && alive.w === 0;
     const input = pilot(wish, { me: alive, target, cam: camera, size });
     session.steer(input);
-    const mark = controls.on ? this.marks.update(input, input.hover, { me: alive, target, now }) : null;
+    const mark = controls.on && !me?.floor ? this.marks.update(input, input.hover, { me: alive, target, now }) : null;
 
     const bird = view.birds.find((b) => b.pid === session.id) || null;
     camera.fight(view, { me, target, bird, winner: room.winner?.id, size, dt });
-    if (ui.screen === 'results') camera.frame(this.home, size);
+    if (ui.screen === 'results' || ui.screen === 'morning' || ui.screen === 'ready') camera.frame(this.home, size);
+    this.life.watch(me);
+    if (this.room?.street) this.#goHome(me, dt);
     this.#happen(timeline.news, view);
     this.news.frame(view, room, session.id);
     if (view.phase === PHASE.MATCH_OVER && view.clock > RESULTS_AFTER && playing) {
       ui.rep.add(room, session.id);
-      ui.show('results');
+      ui.show(room.settings.mode === 'life' && this.life.morning ? 'morning' : 'results');
       this.#layout();
       this.sound.music('title');
     }
@@ -387,28 +455,39 @@ class Game {
     if (playing) {
       const near = alive && target && Math.hypot(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
       const w = WEAPON_LIST[me?.w || 0];
-      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, help: this.options.help, now, dt, hands: alive && this.#hands(alive, view), inReach: near !== null && near !== false && near <= (w.kind === 'gun' ? 12 : w.reach[1]) });
+      const inReach = near !== null && near !== false && near <= (w.kind === 'gun' ? 12 : w.reach[1]);
+      const grab = grabDoes(alive, view);
+      controls.aim(mark?.heart ? 'heart' : inReach ? 'near' : 'far');
+      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, help: this.options.help, now, dt, grab, inReach });
       if (now - this.hudAt > HUD_EVERY) {
         this.hudAt = now;
-        this.#hud(view, me, target, room);
+        this.#hud(view, me, target, room, grab);
       }
       if (view.phase === PHASE.FIGHT) this.sound.music(view.t > view.fogStart ? 'sudden' : 'fight');
     } else this.overlay.clear();
   }
 
-  // What Grab would do now, in the order in which the fight decides it.
-  #hands(me, view) {
-    if (view.items.some((i) => i.near) || view.pads.some((p) => p.w >= 0 && Math.hypot(p.p[0] - me.pos[6], p.p[2] - me.pos[8]) < REACH)) return 'grab';
-    if (me.face) return 'butt';
-    if (me.sore) return 'aid';
-    return me.w > 0 ? 'throw' : null;
+  // Alone on the street and out for the night: nobody has to watch the others sort it out among themselves.
+  #goHome(me, dt) {
+    const fate = this.room.match?.seat(this.session.id)?.fate;
+    this.outFor = fate && me && !me.alive ? (this.outFor || 0) + dt : 0;
+    if (this.outFor < OUT_FOR) return;
+    this.outFor = -Infinity;
+    const bots = this.room.players.filter((p) => p.bot !== null);
+    const last = bots.find((p) => p.id === fate.by) || bots[0];
+    for (const p of bots) if (p !== last) this.session.say('unbot', { id: p.id });
   }
 
   #happen(news, view) {
     for (const e of news) {
       this.stage.event(e, view);
       this.sound.event(e, view);
-      if (this.scene === 'fight') this.news.event(e, this.session.timeline, this.session.room);
+      if (this.scene !== 'fight') continue;
+      const { timeline, room } = this.session;
+      this.news.event(e, timeline, room);
+      this.verdict.event(e, timeline, room);
+      if (e.f >= 0 && timeline.who(e.f)?.id === timeline.meId) this.harm.event(e);
+      this.life.event(e, this.session.timeline.owners, this.session.id);
     }
     const { shake } = this.stage.fx;
     const k = this.options.shake;
@@ -420,13 +499,19 @@ class Game {
     this.stage.prepare(key);
   }
 
-  #hud(view, me, target, room) {
+  #hud(view, me, target, room, grab) {
     const w = WEAPON_LIST[me?.w || 0];
     const timed = view.fogStart === Infinity;
+    const { device } = this.controls;
+    const hints = this.options.help && !touch && view.phase === PHASE.FIGHT;
     this.ui.hud({
       clock: view.phase === PHASE.FIGHT ? (timed ? Math.max(0, 360 - view.clock) : view.t) : '',
       fogIn: timed || view.phase !== PHASE.FIGHT ? null : view.fogStart - view.t,
-      me: me && { blood: me.blood, puff: me.puff, weapon: w.key, ammo: me.ammo, maxAmmo: w.ammo || 0, hurt: me.hurt, off: me.off, alive: me.alive, doll: me.doll, wounds: me.wounds, mended: me.mended, gush: me.gush, bottle: me.bottle, nerve: me.nerve, aid: me.aid, slack: me.slack, kit: me.kit, worn: me.worn },
+      me: me && { blood: me.blood, puff: me.puff, weapon: w.key, ammo: me.ammo, maxAmmo: w.ammo || 0, hurt: me.hurt, off: me.off, alive: me.alive, doll: me.doll, wounds: me.wounds, mended: me.mended, gush: me.gush, bottle: me.bottle, nerve: me.nerve, aid: me.aid, slack: me.slack, kit: me.kit, worn: me.worn, toss: hints && grab.act === 'throw' && capOn(device, 'grab'), spend: hints && this.controls.brave && capOn(device, 'bottle') },
+      device,
+      fps: this.options.fps ? this.governor.fps : 0,
+      prompt: hints && grab.act ? { act: grab.act, name: grab.p ? weaponName(grab.w) : '', cap: capOn(device, 'grab') } : null,
+      verdict: view.phase === PHASE.FIGHT ? this.verdict.now(view, me) : null,
       players: room.players.map((p) => {
         const f = view.fighters.find((o) => o.pid === p.id && o.alive);
         return { id: p.id, blood: f ? f.blood : 0, alive: !!f };
@@ -436,23 +521,10 @@ class Game {
     });
   }
 
-  // Keeps the picture smooth by drawing fewer pixels where the phone cannot keep up.
-  #governor(dt) {
-    const { pace, stage } = this;
-    if (dt > 0.09) return; // a hiccup, not a trend
-    if (dt > 0.0195) pace.bad += dt;
-    else pace.bad = Math.max(0, pace.bad - dt * 0.7);
-    pace.good = dt < 0.0175 ? pace.good + dt : 0;
-    if (pace.bad > 1.1 && pace.scale > 0.5) {
-      pace.scale = Math.max(0.5, pace.scale * 0.86);
-      pace.bad = pace.good = 0;
-      pace.limit = pace.scale;
-    } else if (pace.good > 14 && pace.scale < 1 && pace.scale < (pace.limit || 1) * 1.1) {
-      pace.scale = Math.min(1, pace.scale * 1.08);
-      pace.good = 0;
-    } else return;
-    stage.scale = pace.scale;
-    stage.resize(this.size.w, this.size.h);
+  /** Draws as many pixels as the player wants and the machine can. */
+  #sharpen() {
+    this.stage.scale = this.governor.share;
+    this.stage.resize(this.size.w, this.size.h);
   }
 }
 

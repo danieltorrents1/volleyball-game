@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>Wardrobe</title>
+<!-- Bench for the clothes. ?data=<json of a look>&pose=stand|rest|guard|lunge|crouch|lie&cam=x,y,z,tx,ty,tz,fov&tint=#hex&turn=degrees&plain=1 -->
+<style>body{margin:0;background:#555}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from '../../client/vendor/three.module.min.js';
+const q = new URLSearchParams(location.search), bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const f32 = (s) => new Float32Array(bytes(s).buffer), u32 = (s) => new Uint32Array(bytes(s).buffer);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const s = new THREE.Scene(); s.background = new THREE.Color('#85878a');
+// A studio: big soft window to the left, weaker one to the right, a rim light from behind.
+const env = new THREE.Scene(); env.background = new THREE.Color('#5b6168'); const lamp = (x, y, z, w, h, k, c = '#ffffff') => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: 2 })); o.position.set(x, y, z); o.lookAt(0, 0, 0); env.add(o); };
+lamp(-5, 4, 5, 5, 6, 6, '#fff4e6'); lamp(6, 2, 3, 3, 6, 2, '#dfeaff'); lamp(3, 4, -6, 6, 4, 4); lamp(0, 7, 0, 6, 6, 2.5); { const f = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: '#4c4a48' })); f.rotation.x = -Math.PI / 2; f.position.y = -3; env.add(f); }
+s.environment = new THREE.PMREMGenerator(r).fromScene(env, 0.02).texture; s.environmentIntensity = 0.75;
+const sun = (c, k, x, y, z, sh) => { const l = new THREE.DirectionalLight(c, k); l.position.set(x, y, z); l.target.position.set(0, 1, 0); s.add(l, l.target); if (sh) { l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(l.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: 0.5, far: 12 }); l.shadow.bias = -0.0004; l.shadow.normalBias = 0.006; l.shadow.radius = 5; } };
+sun('#fff0de', 2.5, -2.6, 3.9, 4, true); sun('#cfe0ff', 1.3, 3, 3.2, -4);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(12, 48), new THREE.MeshStandardMaterial({ color: '#6b6c6d', roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor); s.fog = new THREE.Fog('#85878a', 6, 12);
+const d = await (await fetch(q.get('data'))).json(), tint = new THREE.Color(q.get('tint') || '#e8363c'), texDir = q.get('tex') || '../../../../../tmp/claude-0/s/151705309153/scratchpad/wardrobe/tex/';
+// Poses: turns about the world axes of the rest pose, passed on to the children.
+const S = 0.78, A = { // z turns an arm down, x swings it forward
+  rest: {}, stand: { LeftUpperArm: [0.12, 0, -0.55], RightUpperArm: [0.12, 0, 0.55], LeftLowerArm: [0.3, 0.25, -0.08], RightLowerArm: [0.3, -0.25, 0.08], LeftUpperLeg: [0, 0, 0.05], RightUpperLeg: [0, 0, -0.05], LeftFoot: [0, 0.16, -0.05], RightFoot: [0, -0.16, 0.05], Head: [0, 0, 0] },
+  guard: { LeftUpperArm: [-0.75, -0.3, -0.4], RightUpperArm: [-0.55, 0.3, 0.45], LeftLowerArm: [-1.0, -0.5, 0], RightLowerArm: [-1.2, 0.6, 0], LeftUpperLeg: [-0.45, 0, 0.05], RightUpperLeg: [0.2, 0, -0.1], LeftLowerLeg: [0.45, 0, 0], RightLowerLeg: [0.35, 0, 0], RightFoot: [-0.3, 0, 0], Spine: [0.12, -0.3, 0], Head: [-0.05, 0.25, 0] },
+  lunge: { LeftUpperLeg: [-1.15, 0, 0.05], LeftLowerLeg: [1.1, 0, 0], RightUpperLeg: [0.6, 0, -0.08], RightLowerLeg: [0.3, 0, 0], RightUpperArm: [-1.3, 0.2, 0.2], LeftUpperArm: [0.5, 0, -0.3], Spine: [0.25, 0.2, 0] },
+  crouch: { LeftUpperLeg: [-1.8, 0, 0.2], LeftLowerLeg: [2.1, 0, 0], RightUpperLeg: [-1.5, 0, -0.2], RightLowerLeg: [2.0, 0, 0], Spine: [0.5, 0, 0], LeftUpperArm: [-0.7, 0, -0.3], RightUpperArm: [-0.9, 0, 0.3], LeftLowerArm: [-0.8, 0, 0] },
+  high: { RightUpperArm: [0.2, 0, -1.7], LeftUpperArm: [-1.3, -0.2, 0.1], Spine: [0, -0.2, 0], LeftUpperLeg: [-0.4, 0, 0] },
+};
+const pose = A[q.get('pose') || 'stand'], M = [], E = new THREE.Euler();
+d.bones.forEach((b, i) => { const p = d.bones.findIndex((x) => x.name === b.parent), m = p < 0 ? new THREE.Matrix4() : M[p].clone(), t = pose[b.name]; if (t) m.multiply(new THREE.Matrix4().makeTranslation(...b.rest)).multiply(new THREE.Matrix4().makeRotationFromEuler(E.set(t[0], t[1], t[2], 'YXZ'))).multiply(new THREE.Matrix4().makeTranslation(...b.rest.map((x) => -x))); M[i] = m; });
+void S;
+const geometry = (g) => {
+  const o = new THREE.BufferGeometry(), p = f32(g.p), n = p.length / 3, I = bytes(g.I), w = f32(g.w); o.setIndex(new THREE.BufferAttribute(u32(g.i), 1)); o.setAttribute('uv', new THREE.BufferAttribute(f32(g.uv), 2)); o.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  if (g.n) o.setAttribute('normal', new THREE.BufferAttribute(f32(g.n), 3)); else { o.computeVertexNormals(); if (g.v) { const v = u32(g.v), N = o.attributes.normal.array, sum = new Map(); v.forEach((k, i) => { const a = sum.get(k) || [0, 0, 0]; for (let c = 0; c < 3; c++) a[c] += N[i * 3 + c]; sum.set(k, a); }); v.forEach((k, i) => { const a = sum.get(k), l = Math.hypot(...a) || 1; for (let c = 0; c < 3; c++) N[i * 3 + c] = a[c] / l; }); } }
+  const N = o.attributes.normal.array, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let v = 0; v < n; v++) { a.set(0, 0, 0); b.set(0, 0, 0); for (let k = 0; k < 4; k++) { const W = w[v * 4 + k]; if (!W) continue; const m = M[I[v * 4 + k]]; a.addScaledVector(c.fromArray(p, v * 3).applyMatrix4(m), W); b.addScaledVector(c.fromArray(N, v * 3).transformDirection(m), W); } a.toArray(p, v * 3); b.normalize().toArray(N, v * 3); }
+  return o;
+};
+const root = new THREE.Group(), data = (a, w, h, srgb) => { const t = new THREE.DataTexture(a, w, h, THREE.RGBAFormat); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
+const rgba = (b, alpha) => { const n = b.length / 3, o = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { o[i * 4] = b[i * 3]; o[i * 4 + 1] = b[i * 3 + 1]; o[i * 4 + 2] = b[i * 3 + 2]; o[i * 4 + 3] = alpha ? alpha[i] : 255; } return o; };
+const tc = [tint.clone().convertLinearToSRGB().r, tint.clone().convertLinearToSRGB().g, tint.clone().convertLinearToSRGB().b], mats = d.paints.map((p) => {
+  const [w, h] = p.size, c = bytes(p.color), H = p.holes ? bytes(p.holes) : null, o = new Uint8Array(c.length);
+  for (let i = 0; i < c.length; i += 4) { const a = c[i + 3] / 255; for (let k = 0; k < 3; k++) o[i + k] = c[i + k] * a + tc[k] * 255 * (1 - a); o[i + 3] = H ? H[i / 4] : 255; }
+  return new THREE.MeshStandardMaterial({ map: q.get('plain') ? null : data(o, w, h, true), normalMap: q.get('plain') === '2' ? null : data(rgba(bytes(p.normal)), w, h), normalScale: new THREE.Vector2(1, -1), roughnessMap: data(rgba(bytes(p.rough)), w, h), metalnessMap: data(rgba(bytes(p.rough)), w, h), metalness: 1, roughness: 1, alphaTest: H ? 0.5 : 0, side: H ? THREE.DoubleSide : THREE.FrontSide });
+});
+for (const g of d.pieces) { if (q.get('only') && !q.get('only').split(',').some((k) => g.name.includes(k))) continue; const o = new THREE.Mesh(geometry(g), mats[g.paint]); if (g.two) o.material.side = THREE.DoubleSide; o.castShadow = o.receiveShadow = true; o.material.wireframe = !!q.get('wire'); root.add(o); }
+const load = (f) => new Promise((ok) => new THREE.TextureLoader().load(texDir + f, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; ok(t); }, null, () => ok(null)));
+if (!q.get('only')) for (const g of d.extras) {
+  const m = g.mat, cut = (m.alpha && m.alpha !== 'opaque') || /eyes/.test(m.id), map = await load(m.diffuse), hair = cut && /hair/.test(m.id);
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: /eyes/.test(m.id) ? 0.08 : m.roughness ?? 0.7, side: cut && !/eyes/.test(m.id) ? 2 : 0, alphaTest: cut ? (hair ? 0.45 : 0.3) : 0 }); if (cut) { mat.color.set(hair ? m.dye || '#ffffff' : '#ffffff'); }
+  if (m.skin) { mat.roughness = 0.5; mat.color.set(q.get('skin') || '#ffffff'); }
+  if (cut && !hair && !/eyes/.test(m.id)) { mat.alphaTest = 0.02; mat.transparent = true; mat.depthWrite = false; }
+  const o = new THREE.Mesh(geometry(g), mat); o.castShadow = !(cut && !hair); o.receiveShadow = true; root.add(o);
+}
+// Standing on the ground, whatever the pose.
+root.rotation.y = (+q.get('turn') || 0) * Math.PI / 180; if (q.get('lie')) root.rotation.x = -Math.PI / 2; root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root, true); root.position.y -= box.min.y; s.add(root);
+const n = (q.get('cam') || '0,1.25,4.6,0,0.93,0,24').split(',').map(Number), c = new THREE.PerspectiveCamera(n[6], innerWidth / innerHeight, 0.05, 60); c.position.set(n[0], n[1], n[2]); c.lookAt(n[3], n[4], n[5]);
+r.render(s, c); window.info = `${r.info.render.triangles} triangles`; window.ready = true;
+</script>

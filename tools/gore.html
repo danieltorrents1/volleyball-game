@@ -1,0 +1,356 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cuts and blood</title>
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}canvas{display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// A plain figure with cut faces, a floor, a wall and a scripted blow, to judge cuts, blood and wounds without the rest of
+// the game. In the address:
+//   ?do=arm|fore|head|leg|cut|stab|bat|shot|gut|dead|pistol  what happens at 0.2 s    &level=real|mild|off
+//   &at=0.3,0.6,1.2       no film: one picture for each of these moments     &w=640&h=420&cols=2
+//   &cam=x,y,z,lx,ly,lz,fov   &quality=high|medium|low    &night=1   &paint=1 shows the picture of the wounds
+//   &time=1   what it costs with eight people bleeding
+import { Kit, THREE } from '../client/render/kit.js';
+import { Toolbox } from '../client/render/fx/toolbox.js';
+import { Blood } from '../client/render/blood/index.js';
+import { Paint } from '../client/render/blood/paint.js';
+import { wear } from '../client/render/blood/worn.js';
+import { PARTS, PART_COUNT } from '../shared/constants.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { CUT_OF, cutMaps } from './people/flesh.mjs';
+import { mockFighter } from './mock.js';
+
+const q = new URLSearchParams(location.search);
+const STEP = 1 / 60;
+const quality = q.get('quality') || 'high';
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const night = q.get('night');
+scene.background = new THREE.Color(night ? '#15171f' : '#59606b');
+scene.fog = new THREE.Fog(scene.background, 12, 60);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
+const sun = new THREE.DirectionalLight(night ? '#ffcf9a' : '#fff0dc', 3.2);
+sun.position.set(-3.2, 5.5, 3.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 });
+const hemi = new THREE.HemisphereLight(night ? '#5a6c92' : '#aebdd2', '#3a332c', night ? 0.8 : 1.5);
+const flashLight = new THREE.PointLight('#ffd28a', 0, 14, 1.6);
+scene.add(sun, sun.target, hemi, flashLight);
+const stage = { sun, hemi, flashLight, renderer, quality, h: 1 };
+
+// Floor and wall, for the eye and for the drops.
+const grit = (base, spots) => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = base;
+  g.fillRect(0, 0, 256, 256);
+  let s = 7;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = spots[(rnd() * spots.length) | 0];
+    g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 6);
+  return t;
+};
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grit('#5d5f61', ['#6b6d6e', '#4c4e51', '#747370', '#44464a']), roughness: 0.9 }));
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 4), new THREE.MeshStandardMaterial({ map: grit('#a8a295', ['#b2ab9d', '#989284', '#a09a8c']), roughness: 0.95 }));
+wall.position.set(0, 2, -1.6);
+floor.receiveShadow = wall.receiveShadow = true;
+scene.add(floor, wall);
+const slab = { m: null, tag: 'x', c: [0, -0.5, 0], h: [6, 0.5, 6], ax: [1, 0, 0], ay: [0, 1, 0], az: [0, 0, 1] };
+const bricks = { m: null, tag: 'x', c: [0, 2, -2.1], h: [6, 2, 0.5], ax: [1, 0, 0], ay: [0, 1, 0], az: [0, 0, 1] };
+const ground = {
+  boxes: [slab, bricks],
+  floor: (x, z, y) => (y < 0 ? null : { y: 0, n: [0, 1, 0], b: slab }),
+  ray: (o, d, most) => {
+    const t = (o[2] + 1.6) / -d[2];
+    return d[2] < 0 && t >= 0 && t < most ? { t, n: [0, 0, 1], b: bricks } : null;
+  },
+};
+
+// One figure: eleven tapered tubes, each with its own cell of the atlas, and a face for every cut.
+const NAMES = ['Head', 'UpperTorso', 'LowerTorso', 'RightUpperArm', 'RightLowerArm', 'LeftUpperArm', 'LeftLowerArm', 'RightUpperLeg', 'RightLowerLeg', 'LeftUpperLeg', 'LeftLowerLeg'];
+const TOP = PARTS.map((p, i) => (i === 0 ? 0.07 : i === 1 ? 0.15 : i === 2 ? 0.15 : p.r * 0.86));
+const flesh = {};
+const faceOf = (kind) => {
+  if (flesh[kind]) return flesh[kind];
+  const m = cutMaps(kind, 256);
+  const tex = (d, srgb) => {
+    const t = new THREE.DataTexture(d, 256, 256, THREE.RGBAFormat);
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  return (flesh[kind] = new THREE.MeshStandardMaterial({ map: tex(m.color, true), normalMap: tex(m.normal), roughnessMap: tex(m.rough), roughness: 1 }));
+};
+const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+white.needsUpdate = true;
+const FRAMES = PARTS.map((p) => ({ p: p.pos, q: [0, 0, 0, 1] }));
+const REST = PARTS.map((p, i) => {
+  const top = i === 2 ? 0.11 : p.toJoint[1];
+  const low = i === 0 ? 0.13 : i === 1 ? p.toJoint[1] : -(p.hl + p.r);
+  const pts = i === 0 ? [[0.001, 0.15], [0.055, 0.14], [0.085, 0.09], [0.09, 0.02], [0.075, -0.06], [0.055, -0.1], [0.062, -0.17]]
+    : i === 1 ? [[0.062, 0.23], [0.13, 0.19], [0.165, 0.13], [0.16, 0], [0.145, -0.2]]
+      : [[TOP[i], top], [p.r, top - 0.06], [p.r * 0.94, (top + low) / 2], [p.r * 0.74, low + 0.02], [0.001, low]];
+  const curve = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(28).map((v) => new THREE.Vector2(Math.max(0.001, v.x), v.y));
+  const g = new THREE.LatheGeometry(curve.reverse(), 40);
+  if (i === 1 || i === 2) g.scale(1.15, 1, 0.78);
+  g.computeVertexNormals();
+  const uv = g.attributes.uv;
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, ((i % 4) + 0.02 + uv.getX(k) * 0.96) / 4, (Math.floor(i / 4) + 0.02 + uv.getY(k) * 0.96) / 3);
+  const rest = g.clone().translate(...p.pos);
+  return { g, rest };
+});
+class Figure {
+  constructor(cloth, skin) {
+    this.paint = new Paint(renderer, quality === 'low' ? 256 : 512);
+    this.paint.body(REST.map((r) => r.rest), FRAMES);
+    const mat = (c, r) => wear(new THREE.MeshStandardMaterial({ color: c, map: white, roughness: r }), this.paint);
+    const mats = [mat(cloth, 0.85), mat(skin, 0.55)];
+    this.parts = REST.map(({ g }, i) => {
+      const m = new THREE.Mesh(g, mats[i === 0 || i === 4 || i === 6 ? 1 : 0]);
+      m.castShadow = m.receiveShadow = true;
+      scene.add(m);
+      return m;
+    });
+    this.caps = [];
+  }
+  cap(i) {
+    const kind = CUT_OF[NAMES[i]];
+    const side = PARTS[i].pos[0] < 0 ? -1 : 1;
+    const r = i === 0 ? 0.062 : TOP[i];
+    for (const mine of [true, false]) {
+      const m = new THREE.Mesh(disc(r, side), faceOf(kind));
+      m.position.set(...(mine ? PARTS[i].toJoint : PARTS[i].fromParent));
+      // The body's side of an arm faces outwards, that of a leg or a forearm down, that of the neck up.
+      if (!mine && (i === 3 || i === 5)) {
+        m.rotation.z = -side * 1.15;
+        m.position.x += side * 0.03;
+      } else if (!mine && i) m.rotation.x = Math.PI;
+      m.receiveShadow = true;
+      this.parts[mine ? i : PARTS[i].parent].add(m);
+      this.caps.push(m);
+      if (!mine && (i === 3 || i === 5 || i === 7 || i === 9 || i === 0)) {
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.12, 0.09, 28, 1, true), new THREE.MeshStandardMaterial({ color: this.parts[1].material.color, roughness: 0.85, side: THREE.DoubleSide }));
+        sleeve.position.y = -0.045;
+        m.add(sleeve);
+      }
+    }
+  }
+  pose(f) {
+    this.parts.forEach((m, i) => {
+      m.position.fromArray(f.pos, i * 3);
+      m.quaternion.fromArray(f.rot, i * 4);
+    });
+  }
+}
+/** A cut face: a disc that is not quite flat, the front of the body at the bottom of the picture. */
+function disc(r, side) {
+  const g = new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let k = 0; k < p.count; k++) uv.setXY(k, 0.5 + (p.getX(k) / r) * 0.5 * side, 0.5 + (p.getZ(k) / r) * 0.5);
+  return g;
+}
+
+const DO = {
+  arm: { part: 3, p: [-0.25, 1.44, 0], d: [-0.9, -0.35, 0.1], dmg: 40, kind: 'cut' }, fore: { part: 4, p: [-0.24, 1.12, 0.1], d: [-0.3, -0.9, 0.2], dmg: 40, kind: 'cut' },
+  head: { part: 0, p: [0, 1.53, 0.05], d: [-0.99, -0.05, 0.1], dmg: 60, kind: 'cut', neck: 1 }, leg: { part: 7, p: [-0.1, 0.9, 0.1], d: [-0.95, -0.2, 0.1], dmg: 50, kind: 'cut' },
+  cut: { on: 1, p: [0.02, 1.32, 0.14], d: [-0.85, -0.5, 0.05], dmg: 34, kind: 'cut' }, stab: { on: 1, p: [0.05, 1.28, 0.14], d: [0, -0.1, -1], dmg: 30, kind: 'stab' },
+  bat: { on: 0, p: [-0.08, 1.72, 0.03], d: [0.95, 0, -0.2], dmg: 40, kind: 'blunt' }, shot: { on: 1, p: [0.06, 1.34, 0.14], d: [0, 0, -1], dmg: 30, kind: 'shot' },
+  gut: { on: 2, p: [0, 1.02, 0.12], d: [0.4, 0, -0.9], dmg: 30, kind: 'stab', gush: 4 },
+};
+DO.dead = { ...DO.arm, dead: 1 };
+
+let toolbox = null;
+let blood = null;
+function start(what, people = 1) {
+  const kit = new Kit();
+  toolbox = new Toolbox({ kit, scene, quality });
+  toolbox.paint();
+  toolbox.ground = ground;
+  blood = new Blood({ stage, scene, box: toolbox, quality, level: q.get('level') || 'real' });
+  toolbox.stains = blood.marks;
+  const figures = [];
+  const crowd = [];
+  for (let i = 0; i < people; i++) {
+    const f = mockFighter('ready', { id: 2 + i, p: [people > 1 ? (i % 4) - 1.5 : 0, 0, people > 1 ? Math.floor(i / 4) * 1.2 : 0], yaw: 0, color: 2, w: 'fists' });
+    // Arms a little away from the body, so that the cut can be seen.
+    crowd.push(f);
+    const fig = new Figure('#4a5766', '#b98a6a');
+    figures.push(fig);
+  }
+  const by = mockFighter('follow', { id: 1, p: [0.9, 0, 1.3], yaw: Math.PI, color: 1, w: 'sword' });
+  const paints = new Map(figures.map((x, i) => [2 + i, x.paint]));
+  blood.coat = (id) => paints.get(id);
+  const fly = [0, 0, 0, 0, 0, 0];
+  let struck = false;
+  const view = { t: 5, time: 0, dt: STEP, me: 1, ground, map: 'estate', fighters: [...crowd, by] };
+  const step = (t) => {
+    view.time = t;
+    view.t = 5 + t;
+    if (what && !struck && t >= 0.2) {
+      struck = true;
+      for (const f of crowd) {
+        const at = [what.p[0] + f.pos[6], what.p[1], what.p[2] + f.pos[8]];
+        const e = { k: 'hit', p: at, d: what.d, f: f.id, by: 1, part: what.on ?? PARTS[what.part].parent, w: WEAPONS.sword.id, kind: what.kind, dmg: what.dmg, h: 1, neck: what.neck || 0 };
+        blood.event(e, view);
+        if (what.part !== undefined) {
+          f.off |= 1 << what.part;
+          blood.event({ ...e, k: 'sever', part: what.part }, view);
+          figures[f.id - 2].cap(what.part);
+          fly.splice(0, 6, what.d[0] * 1.5, 1.2, 1.1, 0, 0, 0);
+        }
+        if (what.gush) f.gush = what.gush;
+        if (what.dead) f.alive = false;
+      }
+    }
+    if (struck && what.part !== undefined && crowd.length === 1) fall(crowd[0], what.part, fly);
+    if (struck && what.dead) lie(crowd[0], t);
+    figures.forEach((x, i) => {
+      x.pose(crowd[i]);
+      x.paint.run(STEP);
+    });
+    toolbox.look(camera);
+    camera.updateMatrixWorld();
+    blood.update(view, toolbox.eye, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.height);
+    toolbox.update(STEP);
+  };
+  return { step, view, figures };
+}
+/** The piece that came off, and what hangs on it, tumbles to the floor. */
+function fall(f, part, v) {
+  const k = part * 3;
+  const child = part === 3 ? 4 : part === 5 ? 6 : part === 7 ? 8 : part === 9 ? 10 : -1;
+  const low = part === 0 ? 0.1 : PARTS[part].r;
+  if (f.pos[k + 1] > low || v[1] > 0) {
+    v[1] -= 18 * STEP;
+    for (let i = 0; i < 3; i++) f.pos[k + i] += v[i] * STEP;
+    v[3] = Math.min(1, v[3] + STEP * 2.6);
+  } else f.pos[k + 1] = low;
+  const a = v[3] * Math.PI * 0.5;
+  f.rot.set([Math.sin(a / 2) * 0.96, 0, Math.sin(a / 2) * 0.28, Math.cos(a / 2)], part * 4);
+  if (child < 0) return;
+  const m = new THREE.Vector3(...PARTS[child].joint).sub(new THREE.Vector3(...PARTS[part].pos)).add(new THREE.Vector3(...PARTS[child].toJoint).negate());
+  const r = new THREE.Quaternion().fromArray(f.rot, part * 4);
+  m.applyQuaternion(r);
+  f.pos.set([f.pos[k] + m.x, f.pos[k + 1] + m.y, f.pos[k + 2] + m.z], child * 3);
+  f.rot.set(f.rot.subarray(part * 4, part * 4 + 4), child * 4);
+}
+let stood = null;
+function lie(f, t) {
+  stood ||= { p: Float32Array.from(f.pos), r: Float32Array.from(f.rot) };
+  const a = -(Math.min(1, Math.max(0, (t - 0.5) * 1.6)) ** 2) * Math.PI * 0.5;
+  const r = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
+  const v = new THREE.Vector3();
+  const o = new THREE.Quaternion();
+  for (let i = 0; i < PART_COUNT; i++) {
+    if (f.off & (1 << i) || (i === 4 && f.off & 8)) continue;
+    v.fromArray(stood.p, i * 3).applyQuaternion(r);
+    f.pos.set([v.x, Math.max(PARTS[i].r * 0.8, v.y + 0.16 * Math.min(1, -a)), v.z], i * 3);
+    o.fromArray(stood.r, i * 4).premultiply(r).toArray(f.rot, i * 4);
+  }
+}
+
+const cam = (q.get('cam') || '-1.1,1.6,2.1,0,1.1,0,42').split(',').map(Number);
+camera.position.set(cam[0], cam[1], cam[2]);
+camera.fov = cam[6] || 42;
+camera.lookAt(cam[3], cam[4], cam[5]);
+const what = DO[q.get('do') || 'arm'];
+const at = q.get('at')?.split(',').map(Number);
+if (q.get('time')) {
+  renderer.setSize(640, 360, false);
+  camera.aspect = 640 / 360;
+  camera.updateProjectionMatrix();
+  const run = start(what, 8);
+  for (let i = 0; i < 12; i++) run.step(i * STEP);
+  renderer.render(scene, camera);
+  let js = 0;
+  let worst = 0;
+  let most = 0;
+  let passes = 0; // how often a picture of wounds is painted; what that costs is up to the graphics card
+  // Painting the cut faces belongs to building the people, not to the fight.
+  if (what.part !== undefined) faceOf(CUT_OF[NAMES[what.part]]);
+  const { render } = renderer;
+  renderer.render = () => passes++;
+  for (let i = 12; i < 312; i++) {
+    const t = performance.now();
+    run.step(i * STEP);
+    const took = performance.now() - t;
+    js += took;
+    if (took > 20) console.warn(`slow: step ${i}, ${took.toFixed(0)} ms`);
+    worst = Math.max(worst, took);
+    most = Math.max(most, blood.drops.geometry.instanceCount);
+  }
+  renderer.render = render;
+  renderer.render(scene, camera);
+  const all = { ...renderer.info.render };
+  blood.marks.mesh.visible = blood.drops.mesh.visible = false;
+  renderer.render(scene, camera);
+  window.info = `${(js / 300).toFixed(3)} ms a frame, worst ${worst.toFixed(1)}; ${(passes / 300).toFixed(2)} paintings a frame; at most ${most} drops, ${blood.marks.mesh.count} marks; ${all.calls - renderer.info.render.calls} draw calls, ${all.triangles - renderer.info.render.triangles} triangles`;
+  document.title = window.info;
+  window.ready = true;
+} else if (at) {
+  const w = +(q.get('w') || 640);
+  const h = +(q.get('h') || 420);
+  const cols = +(q.get('cols') || 2);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  const sheet = document.createElement('canvas');
+  sheet.width = w * cols;
+  sheet.height = h * Math.ceil(at.length / cols);
+  document.body.append(sheet);
+  canvas.style.display = 'none';
+  const g = sheet.getContext('2d');
+  const run = start(what);
+  let n = 0;
+  for (let i = 0; n < at.length; i++) {
+    run.step(i * STEP);
+    if (i * STEP < at[n] - STEP / 2) continue;
+    renderer.render(scene, camera);
+    g.drawImage(canvas, (n % cols) * w, Math.floor(n / cols) * h);
+    n++;
+  }
+  if (q.get('paint')) {
+    // The picture of the wounds by itself, over the last photograph.
+    const all = new THREE.Scene();
+    all.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: run.figures[0].paint.texture } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; varying vec2 v; void main() { gl_FragColor = vec4(texture2D(t, v).rgb, 1.0); }' })));
+    renderer.render(all, camera);
+    g.drawImage(canvas, (cols - 1) * w, 0);
+  }
+  window.ready = true;
+} else {
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  };
+  addEventListener('resize', resize);
+  resize();
+  const run = start(what);
+  let i = 0;
+  const loop = () => {
+    run.step(i++ * STEP);
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  };
+  loop();
+  window.ready = true;
+}
+</script>

@@ -8,13 +8,14 @@ import { clamp } from './constants.js';
 const DEG = Math.PI / 180;
 
 /**
- * One place to hold a weapon, in weapon axes (origin = grip, +z = tip, +y = top; see weapons.js).
+ * One place to hold a weapon, in weapon axes (+z = tip, +y = top; see weapons.js). For the main hand z is counted from
+ * where the simulation has it, because it may slide; for the other one from the weapon's origin.
  *   at      middle of the hand on the handle       r      half its thickness
  *   a       runs along the handle to the thumb     b      from the knuckles back to the wrist, square to a
  *   lean    how far the handle may lie across the palm, [from, to] in radians
  *   turn    0 = the hand stays where edge or trigger want it, 1 = it turns freely on a round handle
  *   pull    where the trigger is, or null
- *   slide   how far this hand may slide [towards the butt, towards the tip]
+ *   slide   how far this hand may slide [towards the butt, towards the tip] when the arm cannot reach
  * Written for the right hand: for the left, x changes its sign.
  */
 const slot = (at, r, a, b, lean, turn, pull = null, slide = null) => ({ at, r, a, b, lean, turn, pull, slide });
@@ -36,10 +37,10 @@ const cradle = (y, z, r) => slot([0, y, z], r, [0, 0, 1], [-0.94, -0.34, 0], [8 
 export const GRIPS = {
   fists: [null, null],
   knife: [haft(-0.042, 0.018), null],
-  sword: [haft(-0.012, 0.0195), null],
-  axe: [haft(0, 0.023, 0.6), second(-0.3, 0.023, [0.06, 0.2])],
-  pike: [haft(0, 0.026, 0.8), second(0.44, 0.026, [0.2, 0.2])],
-  bat: [haft(0, 0.025, 0.8), second(-0.16, 0.025, [0.08, 0.06])],
+  sword: [haft(0, 0.0195), second(-0.127, 0.0195, [0.025, 0.02])],
+  axe: [haft(0, 0.023, 0.6), second(-0.3, 0.023, [0.05, 0.5])],
+  pike: [haft(0, 0.026, 0.8), second(0.42, 0.026, [0.46, 0.25])],
+  bat: [haft(0, 0.025, 0.8), second(-0.213, 0.025, [0.03, 0.01])],
   umbrella: [haft(0, 0.0165, 0.4), null],
   trimmer: [haft(-0.01, 0.0185, 0.3), slot([0, 0, 0.14], 0.0125, [1, 0, 0], [0, 0.5, -0.866], [0, 30 * DEG], 0.6)],
   pistol: [pistol(-0.052, -0.016, 0.024, 16, [0, -0.02, 0.06]), slot([0, -0.062, -0.014], 0.036, [0, 0.96, 0.28], [0, 0.28, -0.96], [0, 14 * DEG], 0)],

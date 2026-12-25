@@ -19,7 +19,7 @@ export function simView(sim, { me = 0, map = sim.map.key } = {}) {
       const { act } = f;
       return {
         id: f.id, pid: f.pid, name: `P${i + 1}`, color: i, hat: i, skin: i % 6, team: f.team, me: i === me, pos, rot, off: f.off, hurt: f.hurt,
-        blood: f.blood, puff: f.puff, w: f.w.id, wp: [...f.wp], wq: [...f.wq], hand: f.hand, ammo: f.weapon?.ammo || 0, fuel: 1,
+        blood: f.blood, puff: f.puff, w: f.w.id, wp: [...f.wp], wq: [...f.wq], slide: f.slide, hand: f.hand, ammo: f.weapon?.ammo || 0, fuel: 1,
         alive: f.alive, down: f.limp > 0, stun: f.stun > 0, frozen: f.frozen, protect: f.protect > 0, guard: f.guard, charge: f.charge,
         strike: act?.phase === 'strike', heavy: !!act?.heavy, dash: f.dash > 0, running: act?.kind === 'saw' && act.phase === 'strike',
         vel: [...f.vel], yaw: f.yaw, look: [...f.look], dead: f.dead, air: !f.grounded, windup: act?.phase === 'windup' || act?.kind === 'cock',
