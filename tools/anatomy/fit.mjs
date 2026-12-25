@@ -40,7 +40,7 @@ const curve = (list) => (x) => {
   const [[a, b], [c, d]] = [list[i - 1], list[i]];
   return b + ((x - a) / (c - a)) * (d - b);
 };
-const HEAD_SCALE = 0.98; // as in the people of client/assets/people
+const HEAD_SCALE = 0.98; // as in tools/people
 const CHIN = [1.5, 1.525];
 const height = curve([[0.8, 0.85], [0.885, HIP[1]], [1.06, WAIST], [1.392, SHOULDER[1]], [1.445, 1.475], CHIN, [CHIN[0] + 1, CHIN[1] + HEAD_SCALE]]);
 const wideHip = curve([[0, 0], [0.077, 0.1], [0.145, 0.17], [0.3, 0.33]]);

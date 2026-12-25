@@ -179,9 +179,10 @@ async function collect(name) {
           }
         }
         const holes = !!(material.transparent || material.alphaTest > 0) && !!seen;
-        const key = `${part}.${kind}${holes ? ' holes' : ''}`;
+        const own = o.userData.apart && o.isInstancedMesh ? `${part}${copy}` : part; // copies that move by themselves, like the two gates of the Cage
+        const key = `${own}.${kind}${holes ? ' holes' : ''}`;
         let pile = piles.get(key);
-        if (!pile) piles.set(key, (pile = { part, kind, glow: glow > 0.6, seen, holes, tris: [] }));
+        if (!pile) piles.set(key, (pile = { part: own, kind, glow: glow > 0.6, seen, holes, tris: [] }));
         fresh.push(pile);
         pile.tris.push({ c, x: 0, done: null });
       }

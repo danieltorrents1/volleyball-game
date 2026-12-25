@@ -77,6 +77,6 @@ doner. Signs in Latin letters with invented names.
 Player colours stay as they are: the big garment on top is in the player's colour, seen from every side.
 
 ## Colours of the world
-Dusk after rain: deep blue sky, wet asphalt, sodium orange lamps, lit windows. Stock brick `#c39a63` and red brick `#99493a`,
+Dusk: deep blue sky, dry dark asphalt (nothing mirrored, no puddles: frame rate comes first), sodium orange lamps, lit windows. Stock brick `#c39a63` and red brick `#99493a`,
 concrete `#a7a59e`, sign white `#f4f1e8`, ink `#15131d`, sign red `#d8232a`, police blue `#1f4fa3` with white, hi-vis `#e4f222`,
 spray paint pink `#ff4f9a` and mint `#38e0b0` in small doses.

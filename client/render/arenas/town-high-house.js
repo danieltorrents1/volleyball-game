@@ -169,7 +169,9 @@ const PARTS = {
     f.box(w, y0 - 2.36, 0.05, '#e2621c', { p: [w / 2, (y0 + 2.36) / 2, -0.46], bevel: 0, glow: 0.4 });
   },
   bay(f, w, y0) {
-    recess(f, w, KERB, y0, 1.7, { side: '#c9c2b2', floor: '#5c5a56', top: '#e8e2d2', nx: 2, light: 0.16 });
+    const thin = 0.012; // its walls stand that much further in: what lies next door ends exactly where they would be
+    f.group([thin, 0, 0], null, () => recess(f, w - thin * 2, KERB, y0, 1.7, { side: '#c9c2b2', floor: '#5c5a56', top: '#e8e2d2', nx: 2, light: 0.16 }));
+    for (const x of [0, w]) f.box(0.06, y0 - KERB, 0.06, '#b9b2a2', { p: [x, (y0 + KERB) / 2, 0], bevel: 0, mat: 'plaster' });
     f.card(w, y0 - KERB, '#d9d2c0', { p: [w / 2, (y0 + KERB) / 2, -1.7], mat: 'plaster', nx: 3, ny: 2, glow: 0.2 });
   },
   open() {}, // town-high-counters.js

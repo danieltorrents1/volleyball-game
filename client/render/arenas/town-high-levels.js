@@ -1,7 +1,7 @@
 // Camlock, near and far: big things are built twice by the same code, once in full and once without small parts and with few
 // corners, and only one of the two is in the picture. That halves what a look down the whole street costs.
 //
-// Measured, worst of 24 views, these three parts together: high 24 calls and 61,000 triangles, medium 23 and 40,000, low 18 and
+// Measured, worst of 24 views, these three parts together: high 25 calls and 61,000 triangles, medium 24 and 41,000, low 19 and
 // 30,000 (allowed: 35 and 65,000, 27 and 45,000, 20 and 30,000, which is half of what the whole town may cost).
 //
 // The way of the High Street, the railway and the ground to Roblox (tools/roblox/scenery.mjs takes them as they are on `high`):
@@ -32,10 +32,10 @@ function shell(w, h, d) {
   return cache.get(key);
 }
 
-/** On a flat whose boxes all sit on walls: they lose their backs. See also `free`. */
-export function onWall(f) {
-  f.onWall = true;
-  if (!f.least) f.box = (w, h, d, color, o = {}) => (f.onWall && o.bevel === 0 ? f.add(shell(w, h, d), color, o) : base.box.call(f, w, h, d, color, o));
+/** On a flat whose boxes all sit on walls: they lose their backs. on = false: from here on they are whole again. See also `free`. */
+export function onWall(f, on = true) {
+  f.onWall = on;
+  if (on && !f.least) f.box = (w, h, d, color, o = {}) => (f.onWall && o.bevel === 0 ? f.add(shell(w, h, d), color, o) : base.box.call(f, w, h, d, color, o));
   return f;
 }
 

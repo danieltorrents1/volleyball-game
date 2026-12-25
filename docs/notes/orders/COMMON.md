@@ -30,3 +30,7 @@ the characters really used: simple people with big heads, plain colours, street 
 - Finish with the structured report: done, checked (with numbers), left, connect (exact files and lines for the lead), files. Short.
 
 **News 21:45, from the owner: "Probably don't need the crazy ground reflection. The game should get good frame rate."** No reflections of any kind on the ground, no puddles; one look at a texture per point; before you add anything to a frame, say what it costs and what you take out for it. `node scratchpad/frames/cost.mjs <root> high,medium 5 high estate` measures what the graphics card has to do (processor time of the stand-in, does not depend on how busy the machine is).
+
+**News 22:12.** Saved and pushed: the rules of the streets (`2e22f1d`: sixteen people, two flats per house, `newTalk`/`catchUp` in `shared/word.js` put `town` messages together: never overwrite `people` with what is in a message) and the finished walking (`b389ea5`: `shared/fighter.js`, `shared/gait.js`).
+Whoever works in `scratchpad/w/contact`: merge `b389ea5` before you hand over; the walking part of `shared/fighter.js` is the repo's.
+The translator now writes the second half of `a && b`, `a || b` and `a ? b : c` inside the first where it needs lines of its own; so `target && (target.bent || ...)` is safe on Roblox. At most 200 names at the top of a file: run `test/place.test.js` after adding any to `shared/fighter.js` (about 180) or `shared/streets.js` (184).

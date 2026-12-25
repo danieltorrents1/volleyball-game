@@ -64,13 +64,12 @@ The plain parts stay as what one sees while a model is missing. A model plugs in
 |---|---|---|
 | Physics, ragdolls, fighters, injuries, weapons, armour, arenas, the town, bots, lives, grind, lessons, packets (`shared/`) | 13,000 | Translated and proven. Never rewrite by hand: change the JavaScript, translate again |
 | Bytes in packets (`shared/bytes.js`) | 90 | `tools/roblox/bytes.luau`, by hand, on Roblox's `buffer` library |
-| Who is connected (`shared/room.js`) | 480 | Not needed: Roblox has `Players`. Read it for the rules: how inputs are smoothed, how a place is kept |
+| The room of the page (`shared/room.js`) | 480 | Not needed: Roblox has `Players`. Read it for the rules: how inputs are smoothed, how a place is kept |
 | Controls and camera (`client/input/`, `camera.js`, `lock.js`, `pilot.js`) | 1,000 | Translated, except `controls.js`: that is `tools/roblox/place/hands.luau`, by hand |
 | Smoothing between snapshots (`client/net/timeline.js`) | 350 | Translated |
 | People, weapons, scenery (`client/render/`) | 24,000 | Exported as models, see below. What is code is only drawing: shaders become Roblox materials |
 | Screens (`client/ui/`) | 3,200 | Build again with ScreenGuis. The words and numbers in them come from `shared/` |
 | Sounds (`client/audio/`) | 4,000 | Open `tools/audio.html`, "Save all as WAV", upload |
-| Web server (`server/`) | 1,200 | Not needed |
 
 ## The order of what could go wrong
 1. **Stand the fight up on the server.** Written (`tools/roblox/place/`) and played on the stand-in; Studio comes next. Translated modules into a folder in `ReplicatedStorage` (with [Rojo](https://rojo.space) or by hand). A server script does what

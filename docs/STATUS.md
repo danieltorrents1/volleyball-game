@@ -2,8 +2,8 @@
 
 Last worked on 25 December 2026. Branch `claude/amazing-planck-f77q3c`. Everything below is in this repository.
 
-**Decided on 25 December 2026: the game is hosted on Roblox, which runs the servers and brings people together. The page is a workshop for one person among bots.** Playing together over Wi-Fi is being taken out of the page; the last version
-that had it (server, phones by QR code, joining by code) is commit `56f0d2a`.
+**Decided on 25 December 2026: the game is hosted on Roblox, which runs the servers and brings people together. The page is a workshop for one person among bots.** The last version of the page that could be played
+together over Wi-Fi is commit `56f0d2a`.
 
 ## Done
 - **The fight** (`shared/`): physics, blocking, parrying, dodging, boxing, 13 weapons with a style of their own, injuries, losing limbs and weapons. Held and swung as in reality
@@ -11,22 +11,28 @@ that had it (server, phones by QR code, joining by code) is commit `56f0d2a`.
 - **One Life**: lose everything or be let go. **Lessons** with Big Kev. **The grind** (`shared/grind.js`): body, knowing a weapon, looking after gear, Graft; its screens come with those of the streets (gym, garage).
 - All of `shared/` plays the same in Luau (`node tools/roblox/check.mjs`).
 - **The characters**: all 18, with cuts, wounds, blood, bandages and armour on the new bodies. **The page**: PC controls, settings, help, X-ray at bad injuries, chart of the body.
-- **The map of the open district** with safe streets, road and the Cage (`shared/town.js`), and the frame its drawing hangs in (`client/render/arenas/town*.js`; pictures: `node tools/town.mjs <folder>`).
+- **The streets, as rules** (`shared/{town,streets,trade,jobs,crews,cage,wander,word}.js`, contract `docs/STREETS.md`): sixteen people with a flat each, shops, jobs, crews, safe streets and road, calling people out at the
+  Cage, a town that remembers who did what. A step with 16 people stays under 1 ms. Bots live there. **Walking** with the weapon in the coat (`shared/gait.js`): kerbs, steps, corners, posts, one another.
+- **Clothes** (`shared/wear.js`, `docs/CLOTHES.md`): puffers, tracksuits, balaclavas and the noughties, researched; every piece is a file of its own in `client/assets/wear/` and can be mixed (`tools/wear.html` shows all).
+- **Quick to draw**: no reflections on the ground, one look at the texture per point; about a third of the work it was before (`node tools/cost.mjs`, High Street: high 160 ms, medium 113, low 62 on the test machine without a graphics card).
+- **The way to Roblox Studio**: `node tools/roblox/place.mjs London.rbxlx` writes a place that opens with a double click and shows the fight in plain parts (`docs/ROBLOX.md`, "The first evening"). Tried on a stand-in for Roblox, and read without a complaint by the library
+  Rojo uses, against the names of Roblox version 0.751; never yet opened in Studio.
+- **The page for one** with a delay like that of Roblox, to try it (`?line=80,30,2`, or in the options).
 
 ## In the middle of
 What each part is to become, word for word as the helpers got it: `docs/notes/orders/<name>.md` ("scratchpad" there was a temporary folder that no longer exists). A part is finished when `git log` says so.
 
 | part | order | what |
 |---|---|---|
-| **Roblox** | `port` | a command that writes a place file: a double click opens it in Studio, Play starts the fight |
+| **Roblox** | `port-check` | somebody else checks every Roblox name and script of the place file |
 | | `models` | the real people and weapons in that file, posed by `shared/figure.js` (step 3 of `docs/ROBLOX-BUILD.md`, which is the plan for everything after it) |
-| The streets | `feet`, then `eyes` | walking with the weapon in the coat; free camera, controls, signs for safe and road |
-| | `rules`, then `panels` | shops, jobs, bando, crews, word, talk (`shared/streets.js` and others); what their screens say (`shared/boards.js`) and the page's way of drawing it |
-| | `high`, `homes`, then `crowd` | drawing Camlock; passers-by, keepers, fox, onlookers at the Cage |
-| | `cage` | calling people out, the arena, borders between safe and road |
-| | `wear`, then `tailor` | clothes: research, table; clothes one can put on and mix |
-| Blows that look real | `bodies`, `films`, `react`, `flesh`, `judge` | knife is held by flesh, bat stops at bone, broken limbs bend, the body answers where it was hit |
-| The page for one | `solo` | joining, hosting, codes and the room server go; a delay like that of Roblox can be tried |
+| | `save`, then `save-check` | saving lives, things and the town so that nothing is ever lost or doubled |
+| | `district`, `hud` | not begun: the streets of Camlock on Roblox; the fight's signs and bars out of `shared/` |
+| The streets | `eyes` | free camera, controls, signs for safe and road, the way in from the title page |
+| | `panels` | what the screens of the streets say (`shared/boards.js`, `shared/words.js`) and the page's way of drawing them |
+| | `high`, `homes`, `cage-look`, then `crowd` | drawing Camlock and the Cage (`client/render/arenas/town*.js`; pictures: `node tools/town.mjs <folder>`); then passers-by, keepers, fox, onlookers |
+| | `tailor` | the last seams of the clothes, the mirror in the shops |
+| Blows that look real | `react`, `flesh`, `judge` | knife is held by flesh, bat stops at bone, broken limbs bend, the body answers where it was hit |
 
 After that: `play` (somebody plays all of it hard and mends it).
 

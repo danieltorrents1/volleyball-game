@@ -69,6 +69,7 @@ node tools/roblox/check.mjs        the game logic in Luau against the same in Ja
 node tools/roblox/place.mjs London.rbxlx   writes the place for Roblox Studio: double click, Play (docs/ROBLOX.md, "The first evening")
 node tools/tourney.mjs             bots fight bots: is it fair, does skill win?
 node tools/balance.mjs             every weapon against every other one
+node tools/cost.mjs                what one frame costs: before and after every change of the drawing (--page: what our scripts cost in a fight)
 node tools/shot.mjs <page> out.png picture of a page or test bench
 ```
 Whatever takes pictures needs Playwright (`npm install -g playwright`, then `npx playwright install chromium`); the game itself needs only Node.

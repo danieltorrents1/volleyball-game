@@ -9,6 +9,7 @@
 import { LAMPS } from '../../../shared/town.js';
 import { City } from './city.js';
 import { LEVEL } from './estate-light.js';
+import * as cage from './town-cage.js';
 import { Town } from './town-frame.js';
 import * as ground from './town-ground.js';
 import * as high from './town-high.js';
@@ -22,7 +23,7 @@ import * as walls from './town-walls.js';
 import * as water from './town-water.js';
 import * as wharf from './town-wharf.js';
 
-const PARTS = [ground, high, rail, water, market, wharf, homes, room, walls, statue];
+const PARTS = [ground, high, rail, water, market, wharf, homes, room, walls, statue, cage];
 const SODIUM = [1, 0.62, 0.24];
 
 export function build(kit, map, { quality = 'high' } = {}) {
