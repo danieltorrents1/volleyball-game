@@ -69,7 +69,7 @@ export const newPerson = (id) => ({
   lunge: 0, backed: 0, room: 0, turned: [0, 0, 0], // how far the head goes on to where it meets the other one, and how far a weapon is turned aside
   // The place that a free hand goes to.
   sore: { part: -1, p: [0, 0, 0], worst: 0, t: 0, lasts: 0, bit: 0, k: 0, arm: -1, off: [0, 0, 0], was: [0, 0, 0] },
-  busy: false, bones: 0, gone: true, driven: new Float64Array(24), stoop: [0, 0, 0], struck: { part: -1, d: [0, 0, 0], heavy: 0 }, crack: new Float64Array(8), rest: new Float64Array(8),
+  busy: false, bones: 0, gone: true, driven: new Float64Array(24), stoop: [0, 0, 0, 0], struck: { part: -1, d: [0, 0, 0], heavy: 0 }, crack: new Float64Array(8), rest: new Float64Array(8),
   // How much of them stands (0 lying, 1 on their feet), how far each elbow has gone down and out, and whether it has been put up in this picture.
   tall: 1, dt: 0, fold: [0, 0], armed: [false, false], touched: [false, false],
   // What was drawn a picture ago, and how far weapon and hips really went since: see `steady` in contact.js.

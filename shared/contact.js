@@ -190,6 +190,18 @@ function carriage(p, f, dt, busy) {
   p.stoop[0] += (to0 - p.stoop[0]) * k;
   p.stoop[1] += (to1 - p.stoop[1]) * k;
   p.stoop[2] += (to2 - p.stoop[2]) * k;
+  // An arm that hangs pulls its shoulder down, and the head goes with it.
+  const arm = (bad & (WOUND.BONE_ARM_R | WOUND.TENDON_ARM_R) ? 1 : 0) - (bad & (WOUND.BONE_ARM_L | WOUND.TENDON_ARM_L) ? 1 : 0);
+  p.stoop[3] += ((calm ? arm : 0) - p.stoop[3]) * k;
+  const low = p.stoop[3];
+  if (Math.abs(low) > 0.01) {
+    partQ(p.base.rot, CHEST, R);
+    qRot(R, FRONT, C);
+    mad(FOLD, C, low * 6 * DEG, FOLD);
+    set(A, Math.sin(f.yaw), 0, Math.cos(f.yaw));
+    tip(FOLD, A, Math.abs(low) * 4 * DEG);
+    WHIP[2] += low * 5 * DEG;
+  }
   const spare = p.stoop[2];
   if (Math.abs(spare) > 0.01) {
     partQ(p.base.rot, PELVIS, R);
