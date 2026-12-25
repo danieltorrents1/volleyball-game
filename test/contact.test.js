@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Timeline } from '../client/net/timeline.js';
 import { HAND, PART, PART_COUNT, PHASE } from '../shared/constants.js';
-import { FAR, SKIN, contact, newContact } from '../shared/contact.js';
+import { FAR, contact, newContact } from '../shared/contact.js';
 import { WOUND } from '../shared/injury.js';
 import { Bot } from '../shared/bots.js';
 import { noInput } from '../shared/fighter.js';
 import { packSnapshot, readSnapshot } from '../shared/protocol.js';
 import { fk, onPart } from '../shared/rig.js';
 import { Sim } from '../shared/sim.js';
+import { SKIN } from '../shared/touch.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { perform, rehearse, sceneOf } from '../tools/contact.mjs';
 

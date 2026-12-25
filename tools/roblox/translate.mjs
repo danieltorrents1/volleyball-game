@@ -21,7 +21,7 @@ const ROOT = path.join(HERE, '../..');
 const SHARED = path.join(ROOT, 'shared');
 
 /** What a Roblox game needs. Left out: room.js (who is connected: Roblox does that), qr.js, bytes.js (see bytes.luau). */
-export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'wear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'fall', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'regulars', 'ring', 'cage', 'trade', 'wander', 'jobs', 'crews', 'word', 'streets', 'awards', 'match', 'progress', 'skeleton', 'grip', 'contact', 'figure', 'drill'];
+export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'wear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'fall', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'regulars', 'ring', 'cage', 'trade', 'wander', 'jobs', 'crews', 'word', 'streets', 'awards', 'match', 'progress', 'skeleton', 'grip', 'touch', 'landing', 'contact', 'figure', 'drill'];
 const BY_HAND = ['bytes'];
 /** What else a place needs (place.mjs): the parts of the page that know nothing about browsers. Paths from the top of the project. */
 export const CLIENT = ['client/net/timeline.js', 'client/camera.js', 'client/lock.js', 'client/pilot.js', 'client/input/aim.js', 'client/input/mark.js', 'client/input/strokes.js', 'client/prompts.js'];
