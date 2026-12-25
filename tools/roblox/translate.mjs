@@ -440,11 +440,11 @@ class Writer {
     this.line('end');
   }
 
-  /** Would this expression need statements of its own in front? */
-  hoists(n) {
+  /** Would this expression need statements of its own in front? as: whether it is wanted as a `value` or only as a condition, which can do with less. */
+  hoists(n, as = 'yes') {
     const kept = [this.out, this.count, this.said];
     this.out = [];
-    this.yes(n);
+    this[as](n);
     const some = this.out.length > 0;
     [this.out, this.count, this.said] = kept;
     return some;
@@ -953,7 +953,7 @@ class Writer {
     const { left, right, operator: op } = n;
     const what = this.sort(left);
     let a = this.value(left);
-    if (this.hoists(right)) {
+    if (this.hoists(right, 'value')) {
       const t = this.temp();
       this.line(`local ${t} = ${a}`);
       this.line(`if ${op === '??' ? `${t} == nil` : op === '&&' ? this.yes(left, t) : this.no(left, t)} then`);
@@ -982,7 +982,7 @@ class Writer {
 
   _ConditionalExpression(n) {
     const test = this.yes(n.test);
-    if (this.hoists(n.consequent) || this.hoists(n.alternate)) {
+    if (this.hoists(n.consequent, 'value') || this.hoists(n.alternate, 'value')) {
       const t = this.temp();
       this.line(`local ${t}`);
       this.line(`if ${test} then`);

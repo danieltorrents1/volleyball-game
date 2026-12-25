@@ -7,7 +7,7 @@ import { BTN, GRAVITY, HAND, PART, PARTS, PART_COUNT, TARGETS, clamp, lerp, smoo
 import { PUNCHES, WEAPONS, blowOf, lever } from './weapons.js';
 import { AID, HYPE, Injuries, REGION_OF, condition } from './injury.js';
 import { CARE, craftOf, noPerks } from './grind.js';
-import { GAIT, armOf, besideOf, carriage, dutyOf, frontOf, gazeAt, heelOf, newArm, newCarriage, paceOf, poise, runs, strideOf, swingOf, weightAt } from './gait.js';
+import { GAIT, WALK, WALLS } from './gait.js';
 import { meant, newIntent } from './intent.js';
 import { GEAR, NO_KIT, SLOTS, WEIGHT } from './gear.js';
 import { GRIPS } from './grip.js';
@@ -89,18 +89,21 @@ export const STOOP = { down: 0.48, up: 0.52, sure: 0.15, open: 0.7, dip: 0.5, be
  */
 export const AWAY = { draw: 0.35, tuck: 0.4, grasp: 0.42, quiet: 1.5, first: 12, shelter: 0.7 };
 /**
- * Walking about. ease: seconds from the fighting stance into it. up, off: m/s² that they set off with, at a stroll and at a jog; stop: that they slow down
+ * Walking about. ease: seconds from the fighting stance into it. sway: how quickly the trunk leans into a turn, head: how quickly the head looks round
+ * (1/s), quick: m/s with which a foot goes up or down when the ground turns out to be higher or lower than it looked. up, off: m/s² that they set off with, at a stroll and at a jog; stop: that they slow down
  * with, and more per m/s; turn: rad/s they turn round with, standing and at a jog. step: metres that the ground may drop without anybody falling;
  * high: the highest step up; deep: whoever strolls takes a drop of more than this for an edge, unless they push on for `push` seconds.
  */
-const EASY = { ease: 0.25, up: 8, off: 11, stop: 9, more: 0.9, turn: 8, jog: 4.4, step: 1.55, high: 0.43, deep: 0.6, push: 0.55 };
+const EASY = { ease: 0.25, sway: 18, head: 9, quick: 2.5, up: 8, off: 11, stop: 9, more: 0.9, turn: 8, jog: 4.4, step: 1.55, high: 0.43, deep: 0.6, push: 0.55 };
 /**
- * Walls, for those who walk about. off: so far from the middle of the hips they stop, wide: so far to both sides they look ahead, high: at this
- * height, so that kerbs and boats are no wall; near: metres in which they turn along it, and more the faster they are; stop: m/s² they slow down with; straight: share of
- * their way that leads right at it, from which on they do not walk along it but up to it; post: less than this to both sides is something one goes
- * round, and round: with so many m/s at least.
+ * Walls, for those who walk about. off: so far from the middle of the hips they stay; high: what is lower is no wall but a step, head: what begins higher they
+ * walk under, stairs: what is lower than this may be the next one of several steps; near: metres that they look ahead, and more: seconds on top of it;
+ * straight: when more than this share of their way leads right at it they walk up to it and stop, unless they get past it with `round` metres to one side; most: and
+ * they never turn away by more than this (radians); stop: m/s² they slow down with, late: by so many m/s the body
+ * lags behind what they mean to do, and least: with so many m/s at least they go round something;
+ * climb: m/s that they rise on stairs.
  */
-const SHY = { off: 0.3, wide: 0.24, high: 0.445, near: 0.35, stop: 8, straight: 0.87, post: 0.4, round: 0.9 };
+const SHY = { off: 0.3, high: 0.445, head: 1.75, stairs: 1.6, near: 0.5, more: 0.35, straight: 0.87, round: 0.7, most: 1.3, stop: 8, late: 0.7, least: 0.9, climb: 1.5 };
 /** A foot that stands on its ball: metres from the ankle to there, forwards and down; how long a leg gets. */
 const BALL = { ahead: 0.125, sole: 0.075, leg: 0.856 };
 const PALMS = 0.088; // two hands side by side on a haft are this far apart
@@ -175,12 +178,19 @@ const newStroll = (id) => ({
   free: 99, // m/s they may have here: there is a wall ahead
   ex: 0, // from where the ground ends back to them, if that is near
   ez: 0,
+  nx: 0, // to the nearest thing that stands in their way
+  nz: 0,
   push: 0, // seconds of walking against an edge
   stuck: 0, // and against a wall
   steps: false, // are the legs at work?
   hung: -1, // seconds that the arms have been hanging
-  body: newCarriage(),
-  from: newCarriage(), // how far off all that was when they put the weapon away
+  curve: 0, // the turning, as the trunk feels it, and what comes before it
+  curl: 0,
+  surge: 0, // the same for speeding up
+  turnV: 0, // rad/s of the head
+  nodV: 0,
+  body: WALK.newCarriage(),
+  from: WALK.newCarriage(), // how far off all that was when they put the weapon away
   hands: [[0, 0, 0], [0, 0, 0]],
 });
 
@@ -2020,7 +2030,13 @@ export class Fighter {
     else if (m > GAIT.turns) g.way = Math.atan2(input.mx, input.mz);
     else if (near < 2.6 && near > 0.3) g.way = there;
     else g.way = this.yaw;
-    const off = wrapAngle(g.way - this.yaw);
+    let off = wrapAngle(g.way - this.yaw);
+    if (m >= GAIT.walks && Math.abs(off) > 1.9) {
+      // Turning back: the way round they have begun with, and at a run away from a wall that is beside them.
+      const side = off > 0 ? 1 : -1;
+      const other = Math.abs(g.spin) > 1.5 ? g.spin * side < 0 : g.v > 0.6 && this.#room(side) < Math.min(0.9, this.#room(-side) - 0.15);
+      if (other) off -= side * (2 * Math.PI);
+    }
     const most = this.stun > 0 ? 1.5 : this.rise < 1 ? 4 : lerp(EASY.turn, EASY.jog, clamp((g.v - 1) / 4, 0, 1));
     const spin = clamp(off * 10, -most, most);
     g.spin += clamp(spin - g.spin, -60 * dt, 60 * dt);
@@ -2035,67 +2051,186 @@ export class Fighter {
       if (near < 6 && Math.abs(by) < 1.3) {
         look = by;
         up = target.parts[0].y - pelvis.y + (near - 6) * 0.13;
-      } else look = (Math.abs(eyes) < 1.9 ? clamp(eyes, -1, 1) : 0) + (g.still > 2.5 ? gazeAt(this.id, this.sim.time) : 0);
+      } else look = (Math.abs(eyes) < 1.9 ? clamp(eyes, -1, 1) : 0) + (g.still > 2.5 ? WALK.gazeAt(this.id, this.sim.time) : 0);
     }
     const d = yawDir(this.yaw + look, V1);
     set(this.look, pelvis.x + d[0] * 6, pelvis.y + up, pelvis.z + d[2] * 6);
   }
 
   // Nobody runs into a wall: whoever comes to one at a slant goes along it, whoever walks straight at it stops in front of it, and one goes
-  // round a corner that is only half in the way. The same goes for the edge of something deep. x, z: where they want to go.
+  // round what is only half in the way. Everything near is in the way of some directions; of those that are left they take the one that is
+  // nearest to where they want to go. The same goes for the edge of something deep. x, z: where they want to go.
   #past(x, z) {
-    const { gait: g, fr, ground, pelvis } = this;
+    const { block, here, things } = WALLS;
+    const { gait: g, ground } = this;
+    const was = g.way;
     g.way = Math.atan2(x, z);
+    // Whoever has begun to go round something goes on with it, or they would dither in front of it.
+    const round = Math.abs(wrapAngle(was - g.way)) > 0.2 ? SHY.round * 1.7 : SHY.round;
+    this.#middle(here); // they sway, their way does not
+    things.length = 0;
     if (ground.y < -CLIMB.deep) return; // out of a pit one goes over its side
-    let nx = g.ex;
-    let nz = g.ez;
-    let k = -(x * nx + z * nz);
-    if (k < 0.05 || k > SHY.straight) {
-      const far = SHY.off + SHY.near + (g.v * g.v) / (2 * SHY.stop) + 0.2;
-      const right = this.#ahead(x, z, SHY.wide, far);
-      const left = this.#ahead(x, z, -SHY.wide, far);
-      const post = left === null && right === null ? this.#ahead(x, z, 0, far) : null;
-      const hit = left === null || (right !== null && right.t < left.t) ? right || post : left;
-      if (hit === null) return;
-      const l = Math.hypot(hit.n[0], hit.n[2]);
-      if (l < 0.5) return;
-      nx = hit.n[0] / l;
-      nz = hit.n[2] / l;
-      const into = -(x * nx + z * nz);
-      const side = hit === post ? 0 : hit === right ? SHY.wide : -SHY.wide;
-      const gap = Math.max(0, hit.t * into + side * (z * nx - x * nz) - SHY.off);
-      // Not faster than they can still stop, as long as they look at it.
-      const at = -(fr.f[0] * nx + fr.f[2] * nz);
-      if (at > 0.1) g.free = Math.sqrt(2 * SHY.stop * gap) / at;
-      k = into * smooth(1.15 - gap / (SHY.near + 0.12 * g.v));
-      const { ax, az, c, h } = hit.b;
-      const broad = Math.abs(ax[0] * nz - ax[2] * nx) * h[0] + Math.abs(az[0] * nz - az[2] * nx) * h[2]; // half as wide as it looks from here
-      const wall = left !== null && right !== null;
-      if (wall && into > SHY.straight) return;
-      if (!wall && (into > SHY.straight || broad < SHY.post)) {
-        // Only half in the way, or a post: round it on the free side.
-        const by = side || ((c[0] - pelvis.x) * -z + (c[2] - pelvis.z) * x > 0 ? 1 : -1);
-        nx = by > 0 ? z : -z;
-        nz = by > 0 ? -x : x;
-        k *= 0.9;
-        g.free = Math.max(g.free, SHY.round);
-        g.way = Math.atan2(x + nx * k, z + nz * k);
-        return;
-      }
+    const far = SHY.near + SHY.more * g.v;
+    // Already nearer to something than they like? Then all else may be as near as that, or every joint in a wall would stop them.
+    const gap = this.#things(x, z, far + SHY.off);
+    const r = Math.max(0.1, Math.min(SHY.off, gap - 0.005));
+    const near = gap < SHY.off;
+    // Along an edge they go unless they walk straight at it.
+    const over = -(x * g.ex + z * g.ez);
+    const edge = over >= 0.05 && over <= SHY.straight;
+    // What do they meet first?
+    let first = 99;
+    let into = 0;
+    for (const b of things) {
+      if (!WALLS.meets(block, b, here[0], here[1], x, z, r) || block.t >= Math.min(first, far)) continue;
+      first = block.t;
+      into = -(x * block.nx + z * block.nz);
     }
-    // Along this one, and what is there? A corner, perhaps.
-    const on = Math.hypot(x + nx * k, z + nz * k);
-    const dx = (x + nx * k) / on;
-    const dz = (z + nz * k) / on;
-    g.way = Math.atan2(dx, dz);
-    const next = this.#ahead(dx, dz, 0, SHY.off + SHY.near + (g.v * g.v) / (2 * SHY.stop));
-    const at = next === null ? 0 : -(dx * next.n[0] + dz * next.n[2]);
-    if (at > 0.5) g.free = Math.min(g.free, Math.sqrt(2 * SHY.stop * Math.max(0, next.t * at - SHY.off)) / at);
+    if (first > far && !edge && !near) return this.#brakes(r);
+    let turn = into > SHY.straight && this.#broad(x, z, first + 0.6) > round ? 0 : 9;
+    for (let look = Math.min(far, first + 0.45 + 0.13 * g.v); look > 0.2 && turn > SHY.most; look *= 0.5) {
+      // Where is there nothing? If there is no such direction, then at least one in which it takes a while.
+      let n = 0;
+      if (edge) {
+        const at = Math.atan2(-g.ex, -g.ez);
+        this.#shut(n++, wrapAngle(at - g.way) - Math.PI / 2, wrapAngle(at - g.way) + Math.PI / 2);
+      }
+      for (const b of things) if (WALLS.blocks(block, b, here[0], here[1], x, z, r, look)) this.#shut(n++, block.from, block.to);
+      if (near) {
+        // And gently away from it.
+        const at = wrapAngle(Math.atan2(g.nx, g.nz) - g.way);
+        const half = Math.PI / 2 + Math.min(0.2, (SHY.off - gap) * 3);
+        this.#shut(n++, at - half, at + half);
+      }
+      const left = this.#open(n, 1);
+      const right = this.#open(n, -1);
+      turn = left < right ? left : -right;
+      if (Math.abs(turn) > SHY.most) turn = 9;
+    }
+    if (turn < 9) g.way = wrapAngle(g.way + turn);
+    this.#brakes(r);
+    if (turn < 9 && turn !== 0) g.free = Math.max(g.free, SHY.least);
   }
 
-  // The first thing in the way that is too high for a step, seen from `side` metres to their right.
-  #ahead(x, z, side, far) {
-    return this.sim.ground.ray([this.pelvis.x - z * side, this.gait.ride + SHY.high, this.pelvis.z + x * side], [x, 0, z], far);
+  // Not faster than they can still stop in front of what they are looking at.
+  #brakes(r) {
+    const { block, here, things } = WALLS;
+    const { gait: g, fr } = this;
+    for (const b of things) {
+      if (!WALLS.meets(block, b, here[0], here[1], fr.f[0], fr.f[2], r)) continue;
+      const at = -(fr.f[0] * block.nx + fr.f[2] * block.nz);
+      if (at <= 0.1) continue;
+      const late = SHY.late * at;
+      g.free = Math.min(g.free, (Math.sqrt(late * late + 2 * SHY.stop * block.t * at) - late) / at);
+    }
+  }
+
+  // How far could they go to the left (side 1) or to the right (-1) and half forwards on that side? After #past, which knows what is near.
+  #room(side) {
+    const { block, here, things } = WALLS;
+    const { fr } = this;
+    let far = 1.2;
+    for (let i = 0; i < 2; i++) {
+      const x = i === 0 ? -side * fr.r[0] : (fr.f[0] - side * fr.r[0]) * 0.7071;
+      const z = i === 0 ? -side * fr.r[2] : (fr.f[2] - side * fr.r[2]) * 0.7071;
+      for (const b of things) if (WALLS.meets(block, b, here[0], here[1], x, z, 0.2)) far = Math.min(far, block.t);
+    }
+    return far;
+  }
+
+  // How far to one side would they have to go to get past everything that stands no further away than `deep` in the direction x, z?
+  #broad(x, z, deep) {
+    const { here, things } = WALLS;
+    let left = 0;
+    let right = 0;
+    for (let again = 0; again < 4; again++) {
+      const l = left;
+      const r = right;
+      for (const { c, h, ax, az } of things) {
+        const dx = c[0] - here[0];
+        const dz = c[2] - here[1];
+        const ahead = Math.abs(ax[0] * x + ax[2] * z) * h[0] + Math.abs(az[0] * x + az[2] * z) * h[2];
+        const at = dx * x + dz * z;
+        if (at - ahead > deep || at + ahead < 0) continue;
+        const half = Math.abs(ax[0] * z - ax[2] * x) * h[0] + Math.abs(az[0] * z - az[2] * x) * h[2] + SHY.off;
+        const side = dx * z - dz * x;
+        if (side - half < right + 0.001 && side + half > right) right = side + half;
+        if (side + half > left - 0.001 && side - half < left) left = side - half;
+      }
+      if (l === left && r === right) break;
+    }
+    return Math.min(-left, right);
+  }
+
+  // Fills WALLS.things with all boxes within `far` metres that are too high for a step and not so high that one walks under them. Returns how far the nearest is
+  // (gait.nx, nz: in which direction).
+  #things(x, z, far) {
+    const { here, there, things } = WALLS;
+    const { gait: g, fr } = this;
+    const { ground } = this.sim;
+    things.length = 0;
+    let nearest = 99;
+    for (let i = 0; i < 2; i++) {
+      // The lists of the ground know what is within 2 m.
+      if (i > 0 && far <= 2) break;
+      const list = ground.near(here[0] + x * 2 * i, here[1] + z * 2 * i, 2);
+      if (i > 0 && list === ground.near(here[0], here[1], 2)) break;
+      for (const b of list) {
+        if (b.src.gate) continue;
+        const d = WALLS.awayFrom(b, here[0], here[1], there);
+        if (d < 0.001 || d >= far) continue;
+        // How high it is there, against the ground that they will have reached by then.
+        const dx = there[0] - here[0];
+        const dz = there[1] - here[1];
+        const ride = g.ride + g.grade * (dx * fr.f[0] + dz * fr.f[2]);
+        const tip = b.ay[1] < 0.9999 ? -((there[0] - b.c[0]) * b.ay[0] + (there[1] - b.c[2]) * b.ay[2]) / b.ay[1] : 0;
+        const top = b.c[1] + tip + b.h[1] / b.ay[1] - ride;
+        if (top <= SHY.high || b.c[1] + tip - b.h[1] / b.ay[1] - ride > SHY.head) continue;
+        if (top < SHY.stairs) {
+          // Perhaps it is the next one of some stairs.
+          const foot = ground.floor(there[0] - (dx / d) * 0.2, there[1] - (dz / d) * 0.2, ride + top - 0.01);
+          if (foot !== null && ride + top - foot.y <= SHY.high) {
+            // Up some stairs no faster than the hips can follow, or they run into the next step.
+            if (dx * x + dz * z > 0.5 * d) g.free = Math.min(g.free, Math.max(SHY.least, ((d - 0.25) * SHY.climb) / (top - SHY.high)));
+            continue;
+          }
+        }
+        things.push(b);
+        if (d >= nearest) continue;
+        nearest = d;
+        g.nx = dx / d;
+        g.nz = dz / d;
+      }
+    }
+    return nearest;
+  }
+
+  // These directions are shut.
+  #shut(n, from, to) {
+    const { closed } = WALLS;
+    if (closed.length <= n) closed.push([0, 0]);
+    closed[n][0] = from;
+    closed[n][1] = to;
+  }
+
+  // How far one has to turn, to the left (side 1) or to the right (-1), until none of the first n is in the way.
+  #open(n, side) {
+    const { closed } = WALLS;
+    let turn = 0;
+    for (let again = 0; again <= n; again++) {
+      let on = turn;
+      for (let i = 0; i < n; i++) {
+        const [from, to] = closed[i];
+        for (let k = -1; k <= 1; k++) {
+          const a = from + k * (2 * Math.PI);
+          const b = to + k * (2 * Math.PI);
+          if (a < turn * side - 1e-6 && b > turn * side + 1e-6) on = Math.max(on, side > 0 ? b : -a);
+        }
+      }
+      if (on === turn) break;
+      turn = on;
+    }
+    return turn;
   }
 
   // Hands down and nothing else going on? Then they stand and walk like anybody in the street.
@@ -2117,7 +2252,9 @@ export class Fighter {
     g.z = this.pelvis.z - this.vel[2] * dt;
     g.v = g.pace = Math.max(0, vx * this.fr.f[0] + vz * this.fr.f[2]);
     g.go = Math.min(1, g.v);
-    g.lean = 0;
+    g.lean = g.surge = 0;
+    g.curve = g.curl = 0;
+    g.turnV = g.nodV = 0;
     g.still = 0;
     for (const f of this.feet) {
       // What a foot was doing it finishes first.
@@ -2152,9 +2289,9 @@ export class Fighter {
     const m = this.frozen ? 0 : Math.min(1, Math.hypot(input.mx, input.mz));
     // Round a sharp corner one slows down, and turning back begins on the spot.
     const off = Math.abs(wrapAngle(g.way - this.yaw));
-    g.to = Math.min(g.free, paceOf(m) * this.cond.run * (1 - WEIGHT.run * this.load) * (1 - 0.85 * smooth((off - 0.6) / 1.5)) * this.#waded(WATER.pace));
-    const up = lerp(EASY.up, EASY.off, runs(g.to));
-    const down = EASY.stop + EASY.more * g.pace;
+    g.to = Math.min(g.free, WALK.paceOf(m) * this.cond.run * (1 - WEIGHT.run * this.load) * (1 - 0.85 * smooth((off - 0.6) / 1.5)) * this.#waded(WATER.pace));
+    const up = lerp(EASY.up, EASY.off, WALK.runs(g.to));
+    const down = EASY.stop + EASY.more * g.pace + 5 * Math.max(0, g.pace - g.free); // harder in front of a wall
     const was = g.pace;
     g.pace += clamp(g.to - g.pace, -down * dt, up * dt);
     // Against a wall, or somebody else, they still have speed, and it gets them nowhere: what counts is how far they came.
@@ -2169,18 +2306,23 @@ export class Fighter {
     g.stuck = g.to > 0 && real < 0.2 ? Math.min(0.5, g.stuck + dt) : Math.max(0, g.stuck - 4 * dt);
     if (g.stuck > 0.35) g.pace = Math.min(g.pace, 0.45);
     g.v += (Math.max(0, real) - g.v) * (1 - Math.exp(-22 * dt));
-    g.lean += ((g.pace - was) / dt - g.lean) * (1 - Math.exp(-9 * dt));
+    // The trunk leans into it, but not from one moment to the next.
+    const e = 1 - Math.exp(-EASY.sway * dt);
+    g.surge += ((g.pace - was) / dt - g.surge) * e;
+    g.lean += (g.surge - g.lean) * e;
+    g.curl += (g.spin - g.curl) * e;
+    g.curve += (g.curl - g.curve) * e;
     g.go += (smooth(g.v / 0.9) - g.go) * (1 - Math.exp(-(g.v > 0.4 ? 14 : 7) * dt));
     g.still = g.pace > 0.05 || g.v > 0.2 ? 0 : g.still + dt;
     this.#stride(dt);
 
-    const weight = weightAt(this.id, this.sim.time);
-    const b = carriage(g.body, g.phase, g.v, g.go, this.walk);
-    poise(b, weight, 1 - g.go, this.sim.time + this.id * 1.7, this.walk);
+    const weight = WALK.weightAt(this.id, this.sim.time);
+    const b = WALK.carriage(g.body, g.phase, g.v, g.go, this.walk);
+    WALK.poise(b, weight, 1 - g.go, this.sim.time + this.id * 1.7, this.walk);
     b.bend += clamp(g.lean * 0.011, -0.13, 0.1);
     b.bend += g.grade * 0.3 * g.go; // and into the hill
-    b.tilt += clamp(g.v * g.spin * 0.009, -0.17, 0.17); // into the curve
-    b.twist += clamp(g.spin * 0.03, -0.14, 0.14);
+    b.tilt += clamp(g.v * g.curve * 0.009, -0.17, 0.17); // into the curve
+    b.twist += clamp(g.curve * 0.03, -0.14, 0.14);
     if (this.cond.limping > 0) {
       // Not long on the bad leg, and down on it.
       const bad = this.cond.limp > 0 ? g.phase : (g.phase + 0.5) % 1;
@@ -2229,7 +2371,7 @@ export class Fighter {
     if (!busy && g.go < 0.3 && g.v < 0.5 && g.steps) {
       // Setting off: with the foot that is on its way already, or behind, or carries nothing.
       const { f } = this.fr;
-      let first = weightAt(this.id, this.sim.time) > 0 ? -1 : 1;
+      let first = WALK.weightAt(this.id, this.sim.time) > 0 ? -1 : 1;
       if (a.p && c.p) {
         const ahead = (a.p[0] - c.p[0]) * f[0] + (a.p[2] - c.p[2]) * f[2];
         if (Math.abs(ahead) > 0.12) first = -Math.sign(ahead);
@@ -2245,7 +2387,7 @@ export class Fighter {
     }
     // On a steep slope the steps are shorter, and there are more of them.
     g.short = 1 - 0.6 * Math.abs(g.grade);
-    g.rate = g.steps || g.v > 0.12 || busy ? g.v / (strideOf(g.v) * g.short) : 0;
+    g.rate = g.steps || g.v > 0.12 || busy ? g.v / (WALK.strideOf(g.v) * g.short) : 0;
     if (busy || g.steps) g.rate = Math.max(g.rate, 0.95);
     // A foot that has set off late still takes its time.
     for (const f of this.feet) if (f.t < 1 && f.s0 > 0.7) g.rate *= clamp((1 - f.s0) / 0.3, 0.6, 1);
@@ -2657,9 +2799,20 @@ export class Fighter {
     if (this.off & 1) return;
     const h = this.parts[0];
     const d = set(V1, this.look[0] - h.x, this.look[1] - h.y, this.look[2] - h.z);
-    const e = 1 - Math.exp(-(this.gait.on ? 6 : 16) * dt);
-    this.turn += (clamp(wrapAngle(yawOf(d) - this.yaw), -1, 1) - this.turn) * e;
-    this.nod += (clamp(-Math.atan2(d[1], Math.hypot(d[0], d[2])), -0.6, 0.5) - this.nod) * e;
+    const turnTo = clamp(wrapAngle(yawOf(d) - this.yaw), -1, 1);
+    const nodTo = clamp(-Math.atan2(d[1], Math.hypot(d[0], d[2])), -0.6, 0.5);
+    if (this.gait.on) {
+      // At ease a head sets off gently and comes to rest gently.
+      const { gait: g } = this;
+      g.turnV += (EASY.head * EASY.head * (turnTo - this.turn) - 2 * EASY.head * g.turnV) * dt;
+      g.nodV += (EASY.head * EASY.head * (nodTo - this.nod) - 2 * EASY.head * g.nodV) * dt;
+      this.turn += g.turnV * dt;
+      this.nod += g.nodV * dt;
+    } else {
+      const e = 1 - Math.exp(-16 * dt);
+      this.turn += (turnTo - this.turn) * e;
+      this.nod += (nodTo - this.nod) * e;
+    }
     const { turn, nod } = this;
     const wob = this.stun > 0 ? 0.35 * Math.sin(this.sim.time * 13) : 0;
     qMul(qY(this.yaw + turn + wob, Q1), qX(nod + (this.stun > 0 ? 0.3 : 0), Q2), Q3);
@@ -2719,8 +2872,10 @@ export class Fighter {
   #foot(side) {
     // p: where it is planted, now: where it is this moment, at: the same relative to the hip.
     // Walking about it also has a direction (yaw), a heel that comes up (radians), a share of its way (way), the height of the floor there (base), and
-    // s0: at which phase of a step it left the ground, -1 = no such step.
-    return { side, p: null, now: [0, 0, 0], at: [0, -0.85, 0], from: [0, 0, 0], to: [0, 0, 0], t: 1, T: 0.2, lift: 0.1, yaw: 0, heel: 0, way: 0, base: 0, s0: -1 };
+    // s0: at which phase of a step it left the ground, -1 = no such step; mid: where the body was then (x, z), and arc: how far that is now beside the
+    // straight line to where the foot comes down; high: the height it comes down at,
+    // as far as the foot has taken notice.
+    return { side, p: null, now: [0, 0, 0], at: [0, -0.85, 0], from: [0, 0, 0], to: [0, 0, 0], t: 1, T: 0.2, lift: 0.1, yaw: 0, heel: 0, way: 0, base: 0, s0: -1, mid: [0, 0], arc: [0, 0], high: 0 };
   }
 
   // Legs of somebody who walks about: each foot stands where it stands, rolls over its ball, swings through and comes down in front.
@@ -2737,12 +2892,14 @@ export class Fighter {
       if (ground.vx !== 0 || ground.vy !== 0 || ground.vz !== 0) {
         // On something that moves.
         for (const v of [f.p, f.from]) set(v, v[0] + ground.vx * dt, v[1] + ground.vy * dt, v[2] + ground.vz * dt);
+        f.mid[0] += ground.vx * dt;
+        f.mid[1] += ground.vz * dt;
       }
       const other = this.feet[f.side > 0 ? 1 : 0];
       const phase = f.side > 0 ? g.phase : (g.phase + 0.5) % 1;
       const moving = g.steps;
       if (f.t >= 1) {
-        this.#stands(f, moving && phase < 0.93 ? heelOf(phase, g.v) * g.go : 0, dt);
+        this.#stands(f, moving && phase < 0.93 ? WALK.heelOf(phase, g.v) * g.go : 0, dt);
         let far = dist(f.now, hip);
         for (let i = 0; i < 6 && far > BALL.leg + 0.001 && f.heel < 1.15; i++) {
           // Too far behind for a leg: up on the ball of the foot, no further than it takes.
@@ -2750,8 +2907,8 @@ export class Fighter {
           this.#onBall(f);
           far = dist(f.now, hip);
         }
-        const d = dutyOf(g.v);
-        if (moving && ((phase >= d && phase < 0.93 && (other.t >= 1 || runs(g.v) > 0.05)) || far > BALL.leg + 0.03)) {
+        const d = WALK.dutyOf(g.v);
+        if (moving && ((phase >= d && phase < 0.93 && (other.t >= 1 || WALK.runs(g.v) > 0.05)) || far > BALL.leg + 0.03)) {
           this.#lifts(f, phase >= d && phase < d + 0.04 ? d : Math.min(phase, 0.9));
         } else if (!moving && other.t >= 1) {
           this.#home(f);
@@ -2786,6 +2943,14 @@ export class Fighter {
     f.t = 0;
     f.s0 = s0;
     f.way = 0;
+    this.#middle(f.mid);
+  }
+
+  // The middle between the feet, without the sway of the hips.
+  #middle(out) {
+    const { gait: g, fr, pelvis } = this;
+    out[0] = pelvis.x - fr.r[0] * g.side;
+    out[1] = pelvis.z - fr.r[2] * g.side;
   }
 
   #stands(f, heel, dt) {
@@ -2825,31 +2990,40 @@ export class Fighter {
   // A foot in the air, on the way to where the hips will need it.
   #swings(f, phase, dt) {
     const { gait: g, vel, ground, pelvis } = this;
+    const fresh = f.t === 0;
     let s;
+    let left = 0; // seconds
     let yaw = this.yaw;
     if (f.s0 < 0) {
       f.t = Math.min(1, f.t + dt / f.T);
+      left = (1 - f.t) * f.T;
       s = f.t;
       this.#home(f);
       yaw -= f.side * 0.2;
       set(SWING, smooth(s), Math.sin(s * Math.PI) * f.lift, 0);
+      f.arc[0] = f.arc[1] = 0;
     } else {
       s = phase >= f.s0 ? (phase - f.s0) / (1 - f.s0) : 1;
       f.t = s;
-      const left = s < 1 ? (1 - phase) / g.rate : 0;
+      left = s < 1 ? (1 - phase) / g.rate : 0;
       const v0 = Math.max(0, g.v);
       const v1 = g.to > g.pace ? Math.min(g.to, g.pace + EASY.up * left) : Math.max(g.to, g.pace - EASY.stop * left);
       const turn = clamp(g.spin * left, -0.9, 0.9);
       const go = yawDir(this.yaw + turn * 0.5, V3);
       const way = (v0 + v1) * 0.5 * left;
-      const front = frontOf(v1) * g.short * smooth(v1 / 0.7);
-      const beside = f.side * lerp(0.1, besideOf(v1), smooth(v1 / 0.8)) - g.side;
+      const front = WALK.frontOf(v1) * g.short * smooth(v1 / 0.7);
+      const beside = f.side * lerp(0.1, WALK.besideOf(v1), smooth(v1 / 0.8)) - g.side;
       const there = yawDir(this.yaw + turn, V2);
-      yaw += turn - f.side * lerp(0.13, 0.05, runs(g.v));
+      yaw += turn - f.side * lerp(0.13, 0.05, WALK.runs(g.v));
       const x = pelvis.x + go[0] * way + ground.vx * left + there[0] * front - there[2] * beside;
       const z = pelvis.z + go[2] * way + ground.vz * left + there[2] * front + there[0] * beside;
       this.#onFloor(f, x, z);
-      swingOf(s, g.v, SWING, Math.min(1, (1 - f.s0) / (1 - dutyOf(g.v))));
+      // The body goes round a curve and not straight to that place, and a foot in the air goes with the body.
+      const { here } = WALLS;
+      this.#middle(here);
+      f.arc[0] = here[0] - lerp(f.mid[0], here[0] + go[0] * way + ground.vx * left, s);
+      f.arc[1] = here[1] - lerp(f.mid[1], here[1] + go[2] * way + ground.vz * left, s);
+      WALK.swingOf(s, g.v, SWING, Math.min(1, (1 - f.s0) / (1 - WALK.dutyOf(g.v))));
     }
     if (f.t >= 1) {
       f.p = [f.to[0], f.to[1], f.to[2]];
@@ -2860,6 +3034,11 @@ export class Fighter {
       set(f.now, f.p[0], f.p[1], f.p[2]);
       return;
     }
+    // If it turns out on the way that the foot will come down higher or lower, it goes there quickly, but it does not jump.
+    const least = Math.max(EASY.quick * dt, Math.abs(f.to[1] - f.high) * Math.min(1, dt / Math.max(dt, left - 2 * dt)));
+    if (fresh) f.high = f.to[1];
+    else f.high += clamp(f.to[1] - f.high, -least, least);
+    f.to[1] = f.high;
     let k = SWING[0];
     // Along the slope with the body, and over an edge quickly up or late down.
     const hill = this.gait.grade * ((f.to[0] - f.from[0]) * this.fr.f[0] + (f.to[2] - f.from[2]) * this.fr.f[2]);
@@ -2873,12 +3052,14 @@ export class Fighter {
       const d = yawDir(f.yaw, V3);
       k = Math.min(k, f.way + 9 * dt);
       const edge = this.sim.ground.floor(lerp(f.from[0], f.to[0], k) + d[0] * 0.17, lerp(f.from[2], f.to[2], k) + d[2] * 0.17, f.to[1] + 0.3);
-      if (edge !== null && edge.y + BALL.sole > y) k = f.way;
+      // (Up a slope the ground at the toes is higher anyway: that is no edge.)
+      const lean = Math.max(0, g.grade * 0.17 * (d[0] * this.fr.f[0] + d[2] * this.fr.f[2]));
+      if (edge !== null && edge.y + BALL.sole - lean > y) k = f.way;
     }
     f.way = k;
     const out = f.side * SWING[2];
     const { r } = this.fr;
-    set(f.now, lerp(f.from[0], f.to[0], k) + r[0] * out, y, lerp(f.from[2], f.to[2], k) + r[2] * out);
+    set(f.now, lerp(f.from[0], f.to[0], k) + r[0] * out + f.arc[0], y, lerp(f.from[2], f.to[2], k) + r[2] * out + f.arc[1]);
     f.yaw += wrapAngle(yaw - f.yaw) * Math.min(1, dt * 9);
     f.heel = 0;
   }
@@ -3210,7 +3391,7 @@ export class Fighter {
       const off = g.hands[i];
       const phase = side > 0 ? g.phase : (g.phase + 0.5) % 1;
       const bad = this.cond.dangling > 0 && side !== main ? 0.3 : 1;
-      const { h, e } = armOf(ARM, phase, g.v, g.go * bad, this.walk, side > 0, idle * side);
+      const { h, e } = WALK.armOf(ARM, phase, g.v, g.go * bad, this.walk, side > 0, idle * side);
       if (this.wade > 0.3) {
         // Hands out of the water.
         h[1] += 0.07;
@@ -3385,7 +3566,7 @@ const V7 = [0, 0, 0];
 const V8 = [0, 0, 0];
 const V9 = [0, 0, 0];
 const SWING = [0, 0, 0];
-const ARM = newArm();
+const ARM = WALK.newArm();
 const HOLD_A = makeHold();
 const HOLD_B = makeHold();
 const HOLD_C = makeHold();

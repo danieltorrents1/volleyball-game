@@ -181,3 +181,141 @@ export function gazeAt(id, time) {
   const what = pick(id + 3, n, 9);
   return what < 4 ? 0 : (what - 6) * 0.36 + (what === 6 ? 0.18 : 0);
 }
+
+/** What `blocks` and `meets` fill in. */
+export const newBlock = () => ({ from: 0, to: 0, t: 0, nx: 0, nz: 0 });
+
+// The point of a box, seen from above, that is nearest to x, z: how far it is in the box's own directions, and how far altogether.
+const SEEN = { px: 0, pz: 0, vx: 0, vz: 0, d: 0 };
+function sees(b, x, z) {
+  const rx = x - b.c[0];
+  const rz = z - b.c[2];
+  SEEN.px = rx * b.ax[0] + rz * b.ax[2];
+  SEEN.pz = rx * b.az[0] + rz * b.az[2];
+  SEEN.vx = clamp(SEEN.px, -b.h[0], b.h[0]) - SEEN.px;
+  SEEN.vz = clamp(SEEN.pz, -b.h[2], b.h[2]) - SEEN.pz;
+  SEEN.d = Math.hypot(SEEN.vx, SEEN.vz);
+  return SEEN;
+}
+
+/** How far a box is from x, z, seen from above, and the place of it that is nearest: 0 = one stands on it. */
+export function awayFrom(b, x, z, at) {
+  const { vx, vz, d } = sees(b, x, z);
+  at[0] = x + b.ax[0] * vx + b.az[0] * vz;
+  at[1] = z + b.ax[2] * vx + b.az[2] * vz;
+  return d;
+}
+
+/**
+ * In which directions is this box in the way of somebody of radius r who stands at x, z and looks as far as `far`? Fills in from and to: radians
+ * that one would have to turn away from the direction ux, uz, counted like every yaw. false = in none. All that is seen of a box with round edges of radius r
+ * within a circle is one piece, so its ends are where the way just touches an edge, or where the box leaves the circle.
+ */
+export function blocks(out, b, x, z, ux, uz, r, far) {
+  const { px, pz, vx, vz, d } = sees(b, x, z);
+  if (d < 0.001 || d - r >= far) return false;
+  const a = b.h[0];
+  const c = b.h[2];
+  const nx = vx / d; // towards the nearest point
+  const nz = vz / d;
+  let lo = 0;
+  let hi = 0;
+  const seen = (qx, qz, half) => {
+    const w = Math.atan2(qz * nx - qx * nz, qx * nx + qz * nz);
+    lo = Math.min(lo, w - half);
+    hi = Math.max(hi, w + half);
+  };
+  if (d <= r) {
+    // Touching it: everything that does not lead away from it.
+    hi = Math.PI / 2;
+    lo = -hi;
+  } else {
+    for (let i = 0; i < 4; i++) {
+      const qx = (i < 2 ? a : -a) - px;
+      const qz = (i % 2 === 0 ? c : -c) - pz;
+      const l2 = qx * qx + qz * qz;
+      const l = Math.sqrt(l2);
+      if (l2 - r * r <= far * far) seen(qx, qz, Math.asin(Math.min(1, r / l)));
+      else if (l - r < far) seen(qx, qz, Math.acos((l2 + far * far - r * r) / (2 * l * far)));
+      // Its sides, r further out, where the circle cuts them.
+      const flat = i < 2 ? (i === 0 ? a + r : -a - r) - px : (i === 2 ? c + r : -c - r) - pz;
+      if (Math.abs(flat) >= far) continue;
+      const w = Math.sqrt(far * far - flat * flat);
+      if (i < 2) {
+        if (Math.abs(pz + w) <= c) seen(flat, w, 0);
+        if (Math.abs(pz - w) <= c) seen(flat, -w, 0);
+      } else {
+        if (Math.abs(px + w) <= a) seen(w, flat, 0);
+        if (Math.abs(px - w) <= a) seen(-w, flat, 0);
+      }
+    }
+  }
+  // From the box's own directions to those of the one who walks.
+  const wx = b.ax[0] * nx + b.az[0] * nz;
+  const wz = b.ax[2] * nx + b.az[2] * nz;
+  const mid = Math.atan2(uz * wx - ux * wz, ux * wx + uz * wz);
+  const turned = b.ax[0] * b.az[2] - b.ax[2] * b.az[0]; // seen from above its own left may be our right
+  out.from = mid + (turned > 0 ? -hi : lo);
+  out.to = mid + (turned > 0 ? -lo : hi);
+  return true;
+}
+
+/**
+ * How far can somebody of radius r go from x, z in the direction ux, uz until they touch this box? Fills in t (metres) and the direction nx, nz in which
+ * it pushes them back. false = they miss it.
+ */
+export function meets(out, b, x, z, ux, uz, r) {
+  const { px, pz, vx, vz, d } = sees(b, x, z);
+  if (d < 0.001) return false;
+  let t = 0;
+  let nx = -vx / d;
+  let nz = -vz / d;
+  if (d > r) {
+    const dx = ux * b.ax[0] + uz * b.ax[2];
+    const dz = ux * b.az[0] + uz * b.az[2];
+    let t1 = 99;
+    for (let i = 0; i < 2; i++) {
+      const p = i === 0 ? px : pz;
+      const v = i === 0 ? dx : dz;
+      const h = (i === 0 ? b.h[0] : b.h[2]) + r;
+      if (Math.abs(v) < 1e-6) {
+        if (Math.abs(p) >= h) return false;
+        continue;
+      }
+      const s = v > 0 ? 1 : -1;
+      const near = (-s * h - p) / v;
+      t1 = Math.min(t1, (s * h - p) / v);
+      if (near > t) {
+        t = near;
+        nx = i === 0 ? -s : 0;
+        nz = i === 0 ? 0 : -s;
+      }
+    }
+    if (t >= t1) return false;
+    const qx = px + dx * t;
+    const qz = pz + dz * t;
+    if (Math.abs(qx) > b.h[0] && Math.abs(qz) > b.h[2]) {
+      // At a corner, and that is round for them.
+      const cx = px - (qx > 0 ? b.h[0] : -b.h[0]);
+      const cz = pz - (qz > 0 ? b.h[2] : -b.h[2]);
+      const along = cx * dx + cz * dz;
+      const w = along * along - (cx * cx + cz * cz - r * r);
+      if (w < 0 || -along - Math.sqrt(w) < 0) return false;
+      t = -along - Math.sqrt(w);
+      nx = (cx + dx * t) / r;
+      nz = (cz + dz * t) / r;
+    }
+  }
+  out.t = t;
+  out.nx = b.ax[0] * nx + b.az[0] * nz;
+  out.nz = b.ax[2] * nx + b.az[2] * nz;
+  return true;
+}
+
+/**
+ * What a fighter needs of all this, by two names: a module in Luau has room for 200 at its top, and shared/fighter.js is not far from that. WALLS also has
+ * the notes taken while somebody looks where they are going: here: where they are, there: the nearest place of a box, things: the boxes around them,
+ * closed: the directions that are shut (radians, from and to), block: the box they are looking at.
+ */
+export const WALLS = { awayFrom, blocks, meets, here: [0, 0], there: [0, 0], things: [], closed: [], block: newBlock() };
+export const WALK = { armOf, besideOf, carriage, dutyOf, frontOf, gazeAt, heelOf, newArm, newCarriage, paceOf, poise, runs, strideOf, swingOf, weightAt };
