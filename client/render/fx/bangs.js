@@ -3,7 +3,7 @@
 // the sparks, threads, dust and blood it throws, and felt in the camera.
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qRot } from '../../../shared/math3.js';
-import { BONE, BRASS, CARTRIDGE, CHIP, HAIR, LOOK, PAPER, SOOT, STEEL, TIN } from './looks.js';
+import { BRASS, CARTRIDGE, CHIP, HAIR, LOOK, PAPER, SOOT, STEEL, TIN } from './looks.js';
 import { look } from './sprites.js';
 
 const UP = [0, 1, 0];
@@ -23,7 +23,7 @@ const CONTACT = look({ pic: 'glow', life: 0.07, size: [1, 0.6], fade: 0.9, heat:
 const PUFF = look({ pic: ['puffA', 'puffB', 'puffC', 'puffD'], life: [0.25, 0.6], size: [0.07, 0.3], grow: 2.4, turn: 'any', spin: [-0.5, 0.5], k: [0, 1], drag: 5, fall: -0.2, fade: 0.4, alpha: 0.5, matte: 1, layer: 'back', lift: 0.15 });
 
 /** How much dust a blow of each kind beats out of clothes: puffs for 30 damage. */
-const BEATS = { blunt: 3, punch: 1, kick: 4, train: 9, hand: 4, sign: 4, fall: 2 };
+const BEATS = { blunt: 1.4, punch: 0.6, kick: 2, train: 9, hand: 4, sign: 4, fall: 2 };
 
 const flat = (d, y) => {
   D[0] = d[0];
@@ -51,10 +51,11 @@ export function tipOf(f) {
 // Blows
 
 /** A blow landing at p along d. */
-export function blow(box, e) {
+export function blow(box, e, level) {
   const { p, d, kind } = e;
   const k = Math.min(1.4, 0.6 + (e.dmg ?? 20) / 80);
-  if (BEATS[kind]) box.spray(PUFF, BEATS[kind] * k, p, flat(d, 0.2), 0.7, 0.4, kind === 'train' ? 3 : 1.6, k, [PAPER]);
+  // Dust out of clothes only for those who see no blood: a cloud would hide the moment that matters most.
+  if (BEATS[kind] && e.part !== 0 && (level === 'off' || kind === 'train')) box.spray(PUFF, BEATS[kind] * k, p, flat(d, 0.2), 0.7, 0.4, kind === 'train' ? 3 : 1.6, kind === 'train' ? k : 0.55 * k, [PAPER]);
   else if (kind === 'saw') box.spray(FLECK, 2, p, d, 0.7, 1.5, 4.5, 0.8);
 }
 
@@ -137,13 +138,6 @@ export function gear(box, e, sound) {
   box.under(p);
   box.scatter(box.chips, hard ? CHIP.link : CHIP.splinter, 7, p, UP, 1.2, 1.5, 4, 0.7, hard ? [TIN, STEEL] : [PAPER, SOOT]);
   box.spray(PUFF, 3, p, UP, 1, 0.4, 1.6, 0.9, [PAPER]);
-}
-
-/** A bone goes like a stick: a few white splinters. A tendon shows in how they move; what bleeds is left to the blood. */
-export function injury(box, p, key, level) {
-  if (key !== 'bone' || level !== 'real') return;
-  box.under(p);
-  box.scatter(box.chips, CHIP.splinter, 4, p, UP, 1, 1, 2.6, 0.3, [BONE]);
 }
 
 /** A guard knocked to pieces: grit and splinters off whatever they held up. */

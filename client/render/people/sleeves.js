@@ -9,7 +9,7 @@ const MOST = 2; // radians: further round it gives way again, or it would jump w
 
 /** The bones of both sides as places in the table, and the upper arm's own axes as the collarbone sees them at rest: along the arm, to its front. */
 const ARMS = [['Right', PART.ARM_R], ['Left', PART.ARM_L]].map(([side, part]) => {
-  const [arm, collar] = ['UpperArm', 'Clavicle'].map((name) => SKELETON.findIndex((b) => b.name === side + name));
+  const [arm, collar] = ['UpperArm', 'Clavicle'].map((name) => SKELETON.findIndex((b) => b.name === `${side}${name}`));
   const [ax, ay, az, aw] = SKELETON[collar].q;
   const [bx, by, bz, bw] = SKELETON[arm].q;
   const [x, y, z, w] = [aw * bx - ax * bw - ay * bz + az * by, aw * by - ay * bw - az * bx + ax * bz, aw * bz - az * bw - ax * by + ay * bx, aw * bw + ax * bx + ay * by + az * bz];

@@ -425,8 +425,10 @@ class Game {
     session.steer(input);
     const mark = controls.on && !me?.floor && !walking ? this.marks.update(input, input.hover, { me: alive, target, now }) : null;
 
-    if (town) town.films(camera, view, me, target, size, dt);
-    else {
+    if (town) {
+      town.films(camera, view, me, target, size, dt);
+      if (!walking) controls.carry((camera.slid * size.w) / 2);
+    } else {
       const bird = view.birds.find((b) => b.pid === session.id) || null;
       camera.fight(view, { me, target, bird, winner: room.winner?.id, size, dt });
     }

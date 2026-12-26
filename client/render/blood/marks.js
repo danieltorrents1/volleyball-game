@@ -37,6 +37,7 @@ export class Marks {
     this.place = new Float32Array(max * PLACE);
     this.pic = new Uint8Array(max);
     this.mover = new Array(max).fill(null);
+    this.broad = new Float32Array(max).fill(1); // wider or narrower than its picture
     this.moving = 0;
 
     const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -87,6 +88,7 @@ export class Marks {
     this.next = 0;
     this.moving = 0;
     this.mover.fill(null);
+    this.broad.fill(1);
     this.mesh.count = 0;
     this.mesh.visible = false;
   }
@@ -126,6 +128,7 @@ export class Marks {
     p[at + 9] = size;
     if (box) this.#fit(p, at, box, SHAPE[PIC[pic]]);
     this.pic[i] = PIC[pic];
+    this.broad[i] = 1;
     if (this.mover[i]) this.moving--;
     this.mover[i] = mover;
     if (mover) {
@@ -141,6 +144,19 @@ export class Marks {
     this.#sent(i);
     this.next++;
     return i;
+  }
+
+  /** Makes mark number i `wide` metres across, whatever the shape of its picture: a film on a blade is as wide as the blade. */
+  widen(i, wide) {
+    this.broad[i] = (wide * SHAPE[this.pic[i]]) / this.place[i * PLACE + 9];
+    this.#write(i);
+  }
+
+  /** Takes mark number i away. */
+  fade(i) {
+    this.place[i * PLACE + 9] = 0;
+    this.#write(i);
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   /** Holds mark number i back for some seconds. */
@@ -245,7 +261,7 @@ export class Marks {
       nz = V[2];
     }
     const sx = p[at + 9];
-    const sz = sx / SHAPE[this.pic[i]];
+    const sz = (sx / SHAPE[this.pic[i]]) * this.broad[i];
     M[o] = ax * sx;
     M[o + 1] = ay * sx;
     M[o + 2] = az * sx;

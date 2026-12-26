@@ -15,11 +15,14 @@ export const SITE = 'https://create.roblox.com/docs/reference/engine/';
 const CLASSES = `DataModel Part MeshPart Folder Model Script LocalScript ModuleScript SpecialMesh Workspace Camera RunService Players Player StarterPlayer StarterPlayerScripts
 StarterGui PlayerGui InputObject UserInputService GuiService ScreenGui SurfaceGui Frame TextLabel TextButton UICorner UIStroke Lighting Atmosphere Sky
 ColorCorrectionEffect PointLight RemoteEvent UnreliableRemoteEvent ReplicatedStorage ServerScriptService AssetService SoundService Highlight TextChatService
-Sound SoundGroup EqualizerSoundEffect CompressorSoundEffect Attachment ContentProvider AudioTextToSpeech AudioDeviceOutput Wire`.split(/\s+/);
+ServerStorage Bone WeldConstraint Humanoid SurfaceAppearance EncodingService HttpService EditableMesh EditableImage
+Sound SoundGroup EqualizerSoundEffect CompressorSoundEffect Attachment ContentProvider AudioTextToSpeech AudioDeviceOutput Wire
+DataStoreService DataStore DataStoreKeyInfo MessagingService`.split(/\s+/);
 const ENUMS = `PartType MeshType Material BulkMoveMode MouseBehavior CoreGuiType KeyCode UserInputType UserInputState RenderPriority ScreenInsets CameraType SurfaceType NormalId
 ZIndexBehavior TextXAlignment TextYAlignment TextTruncate AutomaticSize Font ApplyStrokeMode LineJoinMode HighlightDepthMode SurfaceGuiSizingMode RunContext SignalBehavior
 LightingStyle Technology DevComputerMovementMode DevTouchMovementMode DevComputerCameraMovementMode DevTouchCameraMovementMode CollisionFidelity RenderFidelity ChatVersion
-RollOffMode ReverbType AssetFetchStatus`.split(/\s+/);
+AlphaMode MeshAttribute CreateContentResult CompressionAlgorithm ContentSourceType HumanoidDisplayDistanceType HumanoidHealthDisplayType AssetType AssetCreatorType
+RollOffMode ReverbType AssetFetchStatus DataStoreRequestType`.split(/\s+/);
 
 const [folder] = process.argv.slice(2);
 

@@ -3,23 +3,28 @@
 // On Roblox this is worked out once per change and written into the ColorMap, NormalMap and RoughnessMap of the person.
 
 /** For the shader of any physical material whose maps use the atlas (`vMapUv`). Needs the uniform `cutMap`. */
-export const HEAD = 'uniform sampler2D cutMap;\nvec4 worn;\nfloat gash;\nfloat bloody;';
+export const HEAD = 'uniform sampler2D cutMap;\nvec4 worn;\nfloat gash;\nfloat bloody;\nfloat bare = 1.0; // 1 on skin, 0 on cloth, which gets no bruises';
 /** After <map_fragment> and whatever tints the cloth. */
 export const COLOUR = `
 worn = texture2D(cutMap, vMapUv);
 {
   gash = smoothstep(0.7, 0.78, worn.b);
   float lip = smoothstep(0.6, 0.7, worn.b) * (1.0 - gash);
-  bloody = smoothstep(0.3, 0.52, worn.r);
-  float bruise = smoothstep(0.02, 0.27, worn.r) * (1.0 - bloody) * (1.0 - smoothstep(0.02, 0.08, worn.g));
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.27, 0.34), bruise * 0.65);
+  // A bruise has depth, but nothing is open; blood has neither or both.
+  float blue = step(0.12, worn.a) * (1.0 - smoothstep(0.02, 0.1, worn.b));
+  bloody = max(smoothstep(0.3, 0.5, worn.r), smoothstep(0.08, 0.5, worn.r) * (1.0 - blue));
+  float bruise = smoothstep(0.02, 0.2, worn.r) * (1.0 - bloody) * blue * bare;
+  // Red at once, blue after a while.
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.95, 0.42, 0.38), vec3(0.5, 0.27, 0.36), smoothstep(0.12, 0.27, worn.r)), bruise * 0.7);
   // Soaked in it is the colour of the cloth, darkened and red; where it lies thick it covers.
-  vec3 through = diffuseColor.rgb * vec3(0.21, 0.016, 0.014) + vec3(0.026, 0.001, 0.001);
+  vec3 through = diffuseColor.rgb * vec3(0.36, 0.02, 0.018) + vec3(0.024, 0.001, 0.001);
   vec3 thick = mix(vec3(0.036, 0.007, 0.005), vec3(0.09, 0.0025, 0.0025), worn.g);
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(through, thick, smoothstep(0.62, 1.0, worn.r) * 0.85), bloody);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.13, 0.08), lip * 0.6); // fat and torn edge
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(through, thick, smoothstep(0.66, 1.0, worn.r) * 0.85), bloody);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.13, 0.08), lip * 0.6 * (1.0 - 0.7 * bloody)); // fat and torn edge
   float inside = smoothstep(0.78, 1.0, worn.b);
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.24, 0.02, 0.018), vec3(0.045, 0.002, 0.003), inside * worn.a), gash);
+  // Cut flesh is pale for a moment, then blood stands in it.
+  vec3 fill = mix(vec3(0.46, 0.17, 0.13), mix(vec3(0.21, 0.012, 0.011), vec3(0.04, 0.0015, 0.002), inside * worn.a), smoothstep(0.1, 0.65, worn.r));
+  diffuseColor.rgb = mix(diffuseColor.rgb, fill, gash);
 }`;
 /** After <roughnessmap_fragment>. */
 export const ROUGH = 'roughnessFactor = mix(roughnessFactor, mix(0.8, 0.36, worn.g), max(bloody * smoothstep(0.45, 0.95, worn.r), gash));';

@@ -12,6 +12,7 @@ import { fk, onPart } from '../shared/rig.js';
 import { Sim } from '../shared/sim.js';
 import { SKIN } from '../shared/touch.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
+import { BRUISE, HOLE, LINE, STUMP, lookOf, newLook, worldOf } from '../shared/wounds.js';
 import { perform, rehearse, sceneOf } from '../tools/contact.mjs';
 
 const STEP = 1000 / 60;
@@ -220,8 +221,8 @@ test('a broken arm bends at the break and stays bent, a bandage straightens it, 
     most = Math.max(most, ...b.feel.bend);
     still = Math.max(...b.feel.bend);
   });
-  assert.ok(most * DEG > 45 && most * DEG < 75, `${(most * DEG).toFixed(0)} degrees`);
-  assert.ok(still * DEG > 34, `${(still * DEG).toFixed(0)} degrees a second later`);
+  assert.ok(most * DEG > 50 && most * DEG < 90, `${(most * DEG).toFixed(0)} degrees`);
+  assert.ok(still * DEG > 50, `${(still * DEG).toFixed(0)} degrees a second later`);
   let bound = 0;
   goOn('bat-forearm', 1.2, 240, ([, b], n) => {
     if (n > 60) b.mended = b.wounds;
@@ -377,4 +378,109 @@ test('a wound is not forgotten because its news come before the snapshot that ha
   let bit = 0;
   watch('shotgun-belly', (ms, who, p) => { if (ms > 400) bit = p.b.sore.bit; }, 0.8);
   assert.equal(bit, WOUND.GUT);
+});
+
+/** How far a place in the world is from the way that the drawn blade has gone since the picture before: `was` and `is` are [hand, forwards]. */
+function fromBlade(w, was, is, p) {
+  let least = 9;
+  for (let i = 0; i <= 12; i++) {
+    const [o, z] = [0, 1].map((n) => is[n].map((v, k) => was[n][k] + ((v - was[n][k]) * i) / 12));
+    const l = Math.hypot(...z);
+    const t = Math.max(0, Math.min(w.tip, z.reduce((s, v, k) => s + (v / l) * (p[k] - o[k]), 0)));
+    least = Math.min(least, far(p, o.map((v, k) => v + (z[k] / l) * t)));
+  }
+  return least;
+}
+/** [scene, the part that is hit, what is left on it] */
+const OPEN = [['knife-belly', PELVIS, HOLE], ['knife-chest', CHEST, HOLE], ['knife-back', CHEST, HOLE], ['railing-belly', PELVIS, HOLE], ['sword-thrust', CHEST, HOLE], ['sword-chest', CHEST, LINE], ['sword-forearm', FORE_R, LINE], ['zombie-thigh', PART.THIGH_L, LINE]];
+
+test('a wound is where the drawn blade went through the cloth', () => {
+  for (const [key, part, kind] of OPEN) {
+    let seen = 0;
+    let worst = 0;
+    let points = 0;
+    let was = null;
+    watch(key, (ms, who) => {
+      const m = who.b.feel.marks.list.find((o) => o.part === part && o.kind === kind);
+      const is = [[...who.a.wp], forwards(who.a.wq)];
+      const before = was || is;
+      was = is;
+      if (!m || m.n === points) return;
+      // Whatever is new in this picture: a point has one place, a line gets longer behind the edge.
+      points = m.n;
+      seen++;
+      let near = 9;
+      for (let k = 0; k < m.n; k++) near = Math.min(near, fromBlade(WEAPON_LIST[who.a.w], before, is, worldOf(who.b, m, k, [0, 0, 0])));
+      worst = Math.max(worst, near);
+    }, 0.5);
+    assert.ok(seen > 0, `${key}: nothing is left on part ${part}`);
+    assert.ok(worst < 0.03, `${key}: the wound opens ${(worst * 100).toFixed(1)} cm away from the blade`);
+  }
+});
+
+test('it lies on the cloth, not in the middle of the body, and goes wherever that part goes', () => {
+  for (const [key, part, kind] of OPEN) {
+    watch(key, (ms, who) => {
+      const m = who.b.feel.marks.list.find((o) => o.part === part && o.kind === kind);
+      if (!m) return;
+      const [, , wide, deep] = SKIN[part];
+      for (let k = 0; k < m.n; k++) {
+        const out = Math.hypot(m.at[k * 3] / wide, m.at[k * 3 + 2] / deep);
+        assert.ok(Math.abs(out - 1) < 0.02, `${key}: point ${k} lies at ${out.toFixed(2)} of the way out`);
+        const l = Math.hypot(m.out[k * 3], m.out[k * 3 + 1], m.out[k * 3 + 2]);
+        assert.ok(Math.abs(l - 1) < 1e-6);
+      }
+    });
+  }
+});
+
+test('it is pale at first, then it fills, soaks into the cloth and runs down, and nothing of it ever goes back', () => {
+  for (const [key, part, kind] of OPEN) {
+    const look = newLook();
+    let last = { open: 0, span: 0, red: 0, soak: 0, run: 0 };
+    let pale = 0;
+    let end = 0;
+    watch(key, (ms, who) => {
+      const m = who.b.feel.marks.list.find((o) => o.part === part && o.kind === kind);
+      if (!m) return;
+      const now = { ...lookOf(m, look) };
+      if (now.red === 0) pale++;
+      for (const k in last) assert.ok(now[k] >= last[k] - 1e-9, `${key}: ${k} goes back from ${last[k]} to ${now[k]} at ${ms.toFixed(0)} ms`);
+      last = now;
+      end = m.strong;
+    });
+    assert.ok(pale >= 2, `${key}: red after ${pale} pictures already`);
+    assert.ok(last.red > 0.99 && last.soak > 0.008 + 0.01 * end, `${key}: after 1.4 s the stain reaches ${(last.soak * 100).toFixed(1)} cm`);
+  }
+});
+
+test('a blade is as wet as it was deep, from the moment that it is out again', () => {
+  for (const [key] of OPEN) {
+    let before = 0;
+    let after = null;
+    watch(key, (ms, who) => {
+      const { wet, list } = who.a.feel.marks;
+      assert.equal(list.length, 0, `${key}: whoever strikes is not hurt`);
+      if (ms < 0 && wet.w) before++;
+      if (wet.w) after = { ...wet, held: who.a.w };
+    });
+    const w = after && WEAPON_LIST[after.w];
+    assert.equal(before, 0, `${key}: wet before the blow`);
+    assert.ok(w && after.w === after.held, `${key}: still clean afterwards`);
+    assert.ok(after.from >= 0 && after.from < w.tip - 0.015, `${key}: only ${((w.tip - after.from) * 100).toFixed(1)} cm of it are wet`);
+  }
+});
+
+test('what is blunt opens nothing but skin over the skull, a stopped blow leaves nothing, and what is off leaves its end', () => {
+  const kinds = (key, n = 'b') => {
+    let all = [];
+    watch(key, (ms, who) => {
+      all = who[n].feel.marks.list.map((m) => [m.part, m.kind]);
+    });
+    return all;
+  };
+  for (const key of ['bat-forearm', 'bat-ribs', 'bat-knee', 'hook-ribs']) for (const [part, kind] of kinds(key)) assert.ok(kind === BRUISE, `${key}: part ${part} is open`);
+  assert.ok(kinds('bat-head').some(([part, kind]) => part === HEAD && kind === LINE), 'the skin over the skull bursts');
+  for (const key of ['block', 'parry']) assert.equal(kinds(key).length, 0, key);
+  assert.ok(kinds('axe-arm').some(([, kind]) => kind === STUMP));
 });

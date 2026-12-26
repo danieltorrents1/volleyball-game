@@ -123,6 +123,8 @@ export class Paint {
     let mx = clamp(at[0], w / 2 + 10, size.w - w / 2 - 10);
     const { own } = this;
     if (own && my + h > own.top && mx + w / 2 > own.left && mx - w / 2 < own.right) mx = Math.min(own.right + w / 2, size.w - w / 2 - 10);
+    const v = this.vitals; // nor behind one's own health
+    if (v && my + h > v.y - 36 && my < v.y + v.h && mx - w / 2 < v.x + v.w) mx = v.x + v.w + w / 2 + 10;
     g.beginPath();
     g.roundRect(mx - w / 2, my, w, h, 4);
     g.fillStyle = PLAIN[0];
@@ -204,9 +206,11 @@ export class Paint {
   // ---------------------------------------------------------------- lines
 
   #top({ text, note, tone }) {
-    const { g, size, big, edges } = this;
+    const { g, size, big, edges, vitals } = this;
     const [ground, ink] = TONES[tone] || PLAIN;
-    const most = Math.min(size.w - edges.left - edges.right - 40, 760 * big);
+    // On a phone one's own health hangs at the top as well: held across, the line goes beside it, held upright, below it.
+    const beside = this.touch && vitals && size.w > size.h ? vitals.x + vitals.w : edges.left;
+    const most = Math.min(size.w - beside - edges.right - 40, 760 * big);
     let px = 19 * big;
     g.font = `700 ${px}px ${FONT}`;
     const long = g.measureText(text).width;
@@ -218,8 +222,8 @@ export class Paint {
     if (note) w = Math.max(w, g.measureText(note).width);
     w += px * 1.7;
     const h = note ? px * 2.75 : px * 1.85;
-    const x = size.w / 2;
-    const y = edges.top + (this.touch ? 12 : 62 * big) + (this.fight ? 42 * big : 0); // in a fight the plate of the enemy hangs above it
+    const x = beside > edges.left ? (beside + size.w - edges.right) / 2 : size.w / 2;
+    const y = edges.top + (!this.touch ? 62 * big : vitals && size.w < size.h ? vitals.y + vitals.h + 44 : 12) + (this.fight ? 42 * big : 0); // in a fight the plate of the enemy hangs above it
     g.beginPath();
     g.roundRect(x - w / 2, y, w, h, 5);
     g.fillStyle = ground;

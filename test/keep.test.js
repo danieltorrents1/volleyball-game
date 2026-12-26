@@ -313,7 +313,7 @@ if (!isMainThread && workerData?.evenings) {
         b:beats(4, 1, true)
         w.mock:run(3)
       end
-      expect(has(w:life(2).save), "0 Ps, 0 things")
+      expect(w:life(1).by, "B-2")
       b:go(1)
       w.mock:run(30)
       expect(w.undone, 0)
@@ -366,11 +366,11 @@ if (!isMainThread && workerData?.evenings) {
         w.mock:run(3)
         a:does(1, "earn", 50)
         w.mock:run(10)
-        w.mock.trouble.stuck = 1
+        w.mock.trouble.gone = 1
         a:does(1, "buy")
         a:go(1)
         w.mock:run(1)
-        w.mock.trouble.stuck = 0
+        w.mock.trouble.gone = 0
         held += if w:life(1).lock then 1 else 0
         b:come(1)
         w.mock:run(12)
@@ -378,7 +378,7 @@ if (!isMainThread && workerData?.evenings) {
         expect(has(b.seats[1].save), "20 Ps, 1 things")
         sound(w)
       end
-      expect(held > 2, true, held .. " of 12 had not been written when somebody else asked for them:")`,
+      expect(held, 12, "not written yet when somebody else asked for them:")`,
 
     'the stores do not work for ten minutes: it is tried again, later and later, and nobody notices': `
       local w = lab(8)
@@ -413,7 +413,7 @@ if (!isMainThread && workerData?.evenings) {
       w.mock:run(200)
       expect(b.seats[1].guest, true)
       b.keep:wish(1)
-      b.keep:moved(1, nil, {})
+      b.keep:moved({ { from = 1, ps = 0, things = {} } })
       w.mock:run(5)
       w.mock.trouble.down = false
       w.mock:run(80)
@@ -874,6 +874,11 @@ if (!isMainThread && workerData?.evenings) {
           break
         end
       end
+    end
+    function rules.strip(save)
+      repeat
+        local lost = Trade.strip(save, nil)
+      until lost.garm == nil
     end
     function rules.beat(winner, loser, all)
       if all then
@@ -1404,19 +1409,31 @@ if (!isMainThread && workerData?.evenings) {
       expect(#w:finish(), 0, w.problems[1])`));
   });
 
-  /** Enough of Roblox for Keep.start, once for every server. studio: true = no stores at all. */
+  /** Enough of Roblox for Keep.start and Keep.door, once for every server. studio: true = no stores at all. version: of the place. */
   const ROBLOX = `
       local w = Mock.lab(Keep, 1, rules)
       local lines, warned = {}, {}
       warn = function(...)
-        table.insert(warned, table.concat({ ... }, " "))
+        local text = { ... }
+        for i, part in text do
+          text[i] = tostring(part)
+        end
+        table.insert(warned, table.concat(text, " "))
       end
-      local function starts(name, studio)
+      Enum = {
+        DataStoreRequestType = { StandardRead = "StandardRead", StandardWrite = "StandardWrite" },
+        CloseReason = { ServerEmpty = "ServerEmpty", DeveloperUpdate = "DeveloperUpdate" },
+      }
+      local function starts(name, studio, version)
         local server, closing = w.mock:server(name), nil
         local services = {
           DataStoreService = {
             GetDataStore = function(_, which)
               return if studio then { GetAsync = error } else w.mock:store(which, server)
+            end,
+            SetRateLimitForRequestType = function(_, kind, base, each)
+              assert(Enum.DataStoreRequestType[kind] and base <= 10000 and each <= 200)
+              server.base = base
             end,
           },
           MessagingService = {
@@ -1446,6 +1463,7 @@ if (!isMainThread && workerData?.evenings) {
         }
         game = {
           JobId = if studio then "" else name,
+          PlaceVersion = version or 1,
           GetService = function(_, service)
             return assert(services[service], service)
           end,
@@ -1458,35 +1476,94 @@ if (!isMainThread && workerData?.evenings) {
           return { UnixTimestampMillis = server.now() * 1000 }
         end }
         os = setmetatable({ clock = server.clock }, { __index = os })
-        local here = { server = server, saves = {} }
-        function here.ready(id, save)
-          here.saves[id] = save
+        local here = { server = server, saves = {}, kicked = {} }
+        function here.start()
+          server.spawn(function()
+            here.keep = Keep.start({
+              ready = function(id, save)
+                here.saves[id] = save
+              end,
+              lost = function(id)
+                error("lost: " .. id)
+              end,
+              bare = error,
+              closing = function() end,
+            })
+          end)
         end
-        server.spawn(function()
-          here.keep = Keep.start({
-            ready = function(id, save)
-              here.ready(id, save)
-            end,
-            lost = function(id)
-              error("lost: " .. id)
-            end,
-          })
-        end)
-        here.closes = function()
-          server.spawn(closing)
+        function here.open()
+          server.spawn(function()
+            here.door = Keep.door(function(id)
+              table.insert(here.kicked, id)
+            end)
+            here.keep = here.door.keep
+          end)
+        end
+        here.closes = function(reason)
+          server.spawn(closing, reason or Enum.CloseReason.DeveloperUpdate)
         end
         return here
+      end`;
+  /** And the real streets in it, hooked in as keep.luau says at its end. */
+  const STREETS = `
+      local Streets = require("streets").Streets
+      local function place(name)
+        local here = starts(name, false)
+        here.open()
+        local door = here.door
+        here.server.spawn(function()
+          door:open("Camlock", function(town)
+            return Streets.new({ town = town, crowd = 0, trouble = false })
+          end)
+        end)
+        local function who(id)
+          return { name = "P" .. id, color = 1, hat = 0, skin = 0 }
+        end
+        --- PlayerAdded, PlayerRemoving, and one step of the loop.
+        here.added = function(id)
+          here.server.players += 1
+          return door:comes(id, who(id))
+        end
+        here.removing = function(id)
+          here.server.players -= 1
+          door:goes(id)
+        end
+        here.step = function()
+          door.match:step()
+          door:hears()
+          door.match.post = {}
+        end
+        here.seat = function(id)
+          return if door.seats[id] then door.match:seat(door.seats[id].number) else nil
+        end
+        here.save = function(id)
+          return here.seat(id).save
+        end
+        return here
+      end
+      --- The streets run slower here than the stores do, or it would take too long.
+      local function pass(seconds, ...)
+        for _ = 1, seconds * 10 do
+          for _, here in { ... } do
+            if not here.server.dead then
+              here.step()
+            end
+          end
+          w.mock:run(0.1)
+        end
       end`;
 
   test('the way it is started on Roblox: from one server to the next, one that is shut down, and Studio without stores', { skip }, async (t) => {
     says(t, await real(`${ROBLOX}
       local a = starts("aaaa", false)
+      a.start()
       a.keep:arrive(5)
       w.mock:run(2)
       a.saves[5].cash = 777
       a.keep:wish(5)
       w.mock:run(0.5)
       local b = starts("bbbb", false)
+      b.start()
       b.keep:arrive(5)
       w.mock:run(4)
       expect(b.saves[5], nil)
@@ -1500,6 +1577,7 @@ if (!isMainThread && workerData?.evenings) {
       expect(w:life(5).lock, nil)
       expect(#warned, 0)
       local studio = starts("Studio", true)
+      studio.start()
       studio.keep:arrive(5)
       w.mock:run(1)
       expect(studio.saves[5].cash, Trade.START)
@@ -1513,109 +1591,41 @@ if (!isMainThread && workerData?.evenings) {
   });
 
   test('the way it is started on Roblox, with the real streets in Luau: a guest first, then the plug is pulled in a fight, and on to the next server', { skip }, async (t) => {
-    says(t, await run(`${REAL}\n${ROBLOX}
-      local Streets = require("streets").Streets
-      --- What the server script does with keep and the streets, and nothing else.
-      local function place(name)
-        local here = starts(name, false)
-        local match, seats, kept = nil, {}, 0
-        here.start = function()
-          local town = Word.fitTown(nil, Jobs.newWalls())
-          here.keep:town("Camlock", town, 5)
-          match = Streets.new({ town = town, crowd = 0, trouble = false })
-          here.match = match
-          kept = match.kept
-        end
-        local function joins(id, save)
-          match:join({ id = seats[id], save = save, face = id, who = { name = "P" .. id, color = 1, hat = 0, skin = 0 } })
-        end
-        here.ready = function(id, save)
-          match:leave(seats[id])
-          joins(id, save)
-        end
-        here.added = function(id)
-          if seats[id] and match:seat(seats[id]) then
-            match:comes(seats[id])
-          else
-            seats[id] = id % 100
-            joins(id, here.keep:guest())
-          end
-          here.keep:arrive(id)
-        end
-        here.removing = function(id)
-          match:goes(seats[id])
-        end
-        here.step = function()
-          match:step()
-          here.keep:hear(match.post, function(seat)
-            for id, s in seats do
-              if s == seat then
-                return id
-              end
-            end
-            return nil
-          end)
-          match.post = {}
-          if match.kept ~= kept then
-            kept = match.kept
-            here.keep:remember()
-          end
-          for id, seat in table.clone(seats) do
-            if match:seat(seat) == nil then
-              seats[id] = nil
-              here.keep:leave(id)
-            end
-          end
-        end
-        here.save = function(id)
-          return match:seat(seats[id]).save
-        end
-        return here
-      end
+    says(t, await run(`${REAL}\n${ROBLOX}\n${STREETS}
       local a, b = place("aaaa"), place("bbbb")
-      a.server.spawn(a.start)
-      b.server.spawn(b.start)
       w.mock:run(6)
-      --- The streets run slower here than the stores do, or it would take too long.
-      local function pass(seconds)
-        for _ = 1, seconds * 10 do
-          a.step()
-          b.step()
-          w.mock:run(0.1)
-        end
-      end
       a.added(501)
       a.added(502)
       expect(a.save(501).cash, 0)
-      pass(2)
+      pass(2, a, b)
       expect(a.save(501).cash, Trade.START)
       a.save(501).cash = 300
       a.keep:wish(501)
-      pass(1)
+      pass(1, a, b)
       -- The plug is pulled in the middle of a fight, but this one is back in time: nothing has changed for them.
-      local other = a.match:seat(2)
-      other.struck, other.save.out = a.match.clock, 1
+      local other = a.seat(502)
+      other.struck, other.save.out = a.door.match.clock, 1
       a.removing(502)
-      pass(0.5)
+      pass(0.5, a, b)
       a.added(502)
-      pass(0.5)
-      expect(a.match:seat(2), other)
+      pass(0.5, a, b)
+      expect(a.seat(502), other)
       expect(a.keep.lives[502].save, other.save)
       -- That one is not. Their body stays, for a moment here and for twenty seconds out there.
-      local seat = a.match:seat(1)
-      seat.struck, seat.save.out = a.match.clock, 1
+      local seat = a.seat(501)
+      seat.struck, seat.save.out = a.door.match.clock, 1
       a.removing(501)
-      expect(a.match:seat(1), seat)
+      expect(a.seat(501), seat)
       seat.left = 0.2
       b.added(501)
       expect(b.save(501).cash, 0)
-      pass(3)
-      expect(a.match:seat(1), nil)
+      pass(4, a, b)
+      expect(a.seat(501), nil)
       expect(b.save(501).cash, 0, "somebody has been through their pockets:")
       expect(b.keep.lives[501].save, b.save(501), "and it is their own life:")
       other.save.out = 0 -- their fight is over, so they are gone at once
       a.removing(502)
-      pass(2)
+      pass(2, a, b)
       expect(w:life(502).lock, nil)
       expect(#w.mock.errors, 0, w.mock.errors[1])`, await rules(['trade', 'word', 'jobs', 'streets'])));
   });

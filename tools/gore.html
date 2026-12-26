@@ -184,7 +184,7 @@ function start(what, people = 1) {
   toolbox = new Toolbox({ kit, scene, quality });
   toolbox.paint();
   toolbox.ground = ground;
-  blood = new Blood({ stage, scene, box: toolbox, quality, level: q.get('level') || 'real' });
+  blood = new Blood({ kit, stage, scene, box: toolbox, quality, level: q.get('level') || 'real' });
   toolbox.stains = blood.marks;
   const figures = [];
   const crowd = [];

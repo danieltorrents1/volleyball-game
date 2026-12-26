@@ -136,11 +136,9 @@ function road(box, p) {
   }
 }
 
-/** Feathers, because the dead come back as pigeons. */
 export function die(box, e) {
   const { p } = e;
-  if (e.how === 'thames' || e.how === 'road') return;
-  feathers(box, set(P, p[0], p[1] + 0.2, p[2]), 9, 2.4);
+  set(P, p[0], p[1] + 0.2, p[2]);
   if (e.how === 'nicked') box.spray(LOOK.smoke, 5, P, UP, 1, 0.5, 1.4, 0.7, [FED]);
 }
 

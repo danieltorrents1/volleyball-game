@@ -19,8 +19,7 @@ local Line = ReplicatedStorage:WaitForChild("Line")
 local Settings = require(Place.settings)
 local Wire = require(Place.wire)
 local Parts = require(Place.parts)
-local People = require(Place.people)
-local Arms = require(Place.arms)
+local Folk = require(Place.folk)
 local Arena = require(Place.arena)
 local Drops = require(Place.drops)
 local Hands = require(Place.hands)
@@ -44,7 +43,6 @@ local PHASE = Constants.PHASE
 local STUDS = Parts.STUDS
 local FORGET = 450 -- ms after which a stroke the server has not confirmed is no longer worth sending
 local EVERY = 15.5 -- ms between two packets
-local TOO_NEAR = 0.7 -- metres: whoever is nearer to the camera than this is not drawn
 
 local player = Players.LocalPlayer
 local world = Instance.new("Folder")
@@ -56,13 +54,31 @@ local timeline = Timeline.new()
 local camera, lock, marks = Camera.new(), Lock.new(), Marks.new()
 local hands = Hands.new()
 local screen = Screen.new(player:WaitForChild("PlayerGui"))
-local drops = Drops.new(world, gore)
-local sounds = Sounds.new(world)
 local joiner = Wire.joiner()
+
+-- ---------------------------------------------------------------- what is seen and heard
+
+--- The place itself: another one whenever the server plays somewhere else.
+local ground: any = { arena = nil }
+function ground:update(view: any)
+	if self.arena == nil or self.arena.key ~= view.map then
+		if self.arena then
+			self.arena:destroy()
+		end
+		self.arena = Arena.new(view.ground.map, world)
+	end
+	self.arena:update(view)
+end
+
+local folk = Folk.new(world, gore)
+local sounds = Sounds.new(world)
+-- Everything that shows or sounds, in the order in which every frame goes through it. This is the one place where something new (the
+-- streets, say) is started. Each of them has any of these: event(e, view) for every blow and whatever else has just happened,
+-- update(view, dt, camera) for every frame, clear() when another match begins.
+local scene: { any } = { ground, folk, Drops.new(world, gore), sounds }
 
 local room: any = nil
 local meId = -1
-local arena: any = nil
 local shake = 0
 
 local function now(): number
@@ -78,7 +94,11 @@ Line.Say.OnClientEvent:Connect(function(message: any)
 	elseif message.m == "room" then
 		room = Wire.back(message)
 		if timeline:setRoom(room, meId) then
-			drops:clear()
+			for _, thing in scene do
+				if thing.clear then
+					thing:clear()
+				end
+			end
 			camera:cut()
 		end
 	elseif message.m == "ev" then
@@ -147,28 +167,7 @@ screen.play = function()
 	end
 end
 
--- ---------------------------------------------------------------- people and things
-
-local people, held, loose, birds, shots = {}, {}, {}, {}, {}
-
-local function away(p: any, i: number): number
-	return math.sqrt((p[i] - camera.p[0]) ^ 2 + (p[i + 1] - camera.p[1]) ^ 2 + (p[i + 2] - camera.p[2]) ^ 2)
-end
-
---- The weapon that belongs to `id` in one of the lists above, made anew when it has changed.
-local function weapon(list: any, id: number, w: number): any
-	local slot = list[id]
-	if slot == nil or slot.w ~= w then
-		if slot and slot.group then
-			slot.group.model:Destroy()
-		end
-		slot = { w = w, group = Arms.new(w, world), seen = 0 }
-		list[id] = slot
-	end
-	return slot
-end
-
-local turn = 0
+-- ---------------------------------------------------------------- the fight
 
 --- Speech bubbles and voices of Roblox come from a player's character. Theirs is one unseen part, see standIn() in server.luau: it goes
 --- along with the fighter or the pigeon we draw for them.
@@ -182,125 +181,34 @@ local function follow(pid: number, x: number, y: number, z: number)
 end
 
 local function draw(view: any, dt: number)
-	turn += 1
+	for _, thing in scene do
+		if thing.update then
+			thing:update(view, dt, camera)
+		end
+	end
 	for _, f in JS.each(view.fighters) do
-		local v = people[f.id]
-		if v and (v.shows[1] ~= f.color or v.shows[2] ~= f.hat or v.shows[3] ~= f.skin) then
-			v:destroy()
-			v = nil
-		end
-		if v == nil then
-			v = People.new(f, world, gore)
-			people[f.id] = v
-		end
-		v.seen = turn
-		-- Whoever stands in front of the lens would only hide the fight.
-		local seen = f.me or away(f.pos, 0) > TOO_NEAR and away(f.pos, 6) > TOO_NEAR
-		if v.seen_ ~= seen then
-			v.seen_ = seen
-			v.model.Parent = if seen then world else nil
-		end
-		if seen then
-			v:update(f, view)
-		end
 		if f.alive then
 			follow(f.pid, f.pos[6], f.pos[7], f.pos[8])
 		end
-		local arm = weapon(held, f.id, f.w)
-		arm.seen = turn
-		if arm.group then
-			local shown = f.alive and seen and not f.away
-			Parts.show(arm.group, shown)
-			if shown then
-				Arms.put(arm.group, f.wp, f.wq)
-			end
-		end
 	end
-	for _, it in JS.each(view.items) do
-		local arm = weapon(loose, it.id, it.w)
-		arm.seen = turn
-		if arm.group then
-			Arms.put(arm.group, it.p, it.q)
-		end
-	end
-	for _, list in { held, loose } do
-		for id, slot in list do
-			if slot.seen ~= turn then
-				if slot.group then
-					slot.group.model:Destroy()
-				end
-				list[id] = nil
-			end
-		end
-	end
-	for id, v in people do
-		if v.seen ~= turn then
-			v:destroy()
-			people[id] = nil
-		end
-	end
-
-	-- Whoever is out watches as a pigeon.
 	for _, b in JS.each(view.birds) do
-		local v = birds[b.pid]
-		if v == nil then
-			v = Parts.group("pigeon", {
-				{ "ball", { 0, 0, 0 }, { 0.15, 0.15, 0.27 }, Parts.color("#8d97b0") },
-				{ "ball", { 0, 0.1, 0.11 }, { 0.09, 0.1, 0.09 }, Parts.color("#59627d") },
-				{ "ball", { 0, 0.1, 0.165 }, { 0.022, 0.022, 0.05 }, Parts.color("#e39a3a") },
-				{ "ball", { 0, 0.05, 0.075 }, { 0.1, 0.08, 0.1 }, Parts.color("#4a8a72") },
-				{ "block", { 0, 0.0, -0.17 }, { 0.09, 0.02, 0.13 }, Parts.color("#636c88") },
-				{ "block", { 0.1, 0.04, -0.01 }, { 0.16, 0.016, 0.14 }, Parts.color("#bcc5d6") },
-				{ "block", { -0.1, 0.04, -0.01 }, { 0.16, 0.016, 0.14 }, Parts.color("#bcc5d6") },
-			}, world)
-			birds[b.pid] = v
-		end
-		v.seen = turn
 		follow(b.pid, b.p[0], b.p[1], b.p[2])
-		local flap = if b.air then math.sin(view.time * 22) * 0.12 else 0
-		Parts.carry(v, Parts.at(b.p) * CFrame.new(0, flap, 0) * CFrame.Angles(0, b.yaw, 0))
 	end
-	for id, v in birds do
-		if v.seen ~= turn then
-			v.model:Destroy()
-			birds[id] = nil
-		end
-	end
-
-	-- Bullets: short lines of light.
-	local n = 0
-	for _, s in JS.each(view.shots) do
-		n += 1
-		local streak = shots[n]
-		if streak == nil then
-			streak = Parts.group("shot", { { "rod", { 0, 0, 0 }, { 0.022, 0.022, 0.7 }, Parts.color("#ffe6a0"), { along = "z", material = Enum.Material.Neon, shadow = false } } }, world)
-			shots[n] = streak
-		end
-		Parts.show(streak, true)
-		local at = Vector3.new(s.p[0], s.p[1], s.p[2]) * STUDS
-		local way = Vector3.new(s.d[0], s.d[1], s.d[2])
-		Parts.carry(streak, CFrame.lookAt(at - way * 0.35 * STUDS, at + way))
-	end
-	for i = n + 1, #shots do
-		Parts.show(shots[i], false)
-	end
-	arena:update(view)
-	drops:update(view, dt)
 end
 
 --- Who has been hit, by whom and how hard: blood, sparks, words, and a jolt for whoever it concerns.
 local function happen(view: any)
 	for _, e in JS.each(timeline.news) do
-		drops:event(e, view)
+		for _, thing in scene do
+			if thing.event then
+				thing:event(e, view)
+			end
+		end
 		screen:event(e, timeline)
-		sounds:event(e, view)
 		local victim = if e.f and e.f >= 0 then timeline:who(e.f) else nil
 		local striker = if e.by and e.by >= 0 then timeline:who(e.by) else nil
 		local mine, ours = victim and victim.id == meId, striker and striker.id == meId
 		if e.k == "hit" then
-			if people[e.f] and e.kind ~= "blunt" and e.w ~= 0 then
-				people[e.f]:stain(e.part, e.p)
-			end
 			shake = math.max(shake, if mine then math.clamp(e.dmg / 30, 0.3, 1) elseif ours then math.clamp(e.dmg / 60, 0.15, 0.6) else 0)
 		elseif e.k == "sever" and (mine or ours) then
 			shake = 1
@@ -330,9 +238,7 @@ local function look(dt: number)
 		local t, k = os.clock(), shake * shake * 0.012
 		at *= CFrame.Angles(math.sin(t * 71) * k, math.sin(t * 57 + 1) * k, math.sin(t * 83 + 2) * k * 0.6)
 	end
-	if arena then
-		arena:open(p)
-	end
+	ground.arena:open(p)
 	cam.CFrame = at
 	cam.Focus = at * CFrame.new(0, 0, -4 * STUDS)
 	if math.abs(cam.FieldOfView - camera.fov) > 0.01 then
@@ -369,12 +275,6 @@ local function frame(dt: number)
 	end
 	local t = now()
 	local view = timeline:frame(t, dt)
-	if arena == nil or arena.key ~= view.map then
-		if arena then
-			arena:destroy()
-		end
-		arena = Arena.new(view.ground.map, world)
-	end
 	local me: any = nil
 	for _, f in JS.each(view.fighters) do
 		if f.id == view.me then
@@ -403,9 +303,7 @@ local function frame(dt: number)
 	sounds:frame(view, room, meId, camera, dt)
 	happen(view)
 	draw(view, dt)
-	for id, v in people do
-		v:mark(if mark and target and target.id == id then (if mark.part == 11 then 0 else mark.part) else -1)
-	end
+	folk:mark(if mark and target then target.id else -1, if mark then (if mark.part == 11 then 0 else mark.part) else -1)
 	look(dt)
 	Parts.flush()
 	local w = Weapons.WEAPON_LIST[if me then me.w else 0]

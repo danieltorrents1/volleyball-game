@@ -6,7 +6,7 @@ local Lighting = game:GetService("Lighting")
 local Shared = script.Parent.Parent.Shared
 local JS = require(Shared.runtime)
 local Parts = require(script.Parent.parts)
-local Arms = require(script.Parent.arms)
+local Armoury = require(script.Parent.armoury)
 
 local Arena = {}
 Arena.__index = Arena
@@ -522,13 +522,13 @@ function Arena:_pad(i: number, v, view)
 		self.pads[i] = pad
 	end
 	Parts.carry(pad.ring, Parts.at(v.p))
-	if pad.id ~= v.w then
+	if pad.id ~= v.w or pad.arm and Armoury.stale(pad.arm) then
 		if pad.arm then
 			pad.arm.model:Destroy()
 			pad.arm = nil
 		end
 		pad.id = v.w
-		pad.arm = if v.w > 0 then Arms.new(v.w, self.model) else nil
+		pad.arm = if v.w > 0 then Armoury.new(v.w, self.model) else nil
 	end
 	if pad.arm then
 		local up = 0.62 + math.sin(view.time * 2 + i) * 0.04

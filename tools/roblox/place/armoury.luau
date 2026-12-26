@@ -1,10 +1,12 @@
 --!nonstrict
--- The real weapons out of the meshes that pack.luau made, with their moving parts: the string of the crossbow, the disc of the trimmer,
--- the umbrella that opens. The same groups as in arms.luau ({ model, parts, at, shown, parent }), so that whoever has one need not know
--- which it is. The axes are those of Shared.weapons: the grip at the origin, z to the tip or muzzle, +y the back of a blade.
+-- Whoever needs a weapon gets it here: the real one out of the meshes that pack.luau made, with its moving parts (the string of the
+-- crossbow, the disc of the trimmer, the umbrella that opens), and the one of plain parts from arms.luau until that is ready or if Roblox
+-- refuses it. Both are the same groups ({ model, parts, at, shown, parent }), so nobody need know which it is; `stale` says when there
+-- is something better now. The axes are those of Shared.weapons: the grip at the origin, z to the tip or muzzle, +y the back of a blade.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = script.Parent.Parent.Shared
 local Weapons = require(Shared.weapons)
+local Arms = require(script.Parent.arms)
 local Pack = require(script.Parent.pack)
 local Parts = require(script.Parent.parts)
 
@@ -24,9 +26,13 @@ function Armoury.start()
 	end
 	task.spawn(function()
 		local ok, message = pcall(function()
-			local folder = Pack.await("arms")
-			if folder == nil then
-				error("no meshes came from the server")
+			local folder, may = Pack.come("arms")
+			while folder == nil do
+				if not may then
+					error("no meshes came from the server")
+				end
+				task.wait(0.2)
+				folder, may = Pack.come("arms")
 			end
 			local looks = ReplicatedStorage:FindFirstChild("Looks")
 			local look = looks and looks:FindFirstChild("arms")
@@ -47,13 +53,19 @@ function Armoury.ready(): boolean
 	return ready ~= nil
 end
 
---- A weapon by its number in WEAPON_LIST. nil for bare hands, or if there is no model of it: then arms.luau has one.
-function Armoury.new(id: number, parent)
+--- What there is to say about the real model of a weapon, if it is here.
+local function known(id: number)
 	local w = Weapons.WEAPON_LIST[id]
-	local about = ready and w and ready.list[w.key]
+	return if ready and w then ready.list[w.key] else nil
+end
+
+--- The real weapon by its number in WEAPON_LIST, or nil if there is none: for bare hands, or because it has not come.
+local function real(id: number, parent)
+	local about = known(id)
 	if about == nil then
 		return nil
 	end
+	local w = Weapons.WEAPON_LIST[id]
 	local model = Instance.new("Model")
 	model.Name = w.key
 	local group = {
@@ -72,6 +84,21 @@ function Armoury.new(id: number, parent)
 	Armoury.work(group, nil, nil, 0)
 	model.Parent = parent
 	return group
+end
+
+--- A weapon by its number in WEAPON_LIST, as good as it can be had now. nil for bare hands.
+function Armoury.new(id: number, parent)
+	local ok, group = pcall(real, id, parent)
+	if not ok then
+		warn(`The weapons stay plain ones: {group}`)
+		ready, group = nil, nil
+	end
+	return group or Arms.new(id, parent)
+end
+
+--- Is this a plain one although the real one is here by now?
+function Armoury.stale(group): boolean
+	return group.pieces == nil and known(group.id) ~= nil
 end
 
 -- ---------------------------------------------------------------- moving parts, as in client/render/weapons.js
@@ -193,7 +220,7 @@ end
 --- neither its parts stay as they are.
 function Armoury.put(group, p, q, f, item, dt: number?)
 	local to = Parts.at(p, q)
-	if f or item then
+	if group.pieces and (f or item) then
 		Armoury.work(group, f, item, dt or 0, to:VectorToObjectSpace(Vector3.yAxis))
 	end
 	Parts.carry(group, to)

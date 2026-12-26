@@ -34,6 +34,8 @@
 | `panels` | `shared/{blocks,words,counters,indoors,phone,meet,boards}.js`, `client/street/boards.js`, `client/streets.css`, `client/ui/{title,hud}.js`, `tools/ui.html`, `tools/street-scenes.js`, `test/boards.test.js` |
 | `eyes` | `client/{camera,lock,pilot,overlay,main}.js`, `client/input/*`, `client/street/{town,walk,paint}.js`, `client/ui/{keys,settings}.js`, `client/net/*`, `tools/roblox/stroll.js`, `test/{camera,input}.test.js` |
 | `crowd` | `client/render/arenas/town*.js`, new `shared/{crowd,fox}.js`, `client/street/{crowd,fox}.js`, `client/render/fox.js`, new sound files of the town |
+| `camlock` | new `tools/roblox/place/camlock.luau`, `test/camlock.test.js` |
+| the lead, `town` | new `tools/roblox/town.mjs`, `tools/roblox/town/`, `tools/roblox/place/scenery.luau`, `test/scenery.test.js`, and `tools/roblox/scenery.mjs` |
 | the lead | everything else, `tools/roblox/sounds.mjs`, `tools/roblox/place/sounds.luau`, `docs/STATUS.md`, `CLAUDE.md` |
 
 **News since the last helpers were stopped (22:36):**
@@ -43,3 +45,5 @@
 - **02:00, branch tip `8692c05`: the sounds of Roblox are in** (`tools/roblox/sounds.mjs`, `tools/roblox/sounds/`, `place/sounds.luau`, `place/mock-sounds.luau`; hooked into `client.luau`, `place.mjs`, `stage.mjs`, `reference.*`: keep those lines when you change these files). Whoever adds or changes a sound in `client/audio/sounds.js` or `tunes.js` runs `node tools/roblox/sounds.mjs` afterwards (20 s, through the queue) and names `tools/roblox/sounds/` in the `ready` line; `test/sounds.test.js` turns red otherwise. Sounds of wet blows and bones start with `hit.`, `injury.`, `flesh.`, `bone.`, `cloth.` or `drip` (they lie in a recording of their own), those of the town with `town.`, `crowd.`, `fox.`, `far.`, `air.` or `loop.`.
 - In the place file: `sounds:ui("tap")` for buttons, `sounds:say("Feds!")` for the announcer. `eyes`, for `shared/hud.js`: whatever the page's announcer says (`client/news.js`, `#say`) and the sound of each piece of news (`sound.ui(...)`) belong to the data too, so that Roblox says the same.
 - Balance after the work on contact, 60 rounds a pair: 43 (knife) to 57% (pistol). Do not touch numbers of weapons.
+- **02:20, branch tip `8319d89`: the first screens of the streets are saved** (counters, talk, the call to the Cage, the floor, the end of a life). New helper `camlock`: the server of the open streets on Roblox; the lead packs the town for Roblox. `real`: `camlock` adds a few lines to `place.mjs` for `--town`, keep them.
+- Meshes made by scripts and turned into lasting ones (`CreateDataModelContentAsync`) are out of beta since May 2026 and work in published games (https://devforum.roblox.com/t/4541898). Colours at the corners of a mesh tint Roblox's own materials and `TextureContent`, not a `SurfaceAppearance` (https://devforum.roblox.com/t/3981469).

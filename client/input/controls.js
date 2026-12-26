@@ -131,6 +131,11 @@ export class Controls {
     } else if (on && this.town && this.device === 'mouse') this.#catch(false); // back from the menu: it was caught before
   }
 
+  /** The camera has moved the enemy to another place in the picture: so many pixels to the right. The mouse stays on them. */
+  carry(x) {
+    if (x !== 0 && this.captured && !this.walking) this.hover = [clamp(this.hover[0] + x, 0, this.size.w), this.hover[1]];
+  }
+
   /** What the mouse is over: 'far', 'near' (in reach) or 'heart'. The style sheet has a cursor for each. */
   aim(state) {
     if (this.state === state) return;

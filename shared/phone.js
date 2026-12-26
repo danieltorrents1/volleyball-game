@@ -11,7 +11,7 @@ import { PIECES, putOn, packOutfit, readOutfit, waysOf } from './wear.js';
 import { NAMES } from './word.js';
 import { PAINT, hasBoard, myColor, myName, noticeItems, open, ownHex, say, seenOf, whoIs, wornBy } from './counters.js';
 import { atHome, doorOf } from './indoors.js';
-import { bar, board, button, count, faceIcon, grid, head, icon, item, money, nameOf, plural, row, sortOf, text, thingIcon, wearIcon } from './blocks.js';
+import { bar, board, button, capital, count, faceIcon, grid, head, icon, item, money, nameOf, plural, row, sortOf, text, thingIcon, wearIcon } from './blocks.js';
 import { why } from './words.js';
 
 // ------------------------------------------------------------------------------------------------
@@ -36,7 +36,8 @@ const mark = (sign, x, z, name = '', tone = '', yaw = 0) => ({ sign, x, z, name,
 /** Everything that moves or belongs to somebody. */
 function marksOf(see) {
   const { me, town, mine } = see;
-  const marks = PARTS_OF_TOWN.map((a) => mark('part', middle(a)[0], a.z0 < 0 ? a.z0 + 3 : a.z1 - 2.5, a.name));
+  // Names stand where nothing else does: north of the canal at the top edge, south of it on the towpath, and the High Street at its lower end.
+  const marks = PARTS_OF_TOWN.map((a) => mark('part', middle(a)[0], a.z0 < CANAL.z0 ? a.z0 + 3 : a.key === 'high' ? a.z1 - 2.5 : CANAL.z1 + 2.4, a.name));
   for (const a of PARTS_OF_TOWN) {
     const by = town.walls[a.key];
     marks.push(mark('wall', a.wall.p[0], a.wall.p[2], '', by ? COLORS[by.color].hex : ''));
@@ -232,7 +233,7 @@ function thingItems(see) {
     if (p.key === 'nothing' || p.key === 'bare') continue;
     const other = waysOf(o.id).filter((id) => id !== o.id);
     const flip = (id) => button(PIECES[id].hood === 'up' ? 'Hood up' : p.hood === 'up' ? 'Hood down' : 'Other way', say('dress', { outfit: packOutfit(putOn(worn, id, o.color)) }));
-    items.push(row(`wear${p.key}`, p.name, p.price > 0 ? money(p.price) : p.how, { icon: wearIcon(p, o.color, ownHex(see)), buttons: other.map(flip) }));
+    items.push(row(`wear${p.key}`, p.name, p.price > 0 ? money(p.price) : capital(p.how), { icon: wearIcon(p, o.color, ownHex(see)), buttons: other.map(flip) }));
   }
   items.push(head('At home', 'Safe'));
   items.push(text('home', see.mine.home > 0 ? `${see.mine.home} Boarded Row. ${atHome(save)}.` : 'You have no place of your own yet. All sixteen are taken.'));

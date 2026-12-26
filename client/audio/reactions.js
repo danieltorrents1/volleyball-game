@@ -7,6 +7,7 @@
 import { PART } from '../../shared/constants.js';
 import { GEAR, SLOTS, STUFF } from '../../shared/gear.js';
 import { INJURIES } from '../../shared/injury.js';
+import { PIECES, outfitOf, readOutfit } from '../../shared/wear.js';
 import { WEAPONS } from '../../shared/weapons.js';
 import { landsIn } from './timing.js';
 
@@ -18,6 +19,8 @@ const byWeapon = (table) => {
 };
 
 const BAT = id('bat');
+const AXE = id('axe');
+const MACHETE = id('machete');
 const TRIMMER = id('trimmer');
 const SWORD = id('sword');
 const CROSSBOW = id('musket');
@@ -61,6 +64,9 @@ const THROUGH = { thud: 0.75, chink: 0.6, clang: 0.45 };
 const soundOf = (slot, piece) => STUFF[GEAR[SLOTS[slot]]?.[piece]?.stuff || 'padding'].sound;
 // Armour and the blow it took arrive as two events of the same moment, armour first.
 const padded = { f: -1, time: -1, sound: 'thud' };
+// One swing may go through an arm and the chest behind it, and one barrel holds many pellets: that is heard as one blow.
+const blow = { by: -1, time: -1, n: 0 };
+const AGAIN = [1, 0.6, 0.4];
 
 const LIMB_PITCH = [1, 1, 1, 1.06, 1.2, 1.06, 1.2, 0.84, 0.95, 0.84, 0.95]; // big parts pop lower, by PART
 const SCALE = [0, 2, 3, 5, 7]; // semitones: parries in a row climb the minor scale
@@ -84,32 +90,71 @@ function fabric(view, p, n) {
   return isOneOf(tag, METAL) ? 'metal' : isOneOf(tag, TIMBER) ? 'wood' : usual;
 }
 
+const { HEAD, CHEST, PELVIS, ARM_R, FORE_R, FORE_L, THIGH_R, SHIN_R, SHIN_L } = PART;
+/** Where there is nothing but skin between a bone and whatever comes. */
+const BONY = [FORE_R, FORE_L, SHIN_R, SHIN_L];
+
+/** What a blow has to go through first: 'skin', 'down' in a padded coat, or 'cloth'. */
+function wornAt(f, part) {
+  if (part === HEAD || !f) return 'skin';
+  if (part >= THIGH_R) return 'cloth';
+  const top = PIECES[(f.wear ? readOutfit(f.wear) : outfitOf(f.hat))[1].id];
+  return top.stuff === 'down' && !(top.cut === 'gilet' && part >= ARM_R) ? 'down' : 'cloth';
+}
+/** Whatever is worn there is heard first, by the blade that goes through it. */
+function through(s, e, view, sound, gain) {
+  const worn = wornAt(s.fighter(view, e.f), e.part);
+  if (worn !== 'skin') s.play(worn === 'down' ? 'cloth.down' : sound, e.p, gain, about(s, 1, 0.05), 1);
+}
+/** Something blunt: what it sounds like depends on what is under it. */
+function dull(s, e, hard, deep) {
+  if (e.part === HEAD && !e.neck) s.play('bone.skull', e.p, hard, about(s, 1.04 - 0.1 * deep), 1.1);
+  else if (BONY.includes(e.part)) s.play('bone.limb', e.p, hard, about(s, 1.04 - 0.1 * deep), 1);
+  else {
+    s.play('flesh.thud', e.p, hard, about(s, 1.06 - 0.14 * deep), 1);
+    if (e.part === CHEST) s.play('bone.limb', e.p, hard * 0.3, about(s, 0.8), 1); // the ribs are not far
+  }
+}
+/** Somebody who is struck in the belly or the ribs cannot help letting out air. */
+function gasp(s, e) {
+  if ((e.part === CHEST || e.part === PELVIS) && !e.neck && e.dmg >= 8 && blow.n === 0) s.play('winded', e.p, 0.5, about(s, 1.05, 0.05), 1);
+}
+
 /** What a blow does to a body, by its kind. `heavy` is 1 for a heavy one, `hard` the loudness it has earned. */
 const WOUNDS = {
-  cut(s, e, hard, heavy) {
-    s.play('hit.cut', e.p, hard, about(s, 1.05 - 0.12 * heavy), 1);
-    if (heavy || e.dmg >= 40) s.play('hit.deep', e.p, hard * 0.85, about(s, 1), 1);
+  cut(s, e, hard, heavy, view) {
+    through(s, e, view, 'cloth.rip', 0.7 + 0.3 * hard);
+    // Heavy blades are stopped by the bone, light ones go on.
+    if (e.w === AXE || (heavy && e.w === MACHETE) || (e.part === HEAD && !e.neck)) s.play('bone.chop', e.p, hard, about(s, 1.05 - 0.12 * heavy), 1.1);
+    else s.play('flesh.cut', e.p, hard, about(s, 1.05 - 0.12 * heavy), 1);
+    if ((heavy || e.dmg >= 40) && blow.n === 0) s.play('hit.deep', e.p, hard * 0.55, about(s, 1), 1);
+    gasp(s, e);
   },
-  stab(s, e, hard, heavy) {
-    s.play('hit.stab', e.p, hard, about(s, 1.05 - 0.12 * heavy), 1);
-    if (heavy || e.dmg >= 40) s.play('hit.deep', e.p, hard * 0.6, about(s, 1.1), 1);
+  stab(s, e, hard, heavy, view) {
+    through(s, e, view, 'cloth.in', 0.7 + 0.3 * hard);
+    if (e.part === HEAD && !e.neck) s.play('bone.chop', e.p, hard * 0.9, about(s, 1.2), 1);
+    else s.play('flesh.in', e.p, hard, about(s, 1.05 - 0.12 * heavy), 1);
+    if ((heavy || e.dmg >= 40) && blow.n === 0) s.play('hit.deep', e.p, hard * 0.45, about(s, 1.1), 1);
+    gasp(s, e);
   },
   blunt(s, e, hard, heavy) {
-    // The bat's reward for a full wind-up that lands is the ping of a ball that is not coming back.
-    if (e.w === BAT && heavy) s.play('hit.ping', e.p, hard, about(s, 1, 0.02), 1.5);
-    else if (e.w === BAT) s.play('hit.tink', e.p, hard, about(s, 1), 1);
-    else s.play('hit.thwack', e.p, hard, about(s, 0.88), 1);
+    dull(s, e, hard, heavy);
+    // The tube itself rings, but only on something hard; and a full wind-up that lands is still heard down the road.
+    const rings = e.part === HEAD || BONY.includes(e.part) ? 0.5 : 0.18;
+    if (e.w === BAT) s.play(heavy ? 'hit.ping' : 'hit.tink', e.p, hard * rings, about(s, heavy ? 0.96 : 1, 0.02), heavy ? 1.4 : 1);
+    else s.play('hit.thwack', e.p, hard * 0.45, about(s, 0.88), 1);
     if (heavy) s.play('hit.deep', e.p, hard * 0.4, about(s, 0.95), 1);
-    if (e.part === PART.HEAD) s.play('bonk', e.p, hard * 0.8, about(s, 1.5), 1);
   },
   punch(s, e, hard, heavy) {
     s.play('hit.punch', e.p, hard, about(s, 1.06 - 0.2 * heavy), 1);
-    if (heavy) s.play('hit.fall', e.p, hard * 0.5, about(s, 1.3), 1);
+    if (heavy) dull(s, e, hard * 0.55, 0);
   },
   kick: (s, e, hard) => s.play('hit.kick', e.p, hard, about(s, 1), 1.2),
   shot(s, e, hard) {
-    if (e.w === CROSSBOW) s.play('hit.stab', e.p, hard, about(s, 0.9), 1.2);
-    else s.play('hit.shot', e.p, hard, about(s, 1.08 - 0.004 * Math.min(60, e.dmg || 0)), 1);
+    if (e.w === CROSSBOW) {
+      s.play('flesh.in', e.p, hard * 1.1, about(s, 0.9), 1.2);
+      if (e.part !== PELVIS) s.play('bone.chop', e.p, hard * 0.4, about(s, 1.1), 1);
+    } else s.play('hit.shot', e.p, hard, about(s, 1.08 - 0.004 * Math.min(60, e.dmg || 0)), 1);
     if (e.dmg >= 40) s.play('hit.deep', e.p, hard * 0.8, about(s, 1), 1);
   },
   saw: (s, e, hard) => s.play('hit.saw', e.p, hard, about(s, 1, 0.06), 1),
@@ -146,8 +191,13 @@ const REACTIONS = {
   },
   hit(s, e, view) {
     const muffled = padded.f === e.f && padded.time === view.time ? THROUGH[padded.sound] : 1;
-    const hard = clamp(0.6 + (e.dmg || 0) / 55, 0.65, 1.3) * muffled;
-    if (WOUNDS[e.kind]) WOUNDS[e.kind](s, e, hard, e.h ? 1 : 0);
+    if (e.by >= 0 && e.by === blow.by && Math.abs(view.time - blow.time) < 0.05) blow.n++;
+    else blow.n = 0;
+    blow.by = e.by;
+    blow.time = view.time;
+    const hard = clamp(0.6 + (e.dmg || 0) / 55, 0.65, 1.3) * muffled * (AGAIN[blow.n] || 0);
+    if (hard === 0) return;
+    if (WOUNDS[e.kind]) WOUNDS[e.kind](s, e, hard, e.h ? 1 : 0, view);
     else s.play('hit.fall', e.p, hard, about(s, 1), 1);
     if (e.neck) s.play('hit.neck', e.p, 1, about(s, 1), 1);
     if (view.me >= 0 && e.f === view.me && e.kind !== 'saw') s.dip(0.55, 0.25);

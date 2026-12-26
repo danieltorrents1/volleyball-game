@@ -151,7 +151,7 @@ function railBoard(see, at) {
 }
 const dress = (now, id, color) => say('dress', { outfit: packOutfit(putOn(now, id, color)) });
 function garment(see, now, id, color, wears, note, words) {
-  return row(`${PIECES[id].key}${color}`, PIECES[id].name, note, { icon: wearIcon(PIECES[id], color, ownHex(see)), text: words, on: wears, act: dress(now, id, color) });
+  return row(`${PIECES[id].key}${color}`, PIECES[id].name, capital(note), { icon: wearIcon(PIECES[id], color, ownHex(see)), text: words, on: wears, act: dress(now, id, color) });
 }
 
 const BY_KEY = { tin: tinBoard, shelf: shelfBoard, bed: bedBoard, bench: benchBoard, weights: weightsBoard, sofa: sofaBoard, rail: railBoard };

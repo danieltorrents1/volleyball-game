@@ -22,9 +22,11 @@ for (const name of ['sin', 'cos', 'tan', 'atan2', 'acos', 'asin', 'exp']) {
   Math[name] = (...x) => f.call(...x)[0];
 }
 Math.hypot = (x, y, z = 0, w = 0) => Math.sqrt(x * x + y * y + z * z + w * w);
+// The walk of 20 s steers itself: a last digit that JavaScript rounds away to 32 bits, and Luau does not, would lead somewhere else.
+if (workerData?.wide) globalThis.Float32Array = Float64Array;
 const streets = await import('./evening.js');
 const own = await import('./heard.js');
-const play = { ...(await import('./fights.js')), ...streets, ...own };
+const play = { ...(await import('./fights.js')), ...streets, ...own, ...(await import('./stroll.js')), ...(await import('./folk.js')) };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FIGHTS = [
@@ -37,12 +39,14 @@ export const FIGHTS = [
   { name: 'what one player hears of a fight', what: 'heard', within: 4e-6, map: 'bridge', arms: 'all', kit: 'light', level: 3, count: 4, seconds: 24 },
   { name: 'out in the streets', what: 'walkabout', seconds: 8 },
   { name: 'two bouts in the Cage', what: 'bouts', seconds: 53 },
+  { name: 'whoever walks past, sells and watches', what: 'folk', seconds: 110 },
   { name: 'six thousand deals in the streets', what: 'deals', rounds: 6000 },
   { name: 'an evening in the streets', what: 'evening', from: 130, seconds: 30 },
   { name: 'every screen of the streets', what: 'screens', presses: 3 },
   { name: 'a career', what: 'career', matches: 100 },
   { name: 'a night in One Life', what: 'night', wins: 17, level: 3, seconds: 12 },
   { name: 'years of training', what: 'years', nights: 150 },
+  { name: 'a walk through the streets and into a fight: camera, lock and steering', what: 'stroll', seconds: 20 },
 ];
 
 /** One piece of Luau that holds all modules, as Roblox would hold them in one folder. */
@@ -87,7 +91,7 @@ async function compare(made, n) {
   const here = play[what](how);
   const t1 = performance.now();
   const text = await inLuau(made, `
-local told = require("${what in streets ? 'evening' : what in own ? 'heard' : 'fights'}").${what}(${table(how)})
+local told = require("${what in streets ? 'evening' : what in own ? 'heard' : what === 'stroll' || what === 'folk' ? what : 'fights'}").${what}(${table(how)})
 local out = table.create(20000)
 for i = 0, #told do out[i + 1] = string.format("%.17g", told[i]) end
 return table.concat(out, " ")`);
@@ -112,7 +116,7 @@ if (!isMainThread && workerData?.check) {
   const answer = await compare(workerData.made, workerData.n).catch((e) => ({ same: false, line: `BROKEN: ${FIGHTS[workerData.n].name}: ${e.message}` }));
   parentPort.postMessage(answer);
 } else if (isMainThread && process.argv[1] === MINE) {
-  const made = everything([...MODULES, ...CLIENT, ...['fights', 'evening', 'heard'].map((name) => path.join(HERE, `${name}.js`))]);
+  const made = everything([...MODULES, ...CLIENT, ...['fights', 'evening', 'heard', 'stroll', 'folk'].map((name) => path.join(HERE, `${name}.js`))]);
   const keep = process.argv.indexOf('--keep');
   if (keep > 0) {
     mkdirSync(process.argv[keep + 1], { recursive: true });
@@ -124,7 +128,7 @@ if (!isMainThread && workerData?.check) {
   const helper = async () => {
     while (next < FIGHTS.length) {
       const { same, line } = await new Promise((resolve, reject) => {
-        new Worker(MINE, { workerData: { check: true, made, n: next++ } }).once('message', resolve).once('error', reject);
+        new Worker(MINE, { workerData: { check: true, made, n: next, wide: FIGHTS[next++].what === 'stroll' } }).once('message', resolve).once('error', reject);
       });
       if (!same) bad++;
       console.log(line);

@@ -59,6 +59,7 @@ export const WHY = {
   wait: ['Somebody else has asked', 'Somebody is asking them just now. Wait a moment.'],
   hush: ['Give it a rest', 'Give the others a word in.'],
   later: ['Nothing on tonight', 'Nothing on tonight. Bring a drum some other time.'],
+  guest: ['Not yet', 'Your things are still on their way. Have a look round meanwhile.'],
 };
 /** For a greyed-out button. '' stays '': then it does go. */
 export const why = (k) => (k === '' ? '' : WHY[k][0]);

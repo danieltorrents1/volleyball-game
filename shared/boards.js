@@ -198,6 +198,10 @@ function borders(see) {
   see.zone = zone;
   see.part = part;
   if (first && see.lesson.n < FIRST_SIGNS.length) return;
+  if (!changed && see.crossing !== null && see.crossing.tone !== '') {
+    see.crossing.text = partAt(me.x, me.z).name; // whether it is safe there is what counts, and nobody has read it yet
+    return;
+  }
   see.crossing = { text: zone === 'cage' ? ZONES.cage[0] : partAt(me.x, me.z).name, note: changed || first ? `${capitals(zone)}${ZONES[zone][1]}` : wallWords(see, part), tone: changed || first ? zone : '', left: STAYS.crossing };
 }
 const capitals = (zone) => (zone === 'cage' ? '' : `${ZONES[zone][0]}: `);

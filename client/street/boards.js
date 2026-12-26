@@ -554,7 +554,13 @@ export class Boards {
     }
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[pressed];
     if (step === undefined) {
-      if (pressed !== 'Enter' || !view.node.contains(document.activeElement)) return false;
+      if (pressed !== 'Enter') return false;
+      if (!view.node.contains(document.activeElement)) {
+        // A paper in the middle has one button, and Enter means that one.
+        if (board.where !== 'middle') return false;
+        if (!e.repeat) this.press(board.foot[0]);
+        return true;
+      }
       if (!e.repeat) document.activeElement.click();
       return true;
     }

@@ -3,8 +3,7 @@
 -- strike and fall comes from ReplicatedStorage.Shared.figure, the same sums as on the page; here every bone gets its parts and
 -- takes them along. A limb that comes off keeps its parts and lies where the rules say; both sides of the cut get a plain lid.
 --
--- Once the real models are uploaded (docs/ROBLOX.md), models.luau says which asset stands for which look, and this file
--- moves their bones instead. Everything else stays as it is.
+-- The real people are in body.luau. These stand in for them until they have come, and for whomever Roblox refuses.
 local Shared = script.Parent.Parent.Shared
 local Constants = require(Shared.constants)
 local Figure = require(Shared.figure)
@@ -25,6 +24,8 @@ for i, b in JS.each(Skeleton.SKELETON) do
 end
 
 local OUT = JS.zeros(Skeleton.BONE_COUNT * 12)
+--- The long bones in the order in which figure.js tells of their lower halves.
+local LONG = { "RightUpperArm", "RightLowerArm", "LeftUpperArm", "LeftLowerArm", "RightUpperLeg", "RightLowerLeg", "LeftUpperLeg", "LeftLowerLeg" }
 local STAINS = 7 -- marks of blood on one person: beyond that the oldest one moves to the new place
 
 -- ---------------------------------------------------------------- what they wear
@@ -296,8 +297,7 @@ function People.new(f, parent, gore: string)
 	local model = Instance.new("Model")
 	model.Name = if f.name ~= "" then f.name else "Somebody"
 	local self = setmetatable({
-		model = model, state = Figure.newFigure(), gore = gore, pieces = {}, eyes = {}, bones = {}, off = 0, lids = {}, stains = {}, stained = 0, marked = -1,
-		shows = { f.color, f.hat, f.skin, f.team }, seen = 0,
+		model = model, parent = parent, here = true, state = Figure.newFigure(), gore = gore, pieces = {}, eyes = {}, bones = {}, off = 0, lids = {}, stains = {}, stained = 0, marked = -1,
 	}, Person)
 	local function add(bone, kind, at, size, color, o)
 		local more = o or {}
@@ -344,6 +344,17 @@ function Person:update(f, view)
 	for _, b in self.bones do
 		local o = b.o
 		b.at = CFrame.new(OUT[o + 9] * STUDS, OUT[o + 10] * STUDS, OUT[o + 11] * STUDS, OUT[o], OUT[o + 1], OUT[o + 2], OUT[o + 3], OUT[o + 4], OUT[o + 5], OUT[o + 6], OUT[o + 7], OUT[o + 8])
+	end
+	-- A broken bone does not bend here, but it points from joint to joint: a hand hangs on its arm.
+	local bend = f.feel and f.feel.bend
+	for i, name in if bend then LONG else {} do
+		if bend[i - 1] >= 0.01 then
+			local b, h, o = self.bones[name], self.state.halves, i * 12 - 12
+			local long = -BONE[name].long
+			local y = b.at.Position - Vector3.new(h[o + 9] + h[o + 1] * long, h[o + 10] + h[o + 4] * long, h[o + 11] + h[o + 7] * long) * STUDS
+			local x = y:Cross(b.at.ZVector).Unit
+			b.at = CFrame.fromMatrix(b.at.Position, x, y.Unit, x:Cross(y).Unit)
+		end
 	end
 	local move = Parts.move
 	for _, piece in self.pieces do
@@ -469,6 +480,24 @@ function Person:stain(part: number, p)
 	piece.frame = frame
 	piece.body = part
 	piece.at = place
+end
+
+--- Where the blood is: { part, p }, p in metres, a list from 0. For the real body that takes over.
+function Person:stained_at()
+	local list = {}
+	for i, piece in self.stains do
+		local p = (piece.frame.at * piece.at).Position / STUDS
+		list[i] = { part = piece.body, p = { [0] = p.X, p.Y, p.Z } }
+	end
+	return list
+end
+
+--- Takes them out of the picture, or puts them back.
+function Person:show(yes: boolean)
+	if yes ~= self.here then
+		self.here = yes
+		self.model.Parent = if yes then self.parent else nil
+	end
 end
 
 --- Lights up the part one is aiming at, or none (-1). Colours are only written when it changes.

@@ -5,6 +5,7 @@
 // `s` are the Ears: `s.hold(key, id, p, gain, rate, reach)` keeps a loop going at a place, `s.holdFlat(key,
 // gain, rate)` one that is all around you. Goes to Roblox as it is, like reactions.js.
 import { WEAPONS } from '../../shared/weapons.js';
+import { worldOf } from '../../shared/wounds.js';
 import { MAPS, bridgeAngle, clearZone, pastTape, handAngles, nextTrain, signAt, trainAt } from '../../shared/maps.js';
 
 const TRIMMER = WEAPONS.trimmer.id;
@@ -87,10 +88,13 @@ export class Loops {
     this.beat = 0; // seconds until the next heartbeat
     this.faint = 0; // 0 = well, 1 = about to drop
     this.birds = new Map(); // pid -> seconds until the next flap or coo
+    this.pulled = -1; // when one was last heard coming out
+    this.stuck = new Map(); // blades that are still in somebody: who and which wound -> how deep
   }
 
   frame(s, view, dt) {
     this.#air(s, view, dt);
+    for (const f of view.fighters) this.#blades(s, f, view);
     HAZARDS[view.map]?.(s, view);
     for (const f of view.fighters) if (f.alive) this.#fighter(s, f, view);
     this.#heart(s, view, dt);
@@ -131,6 +135,25 @@ export class Loops {
       else s.hold('loop.idle', f.id, p, 0.9, tired, 1);
     }
     if (f.charge > 0.04) s.hold('loop.wind', f.id, p, 0.25 + 0.75 * f.charge, 0.8 + 0.6 * f.charge, 1);
+  }
+
+  /** A blade that leaves somebody is heard as well: shared/wounds.js knows until when it was in. */
+  #blades(s, f, view) {
+    const marks = f.feel?.marks;
+    if (!marks) return;
+    if (this.stuck.size > 60) this.stuck.clear();
+    for (const m of marks.list) {
+      const key = f.id * 100000 + m.no;
+      if (m.held && m.deep > 0.02) this.stuck.set(key, m.deep);
+      else if (this.stuck.has(key)) {
+        const deep = this.stuck.get(key);
+        this.stuck.delete(key);
+        // What went through three parts comes out of them in one go.
+        if (view.time - this.pulled < 0.12 && view.time >= this.pulled) continue;
+        this.pulled = view.time;
+        s.play('flesh.out', worldOf(f, m, 0, [0, 0, 0]), clamp(0.5 + deep * 4, 0.6, 1.1), between(s, 0.93, 1.07), 0.8);
+      }
+    }
   }
 
   #heart(s, view, dt) {

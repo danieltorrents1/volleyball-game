@@ -72,6 +72,7 @@ export const TOLD = {
   no: [
     'safe', 'fight', 'down', 'far', 'none', 'poor', 'own', 'slot', 'hands', 'pairs', 'top', 'most', 'graft', 'bench', 'weights', 'broken', 'full', 'fit', 'nothome', 'locked', 'busy', 'armed',
     'taken', 'yours', 'nocrew', 'crew', 'name', 'owner', 'mate', 'other', 'sofa', 'unheard', 'wait', 'hush', 'later',
+    'guest', // on Roblox only: what is theirs has not come yet, see tools/roblox/place/camlock.luau
   ],
   one: [
     'bought', 'sold', 'mended', 'trained', 'done', 'slept', 'bag', 'paid', 'broke', 'beaten', 'gone', 'freed', 'mercy', 'took', 'over', 'theirs', 'learned', 'asked', 'joined', 'mates', 'nomore',

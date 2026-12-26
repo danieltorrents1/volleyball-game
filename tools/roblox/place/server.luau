@@ -15,6 +15,7 @@ local Gear = require(Shared.gear)
 local MatchModule = require(Shared.match)
 local Protocol = require(Shared.protocol)
 local JS = require(Shared.runtime)
+local Pack = require(ReplicatedStorage.Place.pack)
 
 local Line = ReplicatedStorage.Line
 local Input: UnreliableRemoteEvent = Line.Input
@@ -564,3 +565,12 @@ end)
 for _, player in Players:GetPlayers() do
 	arrive(player)
 end
+
+-- The real people and weapons, a little in every frame, and first of all those who are here. Until then everybody sees plain ones.
+task.spawn(Pack.serve, function()
+	local keys = {}
+	for i, g in guests do
+		keys[i] = Constants.HATS[g.hat].key
+	end
+	return keys
+end)

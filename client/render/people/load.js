@@ -5,12 +5,13 @@ import { COLORS, HATS, TEAMS } from '../../../shared/constants.js';
 import { SKELETON } from '../../../shared/skeleton.js';
 import { CLOTH, PIECES, SLOTS, company, outfitOf, readOutfit, seen } from '../../../shared/wear.js';
 import { THREE } from '../kit.js';
-import { halve } from './halves.js';
+import { HALVES, halve, ring } from './halves.js';
 import { LEVELS, pieceNow, withPieces } from './pieces.js';
 
 export { LEVELS };
 
 const WIDTH = 512; // of the picture; it is as high as it has to be
+const RINGS = 1600; // so many vertices at the most are added where bones can break
 export const REACH = 2.2; // metres that 32767 stands for in the files, see tools/people/save.mjs
 const IDLE = 12; // so many are kept although nobody looks like that any more, ...
 const WAITS = 15000; // ... and any that was asked for less than so many milliseconds ago: somebody is about to put it on
@@ -194,9 +195,11 @@ function compose({ key, names, outfit, state, small }, pieces) {
   // One list of vertices. `moved` says where each of a file's vertices has gone, -1 = left out.
   let count = 0;
   for (const f of files) for (const { from, to } of [...f.parts.flatMap((p) => p.slots), ...f.lids]) count += to - from;
-  const all = { position: new Int16Array(count * 4), normal: new Int8Array(count * 4), uv: new Uint16Array(count * 2), joints: new Uint8Array(count * 4), weights: new Uint8Array(count * 4) };
-  const segments = new Int8Array(count);
-  const owner = new Uint8Array(count);
+  let used = count;
+  const room = count + RINGS;
+  const all = { position: new Int16Array(room * 4), normal: new Int8Array(room * 4), uv: new Uint16Array(room * 2), joints: new Uint8Array(room * 4), weights: new Uint8Array(room * 4) };
+  let segments = new Int8Array(room);
+  let owner = new Uint8Array(room);
   const coat = pieces[2 + TOP]?.extras.fit.hem || 0; // a long one hangs over the legs
   const skirt = pieces[2 + LEGS]?.extras.fit.hem > 0;
   const lids = new Map();
@@ -257,6 +260,7 @@ function compose({ key, names, outfit, state, small }, pieces) {
     slots.forEach((list, bone) => {
       const start = corners.length;
       for (const { f, s } of list) {
+        const first = corners.length;
         const tris = s.tris[l];
         const hides = f.owner === 2 + LEGS && coat;
         const y = f.attributes.position;
@@ -266,6 +270,12 @@ function compose({ key, names, outfit, state, small }, pieces) {
           corners.push(a, b, c);
           if (l === 0 && i < s.stain) stains.push(a, b, c);
         }
+        // Close by, a bone that breaks has to bend whatever is round it.
+        if (l > 0 || !HALVES.includes(bone)) continue;
+        const from = used;
+        used = ring(all, REACH / 32767, corners, first, HALVES.indexOf(bone), used);
+        segments.fill(bone, from, used);
+        owner.fill(f.owner, from, used);
       }
       range.parts[bone] = [start, corners.length - start];
     });
@@ -273,6 +283,9 @@ function compose({ key, names, outfit, state, small }, pieces) {
     return range;
   });
 
+  for (const [name, wide] of [['position', 4], ['normal', 4], ['uv', 2], ['joints', 4], ['weights', 4]]) all[name] = all[name].slice(0, used * wide);
+  segments = segments.slice(0, used);
+  owner = owner.slice(0, used);
   halve(all.position, REACH / 32767, all.joints, all.weights);
 
   const fit = { hem: 0 };

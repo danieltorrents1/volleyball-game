@@ -225,14 +225,7 @@ function patsCorner(f, detail) {
       f.box(0.54, 0.075, 0.012, color, { mat: 'cloth', p: [0, 0.52 + k * 0.086, -0.045 - k * 0.049], r: [-0.52, 0, 0], bevel: 0 });
     }
   });
-  // Her sign leans where she can reach it without looking.
-  const [sx, sz] = [a + 0.98, d - 0.1];
-  strut(f, [sx, 0, sz - 0.16], [sx, 1.62, sz + 0.02], 0.02, '#f4f1e8', { mat: 'paint', seg: 6 });
-  if (detail) for (let k = 0; k < 4; k++) strut(f, [sx, 0.2 + k * 0.34, sz - 0.138 + k * 0.038], [sx, 0.36 + k * 0.34, sz - 0.12 + k * 0.038], 0.0215, '#17161a', { mat: 'paint', seg: 6 });
-  f.group([sx, 1.86, sz + 0.045], [-0.11, Math.PI, 0], () => {
-    f.cyl(0.28, 0.28, 0.022, '#17161a', { mat: 'paint', r: [HALF_PI, 0, 0], seg: 20 });
-    for (const t of [0, Math.PI]) f.group(null, [0, t, 0], () => f.paint('stop', new THREE.CircleGeometry(0.278, 20), { p: [0, 0, 0.0125], glow: 0.3 }));
-  });
+  // Her sign she has in her hand, see client/street/crowd.js.
   // First aid.
   f.group([b - 0.68, 0, z + 0.06], [0, Math.PI - 0.2, 0], () => {
     f.box(0.46, 0.3, 0.22, '#1f7a50', { mat: 'plastic', p: [0, 0.15, 0], bevel: 0 });

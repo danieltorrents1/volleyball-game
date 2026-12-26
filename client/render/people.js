@@ -3,7 +3,8 @@
 import { PARTS } from '../../shared/constants.js';
 import { figure, newFigure } from '../../shared/figure.js';
 import { SKELETON } from '../../shared/skeleton.js';
-import { Paint } from './blood/paint.js';
+import { BRUISE, HOLE, STUMP, lookOf, newLook, turnsWith, worldOf } from '../../shared/wounds.js';
+import { POINTS, Paint } from './blood/paint.js';
 import { THREE } from './kit.js';
 import { HALVES } from './people/halves.js';
 import { REACH, LEVELS, cutsAt, dyes, hold, letGo, loadLook, lookNow, outfitFor } from './people/load.js';
@@ -57,6 +58,10 @@ const FRAMES = PARTS.map((p, i) => {
   return { p: [b.rest[0] + d[0] + w * tx + y * tz - z * ty, b.rest[1] + d[1] + w * ty + z * tx - x * tz, b.rest[2] + d[2] + w * tz + x * ty - y * tx], q: b.q };
 });
 
+/** The bone that carries each physical part. */
+const CARRIES = PARTS.map((p, i) => (FALLS[i] ? FALLS[i].root : BY_NAME.get(i === 1 ? 'UpperTorso' : 'LowerTorso')));
+const TICK = 0.16; // seconds between two steps of a wound that opens and soaks, longer and longer as it gets older
+
 const OUT = new Float64Array(N * 12);
 
 /** The matrix that takes the resting body to where a bone is: from[a...] is the bone, INVERSE[c...] its rest pose turned inside out. */
@@ -92,6 +97,8 @@ export class PersonView {
     this.worn = null; // armour and bandages: made when they first have some
     this.tied = 0; // regions whose artery has been tied off
     this.paint = null;
+    this.cuts = new Map(); // wounds that are painted on them, by their number
+    this.life = 0;
     this.body = null;
     this.off = 0;
     this.level = -1;
@@ -134,6 +141,7 @@ export class PersonView {
     this.paint?.dispose();
     this.worn?.dispose();
     this.worn = this.paint = null;
+    this.cuts.clear();
     this.mats.dispose();
     this.group.clear();
     const g = this.body.geometry;
@@ -149,17 +157,16 @@ export class PersonView {
   /** Their picture of wounds and blood; made before the fight (Stage.warm) or when the first drop falls on them. */
   coat() {
     if (this.paint || !this.#dress() || !this.kit.renderer) return this.paint;
-    this.paint = new Paint(this.kit.renderer, this.small ? 256 : 512);
-    const { attributes, stains } = this.look;
-    const plain = new THREE.BufferGeometry();
+    const { attributes, stains, color } = this.look;
+    // As fine as their clothes, twice as fine on good computers: an opening is only a centimetre wide.
+    const wide = this.small ? 256 : this.quality === 'medium' ? 512 : 1024;
+    this.paint = new Paint(this.kit.renderer, wide, Math.min(wide * 2, Math.round((wide * color.image.height) / color.image.width)));
     // The brush wants metres in floating point.
     const p = attributes.position;
     const metres = new Float32Array(p.count * 3);
     for (let v = 0; v < p.count; v++) for (let k = 0; k < 3; k++) metres[v * 3 + k] = (p.array[v * 4 + k] / 32767) * REACH;
-    plain.setAttribute('position', new THREE.BufferAttribute(metres, 3));
-    plain.setAttribute('uv', attributes.uv);
-    plain.setIndex(new THREE.BufferAttribute(stains, 1));
-    this.paint.body([plain], FRAMES);
+    this.paint.body(metres, attributes.uv, stains, FRAMES);
+    this.cloth = Uint16Array.from(new Set(stains));
     this.mats.hurt(this.paint.texture);
     return this.paint;
   }
@@ -207,7 +214,164 @@ export class PersonView {
     if (level !== this.level) this.#size(level);
     this.#mood();
     this.mats.glow(f.protect && Math.sin(view.time * 14) > -0.2 ? 0.8 : f.hyped > 0 ? 0.22 : 0);
+    this.#hurt(f, view.dt);
     this.paint?.run(view.dt);
+  }
+
+  /** Takes over what blows have left on them (shared/wounds.js): laid on the resting body, and painted again while it opens and soaks. */
+  #hurt(f, dt) {
+    const marks = f.feel?.marks;
+    if (!marks) return;
+    if (marks.life !== this.life) {
+      this.life = marks.life;
+      this.cuts.clear();
+      this.paint?.clear();
+    }
+    if (this.gore === 'off' || (!marks.list.length && !this.cuts.size) || !this.coat()) return;
+    const mild = this.gore === 'mild';
+    for (const m of marks.list) {
+      let o = this.cuts.get(m.no);
+      if (!o) {
+        o = {
+          no: m.no, n: 0, first: 0, born: 0, at: new Float32Array(POINTS * 3), out: new Float32Array(POINTS * 3), along: new Float32Array(POINTS), down: [0, -1, 0],
+          kind: m.kind, wide: 0, rough: 0, strong: 0, own: (m.no * 7.13 + this.id * 3.7) % 40, look: newLook(), wait: 0, held: false,
+        };
+        this.cuts.set(m.no, o);
+      }
+      if (o.look.done) continue;
+      o.wait -= dt;
+      const more = this.#lay(f, m, o);
+      if (!o.n || (o.wait > 0 && !more && m.age > 0.3)) continue;
+      o.wait = TICK * (1 + m.age * 0.5);
+      lookOf(m, o.look);
+      o.wide = m.wide;
+      o.rough = m.rough;
+      o.strong = m.strong;
+      if (mild) {
+        // Dark stains where it went in, and nothing opens.
+        o.look.open = m.kind === BRUISE ? o.look.open : 0;
+        o.look.run *= 0.3;
+        o.look.soak *= 0.8;
+        o.strong = Math.min(0.4, m.strong);
+      }
+      this.#rest(CARRIES[m.part], turnsWith(f, m, m.down, AT), o.down, 0, true);
+      this.paint.wound(o);
+    }
+    if (this.cuts.size > marks.list.length) for (const no of this.cuts.keys()) if (!marks.list.some((m) => m.no === no)) this.cuts.delete(no);
+  }
+
+  /** Puts the places of mark m that are new onto the resting body. Returns true if there were any. */
+  #lay(f, m, o) {
+    const bone = CARRIES[m.part];
+    if (m.kind === HOLE && m.half > 0) {
+      if (o.n) return false;
+      // A slit: from one end to the other, across the way in.
+      this.#find(bone, worldOf(f, m, 0, AT), worldOf(f, m, 0, OUTWARDS, true), MID, WAY);
+      this.#rest(bone, turnsWith(f, m, m.along, TO), TO, 0, true);
+      const into = TO[0] * WAY[0] + TO[1] * WAY[1] + TO[2] * WAY[2];
+      for (let k = 0; k < 2; k++) for (let c = 0; c < 3; c++) {
+        o.at[k * 3 + c] = MID[c] + (TO[c] - WAY[c] * into) * m.half * (k ? 1 : -1);
+        o.out[k * 3 + c] = WAY[c];
+        o.along[k] = k;
+      }
+      o.n = 2;
+      return true;
+    }
+    if (o.n === m.n && !m.going) return false;
+    // A line that is still being drawn: what is there stays where it was painted.
+    const ahead = m.first - o.first;
+    const anew = o.n === 0 || m.born !== o.born;
+    if (!anew && ahead > 0) for (let k = o.n * 3 - 1; k >= 0; k--) if (k + ahead * 3 < POINTS * 3) { o.at[k + ahead * 3] = o.at[k]; o.out[k + ahead * 3] = o.out[k]; }
+    for (let k = 0; k < m.n; k++) {
+      if (!anew && k >= ahead && k < ahead + o.n) continue;
+      if (m.kind === STUMP) {
+        this.#rest(bone, worldOf(f, m, k, AT), o.at, k);
+        continue;
+      }
+      this.#find(bone, worldOf(f, m, k, AT), worldOf(f, m, k, OUTWARDS, true), MID, WAY);
+      for (let c = 0; c < 3; c++) {
+        o.at[k * 3 + c] = MID[c];
+        o.out[k * 3 + c] = WAY[c];
+      }
+    }
+    const grown = anew || m.n !== o.n;
+    o.n = m.n;
+    o.first = m.first;
+    o.born = m.born;
+    let long = 0;
+    for (let k = 0; k < o.n; k++) {
+      if (k) long += Math.hypot(o.at[k * 3] - o.at[k * 3 - 3], o.at[k * 3 + 1] - o.at[k * 3 - 2], o.at[k * 3 + 2] - o.at[k * 3 - 1]);
+      o.along[k] = long;
+    }
+    for (let k = 0; k < o.n; k++) o.along[k] = long > 0 ? o.along[k] / long : 0.5;
+    return grown;
+  }
+
+  /**
+   * Where on the resting body is what is drawn at `at` now, `out` being the way out of it? shared/wounds.js knows the body as a few oval
+   * tubes; here the nearest place on the cloth itself is taken, as it hangs at this moment. Writes the place and the way out there.
+   */
+  #find(bone, at, out, place, way) {
+    this.#rest(bone, at, place);
+    this.#rest(bone, out, way, 0, true);
+    const { attributes } = this.look;
+    const p = attributes.position.array;
+    const n = attributes.normal.array;
+    const j = attributes.skinIndex.array;
+    const w = attributes.skinWeight.array;
+    const m = this.rig.boneMatrices;
+    const unit = REACH / 32767;
+    const [x, y, z] = place;
+    let best = -1;
+    let least = 0.13;
+    for (const v of this.cloth) {
+      const o = v * 4;
+      const [a, b, c] = [p[o] / 32767, p[o + 1] / 32767, p[o + 2] / 32767];
+      // Whatever is far from there on the resting body is not meant.
+      const far = Math.abs(a * REACH - x) + Math.abs(b * REACH - y) + Math.abs(c * REACH - z);
+      if (far > 0.34) continue;
+      let [u, s, t] = [0, 0, 0];
+      let facing = 0;
+      for (let i = o; i < o + 4; i++) {
+        const k = w[i] / 255;
+        if (k === 0) continue;
+        const q = j[i] * 16;
+        u += (m[q] * a + m[q + 4] * b + m[q + 8] * c + m[q + 12]) * k;
+        s += (m[q + 1] * a + m[q + 5] * b + m[q + 9] * c + m[q + 13]) * k;
+        t += (m[q + 2] * a + m[q + 6] * b + m[q + 10] * c + m[q + 14]) * k;
+        facing += ((m[q] * out[0] + m[q + 1] * out[1] + m[q + 2] * out[2]) * n[o] + (m[q + 4] * out[0] + m[q + 5] * out[1] + m[q + 6] * out[2]) * n[o + 1] + (m[q + 8] * out[0] + m[q + 9] * out[1] + m[q + 10] * out[2]) * n[o + 2]) * k;
+      }
+      if (facing < 0) continue; // the inside of a hem, or the other side of an arm
+      const [dx, dy, dz] = [at[0] - u, at[1] - s, at[2] - t];
+      // How deep under the cloth it was thought to be counts less than where on it.
+      const deep = dx * out[0] + dy * out[1] + dz * out[2];
+      const d = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - deep * deep * 0.75));
+      if (d >= least) continue;
+      least = d;
+      best = o;
+      AWAY[0] = dx;
+      AWAY[1] = dy;
+      AWAY[2] = dz;
+    }
+    if (best < 0) return;
+    // From that corner on along the cloth.
+    let most = best;
+    for (let i = best; i < best + 4; i++) if (w[i] > w[most]) most = i;
+    this.#rest(j[most], AWAY, AWAY, 0, true);
+    const l = Math.hypot(n[best], n[best + 1], n[best + 2]) || 1;
+    for (let c = 0; c < 3; c++) way[c] = n[best + c] / l;
+    const into = AWAY[0] * way[0] + AWAY[1] * way[1] + AWAY[2] * way[2];
+    for (let c = 0; c < 3; c++) place[c] = p[best + c] * unit + AWAY[c] - way[c] * into;
+  }
+
+  /** A place (or a direction) in the world as it is on the resting body, seen through the bone that carries it. */
+  #rest(bone, v, to, k = 0, turn = false) {
+    const m = this.rig.boneMatrices;
+    const o = bone * 16;
+    const x = v[0] - (turn ? 0 : m[o + 12]);
+    const y = v[1] - (turn ? 0 : m[o + 13]);
+    const z = v[2] - (turn ? 0 : m[o + 14]);
+    for (let c = 0; c < 3; c++) to[k * 3 + c] = (m[o + c * 4] * x + m[o + c * 4 + 1] * y + m[o + c * 4 + 2] * z) / REACH;
   }
 
   #size(level) {
@@ -333,6 +497,12 @@ export class PersonView {
   }
 }
 const WANT = new Float32Array(8);
+const AT = [0, 0, 0];
+const TO = [0, 0, 0];
+const MID = [0, 0, 0];
+const WAY = [0, 0, 0];
+const AWAY = [0, 0, 0];
+const OUTWARDS = [0, 0, 0];
 const same = (a, b) => { const n = b ? b.length : 0; if (a.length !== n) return false; for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; };
 
 /** A geometry of one's own over vertices that all wearers share. */

@@ -219,15 +219,8 @@ local function build(look, size: number)
 	return plan
 end
 
---- Gets one look ready. Yields. gore: the level of blood, for its cuts.
-function Body.prepare(pack, key: string, gore: string)
-	if LOOKS[key] then
-		return
-	end
-	local folder = Pack.await(key)
-	if folder == nil then
-		error(`no meshes of {key} came from the server`)
-	end
+--- Gets one look ready. Yields. folder: its meshes, from the server, gore: the level of blood, for its cuts.
+function Body.prepare(pack, key: string, folder: Folder, gore: string)
 	local index = pack.index
 	local about = Pack.about(pack, key)
 	local ready = ReplicatedStorage:FindFirstChild("Looks")
@@ -250,28 +243,41 @@ function Body.prepare(pack, key: string, gore: string)
 	LOOKS[key] = look
 end
 
---- Gets everybody ready in the background, first those who have been asked for. Call it once. ended: called at the end, if there is one.
+--- Gets everybody ready in the background as they come from the server, first those who have been asked for. Call it once. ended: called
+--- at the end, if there is one.
 function Body.start(gore: string, ended)
 	local pack = Pack.here()
 	if pack == nil then
 		return
 	end
-	local todo = table.clone(pack.index.people)
+	local todo, lost = table.clone(pack.index.people), {}
 	task.spawn(function()
 		while #todo > 0 do
-			local pick = 1
-			for i, key in todo do
-				if ASKED[key] then
-					pick = i
-					break
+			local pick, meshes = nil, nil
+			for i = #todo, 1, -1 do
+				local key = todo[i]
+				local folder, may = Pack.come(key)
+				if folder and (pick == nil or ASKED[key] or not ASKED[todo[pick]]) then
+					pick, meshes = i, folder
+				elseif not may then
+					table.remove(todo, i)
+					pick = if pick then pick - 1 else nil
+					table.insert(lost, key)
 				end
 			end
-			local key = table.remove(todo, pick)
-			local ok, message = pcall(Body.prepare, pack, key, gore)
-			if not ok then
-				warn(`{key} stays a plain person: {message}`)
+			if pick then
+				local key = table.remove(todo, pick)
+				local ok, message = pcall(Body.prepare, pack, key, meshes, gore)
+				if not ok then
+					warn(`{key} stays a plain person: {message}`)
+				end
+				task.wait()
+			elseif #todo > 0 then
+				task.wait(0.2)
 			end
-			task.wait()
+		end
+		if lost[1] then
+			warn(`{table.concat(lost, ", ")}: plain people, because no meshes came from the server`)
 		end
 		if ended then
 			ended()
@@ -283,6 +289,11 @@ end
 function Body.ready(key: string): boolean
 	ASKED[key] = true
 	return LOOKS[key] ~= nil
+end
+
+--- Something about this look does not work here: from now on nobody has it any more.
+function Body.forget(key: string)
+	LOOKS[key] = nil
 end
 
 -- ---------------------------------------------------------------- one person
@@ -544,8 +555,8 @@ function Body.person(f, parent, gore: string, state)
 		state.blink = 2 + f.id * 0.618 % 1 * 2.5
 	end
 	return setmetatable({
-		body = body, model = body.model, state = state, gore = gore, shows = { f.color, f.hat, f.skin, f.team }, seen = 0, size = 0, turn = 0, late = 0, posed = true,
-		stains = {}, stained = 0, real = true, want = table.create(8, 0),
+		body = body, model = body.model, state = state, gore = gore, shows = { f.color, f.hat, f.skin, f.team }, size = 0, turn = 0, late = 0, posed = true, here = true,
+		stains = {}, stained = 0, want = table.create(8, 0),
 	}, Person)
 end
 
@@ -572,7 +583,25 @@ function Person:_due(f, dt: number): boolean
 	if away > 4 and to.Unit:Dot(eye.LookVector) < -0.2 then
 		every = 12
 	end
-	return self.turn % every == 0 or self.body.shown == nil
+	if self.back or self.body.shown == nil then
+		self.back = nil
+		every = 1
+	end
+	return self.turn % every == 0
+end
+
+--- Takes them out of the picture, or lets them back in with the next pose. That too without making anything invisible, see above.
+function Person:show(yes: boolean)
+	if yes == self.here then
+		return
+	end
+	self.here, self.back = yes, yes
+	if not yes and self.body.shown then
+		self.body.shown.root.CFrame = AWAY
+	end
+	if self.marks then
+		self.marks.Parent = if yes then self.model else nil
+	end
 end
 
 function Person:update(f, view)
@@ -662,7 +691,7 @@ function Person:stain(part: number, p)
 			-- Not among the parts of the person: whenever one is added there, all of it is put together anew.
 			self.marks = Instance.new("Folder")
 			self.marks.Name = "Marks"
-			self.marks.Parent = self.model
+			self.marks.Parent = if self.here then self.model else nil
 		end
 		s = { part = Parts.make("ball", { 0.072, 0.085, 0.072 }, STAIN, { shadow = false, name = "blood" }) }
 		s.part.Parent = self.marks
@@ -681,9 +710,6 @@ function Person:_clean()
 	end
 	self.stains, self.stained = {}, 0
 end
-
---- The plain people light up where one aims. Here the mark on the screen has to do: a mesh has one colour all over.
-function Person:mark() end
 
 function Person:destroy()
 	self.body:destroy()

@@ -21,10 +21,10 @@ const ROOT = path.join(HERE, '../..');
 const SHARED = path.join(ROOT, 'shared');
 
 /** What a Roblox game needs. Left out: room.js (the room of the page: Roblox does that), bytes.js (see bytes.luau). */
-export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'wear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'fall', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'regulars', 'ring', 'cage', 'scoreboard', 'trade', 'wander', 'jobs', 'crews', 'word', 'streets', 'blocks', 'words', 'counters', 'indoors', 'phone', 'meet', 'boards', 'awards', 'match', 'progress', 'skeleton', 'grip', 'touch', 'landing', 'contact', 'figure', 'drill'];
+export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'wear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'fall', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'regulars', 'ring', 'cage', 'scoreboard', 'trade', 'wander', 'puppet', 'crowd', 'onlookers', 'jobs', 'crews', 'word', 'streets', 'blocks', 'words', 'counters', 'indoors', 'phone', 'meet', 'boards', 'awards', 'match', 'progress', 'skeleton', 'grip', 'touch', 'landing', 'wounds', 'contact', 'figure', 'drill'];
 const BY_HAND = ['bytes'];
 /** What else a place needs (place.mjs): the parts of the page that know nothing about browsers. Paths from the top of the project. */
-export const CLIENT = ['client/net/timeline.js', 'client/audio/timing.js', 'client/audio/reactions.js', 'client/audio/loops.js', 'client/audio/ears.js', 'client/audio/commentary.js', 'client/camera.js', 'client/lock.js', 'client/pilot.js', 'client/input/aim.js', 'client/input/mark.js', 'client/input/strokes.js', 'client/prompts.js', 'client/street/walk.js'];
+export const CLIENT = ['client/net/timeline.js', 'client/audio/timing.js', 'client/audio/reactions.js', 'client/audio/loops.js', 'client/audio/ears.js', 'client/audio/commentary.js', 'client/camera.js', 'client/lock.js', 'client/pilot.js', 'client/input/aim.js', 'client/input/mark.js', 'client/input/strokes.js', 'client/prompts.js', 'client/street/walk.js', 'client/render/people/sleeves.js', 'tools/people/flesh.mjs'];
 
 const RESERVED = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while continue type export math table string bit32 buffer next select error pcall assert require script setmetatable getmetatable rawget print tostring tonumber JS self'.split(' '));
 const KEYWORDS = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while'.split(' '));
@@ -36,7 +36,10 @@ const LEVEL = { or: 1, and: 2, '==': 3, '..': 4, '+': 5, '*': 6, unary: 7, '^': 
 const NUMBERS = new Set(['-', '*', '/', '%', '**', '&', '|', '^', '<<', '>>', '>>>']);
 const COMPARES = new Set(['<', '>', '<=', '>=', '===', '!==', '==', '!=']);
 
-const TYPED = /^(Float32|Float64|Uint8|Uint16|Int16|Int32)Array$/;
+/** A Uint8ClampedArray clamps and rounds what is written into it, a table does not: whoever uses such a list in Luau does that himself. */
+const TYPED = /^(Float32|Float64|Uint8|Uint8Clamped|Uint16|Int16|Int32)Array$/;
+/** 'tools/people/flesh.mjs' is the module `flesh`. */
+const named = (file) => path.basename(file).replace(/\.m?js$/, '');
 
 class Unsupported extends Error {}
 
@@ -61,7 +64,7 @@ function lookedUp(ast) {
 /** Reads all modules and collects what can only be known from all of them together. */
 export function readAll(names = MODULES) {
   const files = names.map((which) => {
-    const name = path.basename(which, '.js');
+    const name = named(which);
     const where = which === name ? path.join(SHARED, `${name}.js`) : path.resolve(ROOT, which);
     const text = readFileSync(where, 'utf8');
     const comments = [];
@@ -219,7 +222,7 @@ class Writer {
     if (first) this.remarks(first);
     this.line('local JS = require(script.Parent.runtime)');
     for (const n of imports) {
-      const from = path.basename(n.source.value, '.js');
+      const from = named(n.source.value);
       const all = `M_${from}`;
       this.line(`local ${all} = require(script.Parent${this.dot(from)})`);
       const pairs = n.specifiers.map((s) => (n.again ? [s.local.name, s.exported.name] : [s.imported.name, s.local.name]));

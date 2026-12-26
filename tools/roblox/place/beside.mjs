@@ -11,7 +11,6 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import zlib from 'node:zlib';
 import { Lua } from '@luau-rs/luau';
 import { HATS, PART } from '../../../shared/constants.js';
 import { BONES, figure, newFigure } from '../../../shared/figure.js';
@@ -22,7 +21,9 @@ import { ease } from '../../../client/render/people/sleeves.js';
 import { scene } from '../../figure-scenes.js';
 import { STUD, pack } from '../pack.mjs';
 import { MODULES, everything } from '../translate.mjs';
-import { REFERENCE } from './stage.mjs';
+import { HEAD, REFERENCE, decoders, meshes, stand } from './stage.mjs';
+
+export { meshes };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..', '..');
@@ -30,28 +31,12 @@ const own = (name) => readFileSync(path.join(HERE, `${name}.luau`), 'utf8');
 
 // ---------------------------------------------------------------- the place
 
-const GLOBALS = ['game', 'workspace', 'require', 'Instance', 'Enum', 'CFrame', 'Vector3', 'Vector2', 'Color3', 'UDim', 'UDim2', 'Content', 'typeof', 'task', 'os', 'print', 'warn'];
-const HEAD = `local ENV, script = ...; local ${GLOBALS.join(', ')} = ${GLOBALS.map((g) => `ENV.${g}`).join(', ')}; `;
-
-/** mock.luau with its rest in it, before the first world is made. */
-function stand() {
-  const start = 'server = newWorld("server", "server")';
-  const all = own('mock');
-  if (all.split(start).length !== 2) throw new Error('mock.luau has changed: where does the server begin?');
-  return all.replace(start, () => `${own('mock-meshes')}\n${start}`).replace('environment.Enum = Enum', () => 'environment.Enum = Enum\n\tenvironment.Content = Mock.Content');
-}
-
 let shared = null;
 /** What the real people need of the rules in Luau, with the sleeves and the painter of cuts on top. No more than that, so that nothing half done elsewhere stops this. */
 const WANTED = ['constants', 'figure', 'grip', 'injury', 'math3', 'skeleton', 'weapons'];
 export function modules() {
   if (!shared) {
-    const { 'flesh.mjs': flesh, ...rest } = everything(MODULES.filter((m) => WANTED.includes(path.basename(m, '.js'))), ['client/render/people/sleeves.js', 'tools/people/flesh.mjs']);
-    shared = flesh ? { ...rest, flesh } : rest;
-    // The translator takes a plus between two names for a sum. Not needed any more once sleeves.js says `${side}${name}`.
-    shared.sleeves = shared.sleeves.replace(/\bside \+ name\b/, 'side .. name');
-    // Nor does it know this kind of list. The place clamps the numbers itself.
-    if (shared.flesh) shared.flesh = shared.flesh.replaceAll('Uint8ClampedArray.new(', 'JS.zeros(');
+    shared = everything(MODULES.filter((m) => WANTED.includes(path.basename(m, '.js'))), ['client/render/people/sleeves.js', 'tools/people/flesh.mjs']);
   }
   return shared;
 }
@@ -71,7 +56,7 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
   const tree = [
     part('ReplicatedStorage', 'ReplicatedStorage', [
       part('Folder', 'Shared', Object.entries(modules()).map(module)),
-      part('Folder', 'Place', ['parts', 'pack', 'body', 'armoury'].map((n) => module([n, own(n)]))),
+      part('Folder', 'Place', ['parts', 'pack', 'arms', 'body', 'armoury'].map((n) => module([n, own(n)]))),
       part('Folder', 'Pack', packed.scripts.filter(([, , side]) => side === 'all').map(module)),
       ...(packed.looks.length ? [part('Folder', 'Looks', packed.looks.map((l) => part('SurfaceAppearance', l.name)))] : []),
     ]),
@@ -79,8 +64,7 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
     part('ServerScriptService', 'ServerScriptService', script ? [part('Script', 'Models', [], script)] : []),
     part('StarterPlayer', 'StarterPlayer', [part('StarterPlayerScripts', 'StarterPlayerScripts')]),
   ];
-  const bytes = (f) => lua.createFunction((b) => lua.createBuffer(new Uint8Array(f(Buffer.from(b.bytes)))));
-  const options = { decode64: bytes((b) => Buffer.from(b.toString('latin1'), 'base64')), unzstd: bytes((b) => zlib.zstdDecompressSync(b)), refuse: Object.fromEntries(refuse.map((k) => [k, true])), studio, ...(first ? { first } : {}) };
+  const options = { ...decoders(lua), refuse: Object.fromEntries(refuse.map((k) => [k, true])), studio, ...(first ? { first } : {}) };
   const mock = load(stand(), 'mock').call(REFERENCE, tree, options)[0];
   lua.globals.set('MOCK', mock);
   const run = (code) => {
@@ -96,7 +80,7 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
       Body.start("${gore}", function() READY = true end)
       Armoury.start()
       for i = 1, ${player === 'waits not' ? 0 : 600} do
-        MOCK.pass(0.1, MOCK.travel)
+        MOCK.pass(0.1)
         if READY and (Armoury.ready() or ${!packed.note.arms}) then break end
       end`);
   }
@@ -159,24 +143,6 @@ const LOOK = `function LOOK(p, away)
   return C.lookAt(at + V.new(0, 0, away / ${STUD}), at)
 end`;
 
-/** Every mesh of the size that is shown, as { name, data: eight floats a corner: place in studs, normal, picture; look }. */
-export function meshes({ run, lua }, model) {
-  run(`LIST = {}
-    for _, p in ${model}:GetDescendants() do
-      if p:IsA("MeshPart") then table.insert(LIST, p) end
-    end`);
-  const n = run('return #LIST');
-  return Array.from({ length: n }, (_, i) => {
-    const [name, data] = run(`return LIST[${i + 1}].Name, MOCK.drawn(LIST[${i + 1}])`);
-    const b = data.bytes;
-    const picture = (k) => {
-      const got = run(`local p = MOCK.painted(LIST[${i + 1}]); local x = p and p.${k}; if not x then return nil end; return x[1], x[2], x[3]`);
-      return got && { w: got[0], h: got[1], data: Buffer.from(got[2].bytes) };
-    };
-    const look = JSON.parse(run(`local p = MOCK.painted(LIST[${i + 1}]); return MOCK.json(p and { tint = p.tint, mode = p.mode } or {})`));
-    return { name, data: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), ...look, color: picture('color'), rough: picture('rough'), metal: picture('metal') };
-  });
-}
 export const prepare = (place) => { place.run(LOOK); return place; };
 
 // ---------------------------------------------------------------- the page

@@ -54,11 +54,11 @@ export function stroll({ seconds }) {
     const target = fighting ? found : null;
     const input = pilot(wish, { me, target, cam: camera, size: SIZE });
     Object.assign(mine.hands, { mx: input.mx, mz: input.mz, buttons: input.buttons, yaw: input.yaw, target: input.target });
-    if (fighting) camera.fight(view, { me, target, bird: null, winner: -1, size: SIZE, dt: 1 / 60 });
+    if (fighting) camera.fight(view, { me, target, bird: null, winner: -1, size: SIZE, dt: 1 / 60, others: walk.others(view, target) });
     else camera.roam(view, { me, quick: jogs(me), size: SIZE, dt: 1 / 60 });
     camera.near(me, 1 / 60);
     if (i % 6 !== 0) continue;
-    told.push(fighting ? 1 : 0, found === null ? -1 : found.id, camera.yaw, camera.pitch, camera.fov, camera.arm, camera.side, camera.ghost, camera.flank, camera.cuts, input.mx, input.mz, input.ax, input.ay);
+    told.push(fighting ? 1 : 0, found === null ? -1 : found.id, camera.yaw, camera.pitch, camera.fov, camera.arm, camera.side, camera.ghost, camera.flank, camera.puts, camera.tip, camera.spot.turn, camera.cuts, input.mx, input.mz, input.ax, input.ay);
     for (let k = 0; k < 3; k++) told.push(camera.p[k], camera.forward[k], me.pos[k], me.pos[6 + k]);
     for (const f of view.fighters) {
       const p = onScreen([f.pos[0], f.pos[1], f.pos[2]], camera, SIZE);

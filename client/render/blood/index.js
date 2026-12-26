@@ -9,9 +9,14 @@ import { PARTS, PART_COUNT } from '../../../shared/constants.js';
 import { INJURIES, REGION_COUNT } from '../../../shared/injury.js';
 import { onPart, turn } from '../../../shared/rig.js';
 import { qRotInv } from '../../../shared/math3.js';
+import { PIECES } from '../../../shared/wear.js';
 import { WEAPON_LIST } from '../../../shared/weapons.js';
+import { BRUISE, turnsWith, worldOf } from '../../../shared/wounds.js';
 import { LOOK, PLAYER, SOOT, WHITE } from '../fx/looks.js';
 import { solid } from '../fx/solids.js';
+import { Batch, THREE } from '../kit.js';
+import { outfitFor } from '../people/load.js';
+import { BOLT, drawBolt } from '../weapons.js';
 import { Drops } from './drops.js';
 import { Marks } from './marks.js';
 
@@ -58,11 +63,17 @@ const D = [0, 0, 0];
 const E = [0, 0, 0];
 const S = [0, 0, 0];
 const N = [0, 0, 0];
+const FORWARDS = new THREE.Vector3(0, 0, 1);
+const NOSE = new THREE.Vector3();
+const PLACE = new THREE.Vector3();
+const ONCE = new THREE.Vector3(1, 1, 1);
+const TURN = new THREE.Quaternion();
+const WHERE = new THREE.Matrix4();
 /** Used again for every piece: nothing is allocated while it bleeds. */
 const O = { life: 2.5, mate: -1, floor: -1e6, kind: 0, mark: 1, age: 0 };
 
 export class Blood {
-  constructor({ stage, scene, quality, level, box }) {
+  constructor({ kit, stage, scene, quality, level, box }) {
     const [drops, marks, many] = ROOM[quality] || ROOM.high;
     this.stage = stage;
     this.box = box;
@@ -71,9 +82,17 @@ export class Blood {
     this.marks = new Marks({ scene, max: marks });
     this.drops = new Drops({ scene, max: drops, rnd: box.rnd, onLand: (p, v, r, hit) => this.#land(p, v, r, hit) });
     this.drops.onFly = (...a) => this.#strikes(...a);
+    /** Bolts of a crossbow that stick in somebody, all in one draw call. */
+    const batch = new Batch();
+    drawBolt(batch);
+    this.bolts = kit.instances(batch, 12);
+    this.bolts.count = 0;
+    this.bolts.visible = false;
+    scene.add(this.bolts);
     /** Set by whoever draws the people: fighter id -> their Paint, or nothing. */
     this.coat = null;
     this.bodies = new Map(); // fighter id -> what it has lost, when, and what is bleeding
+    this.later = []; // blades that are still in somebody: { f, no: number of the mark, kind, by, s: how strongly it bleeds, d }
     this.pools = []; // the places where a lot has landed: they grow together instead of piling up
     this.recent = new Float32Array(24 * 3).fill(1e6);
     this.at = 0;
@@ -100,7 +119,7 @@ export class Blood {
     this.drops.clear();
     this.marks.clear();
     this.bodies.clear();
-    this.pools.length = 0;
+    this.pools.length = this.later.length = 0;
     this.recent.fill(1e6);
   }
 
@@ -119,51 +138,87 @@ export class Blood {
     return null;
   }
 
+  /** The mark that this blow has just left (shared/wounds.js): it says where on the cloth, and which way is out. */
+  #markOf(f, part) {
+    let best = null;
+    for (const m of f?.feel?.marks?.list || []) if (m.part === part && m.age < 0.1 && m.kind !== BRUISE && (!best || m.no > best.no)) best = m;
+    return best;
+  }
+
+  /** What a blow throws about at once. What a blade draws out with it comes when it leaves: see `#leaves`. */
   #hit(e, f) {
-    const { p, d, kind } = e;
-    const a = Math.min(1.6, (e.dmg / 34) * (FLOW[kind] ?? 0.4));
-    if (a < 0.04) return;
+    const { d, kind } = e;
     this.blow = d;
-    this.box.under(p);
     const open = OPENS[kind];
-    this.#cloth(p, d, a, f);
-    this.#wound(e, f, a);
+    const m = f && open ? this.#markOf(f, e.part) : null;
+    const s = m ? m.strong : Math.min(1.2, 0.3 + e.dmg / 14);
+    if (m) {
+      worldOf(f, m, m.n >> 1, P);
+      worldOf(f, m, m.n >> 1, N, true);
+    } else for (let k = 0; k < 3; k++) { P[k] = e.p[k]; N[k] = -d[k]; }
+    this.box.under(P);
+    if (open || this.is === 'off') this.#cloth(P, N, s, f, e.part);
     if (this.is === 'off') return;
-    // Mostly along the blow and a little upwards; out of the skin, never into it.
-    D[0] = d[0];
-    D[1] = d[1] * 0.7 + 0.22 + (e.neck ? 0.4 : 0);
-    D[2] = d[2];
-    if (this.is === 'mild') {
-      this.#scatter(p, D, 3 + a * 6, 0.5, 1, 3, 0.0022);
-      return;
-    }
     if (!open) {
-      this.#scatter(p, D, 3 + a * 26, 0.6, 1, 3.6, 0.0022);
-      if (e.part === 0) this.#string(p, D, 0.5, 2.6, 6, 0.0018);
+      // Skin only bursts over a bone, and a mouth bleeds: a few drops the way the head was thrown.
+      if (e.part !== 0 || e.dmg < 4) return;
+      D[0] = d[0];
+      D[1] = 0.25;
+      D[2] = d[2];
+      this.#scatter(P, D, 3 + s * 4, 0.5, 0.8, 2.6, 0.0018);
       return;
     }
-    if (kind === 'stab') {
-      // It comes back out the way the blade went in.
-      D[0] = -d[0] * 0.8;
-      D[1] = 0.35;
-      D[2] = -d[2] * 0.8;
-      this.#scatter(p, D, 8 + a * 22, 0.55, 0.6, 3, 0.0026);
-      for (let i = this.#count(1 + a * 2); i > 0; i--) this.#string(p, D, 0.3, 2.2, 9, 0.0024);
-    } else if (kind === 'shot') {
-      this.#scatter(p, D, 14 + a * 26, 0.3, 3, 9, 0.002);
-      this.#mist(p, D, 5, 4, 0.09);
-      D[0] = -d[0];
-      D[1] = 0.3;
-      D[2] = -d[2];
-      this.#scatter(p, D, 5 + a * 6, 0.6, 1, 3.5, 0.0016);
-    } else {
-      const strings = kind === 'saw' ? 1 : 2 + a * 4;
-      for (let i = this.#count(strings); i > 0; i--) this.#string(p, D, 0.45, 3.2 + a * 1.6, 11, 0.0028);
-      this.#scatter(p, D, 14 + a * 40, 0.5, 1, 4.4 + a * 1.8, 0.003);
-      if (a > 0.25) this.#mist(p, D, 2 + a * 3, 2.6, 0.08);
-      this.#blade(e, a);
+    if (this.is === 'mild') {
+      this.#scatter(P, N, 2 + s * 3, 0.5, 0.6, 2, 0.002);
+      return;
     }
-    if (a > 0.7) this.#behind(p, d, a);
+    if (kind === 'shot') {
+      // A little comes back; more goes out on the other side.
+      this.#scatter(P, N, 2 + s * 4, 0.55, 0.6, 2.4, 0.0018);
+      if (WEAPON_LIST[e.w]?.key === 'shotgun') return;
+      for (let k = 0; k < 3; k++) P[k] += d[k] * 0.3;
+      D[0] = d[0];
+      D[1] = d[1] + 0.08;
+      D[2] = d[2];
+      this.#scatter(P, D, 5 + s * 7, 0.28, 2, 5.5, 0.002);
+      return;
+    }
+    if (kind === 'saw') {
+      D[0] = d[0] + N[0] * 0.4;
+      D[1] = 0.5;
+      D[2] = d[2] + N[2] * 0.4;
+      this.#scatter(P, D, 4 + s * 3, 0.4, 1, 3.4, 0.0018);
+      return;
+    }
+    if (m && this.later.length < 24) this.later.push({ f: f.id, no: m.no, kind, by: e.by, s, d: [d[0], d[1], d[2]] });
+  }
+
+  /** The blade has just left somebody: what came out with it. o: see `later`. */
+  #leaves(o, f, m) {
+    const { d, s } = o;
+    if (o.kind === 'cut') {
+      // Off the end of the cut, the way the edge went, in one flat fan.
+      let end = 0;
+      let far = -9;
+      for (let k = 0; k < m.n; k++) {
+        worldOf(f, m, k, P);
+        const along = P[0] * d[0] + P[1] * d[1] + P[2] * d[2];
+        if (along > far) { far = along; end = k; }
+      }
+      worldOf(f, m, end, P);
+      worldOf(f, m, end, N, true);
+      for (let k = 0; k < 3; k++) D[k] = d[k] + N[k] * 0.35 + (k === 1 ? 0.12 : 0);
+      this.box.under(P);
+      this.#scatter(P, D, 3 + s * 8, 0.2, 1.4, 4.2, 0.0024);
+    }
+    // And slowly out of the wound itself.
+    worldOf(f, m, m.n >> 1, P);
+    worldOf(f, m, m.n >> 1, N, true);
+    for (let k = 0; k < 3; k++) D[k] = N[k] + (k === 1 ? 0.1 : 0);
+    this.box.under(P);
+    this.#scatter(P, D, 2 + s * 4, 0.45, 0.3, 1.3, 0.0026);
+    const by = this.#who(o.by);
+    if (by) this.#body(by).drips = 1.4 + s;
   }
 
   /** Part e.part has just come off. What pours afterwards is done in `update`, which follows the body. */
@@ -174,9 +229,7 @@ export class Blood {
       const b = this.#body(f);
       b.age[e.part] = 0;
     }
-    this.#cloth(p, d, 1.6, f);
-    const paint = this.coat?.(e.f);
-    if (paint && f && this.is === 'real') paint.sever(e.part, PARTS[e.part].toJoint, this.#down(f, e.part));
+    this.#cloth(p, d, 1.6, f, e.part);
     if (this.is === 'off') {
       this.box.spray(LOOK.dust, 4, p, UP, 0.8, 0.5, 1.6, 1.1, [WHITE]);
       return;
@@ -188,11 +241,11 @@ export class Blood {
       this.#scatter(p, D, 14, 0.6, 1, 3.6, 0.0026);
       return;
     }
-    for (let i = this.#count(9); i > 0; i--) this.#string(p, D, 0.5, 4.6, 14, 0.0034);
-    this.#scatter(p, D, 80, 0.55, 1, 6, 0.0036);
-    this.#mist(p, D, 7, 3, 0.11);
+    for (let i = this.#count(3); i > 0; i--) this.#string(p, D, 0.35, 3.8, 12, 0.0032);
+    this.#scatter(p, D, 42, 0.5, 0.8, 5, 0.0034);
     this.#behind(p, d, 1.4);
-    this.#blade(e, 1.4);
+    const by = this.#who(e.by);
+    if (by) this.#body(by).drips = 3;
   }
 
   /** An organ or an artery opened: one burst out of the wound. Tendons and bones do not bleed more than the cut itself. */
@@ -202,8 +255,20 @@ export class Blood {
     D[0] = -this.blow[0] * 0.8;
     D[1] = 0.55;
     D[2] = -this.blow[2] * 0.8;
-    for (let i = this.#count(3); i > 0; i--) this.#string(e.p, D, 0.16, 3.4, 13, 0.003);
-    this.#scatter(e.p, D, 14, 0.35, 1, 3.4, 0.003);
+    const f = this.#who(e.f);
+    const m = f && this.#newest(f);
+    if (m) {
+      worldOf(f, m, m.n >> 1, P);
+      worldOf(f, m, m.n >> 1, N, true);
+      for (let k = 0; k < 3; k++) D[k] = N[k] + (k === 1 ? 0.3 : 0);
+    } else for (let k = 0; k < 3; k++) P[k] = e.p[k];
+    this.#scatter(P, D, 9, 0.35, 0.6, 2.4, 0.003);
+  }
+
+  #newest(f) {
+    let best = null;
+    for (const m of f.feel?.marks?.list || []) if (m.age < 0.5 && m.kind !== BRUISE && (!best || m.no > best.no)) best = m;
+    return best;
   }
 
   // Handfuls --------------------------------------------------------------------------------------
@@ -238,7 +303,7 @@ export class Blood {
     }
   }
 
-  /** One string: pieces that leave one after the other in the same direction, the first ones fastest, and so tear apart in the air. */
+  /** One gush: drops that leave one after the other in the same direction, the first ones fastest, and so come apart in the air. */
   #string(p, d, spread, speed, n, r) {
     const { box, drops } = this;
     const c = box.cone(d, spread);
@@ -250,40 +315,34 @@ export class Blood {
     const bend = box.range(-0.5, 0.5);
     const o = this.#set(box.floor.y);
     const count = Math.max(4, Math.round(n * box.range(0.6, 1.2)));
-    let mate = -1;
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
       const s = v * (1 - slack * t);
-      o.mate = mate;
       o.mark = i % 2;
       const k = (t - 0.5) * bend;
-      mate = drops.add(p[0], p[1], p[2], x * s - z * k, y * s, z * s + x * k, r * (0.55 + 0.75 * Math.sin(Math.PI * (0.15 + 0.85 * t))) * box.range(0.8, 1.15), o);
+      drops.add(p[0], p[1], p[2], x * s - z * k, y * s, z * s + x * k, r * (0.55 + 0.75 * Math.sin(Math.PI * (0.15 + 0.85 * t))) * box.range(0.8, 1.15), o);
     }
   }
 
-  #mist(p, d, n, speed, size) {
-    const { box, drops } = this;
-    const o = this.#set(-1e6);
-    o.kind = 1;
-    o.mark = 0;
-    for (let i = this.#count(n); i > 0; i--) {
-      const c = box.cone(d, 0.5);
-      const v = speed * box.range(0.4, 1.3);
-      o.life = box.range(0.18, 0.4);
-      drops.add(p[0], p[1], p[2], c[0] * v, c[1] * v, c[2] * v, size * box.range(0.6, 1.3), o);
-    }
-  }
-
-  /** Threads out of whatever they were wearing: this is what a hit looks like when there is no blood to see. */
-  #cloth(p, d, a, f) {
+  /**
+   * What an edge or a point tears out of clothes: a few threads, and out of a coat filled with down some of what is in it, which takes its time
+   * to come down. Where there is no blood to be seen this, and dust, is what a hit looks like.
+   */
+  #cloth(p, out, a, f, part) {
     const { box } = this;
+    const off = this.is === 'off';
     const own = PLAYER[(f?.color ?? 0) % PLAYER.length];
     THREADS[0] = own;
-    D[0] = d[0] * 0.8;
-    D[1] = 0.35;
-    D[2] = d[2] * 0.8;
-    box.scatter(box.chips, FIBRE, (this.is === 'off' ? 10 : 4) * (0.5 + a), p, D, 0.7, 0.8, 3.2, this.is === 'off' ? 1.8 : 1, THREADS);
-    if (this.is === 'off') box.spray(LOOK.dust, 1 + a * 2, p, D, 0.5, 0.5, 1.6, 0.55 + a * 0.3, [WHITE]);
+    for (let k = 0; k < 3; k++) D[k] = out[k] * 0.8 + (k === 1 ? 0.35 : 0);
+    box.scatter(box.chips, FIBRE, off ? 7 + a * 7 : 1 + a * 2, p, D, 0.7, 0.5, 2.2, off ? 1.8 : 1, THREADS);
+    if (off) box.spray(LOOK.dust, 1 + a * 2, p, D, 0.5, 0.5, 1.6, 0.55 + a * 0.3, [WHITE]);
+    if (!f || !filled(f, part)) return;
+    const y = box.floor.y > p[1] - 4 ? box.floor.y + 0.02 : -1e6;
+    for (let i = this.#count(3 + a * 5); i > 0; i--) {
+      const c = box.cone(D, 0.9);
+      const v = box.range(0.3, 1.3);
+      box.sprites.add(LOOK.tuft, p[0], p[1], p[2], c[0] * v, c[1] * v + 0.4, c[2] * v, box.range(0.7, 1.3)).rest(y);
+    }
   }
 
   /** Fine spray on the wall behind, if there is one close enough. The bigger drops find their own way there. */
@@ -385,6 +444,26 @@ export class Blood {
     return o;
   }
 
+  /** They go wherever that part of the body goes, and tremble when they have just struck. */
+  #stick(view) {
+    const { bolts } = this;
+    let n = 0;
+    if (this.is !== 'off') for (const f of view.fighters) for (const m of f.feel?.marks?.list || []) {
+      if (!m.bolt || n === 12 || f.off & (1 << m.part)) continue;
+      worldOf(f, m, 0, P);
+      turnsWith(f, m, m.along, D);
+      const shakes = 0.07 * Math.exp(-m.age * 9);
+      NOSE.set(-D[0] + shakes * Math.sin(m.age * 130), -D[1] + shakes * Math.cos(m.age * 117), -D[2]).normalize();
+      TURN.setFromUnitVectors(FORWARDS, NOSE);
+      // 13 cm of it are inside.
+      PLACE.set(P[0], P[1], P[2]).addScaledVector(NOSE, 0.13 - BOLT);
+      bolts.setMatrixAt(n++, WHERE.compose(PLACE, TURN, ONCE));
+    }
+    bolts.count = n;
+    bolts.visible = n > 0;
+    if (n > 0) bolts.instanceMatrix.needsUpdate = true;
+  }
+
   /** Lets the pools take in what has dripped into them, a few times a second. */
   #spread(dt) {
     const { marks, pools } = this;
@@ -442,59 +521,47 @@ export class Blood {
     return qRotInv(Q, v, v);
   }
 
-  /** Which way is down, in the axes of part i. */
-  #down(f, i) {
-    N[0] = 0;
-    N[1] = -1;
-    N[2] = 0;
-    return this.#local(f, i, N);
-  }
-
-  /** The hole that a blow leaves in cloth and skin, handed on to whoever draws the person. */
-  #wound(e, f, a) {
-    const paint = f && this.coat?.(f.id);
-    if (!paint || this.is === 'off') return;
-    const k = e.part * 3;
-    E[0] = e.p[0] - f.pos[k];
-    E[1] = e.p[1] - f.pos[k + 1];
-    E[2] = e.p[2] - f.pos[k + 2];
-    S[0] = e.d[0];
-    S[1] = e.d[1];
-    S[2] = e.d[2];
-    paint.wound(e.part, this.#local(f, e.part, E), this.#local(f, e.part, S), this.#down(f, e.part), e.kind, this.is === 'mild' ? a * 0.4 : a);
-  }
-
   // On blades and feet ----------------------------------------------------------------------------
 
-  /** The blade that did it keeps a film on both of its flats, which moves with it, and drips for a while. */
-  #blade(e, a) {
-    const f = this.#who(e.by);
-    const w = WEAPON_LIST[f?.w];
-    if (!w?.edge || w.kind === 'gun' || w.kind === 'fists') return;
-    const b = this.#body(f);
-    b.drips = Math.max(b.drips, 1.2 + a * 1.6);
-    if (b.film === f.w) return;
-    b.film = f.w;
+  /** The blade that was in somebody is wet on both of its flats as far as it was in, for a cut only along the edge, until it is put away. */
+  #film(f, b) {
+    const wet = f.feel?.marks?.wet;
+    const w = WEAPON_LIST[f.w];
+    const flat = FLATS[w?.key];
+    if (!wet || !wet.w || wet.w !== f.w || !flat || this.is !== 'real') {
+      if (b.film) for (const i of b.films) this.marks.fade(i);
+      b.film = 0;
+      b.films.length = 0;
+      return;
+    }
+    const long = Math.min(flat.to - flat.from, w.tip - wet.from);
+    // Again when it has been in deeper, or when so much else has been drawn that its place was needed.
+    if (b.film === f.w && long < b.long + 0.025 && b.edge === wet.edge && this.marks.next - b.serial < this.marks.max * 0.8) return;
+    for (const i of b.films) this.marks.fade(i);
+    b.films.length = 0;
+    Object.assign(b, { film: f.w, long, edge: wet.edge, serial: this.marks.next });
     b.hold.p = f.wp;
     b.hold.q = f.wq;
-    const flat = FLATS[w.key];
-    if (!flat) return;
-    const [pic, x, y, z, size, lean] = flat;
+    const mid = flat.to - long / 2;
+    const wide = wet.edge ? flat.wide * 0.55 : flat.wide;
     for (let s = -1; s <= 1; s += 2) {
       // Worked out in the world, because that is what `add` takes; it turns them back by itself.
-      P[0] = x * s;
-      P[1] = y;
-      P[2] = z;
+      const thin = flat.thin || 0; // towards its tip a spike gets thinner
+      P[0] = (thin ? Math.min(flat.x, (w.tip - mid) * thin + 0.0015) : flat.x) * s;
+      P[1] = flat.y + flat.lean * (mid - flat.from) - (wet.edge ? flat.wide * 0.22 : 0);
+      P[2] = mid;
       this.#held(f, P, true);
       S[0] = s;
       S[1] = 0;
-      S[2] = 0;
+      S[2] = thin;
       this.#held(f, S, false);
-      E[0] = 0;
-      E[1] = lean;
+      E[0] = -s * thin;
+      E[1] = flat.lean;
       E[2] = 1;
       this.#held(f, E, false);
-      this.marks.add(pic, P[0], P[1], P[2], S, E, size, 0, undefined, null, 0.96, 1, b.hold);
+      const i = this.marks.add('film', P[0], P[1], P[2], S, E, long * 1.06, 0, undefined, null, 0.96, 1, b.hold);
+      this.marks.widen(i, wide);
+      b.films.push(i);
     }
   }
 
@@ -535,7 +602,7 @@ export class Blood {
       b = {
         off: f.off, age: new Float32Array(PART_COUNT).fill(99), carry: new Float32Array(PART_COUNT * 2), mate: new Int32Array(PART_COUNT * 2).fill(-1),
         rest: new Float32Array(PART_COUNT), at: new Float32Array(PART_COUNT * 3), drag: new Float32Array(PART_COUNT * 3), pooled: 0,
-        drip: 0, beat: 0, seen: 0, feet: 0, film: 0, drips: 0, hold: { p: f.wp, q: f.wq },
+        drip: 0, beat: 0, seen: 0, feet: 0, film: 0, films: [], long: 0, edge: false, serial: 0, drips: 0, hold: { p: f.wp, q: f.wq },
       };
       b.drag.set(f.pos);
       this.bodies.set(f.id, b);
@@ -547,6 +614,7 @@ export class Blood {
   update(view, eye, pixel) {
     this.view = view;
     const { dt } = view;
+    this.#stick(view);
     if (this.is !== 'off') {
       for (const f of view.fighters) {
         const b = this.#body(f);
@@ -555,7 +623,7 @@ export class Blood {
         b.off = f.off;
         b.hold.p = f.wp;
         b.hold.q = f.wq;
-        if (b.film && b.film !== f.w) b.film = 0;
+        this.#film(f, b);
         for (let i = 0; i < PART_COUNT; i++) {
           const bit = 1 << i;
           if (fresh & bit && b.age[i] > POUR) b.age[i] = 0;
@@ -579,6 +647,14 @@ export class Blood {
         if (b.drips > 0) this.#blades(f, b, dt);
       }
       if (this.bodies.size > view.fighters.length) for (const [id, b] of this.bodies) if (b.seen !== view.time) this.bodies.delete(id);
+      for (let i = this.later.length - 1; i >= 0; i--) {
+        const o = this.later[i];
+        const f = this.#who(o.f);
+        const m = f?.feel?.marks?.list.find((x) => x.no === o.no);
+        if (m && (m.held || m.age < 0.03) && m.age < 0.5) continue;
+        this.later.splice(i, 1);
+        if (m && this.is === 'real') this.#leaves(o, f, m);
+      }
       this.#spread(dt);
     }
     this.#light();
@@ -635,7 +711,8 @@ export class Blood {
     b.beat = (b.beat + dt * (1.25 + 1.15 * (1 - f.blood / 100))) % 1;
     const push = b.beat < 0.34 ? Math.sin((b.beat / 0.34) * Math.PI) : 0;
     for (let r = 0; r < REGION_COUNT; r++) {
-      if (!(f.gush & (1 << r))) continue;
+      // Out of a belly or a chest it runs, it does not spurt: that is in the cloth, see shared/wounds.js.
+      if (!(f.gush & (1 << r)) || r === 1 || r === 2) continue;
       const [part, at, out] = HOLES[r];
       // The highest cut that this limb has: the whole of it, or only its lower half.
       const cut = r < 3 ? -1 : f.off & (1 << part) ? part : f.off & (1 << (part + 1)) ? part + 1 : -1;
@@ -645,10 +722,20 @@ export class Blood {
         onPart(f.pos, f.rot, PARTS[cut].parent, PARTS[cut].fromParent, P);
         turn(f.rot, PARTS[cut].parent, OUT[cut], D);
       } else {
-        onPart(f.pos, f.rot, part, at, P);
-        turn(f.rot, part, out, D);
+        // Out of the wound itself, if we have seen it happen.
+        let m = null;
+        for (const o of f.feel?.marks?.list || []) if ((o.part === part || o.part === part + 1 || (r === 0 && o.part === 0)) && o.strong > 1.3 && (!m || o.no > m.no)) m = o;
+        if (m) {
+          worldOf(f, m, m.n >> 1, P);
+          worldOf(f, m, m.n >> 1, D, true);
+          D[1] += 0.25;
+        } else {
+          onPart(f.pos, f.rot, part, at, P);
+          turn(f.rot, part, out, D);
+        }
       }
-      this.#jet(f, b, slot, P, D, push * 56 + 2, 0.25 + 1.7 * push, 0.0026, dt);
+      // One short thick spurt with every beat, nothing in between: a thin one would look like a wire.
+      if (push > 0.2) this.#jet(f, b, slot, P, D, push * 85, 0.35 + 1.5 * push, 0.0036, dt);
     }
   }
 
@@ -661,31 +748,24 @@ export class Blood {
     b.carry[slot] += rate * this.many * dt;
     let n = Math.floor(b.carry[slot]);
     b.carry[slot] -= n;
-    if (!n) {
-      if (rate < 20) b.mate[slot] = -1;
-      return;
-    }
+    if (!n) return;
     box.under(p, 0.1);
     const o = this.#set(box.floor.y);
     const l = Math.hypot(d[0], d[1], d[2]) || 1;
     const pieces = rate * this.many;
     for (; n > 0; n--) {
       o.age = Math.min(dt, (b.carry[slot] + n - 1) / pieces);
-      // The stream sways as a whole: pieces that wander off by themselves would make it a zigzag.
+      // Single thick drops close behind each other, never a thread: that would look like a wire in the air.
       const t = this.view.time - o.age;
-      const v = speed * (1 + 0.04 * Math.sin(t * 19 + slot));
-      const x = (d[0] / l + 0.06 * Math.sin(t * 9 + slot * 2)) * v + f.vel[0] * 0.6;
-      const y = (d[1] / l + 0.05 * Math.sin(t * 13 + slot)) * v;
-      const z = (d[2] / l + 0.06 * Math.cos(t * 11 + slot * 3)) * v + f.vel[2] * 0.6;
-      o.mate = b.mate[slot];
-      o.mark = box.rnd() < 0.5 ? 1 : 0;
+      const big = box.rnd();
+      const v = speed * (1.08 - 0.3 * big) * (1 + 0.04 * Math.sin(t * 19 + slot));
+      const s = v * 0.055;
+      const x = (d[0] / l + 0.06 * Math.sin(t * 9 + slot * 2)) * v + box.range(-s, s) + f.vel[0] * 0.6;
+      const y = (d[1] / l + 0.05 * Math.sin(t * 13 + slot)) * v + box.range(-s, s);
+      const z = (d[2] / l + 0.06 * Math.cos(t * 11 + slot * 3)) * v + box.range(-s, s) + f.vel[2] * 0.6;
+      o.mark = big > 0.5 ? 1 : 0;
       // Whoever bleeds has moved on since.
-      b.mate[slot] = drops.add(p[0] - f.vel[0] * o.age, p[1], p[2] - f.vel[2] * o.age, x, y, z, r * (0.92 + 0.12 * Math.sin(t * 47 + slot)), o);
-      if (box.rnd() > 0.35) continue;
-      // Little ones that leave the stream on the way.
-      const s = speed * 0.07;
-      o.mate = -1;
-      drops.add(p[0], p[1], p[2], x + box.range(-s, s), y + box.range(-s, s), z + box.range(-s, s), r * box.range(0.3, 0.7), o);
+      drops.add(p[0] - f.vel[0] * o.age, p[1], p[2] - f.vel[2] * o.age, x, y, z, r * (0.5 + 0.9 * big * big), o);
     }
   }
 
@@ -795,8 +875,15 @@ const LYING = 1 << 2; // the pelvis stands for the whole body
 const Q = [0, 0, 0, 1];
 const SOLE = [0, -0.25, 0.05];
 const THREADS = [WHITE, SOOT];
-/** Where the film sits on the flat of each blade: picture, half the thickness, y, z, length, slope. Round and toothed ones have none. */
+/** The flats of each blade: half as thick, the middle of it at `from`, how wide, from where to where along it (metres from the hand), slope. Round and toothed ones have none. */
 const FLATS = {
-  knife: ['film', 0.0092, 0, 0.19, 0.25, 0.03], machete: ['film', 0.0076, -0.012, 0.33, 0.4, 0],
-  sword: ['film', 0.0086, 0.012, 0.76, 0.34, 0.07], axe: ['sprayA', 0.017, -0.12, 0.74, 0.17, 0],
+  knife: { x: 0.0092, y: 0, wide: 0.036, from: 0.07, to: 0.335, lean: 0.01 }, machete: { x: 0.0076, y: -0.012, wide: 0.055, from: 0.1, to: 0.535, lean: 0 },
+  sword: { x: 0.0086, y: -0.008, wide: 0.03, from: 0.14, to: 0.95, lean: 0.045 }, axe: { x: 0.017, y: -0.12, wide: 0.11, from: 0.62, to: 0.86, lean: 0 },
+  pike: { x: 0.019, y: 0, wide: 0.02, from: 1.44, to: 1.545, lean: 0, thin: 0.17 },
 };
+/** Is what they wear there filled with down? */
+function filled(f, part) {
+  if (part === 0 || part > 6) return false;
+  const top = PIECES[outfitFor(f)[1].id];
+  return top.stuff === 'down' && !(top.cut === 'gilet' && part > 2);
+}

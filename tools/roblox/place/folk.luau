@@ -1,0 +1,242 @@
+--!nonstrict
+-- Who and what there is to see in a fight: everybody with what they hold, what lies about, pigeons and bullets. Runs on every player's machine.
+--
+-- From the first second on people are put together from plain parts (people.luau). As soon as the real ones have come from the server
+-- (body.luau) one after the other changes over, where they stand and in the middle of what they do: figure.js goes on from what it
+-- remembers of them, and for a few frames both are drawn, because a model with bones may need a moment until Roblox shows it. Whatever
+-- does not come or does not work stays plain. The same goes for weapons, see armoury.luau.
+local Shared = script.Parent.Parent.Shared
+local Constants = require(Shared.constants)
+local JS = require(Shared.runtime)
+local Armoury = require(script.Parent.armoury)
+local Body = require(script.Parent.body)
+local Parts = require(script.Parent.parts)
+local People = require(script.Parent.people)
+
+local STUDS = Parts.STUDS
+local TOO_NEAR = 0.7 -- metres: whoever is nearer to the camera than this is not drawn
+local BOTH = 5 -- frames in which the plain body and the real one are drawn together
+
+local Folk = {}
+Folk.__index = Folk
+
+--- parent: where everything goes, gore: "off", "mild" or "real" (see settings).
+function Folk.new(parent, gore: string)
+	Body.start(gore)
+	Armoury.start()
+	return setmetatable({ parent = parent, gore = gore, turn = 0, people = {}, held = {}, loose = {}, birds = {}, shots = {} }, Folk)
+end
+
+--- All of what figure.js remembers of somebody once more: two bodies cannot go on from the same.
+local function twin(v)
+	if type(v) ~= "table" then
+		return v
+	end
+	local copy = {}
+	for k, x in v do
+		copy[k] = twin(x)
+	end
+	return copy
+end
+
+--- The real body of a fighter, or nil. state: what figure.js knows of them, if a plain one has been drawn before.
+function Folk:_real(f, state)
+	local key = Constants.HATS[f.hat].key
+	if not Body.ready(key) then
+		return nil
+	end
+	local ok, person = pcall(Body.person, f, self.parent, self.gore, state and twin(state))
+	if not ok then
+		warn(`{key} stays a plain person: {person}`)
+		Body.forget(key)
+		return nil
+	end
+	return person
+end
+
+local function gone(one)
+	if one.plain then
+		one.plain:destroy()
+	end
+	if one.real then
+		one.real:destroy()
+	end
+end
+
+--- Whoever is to be drawn as this fighter: { plain, real }, one of the two or for a moment both.
+function Folk:_who(f)
+	local one = self.people[f.id]
+	if one and (one.color ~= f.color or one.hat ~= f.hat or one.skin ~= f.skin) then
+		gone(one)
+		one = nil
+	end
+	if one == nil then
+		one = { color = f.color, hat = f.hat, skin = f.skin, both = 0, seen = 0, real = self:_real(f, nil) }
+		if one.real == nil then
+			one.plain = People.new(f, self.parent, self.gore)
+		end
+		self.people[f.id] = one
+	elseif one.real == nil and not self.busy then
+		-- One a frame, so that nothing stops when four of them are ready at the same time.
+		one.real = self:_real(f, one.plain.state)
+		self.busy = one.real ~= nil
+	end
+	return one
+end
+
+--- One frame of somebody. Returns whether their weapon has to follow.
+function Folk:_person(one, f, view, seen: boolean): boolean
+	if one.both > BOTH then
+		one.plain:destroy()
+		one.plain, one.both = nil, 0
+	end
+	local plain, real = one.plain, one.real
+	if plain then
+		plain:show(seen)
+		if seen then
+			plain:update(f, view)
+		end
+	end
+	if real then
+		real:show(seen)
+	end
+	if not seen then
+		return false
+	end
+	if real then
+		real:update(f, view)
+		if plain then
+			if one.both == 0 then
+				for _, s in plain:stained_at() do
+					real:stain(s.part, s.p)
+				end
+			end
+			one.both += 1
+			return true
+		end
+		return real.posed
+	end
+	return true
+end
+
+--- The weapon that belongs to `id` in one of the lists, made anew when it has changed or when there is a better one of it by now.
+function Folk:_weapon(list, id: number, w: number)
+	local slot = list[id]
+	if slot == nil or slot.w ~= w or slot.group and Armoury.stale(slot.group) then
+		if slot and slot.group then
+			slot.group.model:Destroy()
+		end
+		slot = { w = w, group = Armoury.new(w, self.parent), seen = 0 }
+		list[id] = slot
+	end
+	slot.seen = self.turn
+	return slot.group
+end
+
+--- What nobody has mentioned in this frame is no longer there.
+function Folk:_sweep(list, drop)
+	for id, v in list do
+		if v.seen ~= self.turn then
+			drop(v)
+			list[id] = nil
+		end
+	end
+end
+local function dropGroup(v)
+	local group = v.group or v
+	if group.model then
+		group.model:Destroy()
+	end
+end
+
+--- Every frame. eye: the camera's place in metres, a list from 0.
+function Folk:update(view, dt: number, camera)
+	self.turn += 1
+	self.busy = false
+	local eye = camera.p
+	local function away(p, i: number): number
+		return math.sqrt((p[i] - eye[0]) ^ 2 + (p[i + 1] - eye[1]) ^ 2 + (p[i + 2] - eye[2]) ^ 2)
+	end
+	for _, f in JS.each(view.fighters) do
+		local one = self:_who(f)
+		one.seen = self.turn
+		-- Whoever stands in front of the lens would only hide the fight.
+		local seen = f.me or away(f.pos, 0) > TOO_NEAR and away(f.pos, 6) > TOO_NEAR
+		local follows = self:_person(one, f, view, seen)
+		local arm = self:_weapon(self.held, f.id, f.w)
+		if arm then
+			local shown = f.alive and seen and not f.away
+			Parts.show(arm, shown)
+			if shown and follows then
+				Armoury.put(arm, f.wp, f.wq, f, nil, dt)
+			end
+		end
+	end
+	for _, it in JS.each(view.items) do
+		local arm = self:_weapon(self.loose, it.id, it.w)
+		if arm then
+			Armoury.put(arm, it.p, it.q, nil, it, dt)
+		end
+	end
+	self:_sweep(self.people, gone)
+	self:_sweep(self.held, dropGroup)
+	self:_sweep(self.loose, dropGroup)
+
+	-- Whoever is out watches as a pigeon.
+	for _, b in JS.each(view.birds) do
+		local v = self.birds[b.pid]
+		if v == nil then
+			v = Parts.group("pigeon", {
+				{ "ball", { 0, 0, 0 }, { 0.15, 0.15, 0.27 }, Parts.color("#8d97b0") },
+				{ "ball", { 0, 0.1, 0.11 }, { 0.09, 0.1, 0.09 }, Parts.color("#59627d") },
+				{ "ball", { 0, 0.1, 0.165 }, { 0.022, 0.022, 0.05 }, Parts.color("#e39a3a") },
+				{ "ball", { 0, 0.05, 0.075 }, { 0.1, 0.08, 0.1 }, Parts.color("#4a8a72") },
+				{ "block", { 0, 0.0, -0.17 }, { 0.09, 0.02, 0.13 }, Parts.color("#636c88") },
+				{ "block", { 0.1, 0.04, -0.01 }, { 0.16, 0.016, 0.14 }, Parts.color("#bcc5d6") },
+				{ "block", { -0.1, 0.04, -0.01 }, { 0.16, 0.016, 0.14 }, Parts.color("#bcc5d6") },
+			}, self.parent)
+			self.birds[b.pid] = v
+		end
+		v.seen = self.turn
+		local flap = if b.air then math.sin(view.time * 22) * 0.12 else 0
+		Parts.carry(v, Parts.at(b.p) * CFrame.new(0, flap, 0) * CFrame.Angles(0, b.yaw, 0))
+	end
+	self:_sweep(self.birds, dropGroup)
+
+	-- Bullets: short lines of light.
+	local n = 0
+	for _, s in JS.each(view.shots) do
+		n += 1
+		local streak = self.shots[n]
+		if streak == nil then
+			streak = Parts.group("shot", { { "rod", { 0, 0, 0 }, { 0.022, 0.022, 0.7 }, Parts.color("#ffe6a0"), { along = "z", material = Enum.Material.Neon, shadow = false } } }, self.parent)
+			self.shots[n] = streak
+		end
+		Parts.show(streak, true)
+		local at = Vector3.new(s.p[0], s.p[1], s.p[2]) * STUDS
+		local way = Vector3.new(s.d[0], s.d[1], s.d[2])
+		Parts.carry(streak, CFrame.lookAt(at - way * 0.35 * STUDS, at + way))
+	end
+	for i = n + 1, #self.shots do
+		Parts.show(self.shots[i], false)
+	end
+end
+
+--- A blow that drew blood leaves its mark on whom it hit.
+function Folk:event(e, _view)
+	local one = self.people[e.f]
+	if e.k == "hit" and one and e.kind ~= "blunt" and e.w ~= 0 then
+		(one.real or one.plain):stain(e.part, e.p)
+	end
+end
+
+--- Which part of whom one is aiming at: only plain people light up there. id: -1 = nobody.
+function Folk:mark(id: number, part: number)
+	for i, one in self.people do
+		if one.plain then
+			one.plain:mark(if i == id then part else -1)
+		end
+	end
+end
+
+return Folk

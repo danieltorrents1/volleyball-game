@@ -50,6 +50,13 @@ export class Walk {
     return this.fighting;
   }
 
+  /** Who else is a danger, for the camera. */
+  others(view, target) {
+    const { danger } = this.town;
+    if (danger.length < 2 && (target === null || danger.includes(target.id))) return [];
+    return view.fighters.filter((f) => f !== target && danger.includes(f.id));
+  }
+
   #turns(fighting) {
     this.fighting = fighting;
     this.since = 0;

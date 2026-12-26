@@ -11,6 +11,7 @@ const HEAD = 'uniform sampler2D whose;\nuniform vec3 coat, skinTone;\nuniform fl
 // says how much lighter or darker than the rest of it this place is. Blue: how rough it is.
 const PAINT = `
 vec3 mine = texture2D(whose, vMapUv).rgb;
+bare = mine.g;
 diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * skinTone, mine.g), diffuseColor.rgb * vDye, mine.r);
 #include <color_fragment>`;
 

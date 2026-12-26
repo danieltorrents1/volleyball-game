@@ -1,7 +1,6 @@
 // Turns what happened into sparks, dust, smoke, blood and a knock on the camera.
 // This file decides what goes with which event. The recipes are in ./fx/, their numbers in ./fx/looks.js.
 import { GEAR, SLOTS, STUFF } from '../../shared/gear.js';
-import { INJURIES } from '../../shared/injury.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
 import { Blood } from './blood/index.js';
 import * as bangs from './fx/bangs.js';
@@ -24,7 +23,7 @@ export class Fx {
     this.stage = stage;
     const box = new Toolbox({ kit, scene, quality: stage?.quality });
     this.box = box;
-    this.gore = new Blood({ stage, scene, box, quality: stage?.quality, level: gore });
+    this.gore = new Blood({ kit, stage, scene, box, quality: stage?.quality, level: gore });
     box.stains = this.gore.marks;
     this.trails = new Trails(box);
     this.tells = new Tells(box);
@@ -114,7 +113,6 @@ export class Fx {
         this.#knock(e.s === 2 ? 0.05 : 0.035, e.p, e.d, mine, 0.02);
         break;
       case 'injury':
-        bangs.injury(box, e.p, INJURIES.find((o) => o.bit === e.j)?.key, this.gore.level);
         this.gore.event(e, view);
         break;
       case 'armour':
@@ -199,7 +197,7 @@ export class Fx {
   }
 
   #hit(e, f, view, mine) {
-    bangs.blow(this.box, e);
+    bangs.blow(this.box, e, this.gore.level);
     this.gore.event(e, view);
     const weight = Math.min(1, e.dmg / 70);
     const hurt = (e.f === view.me ? 1.25 : 1) * (e.kind === 'kick' ? 1.6 : 1); // taking one is worse than giving one

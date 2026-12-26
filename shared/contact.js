@@ -23,6 +23,7 @@ import {
   nearest, newPlace, onPlace, place, putQ, swell, turnPart, wide,
 } from './touch.js';
 import { WEAPON_LIST } from './weapons.js';
+import { leave, newMarks } from './wounds.js';
 
 const DEG = Math.PI / 180;
 const { HEAD, CHEST, PELVIS, ARM_R, FORE_R, ARM_L, FORE_L, THIGH_R, SHIN_R, THIGH_L, SHIN_L } = PART;
@@ -80,6 +81,7 @@ function wave(p, f) {
     set(A, d[0] / flat, 0, d[2] / flat);
     set(B, -A[0], 0, -A[2]); // where it came from
     const sharp = kind === 'cut' || kind === 'saw';
+    const load = kind === 'shot' ? clamp((b.load - 2) / 3, 0, 1) : 0; // a whole load of shot is something else than one bullet
     // Everybody: eyes shut, head down, shoulders up.
     feel.shut = Math.max(feel.shut, swell(t - 0.015, 0.03, 0.14, 0.2) * (0.6 + force * 0.4));
     feel.shrug = Math.max(feel.shrug, swell(t - 0.05, 0.06, 0.12, 0.4) * Math.min(1, 0.35 + force * 0.6));
@@ -107,10 +109,11 @@ function wave(p, f) {
       qRotInv(R, d, C);
       const front = -C[2]; // 1 = straight from the front
       const slow = kind === 'stab' || kind === 'shot';
-      const e = slow ? 0.45 * swell(t - 0.02, 0.07, 0.1, 0.3) + 0.55 * swell(t - 0.08, 0.16, belly ? 0.35 : 0.12, 0.55) : swell(t - 0.01, 0.075, 0.06, 0.4);
-      const much = belly ? (slow ? 21 : sharp ? 11 : 17) : b.neck ? 6 : slow ? (kind === 'shot' ? 10 : 7) : sharp ? 8 : kind === 'punch' ? 10 : 14;
+      let e = slow ? 0.45 * swell(t - 0.02, 0.07, 0.1, 0.3) + 0.55 * swell(t - 0.08, 0.16, belly ? 0.35 : 0.12, 0.55) : swell(t - 0.01, 0.075, 0.06, 0.4);
+      e += (swell(t - 0.01, 0.09, 0.75, 0.7) - e) * load;
+      const much = (belly ? (slow ? 21 : sharp ? 11 : 17) : b.neck ? 6 : slow ? (kind === 'shot' ? 10 : 7) : sharp ? 8 : kind === 'punch' ? 10 : 14) + load * (belly ? 14 : 9);
       tip(FOLD, B, much * DEG * Math.min(1.15, 0.45 + force * 0.6) * e);
-      mad(LEAN, A, (belly ? 0.1 : kind === 'blunt' || kind === 'kick' ? 0.045 : 0.03) * Math.min(1.1, 0.4 + force * 0.65) * e, LEAN);
+      mad(LEAN, A, (belly ? 0.1 + 0.03 * load : kind === 'blunt' || kind === 'kick' ? 0.045 : 0.03) * Math.min(1.1, 0.4 + force * 0.65) * e, LEAN);
       // The head stays behind and looks at it.
       const late = swell(t, 0.05, 0.03, 0.13);
       tip(TILT, B, 11 * DEG * force * late);
@@ -118,24 +121,27 @@ function wave(p, f) {
       else WHIP[0] -= 16 * DEG * swell(t - 0.02, 0.08, 0.1, 0.4);
       // Hit beside the middle, the trunk turns with it.
       FOLD[1] += clamp((b.p[2] * C[0] - b.p[0] * C[2]) * 90, -11, 11) * DEG * force * swell(t - 0.01, 0.07, 0.06, 0.35);
-      if (belly) drop += 0.035 * e;
-      else drop += 0.02 * force * e;
+      // The knees go soft, and with them the arms.
+      if (belly) drop += (0.045 * Math.min(1, 0.5 + force * 0.5) + 0.06 * load) * e;
+      else drop += (0.02 * force + 0.04 * load) * e;
+      if (belly && !p.busy) for (let n = 0; n < 2; n++) DENT[n][1] -= (0.05 + 0.05 * load) * Math.min(1, force) * e;
       continue;
     }
     if (part >= THIGH_R) {
       const right = part === THIGH_R || part === SHIN_R ? 1 : -1;
-      const e = swell(t - 0.035, 0.1, 0.2, 0.5) * Math.min(1.2, 0.35 + force * 0.8);
-      drop += (kind === 'blunt' ? 0.1 : 0.075) * e;
+      const shot = kind === 'shot'; // while a blade is in it the leg cannot get away
+      const e = swell(t - 0.035, 0.1, shot ? 0.32 : 0.2, 0.5) * Math.min(1.2, 0.35 + force * 0.8);
+      drop += (kind === 'blunt' ? 0.1 : shot ? 0.088 : 0.075) * e;
       // The hip on that side sinks, the shoulders stay over the good leg.
       partQ(p.base.rot, PELVIS, R);
       qRot(R, FRONT, C);
-      tip(FOLD, C, 9 * DEG * e);
+      tip(FOLD, C, (shot ? 14 : 9) * DEG * e);
       mad(TIP, C, right * 8 * DEG * e, TIP);
       mad(FOLD, C, -right * 5 * DEG * e, FOLD);
       WHIP[0] += 12 * DEG * swell(t - 0.09, 0.14, 0.25, 0.5);
       mad(LEAN, A, 0.025 * e, LEAN);
       const leg = right > 0 ? 0 : 1;
-      mad(KNEE[leg], A, (kind === 'stab' || kind === 'shot' ? 0.5 : 1.3) * Math.min(1.2, force) * swell(t, 0.06, 0.08, 0.45), KNEE[leg]);
+      mad(KNEE[leg], A, (shot ? 1 : kind === 'stab' ? 0.5 : 1.3) * Math.min(1.2, force) * swell(t, 0.06, 0.08, 0.45), KNEE[leg]);
       continue;
     }
     // An arm: the shoulder is pulled along, then snatched away.
@@ -146,13 +152,22 @@ function wave(p, f) {
     const upper = part === ARM_R || part === ARM_L;
     const arm = right > 0 ? 0 : 1;
     // It goes with what hits it, a blade as well, and comes back when that has gone.
-    const gives = (upper ? 0.045 : kind === 'blunt' ? 0.11 : kind === 'cut' ? 0.095 : 0.06) * Math.min(1, 0.45 + force * 0.6);
+    const gives = (upper ? 0.045 : kind === 'blunt' ? 0.11 : kind === 'cut' ? 0.095 : 0.06) * Math.min(1, (kind === 'blunt' ? 0.65 : 0.45) + force * 0.6);
     mad(DENT[arm], d, gives * swell(t - 0.008, 0.05, kind === 'cut' ? 0.07 : 0.04, 0.3), DENT[arm]);
+    // Then they snatch it in to themselves, unless it is needed.
+    if (!p.busy && !(f.off & (1 << (arm === 0 ? FORE_R : FORE_L)))) {
+      onPart(f.pos, f.rot, arm === 0 ? FORE_R : FORE_L, HAND, C);
+      set(C, f.pos[CHEST * 3] - C[0], f.pos[CHEST * 3 + 1] - 0.08 - C[1], f.pos[CHEST * 3 + 2] - C[2]);
+      norm(C, C, UP);
+      mad(DENT[arm], C, 0.085 * Math.min(1, 0.55 + force * 0.5) * swell(t - 0.1, 0.12, 0.18, 0.5), DENT[arm]);
+      partQ(p.base.rot, CHEST, R);
+      qRotInv(R, d, C);
+    }
     FOLD[1] += clamp(right * C[2] * 9 + C[0] * 3, -9, 9) * DEG * e * (upper ? 1 : 0.6);
     // Down on that side: into the blow if it comes from above.
     qRot(R, FRONT, D);
-    const from = swell(t - 0.015, 0.06, 0.09, 0.4) * force;
-    mad(FOLD, D, right * (upper ? 9 : 4.5) * DEG * from * (kind === 'cut' && d[1] < -0.2 ? 1.6 : 1), FOLD);
+    const from = swell(t - 0.015, 0.06, 0.09, 0.4) * Math.max(0.6, force);
+    mad(FOLD, D, right * (upper ? 9 : 6) * DEG * from * (kind === 'cut' && d[1] < -0.2 ? 1.6 : 1), FOLD);
     drop += (upper ? 0.045 : 0.02) * from * (d[1] < -0.2 ? 1.6 : 1);
     WHIP[0] += 10 * DEG * swell(t - 0.09, 0.12, 0.25, 0.5) * Math.min(1, force);
     WHIP[1] += -right * 16 * DEG * swell(t - 0.22, 0.16, 0.3, 0.4) * Math.min(1, force); // looks at it
@@ -179,9 +194,9 @@ function wave(p, f) {
 function carriage(p, f, dt, busy) {
   const bad = f.wounds & ~f.mended;
   const calm = f.alive && !f.down && !f.stun && !busy;
-  const to0 = calm ? (bad & WOUND.GUT ? 15 : bad & WOUND.LUNG ? 11 : bad & WOUND.RIBS ? 8 : f.blood < 30 ? 5 : 0) * DEG : 0;
+  const to0 = calm ? (bad & WOUND.GUT ? 20 : p.sore.k > 0.02 && p.sore.part >= THIGH_R ? 15 : bad & WOUND.LUNG ? 12 : bad & WOUND.RIBS ? 9 : f.blood < 30 ? 5 : 0) * DEG : 0;
   const lame = f.gush & 96 || bad & (WOUND.BONE_LEG_R | WOUND.BONE_LEG_L);
-  const to1 = calm && lame ? 0.03 : 0;
+  const to1 = calm ? (lame ? 0.035 : bad & WOUND.GUT ? 0.045 : 0) : 0;
   // A broken leg: the weight on the other one, only the toes on the floor. More than 0: the right one.
   const right = bad & WOUND.BONE_LEG_R ? 1 : 0;
   const stands = f.alive && !f.down && !f.stun && !f.kick && !f.duck;
@@ -212,6 +227,8 @@ function carriage(p, f, dt, busy) {
     mad(FOLD, C, -spare * 8 * DEG, FOLD);
   }
   if (p.stoop[0] > 0.002) {
+    // Whatever they hold gets heavy.
+    if (bad & WOUND.GUT) for (let n = 0; n < 2; n++) DENT[n][1] -= p.stoop[0] * 0.32;
     set(A, Math.sin(f.yaw), 0, Math.cos(f.yaw));
     tip(FOLD, A, p.stoop[0]);
     mad(LEAN, A, -p.stoop[0] * 0.3, LEAN);
@@ -1064,16 +1081,16 @@ function bones(p, f, dt) {
     }
     crack[i] += dt;
     const c = crack[i];
-    const bound = f.mended & (WOUND.BONE_ARM_R << (i >> 1)) ? 0.2 : 1;
+    const bound = f.mended & (WOUND.BONE_ARM_R << (i >> 1)) ? 0.13 : 1;
     // Round what hits it, back, and it swings out.
-    const over = i < 4 ? 26 * DEG : 16 * DEG;
+    const over = i < 4 ? 20 * DEG : 16 * DEG;
     const at = smooth(c / 0.032) * (rest[i] + over * Math.exp(-Math.max(0, c - 0.05) * 13) * Math.cos(Math.max(0, c - 0.05) * 27));
     feel.bend[i] += (at * bound - feel.bend[i]) * (c < 0.5 ? 1 : 1 - Math.exp(-5 * dt));
     // First it goes the way it was struck. Then what is below the break hangs from it: the break is its highest place. A leg that is stood on stays as it is.
     const part = LIMBS[i >> 1][i & 1];
     partQ(f.rot, part, R);
     qRot(R, set(C, p.driven[i * 3], 0, p.driven[i * 3 + 2]), D);
-    const sag = i < 4 ? smooth((c - 0.06) / 0.16) * 1.6 : 0;
+    const sag = i < 4 ? smooth((c - 0.06) / 0.16) * 3.2 : 0;
     qRot(R, UP, C);
     mad(D, UP, sag, D);
     mad(D, C, -dot(D, C), D);
@@ -1138,6 +1155,10 @@ export function contact(state, fighters, news, dt) {
       p = again;
     }
     p.seen = state.frame;
+    if (p.marks === null) {
+      p.marks = newMarks();
+      p.feel.marks = p.marks;
+    }
     remember(p, f, dt, fresh);
     for (const b of p.blows) b.t += dt;
     p.ouch *= Math.exp(-0.9 * dt);
@@ -1173,4 +1194,5 @@ export function contact(state, fighters, news, dt) {
     if (f.stun) feel.dazed = 1;
     f.feel = feel;
   }
+  leave(state, fighters, news, dt);
 }

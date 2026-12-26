@@ -1,4 +1,4 @@
--- The rest of mock.luau: meshes with bones, pictures, sleeping Humanoids. beside.mjs puts its text into mock.luau, right before the server's
+-- The rest of mock.luau: meshes with bones, pictures, sleeping Humanoids. stage.mjs puts its text into mock.luau, right before the server's
 -- world is made (its scripts start there), so it sees everything in there. As strict as Roblox's own pages (EditableMesh, EditableImage, AssetService, Content, EncodingService): what
 -- they do not know is an error, and so are a wrong type, an id of another kind, more than four bones on a corner, weights without bones,
 -- too many triangles, a picture that is too big or has the wrong number of bytes, an asset made in a running game.
@@ -499,7 +499,8 @@ METHODS.Instance.Clone = function(self)
 	return copy(self, DATA[self].world, false)
 end
 
---- What the server has put into ReplicatedStorage since the start comes to every player.
+--- What the server has put into ReplicatedStorage since the start comes to every player. Mock.pass() sees to it ten times a second.
+Mock.travelled = 0
 function Mock.travel()
 	local from = METHODS.ServiceProvider.GetService(server.game, "ReplicatedStorage")
 	for _, w in worlds do
@@ -510,6 +511,9 @@ function Mock.travel()
 				if there and not here then
 					here = make("Folder", w, name)
 					setParent(here, DATA[here], to)
+				end
+				if there then
+					DATA[here].attributes = table.clone(DATA[there].attributes)
 				end
 				for _, k in if there then DATA[there].kids else {} do
 					if childOf(DATA[here], DATA[k].values.Name) == nil then
@@ -531,6 +535,7 @@ local function boneAt(b)
 	local on = if up.class.is.Bone then boneAt(d.parent) else up.values.CFrame
 	return on * (d.values.CFrame or CFrame.new()) * (d.values.Transform or CFrame.new())
 end
+Mock.bone = boneAt
 
 --- All parts that hang together with this one by welds inside the same model: a skeleton in one of them moves them all.
 local function island(part)

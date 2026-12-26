@@ -63,12 +63,6 @@ function squelch(s, { at = 0, len = 0.14, lo = 350, hi = 1500, n = 5, q = 4.5, g
   if (drops) s.grains({ at, len, n: drops, f: [lo * 1.4, hi * 1.7], d: [0.007, 0.024], chirp: 1.7, g: g * 0.8 });
 }
 
-/** The pop of a cork, or of a head: a hollow note that leaps upwards. */
-function pop(s, { at = 0, from = 260, to = 1150, len = 0.05, g = 1 }) {
-  s.tone({ at, f: [[0, from], [len, to]], a: 0.002, h: len * 0.35, d: len * 1.7, to: s.drive(1.6, g) });
-  slap(s, { at, f: 1800, d: 0.008, g: g * 0.6 });
-}
-
 /** Clatter: the same thing landing again and again, quicker and quieter. */
 function bounces(s, times, hit) {
   times.forEach((t, i) => hit(t, 0.78 ** i * s.r(0.85, 1.1), s.r(0.94, 1.07)));
@@ -297,26 +291,139 @@ Object.assign(SOUNDS, {
     },
   },
 
-  // Off it comes. Silly on purpose: a cork, a wet squelch, and for a head a rubbery boing.
-  'sever.limb': {
-    n: 3, len: 0.55, db: -12.5,
+  // Cloth, flesh and bone by themselves: reactions.js puts a blow together from them, by weapon and by the place that it hits.
+  // All of them short and dry, because that is how it sounds without a cinema.
+
+  // A point through cotton: hardly more than a tick.
+  'cloth.in': {
+    n: 2, len: 0.1, db: -22,
     make(s, v) {
-      const k = [1, 1.13, 0.88][v];
-      pop(s, { from: 270 * k, to: 1250 * k, len: 0.052, g: 1 });
-      squelch(s, { at: 0.055, len: 0.3, lo: 330 * k, hi: 1750 * k, n: 6, q: 7, g: 0.72, drops: 16 });
-      s.grains({ at: 0.2, len: 0.3, n: 14, f: [900, 2900], d: [0.008, 0.022], chirp: 1.8, g: 0.4 });
-      thump(s, { from: 260, to: 90, d: 0.08, g: 0.25 });
+      const k = v ? 0.9 : 1;
+      slap(s, { type: 'highpass', f: 3800 * k, a: 0.0004, d: 0.01, g: 1 });
+      s.noise({ f: [[0, 2600 * k], [0.05, 1200 * k]], q: 1.2, a: 0.001, d: 0.045, g: 0.6 });
+      s.grains({ len: 0.05, n: 8, f: [2500, 6000], d: [0.001, 0.003], g: 0.3 });
+    },
+  },
+  // An edge through it: thread after thread.
+  'cloth.rip': {
+    n: 3, len: 0.24, db: -20,
+    make(s, v) {
+      const k = [1, 0.88, 1.13][v];
+      const env = [[0, 0.05], [0.008, 1], [0.1, 0.6], [0.2, 0.004]];
+      s.noise({ type: 'highpass', f: 2500 * k, env, g: 0.8, to: s.tremolo(112 * k, 0.9, s.out, 'square') });
+      s.noise({ f: [[0, 3300 * k], [0.18, 1700 * k]], q: 1.1, env, g: 0.5 });
+    },
+  },
+  // Nylon with down in it: a hiss, and the air goes out.
+  'cloth.down': {
+    n: 2, len: 0.32, db: -20,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      s.noise({ type: 'highpass', f: 3000 * k, env: [[0, 0.1], [0.008, 1], [0.06, 0.35], [0.14, 0.01]], g: 0.7 });
+      s.noise({ color: 'pink', type: 'lowpass', f: [[0, 1500 * k], [0.25, 400]], a: 0.01, d: 0.2, g: 0.8 });
+    },
+  },
+  // In goes the point: dull, the wet part of it is inside.
+  'flesh.in': {
+    n: 3, len: 0.24, db: -16,
+    make(s, v) {
+      const k = [1, 0.9, 1.1][v];
+      thump(s, { from: 215 * k, to: 70, fall: 0.035, d: 0.1, g: 0.5 });
+      s.noise({ type: 'lowpass', f: [[0, 1500 * k], [0.08, 380]], a: 0.001, d: 0.08, g: 0.9 });
+      squelch(s, { at: 0.012, len: 0.13, lo: 260 * k, hi: 900 * k, n: 3, q: 3, g: 0.42, drops: 4 });
+    },
+  },
+  // And out again: it holds on, then it lets go.
+  'flesh.out': {
+    n: 2, len: 0.3, db: -20,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      s.noise({ f: [[0, 480 * k], [0.12, 1150 * k]], q: 3.2, env: [[0, 0.02], [0.09, 0.8], [0.125, 1], [0.14, 0.05], [0.2, 0.003]], g: 0.8 });
+      squelch(s, { at: 0.11, len: 0.12, lo: 420 * k, hi: 1300 * k, n: 3, q: 4, g: 0.5, drops: 5 });
+      s.grains({ at: 0.15, len: 0.13, n: 6, f: [900, 2200], d: [0.006, 0.014], chirp: 1.5, g: 0.22 });
+    },
+  },
+  // An edge drawn through it.
+  'flesh.cut': {
+    n: 3, len: 0.26, db: -16.5,
+    make(s, v) {
+      const k = [1, 0.9, 1.1][v];
+      s.noise({ f: [[0, 5200 * k], [0.06, 1700 * k]], q: 1, a: 0.002, d: 0.1, g: 0.65 });
+      s.noise({ type: 'lowpass', f: [[0, 1800], [0.1, 500]], a: 0.003, d: 0.11, g: 0.7 });
+      squelch(s, { at: 0.02, len: 0.15, lo: 330 * k, hi: 1150 * k, n: 4, q: 3.2, g: 0.4, drops: 6 });
+      thump(s, { from: 230 * k, to: 70, fall: 0.04, d: 0.09, g: 0.28 });
+    },
+  },
+  // Something blunt where there is only muscle and belly under the clothes.
+  'flesh.thud': {
+    n: 3, len: 0.3, db: -14,
+    make(s, v) {
+      const k = [1, 0.9, 1.1][v];
+      thump(s, { from: 195 * k, to: 48, fall: 0.06, d: 0.17, g: 0.6, k: 2 });
+      s.noise({ type: 'lowpass', f: [[0, 1100 * k], [0.1, 260]], a: 0.0015, d: 0.12, g: 1 });
+      slap(s, { f: 640 * k, q: 0.6, d: 0.05, g: 0.7 });
+    },
+  },
+  // On the skull: hollow, and over at once.
+  'bone.skull': {
+    n: 2, len: 0.22, db: -13.5,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      slap(s, { f: 1500 * k, q: 0.9, a: 0.0003, d: 0.012, g: 1.1 });
+      s.ring(585 * k, [[1, 1, 1], [1.58, 0.5, 0.6], [2.4, 0.25, 0.4]], { d: 0.055, g: 0.8 });
+      thump(s, { from: 270 * k, to: 90, fall: 0.025, d: 0.09, g: 0.45 });
+      s.noise({ type: 'lowpass', f: 800, a: 0.001, d: 0.05, g: 0.5 });
+    },
+  },
+  // On a forearm or a shin, where there is nothing between.
+  'bone.limb': {
+    n: 2, len: 0.18, db: -14.5,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      slap(s, { type: 'highpass', f: 1700, a: 0.0002, d: 0.008, g: 1 });
+      s.ring(830 * k, WOOD, { d: 0.04, g: 0.65 });
+      slap(s, { f: 1000 * k, q: 0.8, d: 0.035, g: 0.9 });
+      thump(s, { from: 240 * k, to: 85, fall: 0.03, d: 0.08, g: 0.36 });
+    },
+  },
+  // A heavy blade that a bone has stopped.
+  'bone.chop': {
+    n: 2, len: 0.26, db: -13.5,
+    make(s, v) {
+      const k = v ? 0.9 : 1;
+      slap(s, { type: 'highpass', f: 2300, a: 0.0002, d: 0.01, g: 1 });
+      s.ring(640 * k, WOOD, { d: 0.05, g: 0.6 });
+      s.grains({ at: 0.004, len: 0.06, n: 10, d: [0.0015, 0.005], g: 0.6 });
+      thump(s, { from: 260 * k, to: 62, fall: 0.05, d: 0.14, g: 0.5 });
+      s.noise({ type: 'lowpass', f: [[0, 1600], [0.09, 420]], a: 0.001, d: 0.1, g: 0.7 });
+    },
+  },
+
+  // Off it comes: through cloth, flesh and bone in one, and then what falls.
+  'sever.limb': {
+    n: 3, len: 0.5, db: -12.5,
+    make(s, v) {
+      const k = [1, 1.1, 0.9][v];
+      slap(s, { type: 'highpass', f: 2600, a: 0.0003, d: 0.012, g: 0.9 });
+      s.noise({ f: [[0, 5600 * k], [0.05, 1600 * k]], q: 1, a: 0.001, d: 0.09, g: 0.8 });
+      s.ring(610 * k, WOOD, { at: 0.012, d: 0.05, g: 0.8 });
+      s.grains({ at: 0.012, len: 0.07, n: 14, d: [0.0015, 0.006], g: 0.8 });
+      thump(s, { at: 0.008, from: 250 * k, to: 58, fall: 0.06, d: 0.17, g: 0.55 });
+      squelch(s, { at: 0.05, len: 0.24, lo: 280 * k, hi: 1050 * k, n: 5, q: 3.4, g: 0.5, drops: 12 });
+      s.grains({ at: 0.2, len: 0.28, n: 12, f: [800, 2300], d: [0.007, 0.018], chirp: 1.6, g: 0.24 });
     },
   },
   'sever.head': {
-    n: 2, len: 0.95, db: -11,
+    n: 2, len: 0.7, db: -11.5,
     make(s, v) {
       const k = v ? 0.92 : 1;
-      pop(s, { from: 190 * k, to: 980 * k, len: 0.075, g: 1.15 });
-      pop(s, { at: 0.004, from: 420 * k, to: 1900 * k, len: 0.045, g: 0.35 });
-      squelch(s, { at: 0.08, len: 0.36, lo: 270 * k, hi: 1500 * k, n: 7, q: 7, g: 0.66, drops: 22 });
-      boing(s, { at: 0.12, f: 158 * k, len: 0.76, g: 1.5 });
-      s.grains({ at: 0.3, len: 0.5, n: 18, f: [800, 2600], d: [0.008, 0.024], chirp: 1.8, g: 0.34 });
+      slap(s, { type: 'highpass', f: 2400, a: 0.0003, d: 0.014, g: 0.9 });
+      s.noise({ f: [[0, 5000 * k], [0.07, 1300 * k]], q: 1, a: 0.001, d: 0.12, g: 0.8 });
+      s.ring(480 * k, WOOD, { at: 0.014, d: 0.06, g: 0.8 });
+      s.grains({ at: 0.014, len: 0.08, n: 14, d: [0.002, 0.007], g: 0.8 });
+      thump(s, { at: 0.01, from: 230 * k, to: 50, fall: 0.08, d: 0.22, g: 0.6 });
+      squelch(s, { at: 0.06, len: 0.34, lo: 250 * k, hi: 1000 * k, n: 7, q: 3.4, g: 0.55, drops: 18 });
+      s.noise({ at: 0.1, f: [[0, 3400], [0.45, 1500]], q: 1.6, env: [[0, 0.02], [0.05, 0.8], [0.5, 0.003]], g: 0.35, to: s.tremolo(8, 0.8) });
     },
   },
 
@@ -573,24 +680,26 @@ Object.assign(SOUNDS, {
       s.noise({ at: 0.06, f: [[0, 1500], [0.3, 500]], q: 0.9, env: [[0, 0.05], [0.02, 1], [0.32, 0.003]], g: 0.6 });
     },
   },
-  // A fiddle string that has had enough.
+  // A tendon gives: one dull snap under the skin.
   'injury.tendon': {
-    n: 2, len: 0.42, db: -15,
+    n: 2, len: 0.2, db: -16,
     make(s, v) {
       const k = v ? 0.89 : 1;
-      slap(s, { at: 0.05, type: 'highpass', f: 2400, a: 0.0002, d: 0.008, g: 1 });
-      const twang = s.tone({ at: 0.052, wave: 'sawtooth', f: [[0, 1050 * k], [0.05, 520 * k], [0.28, 392 * k]], a: 0.001, d: 0.26, g: 0.5, to: s.filter('lowpass', [[0, 6500], [0.3, 900]], 2, s.out, 0.05) });
-      s.lfo(twang.detune, 34, 70);
+      slap(s, { at: 0.03, type: 'highpass', f: 2000, a: 0.0002, d: 0.007, g: 1 });
+      s.ring(340 * k, WOOD, { at: 0.03, d: 0.035, g: 0.7 });
+      thump(s, { at: 0.03, from: 260 * k, to: 100, fall: 0.02, d: 0.06, g: 0.4 });
     },
   },
-  // A stick of celery, no more.
+  // A bone goes: the crack, its splinters, and what it was holding up.
   'injury.bone': {
-    n: 2, len: 0.26, db: -16,
+    n: 2, len: 0.28, db: -13,
     make(s, v) {
       const k = v ? 0.9 : 1;
-      s.grains({ at: 0.045, len: 0.035, n: 7, d: [0.002, 0.005], g: 0.8 });
-      slap(s, { at: 0.075, type: 'highpass', f: 1500, a: 0.0002, d: 0.014, g: 1.1 });
-      s.ring(880 * k, WOOD, { at: 0.075, d: 0.055, g: 0.8 });
+      slap(s, { at: 0.012, type: 'highpass', f: 1400, a: 0.0002, d: 0.011, g: 1.2 });
+      s.ring(700 * k, WOOD, { at: 0.012, d: 0.045, g: 0.85 });
+      s.grains({ at: 0.016, len: 0.055, n: 13, d: [0.0015, 0.006], g: 0.9 });
+      slap(s, { at: 0.044, type: 'highpass', f: 1900, a: 0.0002, d: 0.007, g: 0.7 });
+      thump(s, { at: 0.012, from: 235 * k, to: 75, fall: 0.03, d: 0.1, g: 0.42 });
     },
   },
   'injury.ribs': {
@@ -1778,20 +1887,6 @@ Object.assign(SOUNDS, {
 
 // ------------------------------------------------------------------------------------------------
 // Turns used by more than one recipe
-
-/** A jaw harp's boing: a buzzing note whose mouth opens and closes, slower and slower. */
-function boing(s, { at, f, len, g }) {
-  const sweep = [];
-  let t = 0;
-  for (let i = 0; t < len; i++) {
-    sweep.push([t, i % 2 ? 480 : 1750 * 0.9 ** i]);
-    t += 0.045 + i * 0.006;
-  }
-  sweep.push([len, 450]);
-  const mouth = s.filter('bandpass', sweep, 3.4, s.out, at);
-  s.tone({ at, wave: 'sawtooth', f: [[0, f * 1.35], [0.06, f], [len, f * 0.94]], a: 0.004, d: len * 1.25, g, to: mouth });
-  s.tone({ at, f: [[0, f * 2.7], [0.06, f * 2], [len, f * 1.88]], a: 0.004, d: len, g: g * 0.3 });
-}
 
 /** A blade stuck in a beam, quivering: the note trembles fast at first, then slower as it dies. */
 function shiver(s, { at, f, len, g }) {

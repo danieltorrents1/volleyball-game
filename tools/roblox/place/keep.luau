@@ -5,15 +5,17 @@
 -- What it promises, and where each promise is kept:
 --   one life is on one server          fetch puts a lock into the life itself, and write does nothing once the lock is somebody else's
 --   nobody is locked out for good      mayTake: a server that is alive is asked and lets go, a dead one is not waited for for long
---   no thing exists twice              moved: first the loser is written, then the winner. If the loser cannot be, the winner is put back: undo
+--   no thing exists twice              moved: first the loser is written, then the winner, through however many hands it goes. If the loser cannot be, undo puts the
+--                                      winner back. And nothing is sent off before all that has happened in a step of the world is known: only look sends
 --   nothing is booked twice            every writing has a number, every fight as well: write sees what had got through although it seemed to fail
 --   never half a trade                 page copies everything about somebody in one go, and it is written as one value
---   what matters is written soon       hear knows what cannot wait; request tries again, later and later, until it is through
+--   what matters is written soon       hear knows what cannot wait; request tries again, later and later, until it is through, and always with the newest that may go
 --   nobody pays when our server falls  open wipes what was going on: only the world itself, still running, punishes somebody for a pulled plug
+--   one mistake harms one person       look: whoever cannot be written holds up nobody but those who have had something from them
 --   a newer game's save is left alone  fetch: they walk about as a guest here, like everybody whose life cannot be read. A guest has and saves nothing
 --   no record of the town gets lost    join: however often two memories meet, and in whatever order, the best of both is left
 --
--- How the server script hooks it in is at the very end. test/keep.test.js plays it against stores that are slow, fail, lie and die.
+-- How the server script hooks it in is at the very end: Door. test/keep.test.js plays it against stores that are slow, fail, lie and die.
 
 local Keep = {}
 Keep.__index = Keep
@@ -34,6 +36,7 @@ Keep.TIME = {
 	-- enough for some 250 servers. After that `town` has to go up.
 	close = 27, -- of the 30 that Roblox gives a server that is being shut down
 }
+Keep.ROOM = 600 -- requests a minute that a server may send, and 40 more for everybody on it. Without asking for it it gets 60: when it is shut down that is not enough for all at once
 Keep.FIGHTS = 5 -- so many of the last ones stay in a life, for whoever has to help by hand: Roblox keeps only one copy an hour
 Keep.VISITS = 3 -- so many of the last ones as well: how far each of them had got with writing
 Keep.STORES = { lives = "Lives", towns = "Towns" }
@@ -47,32 +50,41 @@ export type World = {
 	wait: (number) -> any, spawn: (...any) -> any, warn: (...any) -> (),
 	tell: (server: string, msg: any) -> (), hear: (listen: (msg: any) -> ()) -> (), -- between servers; may get lost
 	new: () -> any, fit: (save: any) -> any, fitTown: (town: any) -> any, -- the rules in shared/
+	strip: (save: any) -> (), -- takes away all that somebody could lose in a fight
 	oldest: number?, -- version of a save that `fit` still understands; nil = only the newest
+	edition: number?, -- of the whole game, one more every time it is published
 	ready: (id: number, save: any) -> (), -- this is theirs from now on: at the beginning, and again if their last minutes did not count
 	lost: (id: number) -> (), -- their life is on another server now
+	bare: () -> (), -- everybody for whom `here` is nil (whoever lives here, guests) has to be left with nothing on them: some of it belongs to somebody else after all
 }
 --- Whatever is written under one key: a life, or a town.
-type Slot = { store: any, key: string, ids: { number }?, busy: number?, request: number, failed: number, next: number }
---- What somebody was like at one moment. needs: pages of others that have to be through first; needed: somebody waits for this one.
-type Page = { n: number, save: any, fights: { any }, needs: { Page }, needed: boolean, sent: boolean, done: boolean, void: boolean, last: boolean }
+type Slot = { store: any, key: string, ids: { number }?, busy: number?, request: number, failed: number, next: number, over: boolean }
+--- What somebody was like at one moment. needs: pages of others that have to be through first. last: they are gone, and the lock goes with it.
+type Page = { n: number, save: any, fights: { any }, needs: { Page }, sent: boolean, done: boolean, void: boolean, last: boolean }
 --- One visit of one person.
 type Life = {
 	store: any, key: string, ids: { number }?, busy: number?, request: number, failed: number, next: number,
 	id: number, stay: string, -- the name of this visit; it exists only once
-	wanted: boolean, over: boolean, -- are they here? is there nothing left to do for them?
+	over: boolean, wanted: boolean, -- is there nothing left to do for them? are they here?
 	save: any, -- the very table that the world changes; nil = not read yet
-	fights: { any }, n: number, pages: { Page }, stored: Page?, -- what is still to be written, oldest first, and the last page that is through
+	fights: { any }, n: number, pages: { Page }, -- what is still to be written, oldest first
+	sent: Page?, stored: Page?, -- the last page that is on its way, and the last one that is through
 	wished: boolean, last: number, at: string, -- is there something that matters? when we last wrote, and in whose bando they are
 	holder: string, since: number, heard: number, asked: number, free: boolean, -- which visit has it if not this one, and what we know of it
 	asker: string?, -- the server that wants it from us
 }
 type Place = {
-	store: any, key: string, ids: { number }?, busy: number?, request: number, failed: number, next: number,
+	store: any, key: string, ids: { number }?, busy: number?, request: number, failed: number, next: number, over: boolean,
 	live: any, -- the world's own memory of the town, changed in place
 	at: { [string]: number }, seen: { [string]: any }, -- since when things have been in the hands they are in
 	heard: boolean, begun: boolean, wished: boolean, last: number, -- have we read it once? is the world running?
 }
-type State = { world: World, version: number, lives: { [number]: Life }, all: { Life }, count: number, closing: boolean, place: Place? }
+--- Ps or things have gone from one to the other. from, to: a UserId, or nil for somebody who lives here.
+type Move = { from: number?, to: number?, ps: number, things: { any } }
+type State = {
+	world: World, version: number, lives: { [number]: Life }, all: { Life }, count: number, closing: boolean, place: Place?,
+	pocket: { Page }, -- what bots and guests have on them may come from any of these people
+}
 export type Keep = typeof(setmetatable({} :: State, Keep))
 
 function Keep.keyOf(id: number): string
@@ -80,19 +92,27 @@ function Keep.keyOf(id: number): string
 end
 
 --- Something as a store takes it. Lists start at 1 there and at 0 in our modules, and one odd number or half a letter would make it refuse everything.
-local function plain(x: any): any
+--- above: the tables that this one is in. Whatever holds itself would never come to an end.
+local function plain(x: any, above: { [any]: boolean }?): any
 	local t = type(x)
 	if t == "table" then
+		local over = above or {}
+		if over[x] then
+			return nil
+		end
+		over[x] = true
 		local copy: any, i = {}, 0
 		while x[i] ~= nil do
-			copy[i + 1] = plain(x[i])
+			local one = plain(x[i], over)
+			copy[i + 1] = if one == nil then 0 else one -- a list with a gap in it would be refused, and the others have to keep their places
 			i += 1
 		end
 		for k, v in x do
 			if type(k) == "string" and i == 0 then
-				copy[k] = plain(v)
+				copy[k] = plain(v, over)
 			end
 		end
+		over[x] = nil
 		return copy
 	elseif t == "number" then
 		return if math.abs(x) < math.huge then x else 0
@@ -148,23 +168,22 @@ local function tables(x: any): any
 end
 
 function Keep.new(world: World): Keep
-	local self: Keep = setmetatable({ world = world, version = world.new().v, lives = {}, all = {}, count = 0, closing = false, place = nil :: Place? }, Keep)
+	local self: Keep = setmetatable({ world = world, version = world.new().v, lives = {}, all = {}, count = 0, closing = false, place = nil :: Place?, pocket = {} }, Keep)
 	world.hear(function(msg)
 		self:heard(msg)
 	end)
 	world.spawn(function()
 		while true do
 			world.wait(Keep.TIME.look)
-			local fine, why = pcall(self.look, self)
-			if not fine then
-				world.warn("keep:", why) -- a mistake about one person must not keep all the others from being written
-			end
+			self:look()
 		end
 	end)
 	return self
 end
 
 -- ---------------------------------------------------------------- what the server script says
+-- Nothing of this sends anything off: whoever calls it may be in the middle of telling what has happened in one step of the world, and what one of them has
+-- won and what the other one has lost must be known before either is written. It is sent when `look` comes round, a quarter of a second later at the most.
 
 --- Somebody has come in. They are a guest until `ready` is called for them. If they still have their body from before, nothing has changed.
 function Keep.arrive(self: Keep, id: number)
@@ -175,29 +194,25 @@ function Keep.arrive(self: Keep, id: number)
 	self.count += 1
 	local t = self.world.clock()
 	local life: Life = {
-		store = self.world.lives, key = Keep.keyOf(id), ids = { id }, busy = nil, request = 0, failed = 0, next = 0,
-		id = id, stay = `{self.world.name}-{self.count}`, wanted = true, over = false,
-		save = nil, fights = {}, n = 0, pages = {}, stored = nil, wished = false, last = t, at = "",
+		store = self.world.lives, key = Keep.keyOf(id), ids = { id }, busy = nil, request = 0, failed = 0, next = 0, over = false,
+		id = id, stay = `{self.world.name}-{self.count}`, wanted = true,
+		save = nil, fights = {}, n = 0, pages = {}, sent = nil, stored = nil, wished = false, last = t, at = "",
 		holder = "", since = t, heard = t, asked = 0, free = false, asker = nil,
 	}
 	self.lives[id] = life
 	table.insert(self.all, life)
-	self:look()
+	self:fetch(life)
 end
 
 --- They are out of the world, and so is their body if it had to stay for a while.
 function Keep.leave(self: Keep, id: number)
 	local life = self.lives[id]
-	if life == nil or not life.wanted then
-		return
+	if life and life.wanted then
+		life.wanted, life.next = false, 0
+		if life.save ~= nil then
+			self:page(life, true).last = true
+		end
 	end
-	life.wanted, life.next = false, 0
-	if life.save == nil then
-		self:finish(life) -- if we have got the lock all the same, whoever wants it is told that nobody needs it here
-	else
-		self:page(life).last = true
-	end
-	self:look()
 end
 
 --- Something has happened that should not wait for three minutes.
@@ -205,27 +220,90 @@ function Keep.wish(self: Keep, id: number?)
 	local life = self:here(id)
 	if life then
 		life.wished = true
-		self:look()
 	end
 end
 
---- Ps or things have gone from one to the other, and both saves already say so. nil: a bot or a guest. what: { ps, things }, for the list of fights.
-function Keep.moved(self: Keep, from: number?, to: number?, what: any)
-	self.count += 1
-	local no, at = `{string.sub(self.world.name, 1, 8)}-{self.count}`, math.floor(self.world.now())
-	local function book(life: Life, won: boolean, need: Page?): Page
-		table.insert(life.fights, { no = no, at = at, won = won, ps = what.ps, things = what.things })
-		if #life.fights > Keep.FIGHTS then
-			table.remove(life.fights, 1)
+--- Ps or things have gone from one to the other, and the saves already say so. It takes all that has happened in one breath at once, the first thing first:
+--- if one has had it off another and lost it to a third, all three saves know the end of it already.
+function Keep.moved(self: Keep, moves: { Move })
+	local at = math.floor(self.world.now())
+	local wins, now = {} :: { [Life]: boolean }, {} :: { [Life]: Page }
+	local whose, from = {} :: { [Page]: Life }, {} :: { [Page]: { Page } } -- from: whose things may be among those of this page? Whoever has had one keeps it or passes it on
+	for _, move in moves do
+		self.count += 1
+		local no = `{string.sub(self.world.name, 1, 8)}-{self.count}`
+		local function book(life: Life?, won: boolean)
+			if life then
+				wins[life] = wins[life] or won
+				table.insert(life.fights, { no = no, at = at, won = won, ps = move.ps, things = move.things })
+				if #life.fights > Keep.FIGHTS then
+					table.remove(life.fights, 1)
+				end
+			end
 		end
-		return self:page(life, need)
+		book(self:here(move.from), false)
+		book(self:here(move.to), true)
 	end
-	local loser, winner = self:here(from), self:here(to)
-	local need = if loser then book(loser, false) else nil
-	if winner then
-		book(winner, true, need)
+	--- One page for each of them, with all of it. For whoever has won something it is a new one: nobody can be waiting for that yet, or two could wait for each other
+	--- for ever; and the one before it is what they go back to if it does not count after all. nil: they are not written.
+	local function pageOf(id: number?): Page?
+		local life = if id then self.lives[id] else nil
+		if life == nil or life.save == nil then
+			return nil
+		end
+		local page = now[life] or (if life.wanted then self:page(life, wins[life]) else life.pages[#life.pages]) -- the last page of somebody who has just gone knows of it
+		if page then
+			now[life], whose[page], from[page] = page, life, from[page] or { page }
+		end
+		return page
 	end
-	self:look()
+	--- Does the one have to wait for the other already, because of something in this same breath?
+	local function waits(page: Page, other: Page): boolean
+		if page == other then
+			return true
+		end
+		for _, need in page.needs do
+			if whose[need] and waits(need, other) then
+				return true
+			end
+		end
+		return false
+	end
+	--- They have had something from each other, so neither can be written before the other one. Then one of them is first written without anything on them: if the server
+	--- falls at that very moment it is gone, but nobody has it twice.
+	local bares = {} :: { [Page]: Page }
+	local function bare(page: Page): Page
+		local life, before = whose[page], bares[page]
+		if before == nil then
+			before = table.clone(page)
+			before.save, before.needs, before.last = plain(page.save), {}, false
+			self.world.strip(before.save)
+			life.n += 1
+			page.n, bares[page] = life.n, before
+			table.insert(life.pages, (#life.pages), before)
+		end
+		return before
+	end
+	local winners = {} :: { Page }
+	for _, move in moves do
+		local winner, loser = pageOf(move.to), pageOf(move.from)
+		local has, had = if winner then from[winner] else self.pocket, if loser then from[loser] else self.pocket
+		for _, page in if has == had then {} else had do
+			if table.find(has, page) == nil then
+				table.insert(has, page)
+			end
+		end
+		if winner and table.find(winners, winner) == nil then
+			table.insert(winners, winner)
+		end
+	end
+	for _, winner in winners do
+		for _, need in from[winner] do
+			if need ~= winner and not need.done then
+				table.insert(winner.needs, if waits(need, winner) then bare(need) else need)
+			end
+		end
+	end
 end
 
 --- Words of the world after which somebody is written soon. The rest waits for the next three minutes.
@@ -236,7 +314,7 @@ Keep.REASONS = {
 --- Listens to what the world says in every step (`post` of shared/streets.js), before it is sent. who: from the number of a seat to a UserId, nil for a bot.
 --- Of a fight that moves things both are told, one right after the other: that is how we know who had them from whom.
 function Keep.hear(self: Keep, post: any, who: (seat: number) -> number?)
-	local i = 0
+	local moves: { Move }, i = {}, 0
 	while post[i] ~= nil do
 		local id, msg, after = who(post[i].to), post[i].msg, post[i + 1]
 		local k = if msg.m == "tell" then msg.k else ""
@@ -247,9 +325,9 @@ function Keep.hear(self: Keep, post: any, who: (seat: number) -> number?)
 			for _, thing in plain(listOf(msg.flogged)) do
 				table.insert(things, thing)
 			end
-			self:moved(other, id, { ps = msg.cash or msg.ps, things = things })
+			table.insert(moves, { from = other, to = id, ps = msg.cash or msg.ps, things = things })
 		elseif k == "over" or k == "freed" then
-			self:moved(id, other, { ps = msg.lost or msg.ps, things = {} })
+			table.insert(moves, { from = id, to = other, ps = msg.lost or msg.ps, things = {} })
 		elseif Keep.REASONS[k] then
 			self:wish(id)
 		elseif msg.m == "mine" then
@@ -260,6 +338,9 @@ function Keep.hear(self: Keep, post: any, who: (seat: number) -> number?)
 			end
 		end
 		i += if pair then 2 else 1
+	end
+	if #moves > 0 then
+		self:moved(moves)
 	end
 end
 
@@ -273,8 +354,12 @@ end
 --- The server is being shut down, for everybody at once. Nobody is taken out of the world for it, so a fight that was going on costs nobody anything.
 function Keep.close(self: Keep)
 	self.closing = true
-	for _, life in table.clone(self.all) do
-		self:leave(life.id)
+	for _, life in self.all do
+		life.next = 0 -- whoever has gone while the stores did not work may be waiting for the next try
+		local fine, why = pcall(self.leave, self, life.id)
+		if not fine then
+			self.world.warn("keep: something is wrong with", life.key, why)
+		end
 	end
 	local place, till = self.place, self.world.clock() + Keep.TIME.close
 	if place then
@@ -294,70 +379,103 @@ function Keep.here(self: Keep, id: number?): Life?
 	return if life and life.wanted and life.save ~= nil then life else nil
 end
 
---- Everything about somebody at this moment, to be written after `need`. Several wishes become one page, but not if it has been sent off already, for it may have
---- got through whatever we were told; and not if somebody waits for it and it would have to begin to wait itself: that is how two could wait for each other for ever.
-function Keep.page(self: Keep, life: Life, need: Page?): Page
+--- Everything about somebody at this moment. Several wishes become one page, but not if that has been sent off already, for it may have got through whatever we were
+--- told. new: begin another one in any case, because it will have to wait for somebody.
+function Keep.page(self: Keep, life: Life, new: boolean?): Page
 	local page = life.pages[#life.pages]
-	if page == nil or page.sent or (need and page.needed) then
+	if page == nil or page.sent or new then
 		life.n += 1
-		page = { n = life.n, save = nil, fights = {}, needs = {}, needed = false, sent = false, done = false, void = false, last = false } :: Page
+		page = { n = life.n, save = nil, fights = {}, needs = {}, sent = false, done = false, void = false, last = false } :: Page
 		table.insert(life.pages, page)
 	end
 	page.save, page.fights = plain(life.save), table.clone(life.fights)
-	if need then
-		need.needed = true
-		table.insert(page.needs, need)
-	end
 	life.wished = false
 	return page
 end
 
---- What somebody had from another one does not count after all, because the loser can never be written. They go back to their last page that is through, and whoever
---- has had something from them since does the same when their turn comes.
-function Keep.undo(self: Keep, life: Life)
-	for _, page in life.pages do
-		page.void = true
+--- From the page `i` on nothing counts, because the loser of it can never be written. They go back to the page before it, and whoever has had something from them
+--- since does the same when their turn comes.
+function Keep.undo(self: Keep, life: Life, i: number)
+	local back = life.pages[i - 1] or life.stored :: Page
+	while life.pages[i] do
+		(table.remove(life.pages) :: Page).void = true
 	end
-	local stored = life.stored :: Page
-	life.pages, life.save, life.fights, life.wished = {}, self:open(stored.save), table.clone(stored.fights), false
+	life.save, life.fights, life.wished = self:open(back.save), table.clone(back.fights), false
 	if life.wanted then
 		self.world.spawn(self.world.ready, life.id, life.save)
 	else
-		self:page(life).last = true
+		self:page(life, true).last = true
 	end
 end
 
---- Goes through everybody and sends off what can go. All of it is decided in here, a few times a second and whenever something has happened.
-function Keep.look(self: Keep)
-	local t, T = self.world.clock(), Keep.TIME
-	local function idle(slot: Slot, hurry: boolean): boolean
-		return t >= slot.next and (slot.busy == nil or t - slot.busy >= (if hurry or self.closing then T.hurry else T.hang))
-	end
+--- The world has made a mistake in the middle of something, and nobody knows how far it had got: everybody is what they were like when it was last noted down.
+function Keep.back(self: Keep)
 	for _, life in table.clone(self.all) do
-		if life.over or not idle(life, life.asker ~= nil) then
-			continue
-		elseif life.save == nil then
-			self:fetch(life)
-			continue
-		elseif #life.pages == 0 and (t - life.last >= T.every or (life.wished and t - life.last >= T.gap)) then
-			self:page(life)
+		if self:here(life.id) == life then
+			self:undo(life, #life.pages + 1)
 		end
-		local page = life.pages[1]
-		local go = page ~= nil
-		for _, need in if page then page.needs else {} do
+	end
+end
+
+--- One person: can anything be sent off for them?
+function Keep.tend(self: Keep, life: Life)
+	local t, T = self.world.clock(), Keep.TIME
+	local hurry = self.closing or life.asker ~= nil or not life.wanted
+	local quiet = life.busy == nil or t - life.busy >= (if hurry then T.hurry else T.hang)
+	if life.over or t < life.next then
+		return
+	elseif life.save == nil then
+		if quiet and life.wanted then
+			self:fetch(life)
+		elseif quiet then
+			self:finish(life) -- gone before anything could be read
+		end
+		return
+	end
+	if (life.wished and t - life.last >= T.gap) or (#life.pages == 0 and t - life.last >= T.every) then
+		self:page(life)
+	end
+	-- The newest page whose turn has come. All that stands in the ones before it stands in that one too, so they need not be sent any more.
+	local newest: Page? = nil
+	for i, page in life.pages do
+		local go = true
+		for _, need in page.needs do
 			if need.void then
-				self:undo(life)
-				go = false
-				break
+				return self:undo(life, i)
 			end
 			go = go and need.done
 		end
-		if go then
-			self:write(life, page)
+		if not go then
+			break
+		end
+		newest = page
+	end
+	if newest and (quiet or (hurry and newest ~= life.sent)) then
+		self:write(life, newest)
+	end
+end
+
+--- Goes through everybody and sends off what can go: a few times a second, and whenever an answer has come.
+function Keep.look(self: Keep)
+	local world, T = self.world, Keep.TIME
+	for _, life in table.clone(self.all) do
+		local fine, why = pcall(self.tend, self, life)
+		if not fine then
+			life.next = world.clock() + 10 -- a mistake about one person must not keep all the others from being written
+			world.warn("keep: something is wrong with", life.key, why)
 		end
 	end
-	local place = self.place
-	if place and idle(place, false) then
+	for i = #self.pocket, 1, -1 do
+		if self.pocket[i].void then
+			world.spawn(world.bare) -- somebody in the streets has something on them that belongs to somebody on another server
+			self.pocket = {}
+			break
+		elseif self.pocket[i].done then
+			table.remove(self.pocket, i)
+		end
+	end
+	local place, t = self.place, world.clock()
+	if place and t >= place.next and (place.busy == nil or t - place.busy >= (if self.closing then T.hurry else T.hang)) then
 		local news = place.wished or place.failed > 0
 		if (news and self.closing) or t - place.last >= (if news then T.town else T.news) then
 			self:share(place)
@@ -367,8 +485,9 @@ end
 
 -- ---------------------------------------------------------------- requests, and what may become of them
 
---- One request at a time for each key, in a thread of its own. change: what UpdateAsync does with the value, as often as it likes to; nil = leave it alone.
---- When an answer comes after another request has been sent it counts for nothing, and neither does its change. ids: whose value it is, for Roblox's own deleting.
+--- Sends off a request, in a thread of its own. change: what UpdateAsync does with the value, as often as it likes to; nil = leave it alone. An answer may take long or
+--- never come, and then we ask again without waiting for it. So both may get through, in any order: whatever `change` and `answered` do must do no harm when it
+--- comes twice, or late. ids: whose value it is, for Roblox's own deleting.
 function Keep.request(self: Keep, slot: Slot, change: (old: any) -> any, answered: () -> ())
 	local world = self.world
 	slot.request += 1
@@ -377,17 +496,19 @@ function Keep.request(self: Keep, slot: Slot, change: (old: any) -> any, answere
 	world.spawn(function()
 		local fine, why = pcall(function()
 			slot.store:UpdateAsync(slot.key, function(old)
-				return if slot.request == this then change(old) else nil, slot.ids
+				return if slot.over then nil else change(old), slot.ids
 			end)
 		end)
-		if slot.request ~= this then
+		if slot.over then
 			return
 		end
-		slot.busy = nil
+		if slot.request == this then
+			slot.busy = nil
+		end
 		if fine then
 			slot.failed = 0
 			answered()
-		else
+		elseif slot.request == this then
 			slot.failed += 1
 			local wait = if self.closing then 0.5 else Keep.TIME.again[math.min(slot.failed, #Keep.TIME.again)]
 			slot.next = world.clock() + wait * (0.75 + math.random() / 2) -- not all servers at the same moment
@@ -400,10 +521,13 @@ function Keep.request(self: Keep, slot: Slot, change: (old: any) -> any, answere
 end
 
 --- A save as the world wants it. What was going on when it was written is over: if a server has gone, that is not their fault.
-function Keep.open(self: Keep, save: any): any
+--- newer: it comes from a later edition of the game. nil = that knows of something which would get lost here.
+function Keep.open(self: Keep, save: any, newer: boolean?): any
 	local mine = ours(save)
 	mine.out = 0
-	return self.world.fit(mine)
+	local before = if newer then plain(mine) else nil
+	local fits = self.world.fit(mine)
+	return if newer and not same(before, plain(fits)) then nil else fits
 end
 
 --- May we have a life with somebody else's lock on it?
@@ -414,7 +538,8 @@ function Keep.mayTake(self: Keep, life: Life, old: any): boolean
 	elseif life.holder ~= old.by then
 		life.holder, life.since, life.heard, life.asked, life.free = old.by, t, t, 0, false
 	end
-	local patience = if self.world.now() - (tonumber(lock.seen) or 0) > T.old then T.stale else T.silent
+	-- By the clock of the lock it may have been silent for long. But not all clocks go alike, and whoever has answered us is alive.
+	local patience = if life.heard == life.since and self.world.now() - (tonumber(lock.seen) or 0) > T.old then T.stale else T.silent
 	return life.free or t - life.heard > patience or t - life.since > T.hold
 end
 
@@ -423,7 +548,7 @@ function Keep.fetch(self: Keep, life: Life)
 	local world = self.world
 	local how, record, save = "", nil :: any, nil :: any
 	self:request(life, function(old)
-		how, record = "unreadable", old
+		how, record, save = "unreadable", old, nil
 		local version = listOf(listOf(old).save).v
 		if type(version) ~= "number" then
 			-- Somebody new. Or it is so odd that nobody can read it: then they begin again, and what was there stays beside it for somebody to look at.
@@ -434,13 +559,17 @@ function Keep.fetch(self: Keep, life: Life)
 			-- The frame around the save is ours, but somebody may have helped by hand, and a slip of theirs must not lock anybody out.
 			old.n, old.by = tonumber(old.n) or 0, if type(old.by) == "string" then old.by else ""
 			old.fights, old.past = tables(old.fights), tables(old.past)
-			if old.by ~= life.stay and not self:mayTake(life, old) then
+			if old.by ~= life.stay and life.wanted and not self:mayTake(life, old) then
 				how = "held"
 				return nil
 			end
 		end
-		local fine, answer = pcall(self.open, self, record.save)
-		if not fine then
+		if not life.wanted and record.by ~= life.stay then
+			how = "gone" -- before it was their turn: then it is not touched
+			return nil
+		end
+		local fine, answer = pcall(self.open, self, record.save, (tonumber(record.edition) or 0) > (world.edition or 0))
+		if not fine or answer == nil then
 			return nil
 		end
 		how, save = "ours", answer
@@ -455,66 +584,81 @@ function Keep.fetch(self: Keep, life: Life)
 		return record
 	end, function()
 		local t = world.clock()
-		if how == "ours" then
-			life.save, life.n, life.fights, life.last = save, record.n, table.clone(record.fights), t
-			life.stored = { n = record.n, save = record.save, fights = record.fights, needs = {}, needed = false, sent = true, done = true, void = false, last = false }
-			world.spawn(world.ready, life.id, save)
+		if life.save ~= nil then
+			return -- asked for twice, and this is the second answer
+		elseif how == "ours" then
+			life.save, life.n, life.fights, life.last, life.busy = save, record.n, table.clone(record.fights), t, nil
+			life.stored = { n = record.n, save = record.save, fights = record.fights, needs = {}, sent = true, done = true, void = false, last = false }
+			if life.wanted then
+				world.spawn(world.ready, life.id, save)
+			else
+				self:page(life).last = true -- they are gone again, so the lock goes back at once, before anybody has to ask for it
+			end
 		elseif how == "held" then
 			world.spawn(world.tell, record.lock.server, { m = "want", id = life.id, by = record.by, from = world.name })
 			life.asked += 1
 			life.next = t + Keep.TIME.ask[math.min(life.asked, #Keep.TIME.ask)]
 		else
-			world.warn("keep: nothing that this version can read, so they stay a guest:", life.key)
+			if how == "unreadable" then
+				world.warn("keep: nothing that this version can read, so they stay a guest:", life.key)
+			end
 			self:finish(life)
 		end
 	end)
 end
 
---- Writes the oldest page. Whether we may is decided by what is in the store at that very moment.
+--- Writes a page. Whether we may is decided by what is in the store at that very moment.
 function Keep.write(self: Keep, life: Life, page: Page)
 	local world = self.world
-	local through, lost = false, false
-	life.last, page.sent = world.clock(), true
+	local far, lost = 0, false -- up to which page this visit is written; and has another server got the life now?
+	life.last, life.sent, page.sent = world.clock(), page, true
 	self:request(life, function(old)
-		through, lost = false, true
+		far, lost = 0, true
 		if type(old) ~= "table" then
 			return nil -- somebody has had it deleted, and it must not come back
 		elseif old.by ~= life.stay then
-			-- Another server has it. But the page may have got through before that, without our having been told.
-			for _, visit in listOf(old.past) do
-				through = through or (visit.by == life.stay and visit.n >= page.n)
+			-- Another server has it. But this page, and even newer ones, may have got through before that without our having been told.
+			for _, visit in tables(old.past) do
+				far = if visit.by == life.stay then tonumber(visit.n) or 0 else far
 			end
 			return nil
 		end
-		through, lost = true, false
-		if (tonumber(old.n) or 0) >= page.n then
-			return nil -- it had got through, and only the answer had got lost
+		far, lost = math.max(page.n, tonumber(old.n) or 0), false
+		if old.n and far == tonumber(old.n) then
+			return nil -- it had got through, and only the answer had got lost. Or a newer one was quicker
 		end
-		old.n, old.save, old.fights = page.n, page.save, page.fights
+		old.n, old.save, old.fights, old.edition = page.n, page.save, page.fights, world.edition
 		old.lock = if page.last then nil else { server = world.name, since = listOf(old.lock).since or world.now(), seen = world.now() }
 		return old
 	end, function()
-		if through then
-			page.done, page.needs, life.stored = true, {}, page
-			table.remove(life.pages, 1)
+		while life.pages[1] and life.pages[1].n <= far do
+			local one = table.remove(life.pages, 1) :: Page
+			one.done, one.needs, life.stored = true, {}, one
 		end
+		local sent = life.sent :: Page
+		life.busy = if sent.done then nil else life.busy
 		if lost then
 			for _, p in life.pages do
 				p.void = true
 			end
 			if life.wanted then
+				-- What their body still has on it here is not real any more, so nobody may have it off them.
+				local none = self:guest()
+				table.clear(life.save)
+				for k, v in none do
+					life.save[k] = v
+				end
 				world.spawn(world.lost, life.id)
 			end
 		end
-		if lost or page.last then
+		if lost or (sent.done and sent.last) then
 			self:finish(life)
 		end
 	end)
 end
 
 function Keep.finish(self: Keep, life: Life)
-	life.over = true
-	life.request += 1 -- nothing that is still under way may do anything any more
+	life.over = true -- nothing that is still under way may do anything any more
 	table.remove(self.all, table.find(self.all, life) :: number)
 	if self.lives[life.id] == life then
 		self.lives[life.id] = nil
@@ -545,7 +689,7 @@ function Keep.heard(self: Keep, msg: any)
 		if life then
 			life.asker = msg.from
 			for _, o in self.all do
-				o.next = if o.save then 0 else o.next -- whatever is to be written is tried now: what they want may hang on somebody else's page
+				o.next = if o.save ~= nil then 0 else o.next -- whatever is to be written is tried now: what they want may hang on somebody else's page
 			end
 		end
 	else
@@ -694,11 +838,11 @@ end
 --- because the Cage looks only once who holds it, but not for long: if need be the town opens without it, and it is joined in later.
 function Keep.town(self: Keep, name: string, live: any, seconds: number)
 	local place: Place = {
-		store = self.world.towns, key = name, ids = nil, busy = nil, request = 0, failed = 0, next = 0,
+		store = self.world.towns, key = name, ids = nil, busy = nil, request = 0, failed = 0, next = 0, over = false,
 		live = live, at = {}, seen = hands(plain(live)), heard = false, begun = false, wished = true, last = -math.huge,
 	}
 	self.place = place
-	self:look()
+	self:share(place)
 	local till = self.world.clock() + seconds
 	while not place.heard and self.world.clock() < till do
 		self.world.wait(0.1)
@@ -712,7 +856,6 @@ function Keep.remember(self: Keep)
 	if place then
 		place.wished = true
 		self:mine(place)
-		self:look()
 	end
 end
 
@@ -759,12 +902,7 @@ function Keep.memory(): any
 	}
 end
 
---- The real thing. how: `ready` and `lost`, see World. In the server script, with `match` a Streets and `g.id` the number of a seat:
----   local town = Word.fitTown(nil, Jobs.newWalls())   keep:town("Camlock", town, 5)   match = Streets.new({ town = town })
----   PlayerAdded: match:join({ id = g.id, save = keep:guest(), face = UserId, who = g }) or, if the seat is still there, match:comes(g.id); then keep:arrive(UserId)
----   ready: match:leave(g.id), match:join with this save.   lost: player:Kick: whoever comes back in a moment has everything again
----   PlayerRemoving: match:goes(g.id); once match:seat(g.id) is nil: keep:leave(UserId)
----   after every match:step(): keep:hear(match.post, who); if match.kept has gone up: keep:remember()
+--- The real thing. how: `ready`, `lost` and `bare`, see World, and closing(reason), which comes before everybody is written for the last time.
 function Keep.start(how: any): Keep
 	local Stores, Messages = game:GetService("DataStoreService"), game:GetService("MessagingService")
 	local Shared = game:GetService("ReplicatedStorage").Shared
@@ -784,6 +922,14 @@ function Keep.start(how: any): Keep
 			warn("keep: Studio has no access to the data stores, so everything is forgotten when you press Stop")
 		end
 		return if fine then real else Keep.memory()
+	end
+	for _, kind in { "StandardRead", "StandardWrite" } do -- one UpdateAsync counts as both
+		local fine, why = pcall(function()
+			Stores:SetRateLimitForRequestType(Enum.DataStoreRequestType[kind], Keep.ROOM, 40)
+		end)
+		if not fine then
+			warn("keep: this server may not send more requests than others:", why)
+		end
 	end
 	local keep = Keep.new({
 		name = name, lives = store(Keep.STORES.lives), towns = store(Keep.STORES.towns),
@@ -805,17 +951,155 @@ function Keep.start(how: any): Keep
 			end)
 		end,
 		new = Trade.newStreet, fit = Trade.fitStreet,
+		strip = function(save)
+			repeat
+				local lost = Trade.strip(save, nil) -- of their clothes only one piece at a time
+			until lost.garm == nil
+		end,
 		fitTown = function(v)
 			local town = Word.fitTown(v, Jobs.newWalls())
 			Jobs.countWalls(town.walls)
 			return town
 		end,
-		ready = how.ready, lost = how.lost,
+		edition = game.PlaceVersion, ready = how.ready, lost = how.lost, bare = how.bare or function() end,
 	})
-	game:BindToClose(function()
+	local closing: (reason: any) -> () = how.closing or (function() end :: any)
+	game:BindToClose(function(reason)
+		closing(reason)
 		keep:close()
 	end)
 	return keep
+end
+
+--- And all that the server script does with it in the streets. It is here to the letter, so that test/keep.test.js can play just what runs on Roblox:
+---   local door = Keep.door(function(id) the player with this UserId: Kick("You are playing on another server.") end)
+---   door:open("Camlock", function(town) return Streets.new({ town = town }) end)     waits for what the town remembers, but no longer than five seconds
+---   then, and not before: PlayerAdded, and everybody in Players:GetPlayers():     g.id = door:comes(player.UserId, who)     who = { name, color, hat, skin }
+---   PlayerRemoving:     door:goes(player.UserId)
+---   door.match:step() and right after it, before door.match.post is sent and emptied:     door:hears()
+---   as long as door:busy(), even if nobody is watching any more: somebody may have pulled the plug, and their body is still there
+---   a step ends in an error (server.luau, `safely`):     door:open again. The town stays, everybody has a seat with the same number, and nobody has anything twice
+local Door = {}
+Door.__index = Door
+type Seat = { number: number, who: any, gone: number? } -- gone: since when has their line been dead?
+type Hall = { keep: Keep, match: any, town: any, kept: number, seats: { [number]: Seat }, ids: { [number]: number } } -- by UserId, and by the number of the seat
+export type Door = typeof(setmetatable({} :: Hall, Door))
+
+function Keep.door(kick: (id: number) -> ()): Door
+	local door: Door = setmetatable({ keep = nil :: any, match = nil :: any, town = nil :: any, kept = 0, seats = {}, ids = {} }, Door)
+	door.keep = Keep.start({
+		ready = function(id: number, save: any)
+			local at = door.seats[id]
+			if at then
+				door.match:leave(at.number)
+				door:sit(id, at, save)
+			end
+		end,
+		lost = function(id: number)
+			local at = door.seats[id]
+			if at then
+				door.match:leave(at.number)
+				door.seats[id], door.ids[at.number] = nil, nil
+				kick(id) -- whoever comes back in a moment has everything again
+			end
+		end,
+		bare = function()
+			local i = 0
+			while door.match.seats[i] do
+				local seat = door.match.seats[i]
+				if door.keep:here(door.ids[seat.id]) == nil then
+					door.keep.world.strip(seat.save)
+				end
+				i += 1
+			end
+		end,
+		-- Whoever was gone before the server is shut down has pulled the plug, and pays as if nobody had made up their mind: all of them if it is shut down because nobody
+		-- is left. Those whom the shutting down itself has sent away a moment ago do not.
+		closing = function(reason: any)
+			for _, at in door.seats do
+				if reason == Enum.CloseReason.ServerEmpty or (at.gone and door.keep.world.clock() - at.gone > 2) then
+					door.match:leave(at.number)
+				end
+			end
+		end,
+	})
+	return door
+end
+
+function Door.open(self: Door, name: string, begin: (town: any) -> any)
+	if self.town == nil then
+		local Shared = game:GetService("ReplicatedStorage").Shared
+		self.town = (require(Shared.word) :: any).fitTown(nil, (require(Shared.jobs) :: any).newWalls())
+		self.keep:town(name, self.town, 5)
+	end
+	self.match = begin(self.town)
+	self.kept = self.match.kept
+	for id, at in self.seats do
+		self:sit(id, at, self.keep:guest())
+	end
+	self.keep:back()
+end
+
+function Door.sit(self: Door, id: number, at: Seat, save: any)
+	self.match:join({ id = at.number, save = save, face = id, who = at.who })
+	if at.gone then
+		self.match:goes(at.number) -- their life has been read, but they are not there any more
+	end
+end
+
+--- Returns the number of their seat: `to` in what the streets have to say.
+function Door.comes(self: Door, id: number, who: any): number
+	self:sweep()
+	local before = self.seats[id]
+	if before then
+		-- Their body is still here, and it is theirs again.
+		before.gone, before.who, self.match:seat(before.number).who = nil, who, who
+		self.match:comes(before.number)
+		return before.number
+	end
+	local n = 1
+	while self.match:seat(n) or self.ids[n] do
+		n += 1
+	end
+	local at: Seat = { number = n, who = who, gone = nil }
+	self.seats[id], self.ids[n] = at, id
+	self:sit(id, at, self.keep:guest())
+	self.keep:arrive(id)
+	return n
+end
+
+function Door.goes(self: Door, id: number)
+	local at = self.seats[id]
+	if at then
+		at.gone = at.gone or self.keep.world.clock()
+		self.match:goes(at.number)
+		self:sweep()
+	end
+end
+
+function Door.busy(self: Door): boolean
+	return next(self.seats) ~= nil
+end
+
+function Door.hears(self: Door)
+	self.keep:hear(self.match.post, function(number)
+		return self.ids[number]
+	end)
+	if self.match.kept ~= self.kept then
+		self.kept = self.match.kept
+		self.keep:remember()
+	end
+	self:sweep()
+end
+
+--- Whoever has no body in the streets any more has left.
+function Door.sweep(self: Door)
+	for id, at in self.seats do
+		if self.match:seat(at.number) == nil then
+			self.seats[id], self.ids[at.number] = nil, nil
+			self.keep:leave(id)
+		end
+	end
 end
 
 return Keep

@@ -116,7 +116,9 @@ export class Town {
 
   /** A walk or a fight? Turns the camera if the player does. Returns whom to fight, or null. */
   leads(camera, view, me, wish, target, picked, dt) {
+    const before = this.walk.fighting;
     const fighting = this.walk.decide(me, target, picked, dt);
+    if (fighting && !before && this.see.at !== null) this.press({ close: true }); // nobody looks at their phone while somebody comes at them with a blade
     if (!fighting && me !== null && me.alive) this.walk.turn(camera, me, wish.look, wish.drifts, dt);
     return fighting ? target : null;
   }
@@ -132,7 +134,7 @@ export class Town {
   /** Where to look from. Between two lives the camera stays where it is. */
   films(camera, view, me, target, size, dt) {
     if (me === null) return;
-    if (this.walk.fighting || !me.alive) camera.fight(view, { me, target, bird: null, winner: -1, size, dt });
+    if (this.walk.fighting || !me.alive) camera.fight(view, { me, target, bird: null, winner: -1, size, dt, others: this.walk.others(view, target) });
     else camera.roam(view, { me, quick: jogs(me), size, dt });
     camera.near(me, dt);
   }
@@ -203,7 +205,7 @@ export class Town {
     this.drawn = arena;
     if (!all && this.news.size === 0) return;
     const says = {};
-    for (const k of ['houses', 'walls', 'sunk', 'statue', 'cage']) if ((all || this.news.has(k)) && town[k] !== null) says[k] = town[k];
+    for (const k of ['houses', 'walls', 'sunk', 'statue', 'cage', 'people', 'fox']) if ((all || this.news.has(k)) && town[k] !== null) says[k] = town[k];
     if (this.news.has('statue')) says.statue = town.statue; // it can also be taken down
     if (mine !== null && (all || this.news.has('room')) && mine.at !== '') says.room = { ...(mine.at === `bando${mine.home}` ? ownRoom(mine.save) : BARE), color };
     this.news.clear();

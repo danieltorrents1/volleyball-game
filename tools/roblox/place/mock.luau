@@ -5,7 +5,7 @@
 -- there is an error, and so is a value of the wrong type, writing what can only be read, using a client's thing on the server, sending
 -- a table that would not arrive as it left, a packet above 1,000 bytes, NaN in a place or colour, parts that are too big or too small.
 --
--- What is not like the engine: nothing falls or collides, the server's changes to instances do not travel (the place does not use that),
+-- What is not like the engine: nothing falls or collides, of what the server makes only characters and models travel (the place needs no more),
 -- text has no width, and nothing is drawn. dump() says where everything is, and picture.mjs makes a picture of it.
 --
 -- Called by test/place.test.js and picture.mjs as mock(reference, tree, options): tree as in place.mjs, with `run`, the compiled script,
@@ -1141,6 +1141,8 @@ local function plant(world, t, parent)
 			end
 		elseif kind == "Color3" then
 			d.values[k] = Color3.new(v[1], v[2], v[3])
+		elseif kind == "ContentId" then
+			d.values[`{k}Content`] = Mock.Content.fromUri(v)
 		else
 			d.values[k] = v
 		end
@@ -1221,12 +1223,14 @@ local function newWorld(side, name)
 	environment.Color3 = Color3
 	environment.UDim = UDim
 	environment.UDim2 = UDim2
+	environment.Content = Mock.Content
 	environment.NumberRange = Mock.NumberRange
 	environment.typeof = typeof
 	environment.task = task
 	environment.os = { clock = function()
 		return Mock.time + (world.clock or 0)
 	end }
+	environment.DateTime = Mock.DateTime
 	environment.print = function(...)
 		local words = {}
 		for i = 1, select("#", ...) do
@@ -1570,6 +1574,10 @@ function Mock.pass(seconds, each)
 			return
 		end
 		Mock.time = math.max(Mock.time, world.due)
+		if Mock.time >= Mock.travelled + 0.1 then
+			Mock.travelled = Mock.time
+			Mock.travel()
+		end
 		-- A late frame now and then, as on a real machine.
 		local late = if OPTIONS.hiccup and Mock.random() < OPTIONS.hiccup then 0.05 else 0
 		world.due += 1 / world.fps + late

@@ -14,7 +14,7 @@ local Pack = {}
 
 --- Seconds of a frame that may go into this. While it loads nobody fights yet; a player's machine has the title screen up.
 local SHARE = 0.006
---- Nobody waits longer than this for a model: seconds.
+--- Whatever has not come after so many seconds does not come any more.
 Pack.PATIENCE = 90
 
 local BYTES = 21 -- of a corner with joints, 13 of one without: see Pool in pack.mjs
@@ -261,8 +261,9 @@ end
 -- ---------------------------------------------------------------- the server
 
 --- Lays every model into ReplicatedStorage.Models as soon as it is done: one folder each, with the number of its parts as an attribute.
---- first: keys of the people to begin with. It takes its time, so call it with task.spawn. Returns what went wrong, for the log.
-function Pack.serve(first)
+--- At the end that folder says itself that nothing more will come. wanted: a function that says which people are needed now (a list of
+--- keys): they come first. It takes its time, so call it with task.spawn. Returns what went wrong, for the log.
+function Pack.serve(wanted)
 	local pack = Pack.here()
 	local wrong = {}
 	if pack == nil then
@@ -302,22 +303,28 @@ function Pack.serve(first)
 			Pack.part(if what.id then nil else Pack.mesh(whole, from, what, about.joints, rest), title, what.id).Parent = folder
 		end
 	end
-	-- The weapons first: everybody sees them, and there are few.
-	local order = { "arms" }
-	for _, list in { first or {}, index.people } do
-		for _, key in list do
-			if not table.find(order, key) then
-				table.insert(order, key)
+	-- The weapons first: everybody sees them, and there are few. Then whoever is there, or has come in the meantime.
+	local todo = table.clone(index.people)
+	if index.arms then
+		table.insert(todo, 1, "arms")
+	end
+	while todo[1] do
+		local pick = 1
+		if todo[1] ~= "arms" then
+			for _, key in if wanted then wanted() else {} do
+				local at = table.find(todo, key)
+				if at then
+					pick = at
+					break
+				end
 			end
 		end
+		local name = table.remove(todo, pick) :: string
+		lay(name, function(folder)
+			fill(name, folder)
+		end)
 	end
-	for _, name in order do
-		if Pack.about(pack, name) then
-			lay(name, function(folder)
-				fill(name, folder)
-			end)
-		end
-	end
+	models:SetAttribute("whole", true)
 	for _, w in wrong do
 		warn(`A model stays a plain one: {w}`)
 	end
@@ -342,19 +349,17 @@ function Pack.image(pack, lump)
 	return Content.fromObject(Pack.picture(lump.px, Pack.read(pack, lump)))
 end
 
---- Waits for a model from the server until all of it is here. Returns its folder, or nil after PATIENCE seconds.
-function Pack.await(name: string): Folder?
-	local began = os.clock()
-	while os.clock() - began < Pack.PATIENCE do
-		local models = ReplicatedStorage:FindFirstChild("Models")
-		local folder = models and models:FindFirstChild(name)
-		local parts = folder and folder:GetAttribute("parts")
-		if parts and #folder:GetChildren() >= parts then
-			return folder
-		end
-		task.wait(0.25)
+local asked = os.clock()
+--- Has this model come from the server, with all that belongs to it? Returns its folder; or nil, and whether it may still come.
+function Pack.come(name: string): (Folder?, boolean)
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	local folder = models and models:FindFirstChild(name)
+	local parts = folder and folder:GetAttribute("parts")
+	if parts and #folder:GetChildren() >= parts then
+		return folder, true
 	end
-	return nil
+	local over = models and models:GetAttribute("whole") and folder == nil
+	return nil, not over and os.clock() - asked < Pack.PATIENCE
 end
 
 return Pack

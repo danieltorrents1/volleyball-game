@@ -2,13 +2,16 @@
 // parts and screen, with three.js. Light and materials are only roughly those of Roblox: judge shapes, places, colours and words by it.
 //
 //   node tools/roblox/place/picture.mjs <out.png> [--map estate] [--bots 3] [--level 1] [--at 8] [--size 1280x720] [--gore mild] [--touch] [--title]
+//       [--people all] [--px 512]     which real people are in it (none = everybody out of plain parts), as for place.mjs
 //
 // --at: seconds after joining, several with commas (out.png becomes out-8.png, out-12.png ...). Needs Playwright, like tools/shot.mjs.
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { meshes } from './stage.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -48,10 +51,32 @@ const wedge = new THREE.BufferGeometry();
   wedge.computeVertexNormals();
 }
 const rod = new THREE.CylinderGeometry(.5, .5, 1, 28).rotateZ(Math.PI / 2);
+// Meshes with their pictures, as in a SurfaceAppearance: where the picture is opaque it is multiplied with the colour (AlphaMode.TintMask).
+const linear = (v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+const srgb = (v) => (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055);
+const texture = async (p, tint) => {
+  const b = new Uint8Array(await (await fetch('/bytes/' + p.at)).arrayBuffer());
+  for (let i = 0; i < b.length; i += 4) { const k = tint ? b[i + 3] / 255 : 0; if (k) for (let c = 0; c < 3; c++) b[i + c] = Math.round(255 * srgb(linear(b[i + c] / 255) * (1 - k + k * linear(tint[c])))); b[i + 3] = 255; }
+  const t = new THREE.DataTexture(b, p.w, p.h);
+  Object.assign(t, { colorSpace: tint === undefined ? THREE.NoColorSpace : THREE.SRGBColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
+  return t;
+};
+for (const m of s.meshes) {
+  const all = new Float32Array(await (await fetch('/bytes/' + m.at)).arrayBuffer());
+  const g = new THREE.BufferGeometry();
+  const buf = new THREE.InterleavedBuffer(all, 8);
+  g.setAttribute('position', new THREE.InterleavedBufferAttribute(buf, 3, 0)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(buf, 3, 3)); g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buf, 2, 6));
+  const mat = new THREE.MeshStandardMaterial({ map: await texture(m.color, m.mode === 'TintMask' ? m.tint : null), side: m.name === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: 1 });
+  if (m.rough) mat.roughnessMap = await texture(m.rough);
+  if (m.metal) { mat.metalnessMap = await texture(m.metal); mat.metalness = 1; }
+  const o = new THREE.Mesh(g, mat);
+  o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+  scene.add(o);
+}
 const GEO = { Block: new THREE.BoxGeometry(1, 1, 1), Ball: new THREE.SphereGeometry(.5, 28, 18), Cylinder: rod, Sphere: new THREE.SphereGeometry(.5, 28, 18), Wedge: wedge, Brick: new THREE.BoxGeometry(1, 1, 1) };
 const ROUGH = { Metal: [.38, .55], CorrodedMetal: [.9, .2], Glass: [.1, .1], SmoothPlastic: [.62, 0], Neon: [1, 0] };
 for (const p of s.parts) {
-  if (p.transparency >= 1) continue;
+  if (p.transparency >= 1 || p.shape === 'MeshPart') continue;
   const [rough, metal] = ROUGH[p.material] || [.95, 0];
   const mat = p.material === 'Neon' ? new THREE.MeshBasicMaterial({ color: p.color, toneMapped: false }) : new THREE.MeshStandardMaterial({ color: p.color, roughness: rough, metalness: metal, side: p.shape === 'Wedge' ? THREE.DoubleSide : THREE.FrontSide });
   if (p.transparency > 0) Object.assign(mat, { transparent: true, opacity: 1 - p.transparency, depthWrite: false });
@@ -103,7 +128,19 @@ window.ready = true;
 </script>`;
 
 /** What a player sees now, as plain data. world: the name of a global of the stage that holds what MOCK.join gave back. */
-export const sceneOf = (st, world = 'WORLD') => st.get(`return { parts = MOCK.parts(${world}), look = MOCK.look(${world}), screens = MOCK.screens(${world}) }`);
+export const sceneOf = (st, world = 'WORLD') => {
+  const bytes = [];
+  const lay = (b) => bytes.push(b) - 1;
+  const pictures = new Map();
+  const pic = (p) => {
+    if (!p) return null;
+    const key = createHash('md5').update(p.data).digest('hex');
+    if (!pictures.has(key)) pictures.set(key, { w: p.w, h: p.h, at: lay(p.data) });
+    return pictures.get(key);
+  };
+  const list = meshes(st, `${world}.workspace`).map((m) => ({ name: m.name, tint: m.tint, mode: m.mode, at: lay(Buffer.from(m.data.buffer)), color: pic(m.color), rough: pic(m.rough), metal: pic(m.metal) }));
+  return { ...st.get(`return { parts = MOCK.parts(${world}), look = MOCK.look(${world}), screens = MOCK.screens(${world}) }`), meshes: list, bytes };
+};
 
 /** Draws scenes one after the other: [{ scene, out }]. */
 export async function draw(list) {
@@ -118,7 +155,8 @@ export async function draw(list) {
   const server = createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
     if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
-    if (pathname === '/scene.json') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(scene));
+    if (pathname === '/scene.json') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ...scene, bytes: null }));
+    if (pathname.startsWith('/bytes/')) return res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }).end(scene.bytes[Number(pathname.slice(7))]);
     try {
       const body = await readFile(path.join(ROOT, path.normalize(pathname)));
       res.writeHead(200, { 'content-type': 'text/javascript' }).end(body);
@@ -147,15 +185,17 @@ export async function draw(list) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { stage } = await import('./stage.mjs');
-  const { tree } = await import('../place.mjs');
-  const o = { out: 'place.png', map: 'estate', bots: '3', level: '1', at: '8', size: '1280x720', gore: 'mild', touch: false, title: false };
+  const { MODELS, tree } = await import('../place.mjs');
+  const { pack } = await import('../pack.mjs');
+  const o = { out: 'place.png', map: 'estate', bots: '3', level: '1', at: '8', size: '1280x720', gore: 'mild', touch: false, title: false, people: 'all', px: MODELS.px };
   const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--touch' || args[i] === '--title') o[args[i].slice(2)] = true;
     else if (args[i].startsWith('--')) o[args[i].slice(2)] = args[++i];
     else o.out = args[i];
   }
-  const st = await stage(tree({ map: o.map, bots: +o.bots, level: +o.level, gore: o.gore }), { net: { delay: 0.03, jitter: 0.01, loss: 0.01 } });
+  const packed = o.people === 'none' ? null : await pack({ people: o.people === 'all' ? null : o.people.split(','), px: +o.px });
+  const st = await stage(tree({ map: o.map, bots: +o.bots, level: +o.level, gore: o.gore }, packed), { net: { delay: 0.03, jitter: 0.01, loss: 0.01 } });
   const [w, h] = o.size.split('x').map(Number);
   st.run(`WORLD = MOCK.join({ display = "You", size = { ${w}, ${h} }, touch = ${o.touch}, title = ${o.title} })`);
   const times = o.at.split(',').map(Number);

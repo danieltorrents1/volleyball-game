@@ -19,6 +19,7 @@ local CALM = {
 	quick = 0.03, slow = 0.25, -- one way takes between so many seconds
 	snail = 0, -- it takes up to fifteen
 	fail = 0, -- it never got there, and the server is told so
+	gone = 0, -- it never got there, and nobody is ever told
 	mute = 0, -- it was written, but the answer got lost: to the server it looks like a failure
 	stuck = 0, -- there is no answer at all, ever, whether it was written or not
 	twice = 0, -- the change is worked out once more, as if somebody else had been quicker
@@ -197,7 +198,7 @@ function Mock:pay(server)
 		if server.minute ~= minute then
 			server.minute, server.used = minute, 0
 		end
-		if server.used < (60 + 40 * server.players) * self.trouble.limit then
+		if server.used < (server.base + 40 * server.players) * self.trouble.limit then
 			server.used += 1
 			self.busiest = math.max(self.busiest, server.used)
 			return
@@ -231,6 +232,9 @@ function Store:UpdateAsync(key, how)
 	server.wait(mock:way())
 	if mock.trouble.down or server.cut or mock:chance(mock.trouble.fail) then
 		error("502: API Services rejected request with error. HTTP 500 (Internal Server Error)", 0)
+	end
+	if mock:chance(mock.trouble.gone) then
+		coroutine.yield()
 	end
 	while true do
 		local version = if all[key] then all[key].version else 0
@@ -308,7 +312,7 @@ function Mock:store(name, server)
 end
 
 function Mock:server(name)
-	local server = { name = name, dead = false, cut = false, players = 0, queue = 0, used = 0, minute = -1, listen = nil }
+	local server = { name = name, dead = false, cut = false, players = 0, base = 60, queue = 0, used = 0, minute = -1, listen = nil }
 	self.servers[name] = server
 	server.lives, server.towns = self:store("Lives", server), self:store("Towns", server)
 	server.clock = function()
@@ -366,8 +370,14 @@ function LIGHT.fit(save)
 	return save
 end
 
+--- A guest of keep.luau has 0 Ps, and here that is an empty list.
+local function lots(save)
+	save.cash = if type(save.cash) == "table" then save.cash else {}
+	return save.cash
+end
+
 function LIGHT.count(save, add)
-	for lot, n in save.cash do
+	for lot, n in lots(save) do
 		add(lot, n)
 	end
 	for thing in save.things do
@@ -376,13 +386,13 @@ function LIGHT.count(save, add)
 end
 
 function LIGHT.earn(save, n, name)
-	save.cash[name("Ps ")] = n
+	lots(save)[name("Ps ")] = n
 end
 
 --- A thing for 30 Ps, if they have as many.
 function LIGHT.buy(save, _, name)
 	local has, left = 0, 30
-	for _, n in save.cash do
+	for _, n in lots(save) do
 		has += n
 	end
 	if has < left then
@@ -400,14 +410,18 @@ function LIGHT.sell(save, _, name)
 	local thing = next(save.things)
 	if thing then
 		save.things[thing] = nil
-		save.cash[name("Ps ")] = 15
+		lots(save)[name("Ps ")] = 15
 	end
+end
+
+function LIGHT.strip(save)
+	save.cash, save.things = {}, {}
 end
 
 --- all: takes everything, and not only the Ps.
 function LIGHT.beat(winner, loser, all)
-	for lot, n in loser.cash do
-		winner.cash[lot] = n
+	for lot, n in lots(loser) do
+		lots(winner)[lot] = n
 	end
 	loser.cash = {}
 	if all then
@@ -427,7 +441,7 @@ function Mock.lab(Keep, seed, rules)
 	local mock = Mock.new(seed)
 	local lab = setmetatable({
 		Keep = Keep, mock = mock, rules = rules or LIGHT, places = {}, count = 0,
-		problems = {}, waits = {}, undone = 0, lost = 0, fights = 0,
+		problems = {}, waits = {}, undone = 0, lost = 0, bared = 0, fights = 0,
 		made = {}, -- of everything there is: how much of it has ever been made
 		truth = {}, -- how much of it there should be now, if nothing had ever gone wrong
 		stored = {}, -- how much of it there is in the store
@@ -474,7 +488,7 @@ function Lab:check(key, new, old)
 		self:problem(`something that was written has been taken back, of {key}`)
 	end
 	for fight, how in new.log do
-		if how == "won" and not (old and old.log[fight]) then
+		if how == "won" and self.losers[fight] and not (old and old.log[fight]) then
 			local loser = self:life(self.losers[fight])
 			if loser == nil or loser.save.log[fight] ~= "lost" then
 				self:problem(`the winner was written before the loser, in {fight}`)
@@ -519,11 +533,19 @@ function Lab:change(saves, what, ...)
 	end
 end
 
+--- What a guest had, or somebody who lives here, is gone with them, and that is how it should be: nobody writes it.
+function Lab:gone(save)
+	self.rules.count(save, function(one, n)
+		self.truth[one] = (self.truth[one] or 0) - n
+	end)
+end
+
 --- Everybody goes home and the stores work again. Returns everything that is wrong: with what was written, with what is still not, and in red.
 function Lab:finish()
 	local mock = self.mock
 	mock.trouble = Mock.calm()
 	for _, place in self.places do
+		place:empty()
 		for id in table.clone(place.seats) do
 			place:go(id)
 		end
@@ -567,16 +589,18 @@ end
 function Lab:server(name, more)
 	local world = self.mock:server(name)
 	local place = setmetatable({ lab = self, name = name, world = world, seats = {}, closed = false }, Place)
-	world.new, world.fit = self.rules.new, self.rules.fit
+	world.new, world.fit, world.strip = self.rules.new, self.rules.fit, self.rules.strip
 	world.fitTown = function(town)
 		return town
 	end
+	world.base = self.Keep.ROOM or 60 -- Keep.start asks Roblox for so many
 	world.ready = function(id, save)
 		local seat = place.seats[id]
 		if seat == nil then
 			self:problem("a save for somebody who is not here")
 		elseif seat.guest then
 			table.insert(self.waits, self.mock.t - seat.came)
+			self:gone(seat.save)
 			seat.save, seat.guest = save, false
 		else
 			self.undone += 1
@@ -586,7 +610,16 @@ function Lab:server(name, more)
 	world.lost = function(id)
 		self.lost += 1
 		if place.seats[id] then
-			place.seats[id].save, place.seats[id].guest = self.rules.new(), true
+			place.seats[id].save, place.seats[id].guest = place.keep:guest(), true
+		end
+	end
+	world.bare = function()
+		self.bared += 1
+		for id, seat in place.seats do
+			if seat.guest or id < 0 then
+				self:gone(seat.save)
+				seat.save = place.keep:guest()
+			end
 		end
 	end
 	for k, v in more or {} do
@@ -604,11 +637,30 @@ function Place:come(id)
 	return self.seats[id]
 end
 
+--- Somebody who lives here, with a number below 0. Nobody writes them.
+function Place:bot(id)
+	self.seats[id] = { id = id, save = self.keep:guest(), guest = false, came = self.lab.mock.t }
+end
+
 function Place:go(id)
 	if self.seats[id] and not self.world.dead then
+		if self.seats[id].guest then
+			self.lab:gone(self.seats[id].save)
+		end
 		self.seats[id] = nil
 		self.world.players -= 1
 		self.keep:leave(id)
+	end
+end
+
+--- Who lives here goes, and what a guest has never counts.
+function Place:empty()
+	for id, seat in table.clone(self.seats) do
+		if id < 0 or seat.guest then
+			self.lab:gone(seat.save)
+			seat.save = self.keep:guest()
+			self.seats[id] = if id < 0 then nil else seat
+		end
 	end
 end
 
@@ -619,18 +671,58 @@ function Place:does(id, what, how)
 end
 
 function Place:beats(winner, loser, all)
-	local lab = self.lab
-	local a, b = self.seats[winner].save, self.seats[loser].save
-	lab.fights += 1
-	lab:change({ a, b }, "beat", all)
-	if a.log then
-		local fight = `fight {lab.fights}`
-		a.log[fight], b.log[fight], lab.losers[fight] = "won", "lost", loser
+	self:breath({ { winner, loser, all } })
+end
+
+--- Does it go round in a circle? Then somebody has to be written before the one they have had something from, and nothing is there twice all the same: what went
+--- round is back where it began, and whoever is written too early has none of it.
+local function round(list)
+	local left = table.clone(list)
+	while true do
+		local before = #left
+		for i = before, 1, -1 do
+			local won = false
+			for _, other in left do
+				won = won or other[1] == left[i][2]
+			end
+			if not won then
+				table.remove(left, i)
+			end
+		end
+		if #left == before then
+			return before > 0
+		end
 	end
-	self.keep:moved(loser, winner, { ps = 0, things = {} })
+end
+
+--- Several such things in one and the same step of the world: { winner, loser, all }, the first thing first. Both saves know all of it before keep hears a word.
+--- goes: whoever is out of the world in the same step, and the server says so before it passes on what has happened.
+function Place:breath(list, goes)
+	local lab, moves = self.lab, {}
+	for _, one in list do
+		local winner, loser = self.seats[one[1]], self.seats[one[2]]
+		lab.fights += 1
+		lab:change({ winner.save, loser.save }, "beat", one[3])
+		if winner.save.log then
+			local fight = `fight {lab.fights}`
+			winner.save.log[fight], loser.save.log[fight] = "won", "lost"
+			lab.losers[fight] = if self.keep:here(one[1]) and self.keep:here(one[2]) and not round(list) then one[2] else nil
+		end
+		table.insert(moves, { from = if one[2] > 0 then one[2] else nil, to = if one[1] > 0 then one[1] else nil, ps = 0, things = {} })
+	end
+	if goes then
+		self:go(goes)
+	end
+	self.keep:moved(moves)
+end
+
+--- Two who live here among themselves: nobody is told of that.
+function Place:quietly(winner, loser)
+	self.lab:change({ self.seats[winner].save, self.seats[loser].save }, "beat", true)
 end
 
 function Place:falls()
+	self:empty()
 	self.lab.mock:kill(self.world)
 	self.seats = {}
 end
@@ -638,6 +730,7 @@ end
 --- What Roblox does when it shuts a server down: it waits until keep is done, but no longer than thirty seconds, and then the server is gone.
 function Place:closes()
 	local mock = self.lab.mock
+	self:empty()
 	self.world.spawn(function()
 		self.keep:close()
 		self.closed = mock.t
@@ -664,6 +757,8 @@ function Mock.evening(Keep, seed, how, rules)
 	local function start(i)
 		born += 1
 		open[i] = lab:server(string.char(64 + i) .. born)
+		open[i]:bot(-1)
+		open[i]:bot(-2)
 	end
 	for i = 1, how.servers do
 		start(i)
@@ -702,24 +797,32 @@ function Mock.evening(Keep, seed, how, rules)
 		local roll = mock:dice()
 		if roll < 0.08 then
 			return leaves(p, s)
-		elseif not s.seats[p.id].guest then
-			if roll < 0.35 then
-				s:does(p.id, "earn", 10 * dice(9))
-			elseif roll < 0.5 then
-				s:does(p.id, "buy", mock:dice())
-			elseif roll < 0.56 then
-				s:does(p.id, "sell", mock:dice())
-			elseif roll < 0.75 then
-				local others = {}
-				for id, o in s.seats do
-					if id ~= p.id and not o.guest then
-						table.insert(others, id)
-					end
-				end
-				table.sort(others)
-				if #others > 0 then
-					s:beats(p.id, others[dice(#others)], mock:dice() < 0.5)
-				end
+		elseif roll < 0.35 then
+			s:does(p.id, "earn", 10 * dice(9))
+		elseif roll < 0.48 then
+			s:does(p.id, "buy", mock:dice())
+		elseif roll < 0.53 then
+			s:does(p.id, "sell", mock:dice())
+		elseif roll < 0.8 then
+			local others = {}
+			for id in s.seats do
+				table.insert(others, id)
+			end
+			table.sort(others)
+			for i = #others, 2, -1 do
+				local j = dice(i)
+				others[i], others[j] = others[j], others[i]
+			end
+			-- Mostly it is two of them. Now and then somebody beats one who has just beaten another, all in one breath; or the words come the other way round.
+			local all, list = mock:dice() < 0.5, {}
+			for i = 2, if mock:dice() < 0.8 then 2 else math.min(3, #others) do
+				table.insert(list, if all then { others[i], others[i - 1], true } else { others[i - 1], others[i], mock:dice() < 0.5 })
+			end
+			-- 1 goes with what they have, or without it, before a word has been said about it.
+			local goes = list[1][1 + dice(2) - 1]
+			s:breath(list, if mock:dice() < 0.1 and goes > 0 then goes else nil)
+			if mock:dice() < 0.1 and s.seats[-1] and s.seats[-2] then
+				s:quietly(-1, -2)
 			end
 		end
 		again(p, 1 + 7 * mock:dice())

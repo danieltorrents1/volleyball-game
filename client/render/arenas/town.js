@@ -4,13 +4,14 @@
 // A part is a module with
 //   draws(box)   does it draw this box of the map? Whatever nobody draws appears as a plain block
 //   lamps()      the light it brings along, for everybody's walls: [{ p, c, k, reach }], see Lamplight
-//   build(town)  adds its pieces (see Town in town-frame.js) and returns { update(t, dt, view), event(e, view), tell(state) },
-//                each of them only if there is something to do
+//   build(town)  adds its pieces (see Town in town-frame.js) and returns { update(t, dt, view), event(e, view), tell(state),
+//                see(p, camera), ready: a promise }, each of them only if there is something to do
 import { LAMPS } from '../../../shared/town.js';
 import { City } from './city.js';
 import { LEVEL } from './estate-light.js';
 import * as cage from './town-cage.js';
 import { Town } from './town-frame.js';
+import * as crowd from './town-crowd.js';
 import * as ground from './town-ground.js';
 import * as high from './town-high.js';
 import { SHINES, lampState } from './town-high-street.js';
@@ -23,7 +24,7 @@ import * as walls from './town-walls.js';
 import * as water from './town-water.js';
 import * as wharf from './town-wharf.js';
 
-const PARTS = [ground, high, rail, water, market, wharf, homes, room, walls, statue, cage];
+const PARTS = [ground, high, rail, water, market, wharf, homes, room, walls, statue, cage, crowd];
 const SODIUM = [1, 0.62, 0.24];
 
 export function build(kit, map, { quality = 'high' } = {}) {
@@ -54,6 +55,7 @@ export function build(kit, map, { quality = 'high' } = {}) {
   const updates = live.filter((l) => l.update);
   const events = live.filter((l) => l.event);
   const told = live.filter((l) => l.tell);
+  const eyes = live.filter((l) => l.see);
   const level = town.glow.uniforms.level.value;
   return {
     group: town.group,
@@ -65,8 +67,15 @@ export function build(kit, map, { quality = 'high' } = {}) {
       exposure: 1.9,
       shadowSpan: 9,
     },
-    /** Before every picture: where the camera is. */
-    see: (p) => town.see(p),
+    /** The people whom nobody plays, for the benches. */
+    crowd: live.map((l) => l.crowd).find(Boolean),
+    /** Resolves when everybody who lives here is there. */
+    ready: Promise.all(live.map((l) => l.ready)),
+    /** Before every picture: where the camera is, and the camera itself. */
+    see(p, camera) {
+      town.see(p);
+      if (camera) for (const l of eyes) l.see(p, camera);
+    },
     update(t, dt, view) {
       const { time } = view;
       const s = (time * 0.37) % 1;

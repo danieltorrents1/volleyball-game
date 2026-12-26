@@ -115,12 +115,13 @@ export class News {
       if (mine(e.f)) {
         this.#buzz('die');
         this.#chart(view, e.head ? NECK : -1, causeOf(e) || 'the last straw', winner, e.w);
-      } else if (!mine(e.by) && loser && winner) this.ui.banner(`${loser.name} is beaten`, { sub: `${winner.name} decides`, tone: 'small', ms: 2200 });
+      } else if (!mine(e.by) && loser && winner && this.ui.place !== 'town') this.ui.banner(`${loser.name} is beaten`, { sub: `${winner.name} decides`, tone: 'small', ms: 2200 });
     } else if (e.k === 'spare') {
       const [loser, winner] = [timeline.who(e.f), e.by >= 0 ? timeline.who(e.by) : null];
       if (!loser) return;
       this.#ended(e, loser, winner, timeline);
       this.ui.feed({ killer: nameOf(winner), victim: nameOf(loser), icon: 'spared', how: winner ? 'Spared' : 'Got away' });
+      if (this.ui.place === 'town') return; // out there the line at the top says it, and what it has cost
       if (mine(e.f)) this.ui.banner(winner ? 'Spared' : 'You got away', { sub: winner ? `${winner.name} let you live` : 'Nobody made up their mind', tone: 'small', ms: 2600 });
       else if (mine(e.by)) this.ui.banner('Spared', { sub: `${loser.name} walks home`, tone: 'small', ms: 2200 });
     } else if (e.k === 'beg') {

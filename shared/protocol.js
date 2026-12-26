@@ -128,7 +128,7 @@ const MAX_SHOTS = 80;
 const FLOORS = 9; // metres of height between one floor and another
 const out = new Writer(8192);
 /** Where the bytes for one particular player go: see `address`. */
-const PRIVATE = 15;
+const PRIVATE = 17;
 
 const metres = (v) => clamp(Math.round(v * POS), -32767, 32767);
 function point(w, x, y, z) {
@@ -156,7 +156,7 @@ export function packSnapshot(sim, { tick, round, phase, clock, birds, around = n
   w.f32(sim.t);
   w.u8(round & 255);
   w.u8(phase);
-  w.u16(Math.min(65535, Math.round(clock * 1000)));
+  w.f32(clock); // a round is over in minutes, but the town's clock runs all evening, and prices, vans and passers-by go by it
   w.u8(Math.round(sim.slow * 100));
   let stock = 0;
   sim.pads.forEach((pad, i) => {
@@ -305,7 +305,7 @@ export function readSnapshot(bytes) {
   const r = new Reader(bytes);
   r.u8();
   const s = {
-    tick: r.u32(), t: r.f32(), round: r.u8(), phase: r.u8(), clock: r.u16() / 1000, slow: r.u8() / 100, stock: r.u8(), gesture: r.u8(), time: r.u16(), held: r.u8(), body: r.i16(), fighters: [], items: [], shots: [], birds: [],
+    tick: r.u32(), t: r.f32(), round: r.u8(), phase: r.u8(), clock: r.f32(), slow: r.u8() / 100, stock: r.u8(), gesture: r.u8(), time: r.u16(), held: r.u8(), body: r.i16(), fighters: [], items: [], shots: [], birds: [],
   };
   for (let n = r.u8(); n > 0; n--) s.fighters.push(readFighter(r));
   for (let n = r.u8(); n > 0; n--) {

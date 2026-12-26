@@ -307,7 +307,7 @@ export class Stage {
     this.pads.update(view, camera);
     this.arena.update?.(view.t, view.dt, view);
     this.#openSides(cam.p);
-    this.arena.see?.(cam.p);
+    this.arena.see?.(cam.p, camera);
     this.fx.update(view, camera);
     this.xray.update(view.dt, view, camera);
     this.feet?.update(view);

@@ -195,7 +195,7 @@ export const newFigure = () => ({
   turn: 0, // which arm looks for a better place for its elbow: one at a time, it is most of the work
   hands: [newHand(), newHand()],
   feet: [newFoot(), newFoot()],
-  face: new Float64Array(10),
+  face: new Float64Array(10), gone: 0,
   blink: 1.5,
   blood: 0,
   wince: 0,
@@ -478,6 +478,9 @@ const M = [0, 0, 0];
 const Y1 = [0, 0, 0];
 const Y2 = [0, 0, 0];
 const TOP2 = [0, 0, 0];
+const SLIP = 0.034;
+/** Where along each long bone it breaks, 0 at its upper joint: a forearm nearer to the elbow, because its lower half is all cuff. (client/render/people/halves.js) */
+export const BREAKS = [0.5, 0.4, 0.5, 0.4, 0.5, 0.5, 0.5, 0.5];
 /**
  * Draws bone b, from joint a to joint c, bent in its middle if it is broken, and says whether it is. How far and to which side is told by
  * shared/contact.js (f.feel). z: where the front of the limb looks. Afterwards Y2 runs from the lower joint up its half.
@@ -491,11 +494,21 @@ function broken(f, out, me, half, b, a, c, l, z) {
   set(M, side[half * 3], side[half * 3 + 1], side[half * 3 + 2]);
   mad(M, Y1, -dot(M, Y1), M);
   norm(M, M, FRONT);
-  const co = Math.cos(bend / 2);
-  const si = Math.sin(bend / 2);
+  // Both ends stay on their joints, so the shorter piece turns further.
+  const u = BREAKS[half];
+  const more = Math.atan2((1 - u) * Math.sin(bend), u + (1 - u) * Math.cos(bend));
+  const co = Math.cos(bend - more);
+  const si = Math.sin(bend - more);
   set(Y2, Y1[0] * co + M[0] * si, Y1[1] * co + M[1] * si, Y1[2] * co + M[2] * si);
-  set(Y1, Y1[0] * co - M[0] * si, Y1[1] * co - M[1] * si, Y1[2] * co - M[2] * si);
+  const cu = Math.cos(more);
+  const su = Math.sin(more);
+  set(Y1, Y1[0] * cu - M[0] * su, Y1[1] * cu - M[1] * su, Y1[2] * cu - M[2] * su);
   put(out, b, axes(Y1, z, QB), a);
+  // The ends do not meet any more: the lower one has slipped past the upper one, and that is the lump in the sleeve.
+  mad(c, Y2, l, TOP2);
+  mad(TOP2, M, -SLIP * Math.min(1, bend * 2), TOP2);
+  sub(TOP2, c, Y2);
+  norm(Y2, Y2, UP);
   mad(c, Y2, l, TOP2);
   qMul(axes(Y2, z, QB), FIX[b], QB);
   write(me.halves, half, QB, TOP2);
@@ -730,6 +743,9 @@ function arm(f, out, me, k, dt) {
   cross(EL, FRONTS, RX);
   set(V, FRONTS[0] * Math.cos(half) + RX[0] * Math.sin(half), FRONTS[1] * Math.cos(half) + RX[1] * Math.sin(half), FRONTS[2] * Math.cos(half) + RX[2] * Math.sin(half));
   mad(W, EL, A.l2, E);
+  // Bent it is shorter: a hand that is free comes closer.
+  const kink = f.feel ? f.feel.bend[k * 2 + 1] : 0;
+  if (!grip && kink > 0.01) mad(W, EL, A.l2 * 0.96 * (1 - Math.cos(kink / 2)), W);
   if (broken(f, out, me, k * 2 + 1, A.lower, E, W, A.l2, V)) {
     // A hand that holds nothing hangs from the break.
     if (!grip) qMul(qFromTo(EL, Y2, QW), QHAND, QHAND);
@@ -1108,28 +1124,35 @@ function face(f, me, dt) {
   me.wince = Math.max(0, me.wince - dt);
   const effort = f.strike || f.butt ? 1 : f.windup ? 0.55 : f.guard ? 0.35 : 0;
   // What hurts stays in the face for as long as it hurts: shared/contact.js adds it up.
-  const pain = Math.max(me.wince > 0 ? 1 : 0, f.feel ? f.feel.pain : f.gush ? 0.55 : f.blood < 35 ? 0.35 : 0);
+  let pain = Math.max(me.wince > 0 ? 1 : 0, f.feel ? f.feel.pain : f.gush ? 0.55 : f.blood < 35 ? 0.35 : 0);
+  // Lying there beaten hurts no less than standing.
+  if (f.alive && f.down) pain = Math.max(pain, 0.75);
   const tired = f.stamina < 25 ? 1 - f.stamina / 25 : 0;
   LOOKS[5] = Math.max(effort * 0.9, awake ? 0.25 : 0) * (1 - pain * 0.5);
-  LOOKS[6] = awake ? pain : 0;
+  LOOKS[6] = pain;
   LOOKS[7] = Math.max(effort * 0.7, pain * 0.8);
   LOOKS[4] = Math.max(tired * (0.35 + 0.2 * Math.sin(me.time * 6.5)), pain * 0.45, f.strike ? 0.3 : 0);
   LOOKS[9] = Math.max(effort * 0.4, pain * 0.7);
   let shut = 0.06 + LOOKS[9] * 0.3;
-  if (!f.alive || f.off & 1) {
-    // Nobody closes their eyes for them.
+  me.gone = f.alive && !(f.off & 1) ? 0 : me.gone + dt;
+  if (me.gone > 0) {
+    // The last thing in it is pain, then everything lets go. Nobody closes their eyes for them.
+    const go = clamp((me.gone - 0.1) / 0.5, 0, 1);
     LOOKS.fill(0);
-    LOOKS[1] = 0.12;
+    LOOKS[1] = 0.12 * go;
     LOOKS[4] = 0.35;
-    LOOKS[8] = 1;
-    shut = 0.35;
+    LOOKS[6] = 1 - go;
+    LOOKS[7] = 0.6 * (1 - go);
+    LOOKS[8] = go;
+    LOOKS[9] = 1 - go;
+    shut = 0.62 - 0.27 * go;
   } else if (f.stun) {
     LOOKS[4] = 0.4;
     LOOKS[8] = 0.8;
     shut = 0.45;
   } else if (f.down) {
-    LOOKS[8] = 0.4;
-    shut = Math.max(shut, 0.3);
+    LOOKS[8] = 0.3;
+    shut = Math.max(shut, 0.5);
   }
   let dazed = 0;
   if (f.feel && awake) {

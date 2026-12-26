@@ -1,10 +1,13 @@
 // Writes the game as a place for Roblox Studio: a double click opens the file, and Play starts a fight.
 //
 //   node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1] [--arms all] [--gore mild]
+//   node tools/roblox/place.mjs <out.rbxlx> --town                the open streets instead: Camlock for everybody on the server, with saving (place/camlock.luau)
+//   ... [--people all] [--weapons all] [--px 512]                 which real models go in (all, none, or a list: hood,cap), and how wide their pictures are
 //   node tools/roblox/place.mjs --folder <folder> [the same]      a project for Rojo instead: one file for every script
 //
-// It needs nothing from the internet and nothing has to be uploaded first: people, weapons and places are put together from plain parts.
-// What goes in: everything translate.mjs makes from shared/ and client/, and the scripts of this place in tools/roblox/place/.
+// It needs nothing from the internet and nothing has to be uploaded first. What goes in: everything translate.mjs makes from shared/ and
+// client/, the scripts of this place in tools/roblox/place/, and the real people and weapons as numbers (pack.mjs). Until those are
+// unpacked, and wherever Roblox refuses one, people and weapons are put together from plain parts, as places are.
 // How to try it, and what one should see: docs/ROBLOX.md, "The first evening".
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { BOT_LEVELS, MAX_PLAYERS } from '../../shared/constants.js';
 import { MAPS } from '../../shared/maps.js';
 import { ARMOURY } from '../../shared/weapons.js';
+import { known, pack } from './pack.mjs';
 import { soundtable } from './sounds.mjs';
 import { CLIENT, MODULES, everything } from './translate.mjs';
 
@@ -21,8 +25,13 @@ const REFERENCE = JSON.parse(readFileSync(path.join(OWN, 'reference.json'), 'utf
 /** Studio takes no script that is longer: https://devforum.roblox.com/t/3928089 */
 const LONGEST = 199999;
 /** Scripts of the place that both sides or the player's side fetch with require(). */
-const PARTS = ['wire', 'parts', 'people', 'arms', 'arena', 'drops', 'hands', 'screen', 'sounds', 'models'];
+const PARTS = ['wire', 'parts', 'pack', 'people', 'arms', 'body', 'armoury', 'folk', 'arena', 'drops', 'hands', 'screen', 'sounds'];
 
+/** What the open streets need besides: a part for both sides, and scripts that nobody but the server may ever see. */
+const TOWN = { both: ['streetwire'], server: ['keep', 'forget'], settings: { town: true, crowd: 16 } };
+
+/** Which real models go in: everybody and everything (null), with pictures as wide as the page has them on a weak machine. */
+export const MODELS = { people: null, weapons: null, px: 512 };
 export const DEFAULTS = { map: 'estate', bots: 3, level: 1, mode: 'last', target: 3, arms: 'all', kit: 'none', gore: 'mild' };
 
 // ---------------------------------------------------------------- what is in the place
@@ -40,10 +49,17 @@ function fit(name, source) {
 
 const luau = (v) => (Array.isArray(v) ? `{ ${v.map(luau).join(', ')} }` : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${k} = ${luau(x)}`).join(', ')} }` : JSON.stringify(v));
 
-/** The whole place as a tree: { class, name, props, kids }. */
-export function tree(settings = {}) {
+/** Models that are published stand ready with their pictures: no script may put the number of a picture into a SurfaceAppearance. */
+const look = ({ name, ...maps }) => thing('SurfaceAppearance', name, {
+  AlphaMode: name === 'arms' ? 'Opaque' : 'TintMask',
+  ...Object.fromEntries(Object.entries({ color: 'ColorMap', rough: 'RoughnessMap', metal: 'MetalnessMap' }).filter(([k]) => maps[k]).map(([k, prop]) => [prop, `rbxassetid://${maps[k]}`])),
+});
+
+/** The whole place as a tree: { class, name, props, kids }. packed: what pack() of pack.mjs gave; without it everybody stays put together from plain parts. */
+export function tree(settings = {}, packed = null) {
   const s = { ...DEFAULTS, ...settings };
   const shared = Object.entries(everything(MODULES, CLIENT)).map(([name, text]) => script('ModuleScript', name, text));
+  const packedFor = (who) => packed.scripts.filter(([, , side]) => side === who).map(([name, text]) => script('ModuleScript', name, text));
   const words = `-- What place.mjs was asked for. Change it here and press Play again, or write the file anew.\nreturn ${luau(s)}\n`;
   return [
     thing('Workspace', 'Workspace', { StreamingEnabled: false, FallenPartsDestroyHeight: -50000 }),
@@ -56,10 +72,15 @@ export function tree(settings = {}) {
     thing('TextChatService', 'TextChatService', { ChatVersion: 'TextChatService' }),
     thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
       thing('Folder', 'Shared', {}, shared),
-      thing('Folder', 'Place', {}, [...PARTS.map((name) => script('ModuleScript', name, own(name))), script('ModuleScript', 'soundtable', soundtable()), script('ModuleScript', 'settings', words)]),
+      thing('Folder', 'Place', {}, [...PARTS.concat(s.town ? TOWN.both : []).map((name) => script('ModuleScript', name, own(name))), script('ModuleScript', 'soundtable', soundtable(known().sounds)), script('ModuleScript', 'settings', words)]),
+      // What the players' machines need of the real models: the index and the pictures.
+      ...(packed ? [thing('Folder', 'Pack', {}, packedFor('all'))] : []),
+      ...(packed?.looks.length ? [thing('Folder', 'Looks', {}, packed.looks.map(look))] : []),
       thing('Folder', 'Line', {}, [thing('UnreliableRemoteEvent', 'Input'), thing('UnreliableRemoteEvent', 'Picture'), thing('RemoteEvent', 'Say')]),
     ]),
-    thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', own('server'))]),
+    // Only the server makes the meshes, so nobody waits for their numbers when joining.
+    ...(packed ? [thing('ServerStorage', 'ServerStorage', {}, [thing('Folder', 'Pack', {}, packedFor('server'))])] : []),
+    thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', own(s.town ? 'camlock' : 'server')), ...(s.town ? TOWN.server : []).map((name) => script('ModuleScript', name, own(name)))]),
     thing('StarterPlayer', 'StarterPlayer', { DevComputerMovementMode: 'Scriptable', DevTouchMovementMode: 'Scriptable', EnableMouseLockOption: false, CreateDefaultPlayerModule: false }, [
       thing('StarterPlayerScripts', 'StarterPlayerScripts', {}, [
         script('LocalScript', 'Client', own('client')),
@@ -94,6 +115,7 @@ function property(cls, name, v) {
   if (kind === 'string') return as('string', safe(v));
   // What would end such a section too early is written like any other text.
   if (kind === 'ProtectedString') return as('ProtectedString', v.includes(']]>') ? safe(v) : `<![CDATA[${v}]]>`);
+  if (kind === 'ContentId') return as('Content', `<url>${safe(v)}</url>`);
   if (kind === 'Color3') return as('Color3', v.map((x, i) => `<${'RGB'[i]}>${x}</${'RGB'[i]}>`).join(''));
   if (REFERENCE.enums[kind]) {
     if (!(v in REFERENCE.enums[kind])) throw new Error(`Enum.${kind} has no ${v}`);
@@ -151,7 +173,10 @@ export function fromXml(text) {
         at += 9;
         v = until(']]>');
         eat(`</${tag}>`);
-      } else v = plain(until(`</${tag}>`));
+      } else {
+        v = until(`</${tag}>`);
+        v = plain(tag === 'Content' ? /^<url>([^<]*)<\/url>$/.exec(v)[1] : v);
+      }
       if (tag === 'bool') v = v === 'true';
       else if (['float', 'double', 'int', 'token'].includes(tag)) v = Number(v);
       else if (tag === 'Color3') v = [...v.matchAll(/<([RGB])>([^<]*)<\/\1>/g)].map((m) => Number(m[2]));
@@ -188,7 +213,7 @@ export function toFolder(roots, dir) {
   mkdirSync(dir, { recursive: true });
   const value = (cls, name, v) => {
     const kind = kindOf(cls, name);
-    return REFERENCE.enums[kind] ? { Enum: REFERENCE.enums[kind][v] } : { [EXPLICIT[kind]]: v };
+    return REFERENCE.enums[kind] ? { Enum: REFERENCE.enums[kind][v] } : EXPLICIT[kind] ? { [EXPLICIT[kind]]: v } : v;
   };
   const about = (t, where) => {
     const o = { $className: t.class };
@@ -234,7 +259,7 @@ export async function readable(roots) {
 /** ['a.rbxlx', '--bots', '3'] as { out, folder, settings }, or an error that says what is wrong in plain words. */
 export function asked(args) {
   const settings = { ...DEFAULTS };
-  const o = { out: null, folder: null, settings };
+  const o = { out: null, folder: null, settings, models: { ...MODELS } };
   const whole = (name, text, most) => {
     const n = Number(text);
     if (!Number.isInteger(n) || n < 0 || n > most) throw new Error(`--${name} takes a whole number from 0 to ${most}, not ${text}.`);
@@ -245,6 +270,10 @@ export function asked(args) {
     if (!name) {
       if (o.out) throw new Error(`One file at a time: ${o.out} or ${args[i]}?`);
       o.out = args[i];
+      continue;
+    }
+    if (name === 'town') {
+      Object.assign(settings, TOWN.settings);
       continue;
     }
     const v = joined ?? args[++i];
@@ -261,17 +290,24 @@ export function asked(args) {
     } else if (name === 'arms') {
       if (!Object.hasOwn(ARMOURY, v)) throw new Error(`There are no arms called ${v}. There are: ${Object.keys(ARMOURY).join(', ')}.`);
       settings.arms = v;
-    } else throw new Error(`I do not know --${name}. There are --map, --bots, --level, --arms, --gore and --folder.`);
+    } else if (name === 'people' || name === 'weapons') o.models[name] = v === 'none' ? [] : v === 'all' ? null : v.split(',');
+    else if (name === 'px') {
+      if (!['128', '256', '512'].includes(v)) throw new Error(`--px is 128, 256 or 512: how wide the picture of each person is, not ${v}.`);
+      o.models.px = Number(v);
+    } else throw new Error(`I do not know --${name}. There are --town, --map, --bots, --level, --arms, --gore, --people, --weapons, --px and --folder.`);
   }
-  if (!o.out && !o.folder) throw new Error('node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1] [--arms all] [--gore mild]   or   --folder <folder>');
+  if (!o.out && !o.folder) throw new Error('node tools/roblox/place.mjs <out.rbxlx> [--map estate] [--bots 3] [--level 1] [--arms all] [--gore mild] [--people all] [--weapons all] [--px 512]   or   --town   or   --folder <folder>');
   if (o.out && !/\.rbxlx$/i.test(o.out)) throw new Error(`Studio only opens the file if its name ends in .rbxlx: ${o.out}.rbxlx?`);
   return o;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const { out, folder, settings } = asked(process.argv.slice(2));
-    const roots = tree(settings);
+    const { out, folder, settings, models } = asked(process.argv.slice(2));
+    const real = models.people?.length !== 0 || models.weapons?.length !== 0;
+    if (real) console.log('Packing the real people and weapons: about half a minute ...');
+    const packed = real ? await pack(models) : null;
+    const roots = tree(settings, packed);
     await readable(roots);
     const scripts = [];
     const count = (t) => {
@@ -279,7 +315,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       t.kids.forEach(count);
     };
     roots.forEach(count);
-    const what = `${scripts.length} scripts, ${Math.round(scripts.reduce((a, b) => a + b, 0) / 1000)} kB; map ${settings.map}, ${settings.bots} bots (${BOT_LEVELS[settings.level].name})`;
+    const what = `${scripts.length} scripts, ${Math.round(scripts.reduce((a, b) => a + b, 0) / 1000)} kB; ${settings.town ? `the streets of Camlock, ${settings.crowd} people` : `map ${settings.map}, ${settings.bots} bots (${BOT_LEVELS[settings.level].name})`}; ${packed ? `${Object.keys(packed.note.people).length} real people and ${packed.note.arms ? 'the' : 'no'} real weapons` : 'everybody out of plain parts'}`;
     if (out) {
       mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
       writeFileSync(out, toXml(roots));

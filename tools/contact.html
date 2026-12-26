@@ -763,10 +763,10 @@ class Meter {
     const { paint } = this.people?.[1] || {};
     if (!paint) return;
     const skin = this.skins[1];
-    const { px } = paint;
+    const { px, py } = paint;
     const uv = this.people[1].look.attributes.uv;
-    const pic = new Uint8Array(px * px * 4);
-    this.stage.renderer.readRenderTargetPixels(paint.target, 0, 0, px, px, pic);
+    const pic = new Uint8Array(px * py * 4);
+    this.stage.renderer.readRenderTargetPixels(paint.target, 0, 0, px, py, pic);
     let [open, blood, nearest] = [0, 0, 1e9];
     for (let i = skin.range[0]; i < skin.range[1]; i += 3) {
       const corner = [0, 1, 2].map((k) => skin.index[i + k]);
@@ -778,7 +778,7 @@ class Meter {
         let [u, v] = [(j + 0.5) / n, (k + 0.5) / n];
         if (u + v > 1) [u, v] = [1 - u, 1 - v];
         const mix = (of) => of(corner[0]) * (1 - u - v) + of(corner[1]) * u + of(corner[2]) * v;
-        const [x, y] = [mix((o) => uv.getX(o)), mix((o) => uv.getY(o))].map((t) => clamp(Math.floor(t * px), 0, px - 1));
+        const [x, y] = [clamp(Math.floor(mix((o) => uv.getX(o)) * px), 0, px - 1), clamp(Math.floor(mix((o) => uv.getY(o)) * py), 0, py - 1)];
         const o = (y * px + x) * 4;
         if (pic[o] > 77) red++;
         if (pic[o + 2] < 190) continue;

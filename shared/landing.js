@@ -48,9 +48,10 @@ const newFeel = () => ({
   bend: new Float64Array(8), side: new Float64Array(24),
   /** Right and left hand: how much of it lies on a wound, and which way the palm looks then. */
   press: [0, 0], palm: [[0, 0, 0], [0, 0, 0]],
+  marks: null, // what blows have left on them, see wounds.js
 });
 
-const newBlow = () => ({ t: 99, part: 0, by: -1, kind: '', force: 0, d: [0, 0, 0], p: [0, 0, 0], neck: 0 });
+const newBlow = () => ({ t: 99, part: 0, by: -1, kind: '', force: 0, load: 1, d: [0, 0, 0], p: [0, 0, 0], neck: 0 });
 
 export const newPerson = (id) => ({
   id, seen: -1, time: 0, full: 0,
@@ -75,6 +76,7 @@ export const newPerson = (id) => ({
   // What was drawn a picture ago, and how far weapon and hips really went since: see `steady` in contact.js.
   drawn: newPose(), reach: [[0, 0, 0], [0, 0, 0]], holds: -1, pace: 0, spin: 0, stride: 0,
   feel: newFeel(),
+  marks: null, // the same as feel.marks: wounds.js makes it
 });
 
 export function personOf(state, id) {
@@ -420,7 +422,10 @@ function struck(p, f, e, w) {
   for (const o of p.blows) if (o.t < (kind === 'saw' ? 0.5 : 0.03) && o.by === e.by && o.kind === kind) b = o; // shot out of one barrel, the teeth of one saw
   const old = b.t < 0.5 && b.by === e.by && b.kind === kind;
   const force = clamp(0.2 + e.dmg / 11, 0.3, 1.25) * (e.h ? 1.15 : 1);
-  if (old) b.force = Math.min(1.3, b.force + (kind === 'saw' ? 0 : force * 0.35));
+  if (old) {
+    b.force = Math.min(1.3, b.force + (kind === 'saw' ? 0 : force * 0.35));
+    if (kind === 'shot') b.load++;
+  }
   else {
     p.next = (p.next + 1) % BLOWS;
     b.t = 0;
@@ -428,12 +433,13 @@ function struck(p, f, e, w) {
     b.part = part;
     b.by = e.by;
     b.kind = kind;
+    b.load = 1;
     b.neck = e.neck;
     set(b.d, e.d[0], e.d[1], e.d[2]);
     norm(b.d, b.d, FRONT);
     seenBy(f, part, e.p, b.p);
   }
-  p.ouch = Math.max(p.ouch, clamp(e.dmg / 11, 0.25, 1));
+  p.ouch = Math.max(p.ouch, clamp(0.35 + e.dmg / 14, 0.45, 1));
   p.struck.part = part;
   p.struck.heavy = e.h;
   partQ(f.rot, part, R);
@@ -465,7 +471,7 @@ export function broken(p, limb4) {
   const leg = limb4 >= 2;
   p.crack[i] = 0;
   // More than in life: limbs are short and sleeves wide, and it has to be seen from the other side of the street.
-  p.rest[i] = (leg ? 20 : s.heavy ? 48 : 40) * DEG;
+  p.rest[i] = (leg ? 22 : (lower ? 60 : 44) + (s.heavy ? 8 : 0)) * DEG;
   const { driven } = p;
   // The side that it was driven to, square to the bone, in the part's space.
   let x = s.d[0];

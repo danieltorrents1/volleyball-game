@@ -84,6 +84,7 @@ export const LOOK = {
   shock: look({ pic: 'ring', way: 'flat', life: 0.42, size: [0.3, 2], grow: 5, k: [0.3, 0.035], fade: 0.45, lift: 0.12, layer: 'back' }),
   ripple: look({ pic: 'ring', way: 'flat', life: 0.9, size: [0.3, 1], grow: 2.4, k: [0.24, 0.03], fade: 0.7, lift: 0.05, layer: 'back', color: on('#eefaff') }),
   jet: look({ pic: 'jet', way: 'along', life: [0.5, 0.75], size: [0.08, 0.3], long: [0.2, 1], grow: 0, fade: 0.08, lift: 0.05, layer: 'mid', matte: 1 }),
+  tuft: look({ pic: 'feather', life: [2.2, 4.2], size: [0.034, 0.05], turn: 'any', spin: [-2.5, 2.5], fall: 1.1, drag: 3.4, sway: 0.35, floor: 1, fade: 0.25, lift: 0.01, matte: 1 }), // down out of a coat
   feather: look({ pic: 'feather', life: [1.3, 2.3], size: [0.17, 0.17], turn: 'any', spin: [-1, 1], fall: 1.5, drag: 2.6, sway: 0.1, floor: 1, fade: 0.2, lift: 0.05, matte: 1 }),
 
 };

@@ -5,11 +5,14 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { HATS } from '../shared/constants.js';
 
 let stage = null;
 let REFERENCE = null;
 let place = null;
+let pack = null;
 try {
+  ({ pack } = await import('../tools/roblox/pack.mjs'));
   ({ stage, REFERENCE } = await import('../tools/roblox/place/stage.mjs'));
   place = await import('../tools/roblox/place.mjs');
 } catch (e) {
@@ -28,9 +31,9 @@ const scripts = (roots) => {
   return all;
 };
 
-/** The place with a line added to the script `name`: the only way for a test to see what that script knows. */
-const probed = (settings, lines) => {
-  const roots = place.tree({ ...place.DEFAULTS, ...settings });
+/** The place with a line added to the script `name`: the only way for a test to see what that script knows. packed: the real models, see tree(). */
+const probed = (settings, lines, packed = null) => {
+  const roots = place.tree({ ...place.DEFAULTS, ...settings }, packed);
   const go = (t) => {
     if (lines[t.name] && t.props.Source !== undefined) t.props.Source = lines[t.name](t.props.Source);
     t.kids.forEach(go);
@@ -49,7 +52,26 @@ RunService.Heartbeat:Connect(function()
 end)`;
 const CLIENT = (s) => `${s}
 MOCK.clients = MOCK.clients or {}
-MOCK.clients[player.Name] = { timeline = timeline, people = people, hands = hands, screen = screen, room = function() return room end, me = function() return meId end }`;
+MOCK.clients[player.Name] = { timeline = timeline, people = folk.people, held = folk.held, hands = hands, screen = screen, room = function() return room end, me = function() return meId end }`;
+/** Counts in every frame who ought to be seen and is not, neither plain nor real: nobody blinks when they change from one into the other. */
+const WATCH = (s) => `${CLIENT(s)}
+MOCK.unseen, MOCK.frames, MOCK.changes = 0, 0, {}
+RunService.Heartbeat:Connect(function()
+	if timeline.view == nil then return end
+	MOCK.frames += 1
+	for _, f in JS.each(timeline.view.fighters) do
+		local one = folk.people[f.id]
+		if one then
+			local plain, real = one.plain and one.plain.here, one.real and one.real.here and one.real.body.shown
+			if not plain and not (real and real.root.Position.Y < 1000) and (f.me or ((f.pos[0] - camera.p[0]) ^ 2 + (f.pos[2] - camera.p[2]) ^ 2) > 1) then MOCK.unseen += 1 end
+			if one.real and one.real.body.shown and one.real.body.shown.root.Position.Y > 1000 and one.real.here then MOCK.unseen += 1 end
+			local what = (if one.plain then "plain" else "") .. (if one.real then "real" else "")
+			local list = MOCK.changes[f.id] or {}
+			MOCK.changes[f.id] = list
+			if list[#list] ~= what then table.insert(list, what) end
+		end
+	end
+end)`;
 
 /** How far (metres) hips and head of everybody are on this player's screen from where the server had them at that very moment. */
 const APART = `
@@ -78,16 +100,39 @@ const APART = `
 				if j < 3 then worst = math.max(worst, math.abs(root[j] - was)) end
 				worst = math.max(worst, math.abs(at - was) - 0.12)
 			end
-			-- And what is really drawn: the parts of the head are around the head. Whoever stands right in front of the lens is not drawn.
-			local x, y, z, m = 0, 0, 0, 0
-			for _, part in if c.people[f.id].model.Parent then c.people[f.id].model:GetChildren() else {} do
-				if part.Name == "Head" then
-					x += part.Position.X; y += part.Position.Y; z += part.Position.Z; m += 1
-				end
+			-- And what is really drawn: the head is where the head is. Whoever stands right in front of the lens is not drawn.
+			local who = c.people[f.id]
+			local function head(at, what)
+				local far = math.sqrt((at.X * 0.28 - f.pos[0]) ^ 2 + (at.Y * 0.28 - f.pos[1]) ^ 2 + (at.Z * 0.28 - f.pos[2]) ^ 2)
+				MOCK.far = math.max(MOCK.far or 0, far)
+				MOCK.heads = MOCK.heads or {}
+				MOCK.heads[what] = (MOCK.heads[what] or 0) + 1
 			end
-			if m > 0 then
-				local s = 0.28 / m
-				MOCK.far = math.max(MOCK.far or 0, math.sqrt((x * s - f.pos[0]) ^ 2 + (y * s - f.pos[1]) ^ 2 + (z * s - f.pos[2]) ^ 2))
+			if who.plain and who.plain.here then
+				local sum, m = MOCK.Vector3.new(0, 0, 0), 0
+				for _, part in who.plain.model:GetChildren() do
+					if part.Name == "Head" then sum += part.Position; m += 1 end
+				end
+				head(sum / m, "plain")
+			end
+			if who.real and who.real.here and who.real.posed then
+				-- The bone sits where the head joins the neck, its middle is higher up.
+				for _, b in who.real.body.shown.model:GetDescendants() do
+					if b.Name == "Head" then head(MOCK.bone(b) * MOCK.Vector3.new(0, 0.16 / 0.28, 0), "real") end
+				end
+				-- What they hold is in one of their hands.
+				local arm = c.held[f.id]
+				if arm and arm.group and arm.group.shown and arm.group.pieces then
+					local near = 9
+					for _, b in who.real.body.shown.model:GetDescendants() do
+						if b.Name == "RightHand" or b.Name == "LeftHand" then
+							local at = MOCK.bone(b).Position
+							near = math.min(near, math.sqrt((at.X * 0.28 - f.wp[0]) ^ 2 + (at.Y * 0.28 - f.wp[1]) ^ 2 + (at.Z * 0.28 - f.wp[2]) ^ 2))
+						end
+					end
+					MOCK.grips = MOCK.grips or {}
+					table.insert(MOCK.grips, near)
+				end
 			end
 		end
 	end
@@ -148,17 +193,14 @@ test('a wrong order is explained, not guessed, and what Roblox could not read is
   await assert.rejects(place.readable([{ class: 'Folder', name: 'Shared', props: {}, kids: [{ class: 'ModuleScript', name: 'full', props: { Source: many }, kids: [] }] }]), /Shared\.full.*200/s);
 });
 
-test('twenty seconds with somebody who walks and strikes', { skip }, async () => {
-  const st = await stage(place.fromXml(place.toXml(probed({ bots: 3, level: 1 }, { Server: SERVER, Client: CLIENT }))), { net: { delay: 0.04, jitter: 0.02, loss: 0.02 }, seed: 5, hiccup: 0.02 });
-  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
+/** Somebody walks and strikes for `turns` quarters of a second: forward most of the time; a stab, a slash, a block and a dodge in turn. */
+const play = (st, turns, each = () => {}) => {
   st.lua.globals.set('NAME', 'Ali');
   const press = (key, down) => st.run(`MOCK.press(WORLD, "${key}", ${down})`);
   let worst = 0;
   let seen = 0;
-  let before = null;
-  for (let i = 0; i < 80; i++) {
-    if (i === 24) before = st.get('return { w = MOCK.writes, f = WORLD.frames or 0 }');
-    // Forward most of the time; a stab, a slash, a block and a dodge in turn.
+  for (let i = 0; i < turns; i++) {
+    each(i);
     press('W', i % 8 < 5);
     if (i % 4 === 0) press('MouseButton1', true);
     if (i % 8 === 4) st.run('MOCK.pass(0.05); MOCK.mouse(WORLD, 70, 8); MOCK.pass(0.05); MOCK.mouse(WORLD, 90, 12)');
@@ -175,20 +217,95 @@ test('twenty seconds with somebody who walks and strikes', { skip }, async () =>
     seen = Math.max(seen, a.people);
   }
   assert.deepEqual(st.errors(), []);
-  assert.deepEqual(st.get('return MOCK.warnings'), []);
-  assert.equal(seen, 4);
   assert.ok(worst < 0.08, `somebody is shown ${worst.toFixed(3)} m from where the server had them`);
   const far = st.get('return MOCK.far');
   assert.ok(far < 0.2, `a head is drawn ${far.toFixed(3)} m from where it is`);
-  const after = st.get('return { w = MOCK.writes, f = WORLD.frames or 0, parts = MOCK.parts(WORLD), t = MOCK.traffic, hits = MOCK.hits }');
-  const frames = 56 * 0.24 * 60;
-  const moved = ((after.w['client BulkMoveTo parts'] || 0) - (before.w['client BulkMoveTo parts'] || 0)) / frames;
-  const written = (sum(after.w, 'client ') - sum(before.w, 'client ')) / frames - moved;
+  return { worst, seen, far };
+};
+/** How everybody who is here in the end was drawn, one after the other. */
+const WAYS = '(function() local list = {}; for id in MOCK.clients.Ali.people do table.insert(list, table.concat(MOCK.changes[id], ", ")) end; return list end)()';
+const LINE = { net: { delay: 0.04, jitter: 0.02, loss: 0.02 }, seed: 5, hiccup: 0.02 };
+const COUNTED = 'return { w = MOCK.writes, f = WORLD.frames or 0 }';
+/** What one frame of a player's machine moves and writes, between two answers to COUNTED. */
+const perFrame = (before, after) => {
+  const frames = after.f - before.f;
+  const of = (k) => ((after.w[k] || 0) - (before.w[k] || 0)) / frames;
+  const all = (sum(after.w, 'client ') - sum(before.w, 'client ')) / frames;
+  return { moved: of('client BulkMoveTo parts'), bones: of('client Bone.Transform'), written: all - of('client BulkMoveTo parts') - of('client Bone.Transform') };
+};
+
+test('twenty seconds with somebody who walks and strikes', { skip }, async () => {
+  const st = await stage(place.fromXml(place.toXml(probed({ bots: 3, level: 1 }, { Server: SERVER, Client: CLIENT }))), LINE);
+  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
+  let before = null;
+  const { worst, seen } = play(st, 80, (i) => { if (i === 24) before = st.get(COUNTED); });
+  assert.deepEqual(st.get('return MOCK.warnings'), []);
+  assert.equal(seen, 4);
+  const after = st.get('return { w = MOCK.writes, f = WORLD.frames or 0, parts = MOCK.parts(WORLD), t = MOCK.traffic }');
+  const { moved, written } = perFrame(before, after);
   const people = after.parts.filter((p) => !/\.Fight\.(Drops|estate|shot|pigeon)\b/.test(p.name) && !(p.transparency >= 1)); // what nobody sees is not drawn
-  console.log(`# worst ${worst.toFixed(3)} m; per frame ${moved.toFixed(0)} parts moved, ${written.toFixed(1)} other writes; ${people.length} parts for four people and their weapons; ${JSON.stringify(after.t)}`);
+  console.log(`# plain: worst ${worst.toFixed(3)} m; per frame ${moved.toFixed(0)} parts moved, ${written.toFixed(1)} other writes; ${people.length} parts for four people and their weapons; ${JSON.stringify(after.t)}`);
   assert.ok(people.length < 250, `${people.length} parts for four people`);
   assert.ok(written < 60, `${written.toFixed(1)} properties written per frame`);
   for (const [name, t] of Object.entries(after.t)) assert.ok(t.biggest < 1000, `${name}: a packet of ${t.biggest} bytes`);
+});
+
+/** The same fight with the real people and weapons: who is in it only the server knows, so it is asked first. */
+let crew = null;
+const packedCrew = () => (crew ??= (async () => {
+  const st = await stage(probed({ bots: 3, level: 1 }, { Client: CLIENT }), LINE);
+  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" }); MOCK.pass(1.5)');
+  const hats = st.get('local list = {}; for _, one in MOCK.clients.Ali.people do table.insert(list, one.hat) end; return list');
+  assert.equal(hats.length, 4);
+  return pack({ assets: {}, people: hats.map((h) => HATS[h].key), px: 128 });
+})());
+
+test('the same with the real people and weapons: from plain to real without anybody blinking or jumping', { skip }, async () => {
+  const packed = await packedCrew();
+  const roots = probed({ bots: 3, level: 1 }, { Server: SERVER, Client: WATCH }, packed);
+  for (const [name, text] of scripts(roots)) assert.ok(text.length > 0 && text.length < LIMIT, `${name}: ${text.length} characters`);
+  const st = await stage(place.fromXml(place.toXml(roots)), LINE);
+  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
+  let before = null;
+  const { worst, seen, far } = play(st, 60, (i) => { if (i === 30) before = st.get(COUNTED); });
+  assert.deepEqual(st.get('return MOCK.warnings'), []);
+  assert.equal(seen, 4);
+  const got = st.get(`return { unseen = MOCK.unseen, frames = MOCK.frames, changes = ${WAYS}, heads = MOCK.heads, grips = MOCK.grips }`);
+  assert.equal(got.unseen, 0, `somebody was not to be seen in ${got.unseen} of ${got.frames} frames`);
+  assert.deepEqual(got.changes, Array(4).fill('plain, plainreal, real'), 'how everybody changed');
+  const { moved, bones, written } = perFrame(before, st.get(COUNTED));
+  const loose = got.grips.filter((d) => d > 0.25).length;
+  console.log(`# real: worst ${worst.toFixed(3)} m, heads ${far.toFixed(3)} m; per frame ${bones.toFixed(0)} bones, ${moved.toFixed(0)} parts moved, ${written.toFixed(1)} other writes; ${got.heads.real} heads looked at, ${loose} of ${got.grips.length} weapons out of hand`);
+  assert.ok(got.heads.real > 100 && got.grips.length > 50);
+  assert.ok(loose < got.grips.length * 0.05, `${loose} of ${got.grips.length} weapons are not in a hand`);
+  assert.ok(bones < 400 && moved < 40 && written < 60, `${bones} bones, ${moved} parts, ${written} other things a frame`);
+});
+
+test('whatever Roblox refuses in the middle stays plain, and the fight goes on', { skip }, async () => {
+  const roots = probed({ bots: 3, level: 1 }, { Server: SERVER, Client: WATCH }, await packedCrew());
+  // The server runs out of room for meshes after the second person.
+  const st = await stage(roots, LINE);
+  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
+  const models = 'local m = MOCK.server.game:GetService("ReplicatedStorage"):FindFirstChild("Models"); return if m then #m:GetChildren() else 0';
+  let stopped = false;
+  play(st, 44, () => {
+    if (!stopped && st.get(models) >= 3) {
+      stopped = true;
+      st.run('MOCK.refuse.CreateDataModelContentAsync = true');
+    }
+  });
+  assert.ok(stopped, 'two people and the weapons came');
+  assert.deepEqual(st.get(`return ${WAYS}`).sort(), ['plain', 'plain', 'plain, plainreal, real', 'plain, plainreal, real']);
+  assert.equal(st.get('return MOCK.unseen'), 0);
+  const warnings = st.get('return MOCK.warnings');
+  assert.ok(warnings.some((w) => /server: A model stays a plain one: \w+: .*StorageLimitExceeded/.test(w)) && warnings.some((w) => /client: .*plain people, because no meshes came/.test(w)), warnings.join('\n'));
+
+  // On this machine no picture can be made: everybody and everything stays plain, with one line about each.
+  const poor = await stage(roots, { ...LINE, refuse: { CreateEditableImage: true } });
+  poor.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
+  play(poor, 24);
+  assert.deepEqual(poor.get(`return ${WAYS}`), Array(4).fill('plain'));
+  assert.ok(poor.get('return MOCK.warnings').every((w) => /no room for another picture/.test(w)));
 });
 
 /** Lets the time pass until `code` gives something true; false when it never does. */
@@ -239,7 +356,7 @@ test('the title lets one look on first; the ninth waits for a place and gets it;
 RunService.Heartbeat:Connect(function()
 	MOCK.breaks = function() match.step = function() error("on purpose") end end
 	MOCK.alone = function() for _, g in table.clone(guests) do if g.bot then remove(g) end end end
-	MOCK.heard = function(name) for _, g in guests do if g.player and g.player.Name == name then return now() - g.heard end end return -1 end
+	MOCK.silence = function(name) for _, g in guests do if g.player and g.player.Name == name then return now() - g.heard end end return -1 end
 end)`;
   const st = await stage(probed({ bots: 3, level: 1 }, { Server: server, Client: CLIENT }), { net: { delay: 0.03, jitter: 0.01, loss: 0.01 }, seed: 3 });
   const names = () => st.get('local list = {}; local r = MOCK.clients.Ali.room(); for i = 0, 12 do if r.players[i] then table.insert(list, r.players[i].name) end end; return list');
@@ -249,6 +366,7 @@ end)`;
   assert.ok(says('WORLD', /CLICK TO FIGHT/), 'the title is there');
   assert.deepEqual([names().length, names().includes('Ali'), phase()], [4, false, 2], 'and behind it four others fight');
   st.run('WORLD.eager = true; MOCK.pass(1)');
+  assert.deepEqual(st.errors(), []);
   assert.deepEqual([names().length, names().includes('Ali'), phase()], [4, true, 1], 'one click, and it begins anew with him in it');
   assert.equal(says('WORLD', /CLICK TO FIGHT/), false);
 
@@ -267,7 +385,7 @@ end)`;
 
   // A window out of sight sends nothing, and in the meantime the 16 bits of its clock go round.
   st.run('for i = 3, 9 do MOCK.leave(CROWD[i]) end; WORLD.due = MOCK.time + 0.7; WORLD.clock += 40; MOCK.pass(1)');
-  assert.ok(st.get('return MOCK.heard("Ali")') < 200, 'whoever comes back is heard at once');
+  assert.ok(st.get('return MOCK.silence("Ali")') < 200, 'whoever comes back is heard at once');
   st.run('MOCK.breaks(); MOCK.pass(1)');
   assert.deepEqual(st.errors(), []);
   assert.ok(until(st, 'MOCK.clients.Ali.timeline.view.phase == 1', 5), 'after a mistake in the rules there is a new match');
@@ -290,8 +408,8 @@ MOCK.line = function()
 	if v.phase ~= 2 or me == nil or not me.alive then return nil end
 	local from, to = workspace.CurrentCamera.CFrame.Position, Vector3.new(me.pos[0], me.pos[1] + 0.3, me.pos[2]) * STUDS
 	local out = false
-	for _, side in arena.sides do out = out or not side.shown end
-	for _, part in arena.model:GetDescendants() do
+	for _, side in ground.arena.sides do out = out or not side.shown end
+	for _, part in ground.arena.model:GetDescendants() do
 		if part:IsA("BasePart") and part.Transparency < 0.7 then
 			local a, b = part.CFrame:Inverse() * from, part.CFrame:Inverse() * to
 			local t0, t1 = 0, 1

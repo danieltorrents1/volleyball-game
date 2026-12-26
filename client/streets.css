@@ -43,6 +43,7 @@ footer .plate.main.off { background: rgba(244, 241, 232, .05) !important; color:
 .plate .mini svg { display: block; width: 1.25rem; height: 1.25rem; }
 .plate kbd { min-width: 1.25rem; padding: .05rem .25rem; border-radius: 3px; background: var(--sign); color: var(--ink); font: 700 .78rem/1.2 var(--plate); }
 .plate.main kbd { background: var(--ink); color: var(--sign); }
+.touch .plate kbd { display: none; }
 .plate.dot { flex: none; min-width: 0; width: 2.05rem; height: 2.05rem; min-height: 0; padding: 0 !important; border-radius: 50% !important; background: var(--c) !important; box-shadow: inset 0 0 0 2px rgba(244, 241, 232, .45); }
 .plate.dot.on { box-shadow: 0 0 0 2px #0f1118, 0 0 0 4px var(--vis); }
 .touch .plate { min-height: 40px; } .touch .plate.dot { width: 36px; height: 36px; }
@@ -109,7 +110,7 @@ footer .plate.main.off { background: rgba(244, 241, 232, .05) !important; color:
 
 /* Oneself in the mirror */
 .placard .glass { position: relative; display: flex; justify-content: center; margin: .3rem 0 .4rem; border-radius: 4px; background: linear-gradient(#66707d, #3a424e 78%, #262c36); box-shadow: inset 0 0 0 3px rgba(244, 241, 232, .3); }
-.glass canvas { display: block; height: 14.5rem; width: auto; cursor: grab; touch-action: pan-y; } .land:not(.roomy) .glass canvas, .port .glass canvas { height: 11rem; }
+.glass canvas { display: block; height: 14.5rem; width: auto; cursor: grab; touch-action: pan-y; } .land:not(.roomy) .glass canvas, .port .glass canvas { height: 8.6rem; }
 .glass .turn { position: absolute; top: 50%; width: 2.4rem; height: 2.4rem; margin-top: -1.2rem; display: grid; place-items: center; } .glass .turn:nth-of-type(1) { left: .3rem; } .glass .turn:nth-of-type(2) { right: .3rem; }
 .glass .turn svg { width: 1.5rem; height: 1.5rem; } .glass .stand { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; } .glass .stand .portrait { --p: 7rem; }
 

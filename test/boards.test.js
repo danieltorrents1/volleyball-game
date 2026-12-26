@@ -11,6 +11,7 @@ import { HELLO, NOTICED, RUMOURS, SET_LINES, WHY, obituary, said } from '../shar
 import { SPOTS } from '../shared/indoors.js';
 import { hasBoard } from '../shared/counters.js';
 import { NUMBERED, PLAN } from '../shared/phone.js';
+import { packSnapshot, readSnapshot } from '../shared/protocol.js';
 import { PIECES, buyWear } from '../shared/wear.js';
 import { Evening, known, thing } from './evening.js';
 
@@ -386,6 +387,16 @@ test('on the floor, and the end of a life', () => {
   press(o.see, over.foot[0].act);
   o.see.me.floor = 0;
   assert.deepEqual(boardsOf(o.see), []);
+});
+
+test('the clock of the town reaches every screen, however long the evening', () => {
+  const town = new Evening({ crowd: 0 });
+  player(town, 1);
+  town.pass(0.2);
+  for (const clock of [3, 65.5, 66, 4000, 86400]) {
+    const s = readSnapshot(packSnapshot(town.streets.sim, { tick: 1, round: 1, phase: town.streets.phase, clock, birds: [] }));
+    assert.ok(Math.abs(s.clock - clock) < 0.01, `${clock} s arrives as ${s.clock}`);
+  }
 });
 
 test('the map shows everything there is, inside its edges', () => {

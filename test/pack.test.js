@@ -233,9 +233,9 @@ test('weapons are the page\'s, corner by corner, and lie where the rules say', {
     at.run(`L = WORLD.require(WORLD.game:GetService("ReplicatedStorage").Shared.runtime).list; W = Armoury.new(${id}, WORLD.workspace); Armoury.put(W, L(1, 2, 3), L(0, ${Math.SQRT1_2}, 0, ${Math.SQRT1_2}), { guard = 1, ammo = 0, fuel = 1, running = false }, nil, 1); Parts.flush()`);
     // Everything that moves has a mesh of its own; held up, an umbrella is open and its furled cloth is out of the way.
     const all = meshes(at, 'W.model');
-    const lists = arm.joints.map((_, b) => Array.from(arm.index).filter((v) => arm.corners[v].bone === b));
+    const lists = arm.joints.map((_, b) => Array.from(arm.index).filter((v) => arm.corners[v].bone === b)).filter((_, b) => arm.key !== 'umbrella' || b !== 1);
+    assert.equal(all.length, lists.length, arm.key);
     all.forEach((m, b) => {
-    if (arm.key === 'umbrella' && b === 1) return;
     assert.equal(m.data.length / 8, lists[b].length);
     let [most, wrong] = [0, 0];
     lists[b].forEach((v, i) => {
