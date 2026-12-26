@@ -44,6 +44,10 @@ try {
         const r = b.getBoundingClientRect();
         if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) note(`${name}: off the screen ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`, where);
         const bits = [];
+        // Inside the scrolling list whatever lies outside its window is not seen (on a phone held upright the page lies on its side, so both ways count).
+        const list = b.querySelector('.items');
+        const box = list?.getBoundingClientRect();
+        const hidden = (n, q) => !!list && list.contains(n) && (q.top < box.top - 2 || q.bottom > box.bottom + 2 || q.left < box.left - 2 || q.right > box.right + 2);
         for (const n of b.querySelectorAll('*')) {
           const words = [...n.childNodes].filter((c) => c.nodeType === 3 && c.textContent.trim() !== '');
           if (words.length === 0 || !vis(n) || n.closest('svg') || n.closest('.heard')) continue;
@@ -52,15 +56,12 @@ try {
           const css = getComputedStyle(n);
           if (n.scrollWidth > n.clientWidth + 1 && css.overflowX !== 'visible' && css.display !== 'inline') note(`${name}: cut off <${n.tagName}.${n.className}> "${text}"`, where);
           const q = n.getBoundingClientRect();
-          if (q.width > 0 && (q.right > r.right + 1.5 || q.left < r.left - 1.5)) note(`${name}: sticks out "${text}"`, where);
+          if (q.width > 0 && !hidden(n, q) && (q.right > r.right + 1.5 || q.left < r.left - 1.5)) note(`${name}: sticks out "${text}"`, where);
           if (parseFloat(css.fontSize) < 10.5) note(`${name}: tiny ${css.fontSize} "${text}"`, where);
           for (const c of words) { const range = document.createRange(); range.selectNodeContents(c); for (const q of range.getClientRects()) if (q.width > 1) bits.push([q, n, text]); }
           if (n.tagName === 'BUTTON' && touch && (q.height < 34 || q.width < 34)) note(`${name}: small to touch ${Math.round(q.width)}x${Math.round(q.height)} "${text}"`, where);
         }
-        // Inside the scrolling list whatever is outside its window is not seen.
-        const box = b.querySelector('.items')?.getBoundingClientRect();
-        const list = b.querySelector('.items');
-        const shown = bits.filter(([q, n]) => !box || !list.contains(n) || (q.top >= box.top - 2 && q.bottom <= box.bottom + 2));
+        const shown = bits.filter(([q, n]) => !hidden(n, q));
         for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
           const [p, a, ta] = shown[i]; const [q, c, tc] = shown[j];
           if (a === c) continue;

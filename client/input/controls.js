@@ -253,8 +253,8 @@ export class Controls {
     const f = this.fingers.get(id);
     if (!f) return;
     this.fingers.delete(id);
-    // A finger that only touches beside an open board shuts it; otherwise it points at somebody.
-    if (f.role === 'look' && !lost && t - f.t0 < LOOK.tap[0] && Math.hypot(f.x - f.x0, f.y - f.y0) < LOOK.tap[1]) {
+    // A finger that only touches beside an open board shuts it, also on the side where one walks; otherwise it points at somebody.
+    if ((f.role === 'look' || (f.role === 'move' && this.lent)) && !lost && t - f.t0 < LOOK.tap[0] && Math.hypot(f.x - f.x0, f.y - f.y0) < LOOK.tap[1]) {
       if (this.lent) this.asks.push('shut');
       else this.picks.push({ kind: 'tap', a: [f.x, f.y] });
     }

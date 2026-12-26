@@ -258,3 +258,28 @@ test('just after Esc no browser catches the mouse again: that is no refusal for 
     end();
   }
 });
+
+test('on a phone a tap beside an open board shuts it, on either side; the thumb that walks does not', async () => {
+  const { c, say, end } = await streets(() => Promise.resolve());
+  try {
+    c.layout(size, {});
+    let t = 100;
+    const finger = (x, y, { by = 0, ms = 80 } = {}) => {
+      say('pointerdown', { pointerType: 'touch', pointerId: 7, clientX: x, clientY: y, timeStamp: t });
+      if (by !== 0) say('pointermove', { pointerType: 'touch', pointerId: 7, clientX: x, clientY: y - by, timeStamp: t + ms / 2 });
+      say('pointerup', { pointerType: 'touch', pointerId: 7, clientX: x, clientY: y - by, timeStamp: (t += ms) });
+      return [...c.poll(t).asks];
+    };
+    const [left, right] = [[size.w * 0.2, size.h * 0.4], [size.w * 0.55, size.h * 0.3]];
+    assert.deepEqual(finger(...left), [], 'nothing is open: nothing to shut');
+    c.lend(true);
+    assert.deepEqual(finger(...left), ['shut']);
+    assert.deepEqual(finger(...right), ['shut']);
+    assert.deepEqual(finger(...left, { by: 40, ms: 200 }), [], 'a step is no tap');
+    assert.deepEqual(finger(...left, { ms: 700 }), [], 'and neither is a thumb that rests there');
+    c.lend(false);
+    assert.deepEqual(finger(...left), []);
+  } finally {
+    end();
+  }
+});

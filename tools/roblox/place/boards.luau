@@ -1095,7 +1095,7 @@ function Boards:_own(purse: any, zone: any, tasks: any)
 	end
 	put(self.purse, left, y, at, high)
 	put(self.zone, left + (if purse then at + 5 * u else 0), y, zoneW, high)
-	y = if touch then y + high + 5 * u else y - 5 * u
+	y = if touch then 94 + 76 * u else y - 5 * u -- on a phone one's own plate (Hud:layout) lies between the purse and what one is in the middle of
 	for k = 1, math.max(#tasks, #self.tasks) do
 		local t, l = self.tasks[k], tasks[k]
 		if l == nil then
