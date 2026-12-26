@@ -27,7 +27,7 @@ itself, so write down whatever is different from what is said here.
    node tools/roblox/place.mjs London.rbxlx
    node tools/roblox/sounds.mjs --studio
    ```
-   If you like, with `--map` (estate, shop, bridge, tube, ben, bus, or `rotate` for a new one every round; `town` works too, but stands there as bare walls so far), `--bots 5`,
+   If you like, with `--town` instead of all that follows: Camlock itself, to walk about in, with everything that belongs to it. For the fight alone: `--map` (estate, shop, bridge, tube, ben, bus, or `rotate` for a new one every round), `--bots 5`,
    `--level` (0 Tourist, 1 Local, 2 Roadman, 3 Final Boss), `--arms` (all, blades, guns, fists), `--gore` (off, mild, real) behind `London.rbxlx`. The second line works for half a minute: it packs
    the 18 real people and the weapons. `--people none --weapons none` leaves them out (everybody out of plain parts, done in a second), `--px 256` makes their pictures coarser and the file a third smaller.
 4. **Double click `London.rbxlx`** in that folder. Studio opens and shows an empty world. That is right: streets and people are only put together when the game runs.
@@ -90,7 +90,22 @@ How it is played: `folk.luau` asks `Body.ready(look)`; the real person takes ove
 (`update`, `event`, `clear`) and stands in the list `scene` in `client.luau`: that is the one place where something new is hooked in (streets, sounds). Never change `Transparency`, `Size` or the parent of
 a skinned model in play: Roblox then draws it anew and shows nothing for a moment. What is not wanted waits far up in the sky.
 Blood on clothes lies on a table of how far out they are (`clothes` in `pack.mjs`), and what is worn for faith has none.
-Arenas and town are still plain parts: `tools/roblox/scenery.mjs` has their meshes.
+The arenas of the fight alone are still plain parts: `tools/roblox/scenery.mjs` has their meshes. The town is real, see below.
+
+## Camlock, the open streets (`--town`)
+| in `tools/roblox/place/` | what it does |
+|---|---|
+| `camlock.luau`, `streetwire.luau` | The server of the streets and its line to the players. It takes the place of `server.luau`. Proven by `test/camlock.test.js`; the server size (16) is set on the Creator Dashboard, nothing in the file can |
+| `keep.luau`, `forget.luau` | Saving: one server at a time holds a life; `docs/MMO.md`, "Saving" |
+| `street.luau` | One player's side. It takes the place of `client.luau`; what it shows and asks for comes from the same modules as in the page (`client/street/outing.js`, `shared/boards.js`, `shared/hud.js`, `shared/news.js`) |
+| `controls`, `hud`, `signs`, `paper`, `boards`, `fightscreen` | Mouse, keys and thumbs; what is written over the streets; the boards of shops, phone and talk; what is written over a fight |
+| `scenery`, `shows`, `homes` | The town (`Workspace.Camlock`), what changes in it, and what people have made of their homes |
+| `passers`, `bronze`, `shade` | Passers-by, keepers, onlookers and the fox; the statue; the dark spot under everybody |
+
+**The town** is packed by `node tools/roblox/town.mjs` out of what the page draws at its middle quality, into `tools/roblox/town/`; `place.mjs --town` puts it into the file (9 MB). Do that again whenever something in
+`client/render/arenas/town*.js` has changed for good. It has 52 meshes with 130,000 triangles that are always there. Everything that hangs on what people do comes as a piece of its own (293 meshes, 60,000 triangles in all, each
+kept once in `ReplicatedStorage.CamlockPieces`): every front of Boarded Row in five stages, every bed, bench and shelf, armour and clothes on their hooks. A player's machine copies only what is wanted: a room with
+everything in it is at most 45 meshes and 12,000 triangles, and there is one at a time.
 
 ## What comes along by itself, and what does not
 | part | lines | on Roblox |

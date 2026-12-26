@@ -9,6 +9,7 @@
 // shelves is `stash` and is safe. A function that says why something cannot be done answers with a key of TOLD in
 // streets.js, and with '' if it can.
 import { BODY, CARE, STEPS, bodySum, newGrind, stepPrice, train, whyNotTrain } from './grind.js';
+import { COLORS, HATS, SKINS } from './constants.js';
 import { FIRST, KNIFE, THINGS, fitLife, gain, lose, newLife, nextLife, owns, wear } from './life.js';
 import { fitOutfit, fitWardrobe, keepWear, loseWear, packOutfit } from './wear.js';
 
@@ -103,6 +104,7 @@ const none = (n) => Array.from({ length: n }, () => 0);
  *   stash      bits of THINGS at home; shelf: the state each of them is in
  *   pairs, shelfPairs   trainers to trade with, on them and at home; paid: what those on them have cost together
  *   house      levels, in the order of HOUSE
+ *   look       colour, hat and skin they have chosen, as numbers; empty = they have never chosen any
  *   wardrobe, outfit   their clothes, and which of them they have on (ten numbers): see wear.js. An empty outfit = whatever somebody with their looks comes to town in
  *   crew       null or { key, name: [i, j], color, own: did they found it, with: faces of the others, if they did }, see crews.js
  *   word, run, clean, marks, fair   their name in the streets, see word.js. fox: seconds the fox has kept them company
@@ -112,7 +114,7 @@ const none = (n) => Array.from({ length: n }, () => 0);
  */
 export const newStreet = () => ({
   v: 1, life: newLife(), broken: 0, cash: START, tin: 0, stash: 0, shelf: none(THINGS.length), pairs: 0, shelfPairs: 0, paid: 0, house: none(HOUSE.length),
-  wardrobe: [], outfit: [], crew: null, word: 900, run: 0, clean: 1, marks: none(8), fair: 0, fox: 0, age: 0, out: 0, stats: Object.fromEntries(STATS.map((k) => [k, 0])),
+  look: [], wardrobe: [], outfit: [], crew: null, word: 900, run: 0, clean: 1, marks: none(8), fair: 0, fox: 0, age: 0, out: 0, stats: Object.fromEntries(STATS.map((k) => [k, 0])),
 });
 
 /** fights: settled ones; floored: others; beaten: themselves; ended, freed: what they did with those; lives: of their own that are over; earned: Ps from work. */
@@ -125,6 +127,12 @@ const EVERY = 2 ** THINGS.length - 1;
 const count = (bits) => THINGS.filter((t) => (bits & (1 << t.id)) !== 0).length;
 /** Places on the shelves that are taken. */
 export const shelved = (save) => count(save.stash) + Math.ceil(save.shelfPairs / STACK);
+
+/** Colour, hat and skin as numbers that exist, or an empty list: all three or none. */
+export function fitLook(v) {
+  if (!Array.isArray(v) || v.length !== 3) return [];
+  return [whole(v[0], COLORS.length - 1), whole(v[1], HATS.length - 1), whole(v[2], SKINS.length - 1)];
+}
 
 /** A save out of whatever was stored or sent: what makes no sense is left out, and what nobody could carry or keep. Whoever got out of a fight by pulling the plug pays for it here. */
 export function fitStreet(v) {
@@ -148,6 +156,7 @@ export function fitStreet(v) {
     places--;
   }
   save.shelfPairs = whole(v.shelfPairs, places * STACK);
+  save.look = fitLook(v.look);
   save.wardrobe = fitWardrobe(v.wardrobe);
   save.outfit = Array.isArray(v.outfit) && v.outfit.length > 0 ? packOutfit(fitOutfit(v.outfit, save.wardrobe)) : [];
   save.word = Math.max(100, whole(v.word, 3000) || save.word);

@@ -17,8 +17,10 @@ together over Wi-Fi is commit `56f0d2a`.
 - **Quick to draw**: no reflections on the ground, one look at the texture per point; about a third of the work it was before (`node tools/cost.mjs`, High Street: high 160 ms, medium 113, low 62 on the test machine without a graphics card).
 - **The way to Roblox Studio**: `node tools/roblox/place.mjs London.rbxlx` writes a place that opens with a double click and shows the fight with the real people and weapons (`docs/ROBLOX.md`, "The first evening"). Tried on a stand-in for Roblox, and read without a
   complaint by the library Rojo uses, against the names of Roblox version 0.751; never yet opened in Studio.
-- **Camlock on Roblox, the server's side** (`--town`): the streets for all players (`place/camlock.luau`), **saving that neither loses nor doubles a thing** (`place/keep.luau`, 68 attacks on it as tests), and the whole town as meshes
-  (`tools/roblox/town.mjs` packs what the page draws, `place/scenery.luau` builds it, `place/shows.luau` changes in it what people do: gates, the board of the Cage, crews' walls). All boards are drawn (`place/boards.luau`).
+- **Camlock on Roblox** (`--town`). The server of the streets for sixteen players (`place/camlock.luau`, attacked in `test/camlock.test.js`: lies, floods, pulled plugs), **saving that neither loses nor doubles a thing** (`place/keep.luau`, 68 attacks).
+  The whole town as meshes: `tools/roblox/town.mjs` packs what the page draws, `place/scenery.luau` builds it, `place/shows.luau` and `place/homes.luau` change in it what people do: gates, the board of the Cage, crews' walls, the
+  plinth, the fronts of the houses, everything one has bought for one's room, with one's own weapons on the rack and clothes on the rail. All boards are drawn (`place/boards.luau`).
+- **What a screen says is worked out once** for page and Roblox: the fight (`shared/hud.js`), what has just happened (`shared/news.js`), the boards of the streets (`shared/boards.js`).
 - **Sound on Roblox**: five recordings of everything our code makes, a player for them, echo by place, music and an announcer with a British voice (`tools/roblox/sounds.mjs`, `place/sounds.luau`). After a change in
   `client/audio/{sounds,tunes}.js` make them anew (`node tools/roblox/sounds.mjs`), or `test/sounds.test.js` says so.
 - **Blows that look real, the basis**: the weapon stays in the wound, stops at the bone or slides off; bones bend where they break; the body gives way where it was hit (`shared/{contact,landing,fall}.js`).
@@ -31,17 +33,15 @@ What each part is to become, word for word as the helpers got it: `docs/notes/or
 |---|---|---|
 | **Roblox** | `now-stroll` | the player's side of the streets: walk, look, shop, talk, fight in Camlock (`place/street.luau`, `test/street.test.js`). Until it is there `--town` has a server and a town, but nobody can walk about in it |
 | | `now-passers` | passers-by, keepers, onlookers, the fox and the bronze on Roblox, a shadow under everybody |
-| | (nobody) | what else changes in the town: fronts of bought flats, what one has bought for one's room (`place/shows.luau`, `tools/roblox/town.mjs`) |
-| | `now-camlock` | the server of the streets: done, now attacked by somebody who wants to break it |
-| The streets | `now-eyes` | free camera, controls, signs for safe and road; then the signs of a fight as data for both, `shared/hud.js` |
-| | `now-panels` | what the screens of the streets say (`shared/boards.js`, `shared/words.js`), drawn by the page, then by Roblox (`place/boards.luau`) |
-| | `now-crowd` | Camlock and the Cage stand (`client/render/arenas/town*.js`; pictures: `node tools/town.mjs <folder>`); now passers-by, keepers, fox, onlookers |
+| The streets | `now-eyes` | camera, controls and signs, done; now tried in every corner of the town and mended |
+| | `now-panels` | the screens of the streets, done on both sides; now played through and mended |
+| | `now-crowd` | passers-by, keepers, fox, onlookers and the sounds of the town, done in the page; now looked at harshly (`node tools/town.mjs <folder>` takes pictures) |
 | Blows that look real | `now-contact`, then `judge` | wounds that open, blood, sound of contact; then somebody else judges every picture harshly and mends |
 
 After that: `play` (somebody plays all of it hard and mends it).
 
 ## Next
-- The whole game on Roblox: real models, the town, screens, saving, step by step after `docs/ROBLOX-BUILD.md`.
+- The whole game on Roblox, step by step after `docs/ROBLOX-BUILD.md`: first in Studio with the list "Try first", then publish the models, then play it with friends.
 - Balance again after every change of a weapon: `node tools/balance.mjs` (45 to 55% on average for each. With `--rounds 60` on 26 December: 43 to 57, knife weakest, pistol strongest; one round in thirty is luck of the draw).
 - Sounds for newer events (punches, slip, beg, spare, stoop). First aid by touch and gamepad have not been tried.
 - Speed with eight fighters on an ordinary PC against the budgets in CLAUDE.md. Never tried: a real graphics card, real phones, sound by ear, Roblox Studio.

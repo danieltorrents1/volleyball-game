@@ -60,6 +60,7 @@ type Guest = {
 	player: Player?, -- nil = gone, but their body is still in a fight
 	who: any, -- { name, color, hat, skin }, which the rules look at whenever they need it
 	save: any, -- what is theirs: the very table that the rules change and keep.luau writes down. nil = they are a guest
+	likes: any, -- the look a guest has chosen: it goes into their save as soon as that is here
 	ready: boolean, -- has said hello, so somebody is listening
 	told: boolean, -- knows who is who, so from now on it is enough to say what has changed
 	packet: any, -- the last input
@@ -204,6 +205,7 @@ local function enrol(player: Player): Guest
 		-- Whoever comes back without having chosen anything looks the same as last time.
 		who = { name = freeName(player.DisplayName), color = freeColor(user), hat = plainHat(user), skin = user // 7 % JS.len(Constants.SKINS) },
 		save = nil,
+		likes = nil,
 		since = nil,
 		ready = false,
 		told = false,
@@ -231,11 +233,35 @@ local function dress(g: Guest, look: any)
 		return if type(n) == "number" and n == math.floor(n) and n >= 0 and n < JS.len(list) then n else nil
 	end
 	local who = g.who
-	local color = choose("color", Constants.COLORS)
+	local color, hat, skin = choose("color", Constants.COLORS), choose("hat", Constants.HATS), choose("skin", Constants.SKINS)
+	if not (color or hat or skin) then
+		return
+	end
+	-- Kept is what they asked for, even if somebody else is wearing that colour today.
+	local old = if g.save then g.save.look else g.likes
+	if old == nil or JS.len(old) < 3 then
+		old = JS.list(who.color, who.hat, who.skin)
+	end
+	local new = JS.list(color or old[0], hat or old[1], skin or old[2])
+	if g.save then
+		g.save.look = new
+	else
+		g.likes = new
+	end
 	who.color = if color then freeColor(color, g) else who.color
-	who.hat = choose("hat", Constants.HATS) or who.hat
-	who.skin = choose("skin", Constants.SKINS) or who.skin
+	who.hat, who.skin = hat or who.hat, skin or who.skin
 	dirty = true
+end
+
+--- Their things have come. What they have chosen since they arrived goes in with them; if that was nothing, they look as they did last time.
+local function own(g: Guest, save: any)
+	g.save = save
+	if g.likes then
+		save.look, g.likes = g.likes, nil
+	elseif JS.len(save.look) == 3 then
+		g.who.color, g.who.hat, g.who.skin = freeColor(save.look[0], g), save.look[1], save.look[2]
+		dirty = true
+	end
 end
 
 --- A place in the streets for somebody who is here and listening. at, yaw: where they stood a moment ago, or nil: they come out of the station.
@@ -275,7 +301,7 @@ local function settle()
 		local g = find("user", user)
 		if g then
 			local first = g.save == nil
-			g.save = save
+			own(g, save)
 			local old = if match then match:seat(g.id) else nil
 			if old then
 				-- They have been walking about as a guest, and go on from there.
@@ -455,7 +481,7 @@ local function open()
 		came[user] = nil
 		local g = find("user", user)
 		if g then
-			g.save = save
+			own(g, save)
 		end
 	end
 	farewell()

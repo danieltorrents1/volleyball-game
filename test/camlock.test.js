@@ -353,7 +353,7 @@ test('the first evening in Studio, where a new place may not use the stores: eve
   assert.deepEqual(st.get('local t = {}; for _, g in MOCK.town().guests do table.insert(t, g.who.name) end; return t').sort(), ['Somebody Wi 2', 'Somebody With']);
 
   // A look is one of those there are, whatever is asked for; colours are never the same twice, and everybody sees it.
-  const seen = (who) => st.get(`local id, r = MOCK.robots.${who}.welcome.id, MOCK.robots.Ali.room.players; for i = 0, #r do if r[i].id == id then return { r[i].hat, r[i].skin, r[i].color } end end`);
+  const seen = (who, by = 'Ali') => st.get(`local id, r = MOCK.robots.${who}.welcome.id, MOCK.robots.${by}.room.players; for i = 0, #r do if r[i].id == id then return { r[i].hat, r[i].skin, r[i].color } end end`);
   const before = seen('Bo');
   st.run('MOCK.robots.Bo.say({ m = "look", hat = 999, skin = -1, color = 0 / 0 })');
   st.pass(0.5);
@@ -370,5 +370,15 @@ test('the first evening in Studio, where a new place may not use the stores: eve
   st.run(`MOCK.${first} = MOCK.join({ name = "${first}", id = ${first === 'Ali' ? -1 : -2}, display = "Back" })`);
   st.until(`MOCK.robots.${first}.mine and MOCK.robots.${first}.mine.save.cash == 77`, 15);
   assert.equal(st.run('return #MOCK.town().guests'), 2);
+
+  // The look they asked for is kept with their things: Bo comes back in it, and in his favourite colour as soon as nobody else is wearing that.
+  const wish = [seen('Ali')[2], 2, 1];
+  assert.deepEqual(st.get('for _, g in MOCK.town().guests do if g.user == -2 then return { g.save.look[0], g.save.look[1], g.save.look[2] } end end'), wish);
+  st.run('MOCK.leave(MOCK.Ali); MOCK.leave(MOCK.Bo)');
+  st.pass(1);
+  st.run('MOCK.Bo = MOCK.join({ name = "Bo", id = -2, display = "Back" }); MOCK.robots.Bo.mine = nil');
+  st.until('MOCK.robots.Bo.mine and MOCK.robots.Bo.room and #MOCK.town().guests == 1', 15);
+  st.pass(1);
+  assert.deepEqual(seen('Bo', 'Bo'), [2, 1, wish[0]]);
   quiet(st, /nobody listens yet|Studio has no access to the data stores/);
 }, { timeout: 60_000 });

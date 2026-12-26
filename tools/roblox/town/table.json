@@ -1,4 +1,5 @@
 {
+  "drawnBy": "3e8d01eac492",
   "meshes": [
     {"name":"cage-board flat","kind":"flat","sheet":null,"n":16,"t":8,"grid":0.007142857,"low":[-19534,1680,5216],"high":[6984,1500,4034],"from":0,"packed":121,"size":304},
     {"name":"cage-gate0 holes","kind":"holes","sheet":"west","n":48,"t":24,"grid":0.007142857,"low":[-14475,35,5194],"high":[965,1205,7],"from":121,"packed":222,"size":912},

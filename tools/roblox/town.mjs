@@ -493,6 +493,17 @@ export function cut({ piles, pictures, things = {} }) {
 
 // ---------------------------------------------------------------- the files, and what goes into the place
 
+/** The code that draws the town as one number, without its comments. place.mjs says so when it is no longer the one that was packed. */
+export function drawnBy() {
+  const folder = path.join(ROOT, 'client', 'render', 'arenas');
+  const all = createHash('sha256');
+  for (const f of readdirSync(folder).sort()) {
+    if (!/^town.*\.js$/.test(f)) continue;
+    all.update(readFileSync(path.join(folder, f), 'utf8').split(/\r?\n/).filter((line) => line.trim() && !/^\s*(\/\/|\/?\*)/.test(line)).join('\n'));
+  }
+  return all.digest('hex').slice(0, 12);
+}
+
 /** Writes what `cut` has made to `folder`: table.json, meshes.bin and the pictures. */
 export function save({ meshes, sheets, things }, folder = FOLDER) {
   mkdirSync(folder, { recursive: true });
@@ -515,7 +526,7 @@ export function save({ meshes, sheets, things }, folder = FOLDER) {
   };
   writeFileSync(path.join(folder, 'meshes.bin'), Buffer.concat(lumps));
   const lines = (list) => `[\n${list.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}\n  ]`;
-  writeFileSync(path.join(folder, 'table.json'), `{\n  "meshes": ${lines(table.meshes)},\n  "sheets": ${lines(table.sheets)},\n  "things": ${JSON.stringify(things)}\n}\n`);
+  writeFileSync(path.join(folder, 'table.json'), `{\n  "drawnBy": "${drawnBy()}",\n  "meshes": ${lines(table.meshes)},\n  "sheets": ${lines(table.sheets)},\n  "things": ${JSON.stringify(things)}\n}\n`);
   return table;
 }
 
@@ -530,6 +541,9 @@ export function saved(folder = FOLDER) {
     picture: (name) => png(readFileSync(path.join(folder, `${name}.png`))),
   };
 }
+
+/** Has the page drawn its town in another way since it was packed? */
+export const outOfDate = (folder = FOLDER) => saved(folder).table.drawnBy !== drawnBy();
 
 /** The town as scripts for the server's side of the place: [[name, text], ...]. `index` says what there is, the others are numbers as text. */
 export function packTown(folder = FOLDER) {
