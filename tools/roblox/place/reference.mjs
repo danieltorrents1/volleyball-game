@@ -23,7 +23,7 @@ const ENUMS = `PartType MeshType Material BulkMoveMode MouseBehavior CoreGuiType
 ZIndexBehavior TextXAlignment TextYAlignment TextTruncate AutomaticSize Font ApplyStrokeMode LineJoinMode HighlightDepthMode SurfaceGuiSizingMode RunContext SignalBehavior
 LightingStyle Technology DevComputerMovementMode DevTouchMovementMode DevComputerCameraMovementMode DevTouchCameraMovementMode CollisionFidelity RenderFidelity ChatVersion
 AlphaMode MeshAttribute CreateContentResult CompressionAlgorithm ContentSourceType HumanoidDisplayDistanceType HumanoidHealthDisplayType AssetType AssetCreatorType
-RollOffMode ReverbType AssetFetchStatus DataStoreRequestType ScrollingDirection ScrollBarInset ElasticBehavior ScaleType PreferredTextSize`.split(/\s+/);
+RollOffMode ReverbType AssetFetchStatus CloseReason DataStoreRequestType ScrollingDirection ScrollBarInset ElasticBehavior ScaleType PreferredTextSize`.split(/\s+/);
 
 const [folder] = process.argv.slice(2);
 

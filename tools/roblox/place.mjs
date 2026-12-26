@@ -17,6 +17,7 @@ import { MAPS } from '../../shared/maps.js';
 import { ARMOURY } from '../../shared/weapons.js';
 import { known, pack } from './pack.mjs';
 import { soundtable } from './sounds.mjs';
+import { packTown } from './town.mjs';
 import { CLIENT, MODULES, everything } from './translate.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -25,7 +26,7 @@ const REFERENCE = JSON.parse(readFileSync(path.join(OWN, 'reference.json'), 'utf
 /** Studio takes no script that is longer: https://devforum.roblox.com/t/3928089 */
 const LONGEST = 199999;
 /** Scripts of the place that both sides or the player's side fetch with require(). */
-const PARTS = ['wire', 'parts', 'pack', 'people', 'arms', 'body', 'armoury', 'folk', 'arena', 'drops', 'hands', 'screen', 'sounds'];
+const PARTS = ['wire', 'parts', 'pack', 'people', 'arms', 'body', 'armoury', 'folk', 'scenery', 'shows', 'arena', 'drops', 'hands', 'screen', 'sounds'];
 
 /** What the open streets need besides: a part for both sides, and scripts that nobody but the server may ever see. */
 const TOWN = { both: ['streetwire'], server: ['keep', 'forget'], settings: { town: true, crowd: 16 } };
@@ -55,8 +56,11 @@ const look = ({ name, ...maps }) => thing('SurfaceAppearance', name, {
   ...Object.fromEntries(Object.entries({ color: 'ColorMap', rough: 'RoughnessMap', metal: 'MetalnessMap' }).filter(([k]) => maps[k]).map(([k, prop]) => [prop, `rbxassetid://${maps[k]}`])),
 });
 
-/** The whole place as a tree: { class, name, props, kids }. packed: what pack() of pack.mjs gave; without it everybody stays put together from plain parts. */
-export function tree(settings = {}, packed = null) {
+/**
+ * The whole place as a tree: { class, name, props, kids }. packed: what pack() of pack.mjs gave; without it everybody stays put together from plain parts.
+ * town: what packTown() of town.mjs gave; without it the open streets stay the plain boxes of their map.
+ */
+export function tree(settings = {}, packed = null, town = null) {
   const s = { ...DEFAULTS, ...settings };
   const shared = Object.entries(everything(MODULES, CLIENT)).map(([name, text]) => script('ModuleScript', name, text));
   const packedFor = (who) => packed.scripts.filter(([, , side]) => side === who).map(([name, text]) => script('ModuleScript', name, text));
@@ -79,7 +83,10 @@ export function tree(settings = {}, packed = null) {
       thing('Folder', 'Line', {}, [thing('UnreliableRemoteEvent', 'Input'), thing('UnreliableRemoteEvent', 'Picture'), thing('RemoteEvent', 'Say')]),
     ]),
     // Only the server makes the meshes, so nobody waits for their numbers when joining.
-    ...(packed ? [thing('ServerStorage', 'ServerStorage', {}, [thing('Folder', 'Pack', {}, packedFor('server'))])] : []),
+    ...(packed || town ? [thing('ServerStorage', 'ServerStorage', {}, [
+      ...(packed ? [thing('Folder', 'Pack', {}, packedFor('server'))] : []),
+      ...(town ? [thing('Folder', 'Town', {}, town.map(([name, text]) => script('ModuleScript', name, text)))] : []),
+    ])] : []),
     thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', own(s.town ? 'camlock' : 'server')), ...(s.town ? TOWN.server : []).map((name) => script('ModuleScript', name, own(name)))]),
     thing('StarterPlayer', 'StarterPlayer', { DevComputerMovementMode: 'Scriptable', DevTouchMovementMode: 'Scriptable', EnableMouseLockOption: false, CreateDefaultPlayerModule: false }, [
       thing('StarterPlayerScripts', 'StarterPlayerScripts', {}, [
@@ -307,7 +314,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const real = models.people?.length !== 0 || models.weapons?.length !== 0;
     if (real) console.log('Packing the real people and weapons: about half a minute ...');
     const packed = real ? await pack(models) : null;
-    const roots = tree(settings, packed);
+    const roots = tree(settings, packed, settings.town ? packTown() : null);
     await readable(roots);
     const scripts = [];
     const count = (t) => {

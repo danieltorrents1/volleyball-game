@@ -7,6 +7,8 @@ local Shared = script.Parent.Parent.Shared
 local JS = require(Shared.runtime)
 local Parts = require(script.Parent.parts)
 local Armoury = require(script.Parent.armoury)
+local Scenery = require(script.Parent.scenery)
+local Shows = require(script.Parent.shows)
 
 local Arena = {}
 Arena.__index = Arena
@@ -15,32 +17,52 @@ local STUDS = Parts.STUDS
 local hex = Parts.color
 local M = Enum.Material
 
--- ---------------------------------------------------------------- light and sky: late on a wet day in December
+-- ---------------------------------------------------------------- light and sky
 
-function Arena.weather(indoor: boolean)
-	Lighting.ClockTime = 17.35
+--- evening = late on a wet day in December, for everything under the open sky. indoor = no sun: it would come in as soon as a wall is not drawn, see
+--- Arena:open(). night = the open streets: the light of all their lamps is painted into the town already (tools/roblox/town.mjs), so what is the same
+--- everywhere shows it as it is, and the moon high up only gives people their shape. A low sun would lie on every street as one long glare.
+local WEATHER = {
+	evening = {
+		light = {
+			ClockTime = 17.35, Brightness = 2.2, Ambient = hex("#5b5a68"), OutdoorAmbient = hex("#8f8b9c"), ColorShift_Top = hex("#3a2412"),
+			EnvironmentDiffuseScale = 0.45, EnvironmentSpecularScale = 0.6, ExposureCompensation = 0.25,
+		},
+		air = { Density = 0.32, Offset = 0.1, Color = hex("#c7a89a"), Decay = hex("#4d4a68"), Glare = 0.2, Haze = 1.6 },
+	},
+	indoor = {
+		light = {
+			ClockTime = 17.35, Brightness = 0, Ambient = hex("#a39a90"), OutdoorAmbient = hex("#a39a90"), ColorShift_Top = hex("#3a2412"),
+			EnvironmentDiffuseScale = 0.45, EnvironmentSpecularScale = 0.6, ExposureCompensation = 0.25,
+		},
+		air = { Density = 0, Offset = 0.1, Color = hex("#c7a89a"), Decay = hex("#4d4a68"), Glare = 0.2, Haze = 0 },
+	},
+	night = {
+		light = {
+			ClockTime = 0, Brightness = 1.6, Ambient = hex("#ece6ee"), OutdoorAmbient = hex("#ece6ee"), ColorShift_Top = hex("#000000"),
+			EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0, ExposureCompensation = 0,
+		},
+		air = { Density = 0.26, Offset = 0, Color = hex("#5d4a52"), Decay = hex("#2c2532"), Glare = 0, Haze = 2 },
+	},
+}
+
+function Arena.weather(kind: string)
+	local w = (WEATHER :: any)[kind]
 	Lighting.GeographicLatitude = 51.5
-	Lighting.Brightness = if indoor then 0 else 2.2 -- no sun indoors: it would come in as soon as a wall is not drawn, see Arena:open()
 	Lighting.GlobalShadows = true
-	Lighting.Ambient = if indoor then hex("#a39a90") else hex("#5b5a68")
-	Lighting.OutdoorAmbient = if indoor then hex("#a39a90") else hex("#8f8b9c")
-	Lighting.ColorShift_Top = hex("#3a2412")
-	Lighting.EnvironmentDiffuseScale = 0.45
-	Lighting.EnvironmentSpecularScale = 0.6
-	Lighting.ExposureCompensation = 0.25
 	Lighting.ShadowSoftness = 0.3
+	for name, value in w.light do
+		(Lighting :: any)[name] = value
+	end
 	for _, old in Lighting:GetChildren() do
 		if old:IsA("Atmosphere") or old:IsA("ColorCorrectionEffect") then
 			old:Destroy()
 		end
 	end
 	local air = Instance.new("Atmosphere")
-	air.Density = if indoor then 0 else 0.32
-	air.Offset = 0.1
-	air.Color = hex("#c7a89a")
-	air.Decay = hex("#4d4a68")
-	air.Glare = 0.2
-	air.Haze = if indoor then 0 else 1.6
+	for name, value in w.air do
+		(air :: any)[name] = value
+	end
 	air.Parent = Lighting
 	local grade = Instance.new("ColorCorrectionEffect")
 	grade.Contrast = 0.06
@@ -364,9 +386,10 @@ function DRESS.bus(self)
 	end
 end
 
---- The open district, as the boxes it is made of; the models of docs/ROBLOX.md come later.
+--- The open district, as the boxes it is made of: only until the real town has come from the server, see Arena:_arrives().
 function DRESS.town(self)
 	self:skyline(150, 0)
+	self.awaits = true
 end
 
 -- ---------------------------------------------------------------- the arena
@@ -439,6 +462,9 @@ end
 
 --- As on the page, nothing is drawn that stands between the camera and the fight. p = where the camera is, in metres.
 function Arena:open(p)
+	if self.shows then
+		self.shows:look(p)
+	end
 	for _, side in self.sides do
 		local closed = p[0] * side.x + p[2] * side.z < side.far
 		if closed ~= side.shown then
@@ -474,13 +500,49 @@ function Arena.new(map, parent)
 	if DRESS[map.key] then
 		DRESS[map.key](self)
 	end
-	self:_sides()
-	Arena.weather(map.indoor == true)
+	-- Out in the streets the camera finds its own way round houses, so there no wall ever has to go.
+	if map.key == "town" then
+		self.sides = {}
+		self.shown = Instance.new("Folder")
+		self.shown.Name = "Shows"
+		self.shown.Parent = model
+		self.shows = Shows.new(self.shown)
+	else
+		self:_sides()
+	end
+	Arena.weather(if map.key == "town" then "night" elseif map.indoor then "indoor" else "evening")
 	return self
+end
+
+--- The real town is here: the boxes in its place go, all at once.
+function Arena:_arrives()
+	self.town = Scenery.here(workspace)
+	if self.town then
+		self.awaits = false
+		for _, old in self.model:GetChildren() do
+			if old ~= self.shown then
+				old:Destroy()
+			end
+		end
+		self.shows:take(self.town)
+	end
+end
+
+--- Something new about the town: any fields of `town` in docs/STREETS.md.
+function Arena:tell(state)
+	if self.shows then
+		self.shows:tell(state)
+	end
 end
 
 --- Everything here that moves or comes and goes. view: from the timeline.
 function Arena:update(view)
+	if self.awaits then
+		self:_arrives()
+	end
+	if self.shows then
+		self.shows:update(view.time)
+	end
 	for _, r in self.riders do
 		local b = view.ground.boxes[r.no]
 		Parts.move(r.part, Parts.at(b.c, b.q))

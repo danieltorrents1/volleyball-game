@@ -29,14 +29,17 @@ r.toneMapping = THREE.ACESFilmicToneMapping;
 r.toneMappingExposure = 1.05;
 document.body.prepend(r.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#8f8798');
-scene.fog = new THREE.Fog('#8f8798', 60, 620);
 const C = (c) => new THREE.Color(c);
 const L = s.look.light;
+// Evening, or the dead of night with the moon high up: see WEATHER in arena.luau.
+const dark = L.clock < 5 || L.clock > 19, sky = dark ? '#352b33' : '#8f8798';
+scene.background = C(sky);
+scene.fog = new THREE.Fog(sky, 60, dark ? 1400 : 620);
 scene.add(new THREE.HemisphereLight(C(L.outdoor).multiplyScalar(1.5), C(L.ambient), 2.0));
 const a = ((L.clock - 12) / 12) * Math.PI;
-const sun = new THREE.DirectionalLight('#ffd2a0', 1.1 * L.brightness);
-sun.position.set(-Math.sin(a) * 160, Math.max(0.2, Math.cos(a) * 0.62 + 0.25) * 200, 150);
+const sun = new THREE.DirectionalLight(dark ? '#cfd8ff' : '#ffd2a0', (dark ? 0.35 : 1.1) * L.brightness);
+if (dark) sun.position.set(60, 200, -110);
+else sun.position.set(-Math.sin(a) * 160, Math.max(0.2, Math.cos(a) * 0.62 + 0.25) * 200, 150);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 600 });
@@ -55,10 +58,10 @@ const ROUGH = { Metal: [.38, .55], CorrodedMetal: [.9, .2], Glass: [.1, .1], Smo
 // Meshes with their pictures, as in a SurfaceAppearance: where the picture is opaque it is multiplied with the colour (AlphaMode.TintMask).
 const linear = (v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
 const srgb = (v) => (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055);
-const texture = async (p, tint, mask) => {
+const texture = async (p, tint, mask, see) => {
   const b = new Uint8Array(await (await fetch('/bytes/' + p.at)).arrayBuffer());
   if (mask) { const k = new Uint8Array(await (await fetch('/bytes/' + mask.at)).arrayBuffer()); for (let i = 0; i < b.length; i += 4) { const x = (i / 4) % p.w, y = Math.floor(i / 4 / p.w); const on = k[(Math.floor(y * mask.h / p.h) * mask.w + Math.floor(x * mask.w / p.w)) * 4] / 255; if (on < 1) for (let c = 0; c < 3; c++) b[i + c] = Math.round(255 * srgb(linear(b[i + c] / 255) * on)); } }
-  for (let i = 0; i < b.length; i += 4) { const k = tint ? b[i + 3] / 255 : 0; if (k) for (let c = 0; c < 3; c++) b[i + c] = Math.round(255 * srgb(linear(b[i + c] / 255) * (1 - k + k * linear(tint[c])))); b[i + 3] = 255; }
+  for (let i = 0; i < b.length; i += 4) { const k = tint ? b[i + 3] / 255 : 0; if (k) for (let c = 0; c < 3; c++) b[i + c] = Math.round(255 * srgb(linear(b[i + c] / 255) * (1 - k + k * linear(tint[c])))); if (!see) b[i + 3] = 255; }
   const t = new THREE.DataTexture(b, p.w, p.h);
   Object.assign(t, { colorSpace: tint === undefined ? THREE.NoColorSpace : THREE.SRGBColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
   return t;
@@ -69,7 +72,7 @@ for (const m of s.meshes) {
   const buf = new THREE.InterleavedBuffer(all, 8);
   g.setAttribute('position', new THREE.InterleavedBufferAttribute(buf, 3, 0)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(buf, 3, 3)); g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buf, 2, 6));
   const mat = new THREE.MeshStandardMaterial({ side: m.name === 'cloth' || m.both ? THREE.DoubleSide : THREE.FrontSide, roughness: 1 });
-  if (m.color) mat.map = await texture(m.color, m.mode === 'TintMask' ? m.tint : null);
+  if (m.color) mat.map = await texture(m.color, m.mode === 'TintMask' ? m.tint : null, null, m.mode === 'Transparency');
   if (!m.rough) [mat.roughness, mat.metalness] = ROUGH[m.material] || [.95, 0];
   // Colours of the corners tint a mesh and a picture that hangs on the part itself, but nothing that wears a SurfaceAppearance.
   if (m.corners !== null && (m.mode === 'None' || m.mode === 'Corners')) {
@@ -88,7 +91,7 @@ for (const m of s.meshes) {
 }
 const GEO = { Block: new THREE.BoxGeometry(1, 1, 1), Ball: new THREE.SphereGeometry(.5, 28, 18), Cylinder: rod, Sphere: new THREE.SphereGeometry(.5, 28, 18), Wedge: wedge, Brick: new THREE.BoxGeometry(1, 1, 1) };
 for (const p of s.parts) {
-  if (p.transparency >= 1 || p.shape === 'MeshPart') continue;
+  if ((p.transparency >= 1 && !p.signs.length) || p.shape === 'MeshPart') continue;
   const [rough, metal] = ROUGH[p.material] || [.95, 0];
   const mat = p.material === 'Neon' ? new THREE.MeshBasicMaterial({ color: p.color, toneMapped: false }) : new THREE.MeshStandardMaterial({ color: p.color, roughness: rough, metalness: metal, side: p.shape === 'Wedge' ? THREE.DoubleSide : THREE.FrontSide });
   if (p.transparency > 0) Object.assign(mat, { transparent: true, opacity: 1 - p.transparency, depthWrite: false });
@@ -102,17 +105,19 @@ for (const p of s.parts) {
   m.matrix.set(a1 * sx, b * sy, c * sz, x, d * sx, e * sy, f * sz, y, g * sx, i * sy, j * sz, z, 0, 0, 0, 1);
   m.castShadow = p.shadow && !p.transparency && p.material !== 'Neon';
   m.receiveShadow = p.material !== 'Neon';
-  scene.add(m);
+  if (p.transparency < 1) scene.add(m); // what is written on a part shows also when nobody sees the part
   for (const l of p.lights) { const o = new THREE.PointLight(l.color, l.brightness * 160, l.range, 1.35); o.position.set(x, y - .4, z); scene.add(o); }
   for (const n of p.signs) {
     const cv = document.createElement('canvas'); [cv.width, cv.height] = n.size; const g2 = cv.getContext('2d');
     for (const q of n.screen) {
-      if (q.clear < 1) { g2.fillStyle = q.color; g2.fillRect(...q.rect); }
-      if (q.text) { let px = q.rect[3] * .82; g2.font = '900 ' + px + 'px Arial'; const wide = g2.measureText(q.text).width; if (q.scaled && wide > q.rect[2]) px *= q.rect[2] / wide; g2.font = '900 ' + px + 'px Arial'; g2.fillStyle = q.ink; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(q.text, q.rect[0] + q.rect[2] / 2, q.rect[1] + q.rect[3] / 2); }
+      g2.save(); if (q.turn) { const [x, y, ww, hh] = q.rect; g2.translate(x + ww / 2, y + hh / 2); g2.rotate(q.turn * Math.PI / 180); g2.translate(-x - ww / 2, -y - hh / 2); }
+      if (q.clear < 1) { g2.fillStyle = q.color; g2.beginPath(); g2.roundRect(...q.rect, q.round || 0); g2.fill(); }
+      if (q.text) { let px = q.rect[3] * .82; g2.font = '900 ' + px + 'px Arial'; const wide = g2.measureText(q.text).width; if (q.scaled && wide > q.rect[2]) px *= q.rect[2] / wide; g2.font = '900 ' + px + 'px Arial'; g2.textAlign = { Left: 'left', Right: 'right' }[q.across] || 'center'; g2.textBaseline = 'middle'; const at = [q.rect[0] + q.rect[2] * ({ Left: 0, Right: 1 }[q.across] ?? .5), q.rect[1] + q.rect[3] / 2]; if (q.stroke?.text) { g2.lineJoin = 'round'; g2.lineWidth = q.stroke.width * 2; g2.strokeStyle = q.stroke.color; g2.strokeText(q.text, ...at); } g2.fillStyle = q.ink; g2.fillText(q.text, ...at); }
+      g2.restore();
     }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
     const back = n.face === 'Back' ? 1 : -1;
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, roughness: .8, side: THREE.DoubleSide }));
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), n.glow > 0 ? new THREE.MeshStandardMaterial({ map: t, roughness: .8, side: THREE.DoubleSide }) : new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
     plane.matrixAutoUpdate = false;
     plane.matrix.copy(m.matrix).multiply(new THREE.Matrix4().makeRotationY(back > 0 ? 0 : Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0, 0, .52));
     scene.add(plane);
@@ -131,7 +136,7 @@ for (const q of s.screens) {
   if (q.stroke && !q.stroke.text) o.style.boxShadow = '0 0 0 ' + q.stroke.width + 'px ' + rgb(q.stroke.color, 1 - q.stroke.clear);
   if (q.text) {
     o.textContent = q.text;
-    Object.assign(o.style, { color: rgb(q.ink, 1 - q.faint), fontSize: q.high * .92 + 'px', fontWeight: /Black/.test(q.font) ? 900 : 700, justifyContent: { Left: 'flex-start', Right: 'flex-end', Center: 'center' }[q.across] || 'center', alignItems: { Top: 'flex-start', Bottom: 'flex-end', Center: 'center' }[q.down] || 'center' });
+    Object.assign(o.style, { color: rgb(q.ink, 1 - q.faint), ...(/Builder/.test(q.font) ? { fontFamily: 'Inter,Arial', fontSize: q.high * .84 + 'px', fontWeight: /ExtraBold/.test(q.font) ? 800 : /Bold/.test(q.font) ? 700 : 500 } : { fontSize: q.high * .92 + 'px', fontWeight: /Black/.test(q.font) ? 900 : 700 }), justifyContent: { Left: 'flex-start', Right: 'flex-end', Center: 'center' }[q.across] || 'center', alignItems: { Top: 'flex-start', Bottom: 'flex-end', Center: 'center' }[q.down] || 'center' });
     if (q.edge) { const k = rgb(q.edge, (1 - q.edgeClear) * (1 - q.faint)); o.style.textShadow = '1px 1px 0 ' + k + ',-1px -1px 0 ' + k + ',1px -1px 0 ' + k + ',-1px 1px 0 ' + k; }
   }
   ui.append(o);

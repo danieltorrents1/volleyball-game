@@ -15,8 +15,10 @@ together over Wi-Fi is commit `56f0d2a`.
   Cage, a town that remembers who did what. A step with 16 people stays under 1 ms. Bots live there. **Walking** with the weapon in the coat (`shared/gait.js`): kerbs, steps, corners, posts, one another.
 - **Clothes** (`shared/wear.js`, `docs/CLOTHES.md`): puffers, tracksuits, balaclavas and the noughties, researched; every piece is a file of its own in `client/assets/wear/` and can be mixed (`tools/wear.html` shows all).
 - **Quick to draw**: no reflections on the ground, one look at the texture per point; about a third of the work it was before (`node tools/cost.mjs`, High Street: high 160 ms, medium 113, low 62 on the test machine without a graphics card).
-- **The way to Roblox Studio**: `node tools/roblox/place.mjs London.rbxlx` writes a place that opens with a double click and shows the fight in plain parts (`docs/ROBLOX.md`, "The first evening"). Tried on a stand-in for Roblox, and read without a complaint by the library
-  Rojo uses, against the names of Roblox version 0.751; never yet opened in Studio.
+- **The way to Roblox Studio**: `node tools/roblox/place.mjs London.rbxlx` writes a place that opens with a double click and shows the fight with the real people and weapons (`docs/ROBLOX.md`, "The first evening"). Tried on a stand-in for Roblox, and read without a
+  complaint by the library Rojo uses, against the names of Roblox version 0.751; never yet opened in Studio.
+- **Camlock on Roblox, the server's side** (`--town`): the streets for all players (`place/camlock.luau`), **saving that neither loses nor doubles a thing** (`place/keep.luau`, 68 attacks on it as tests), and the whole town as meshes
+  (`tools/roblox/town.mjs` packs what the page draws, `place/scenery.luau` builds it, `place/shows.luau` changes in it what people do: gates, the board of the Cage, crews' walls). All boards are drawn (`place/boards.luau`).
 - **Sound on Roblox**: five recordings of everything our code makes, a player for them, echo by place, music and an announcer with a British voice (`tools/roblox/sounds.mjs`, `place/sounds.luau`). After a change in
   `client/audio/{sounds,tunes}.js` make them anew (`node tools/roblox/sounds.mjs`), or `test/sounds.test.js` says so.
 - **Blows that look real, the basis**: the weapon stays in the wound, stops at the bone or slides off; bones bend where they break; the body gives way where it was hit (`shared/{contact,landing,fall}.js`).
@@ -27,9 +29,10 @@ What each part is to become, word for word as the helpers got it: `docs/notes/or
 
 | part | order | what |
 |---|---|---|
-| **Roblox** | `now-real` | the real people and weapons in the place file (step 3 of `docs/ROBLOX-BUILD.md`, the plan for everything after it), plain parts wherever Roblox refuses one |
-| | `now-save-check` | saving lives, things and the town so that nothing is ever lost or doubled. **The saving that is in the place now (`place/keep.luau`) can still double things**: attacks are being turned into tests |
-| | `district` | not begun: the streets of Camlock on Roblox; after the two above |
+| **Roblox** | `now-stroll` | the player's side of the streets: walk, look, shop, talk, fight in Camlock (`place/street.luau`, `test/street.test.js`). Until it is there `--town` has a server and a town, but nobody can walk about in it |
+| | `now-passers` | passers-by, keepers, onlookers, the fox and the bronze on Roblox, a shadow under everybody |
+| | (nobody) | what else changes in the town: fronts of bought flats, what one has bought for one's room (`place/shows.luau`, `tools/roblox/town.mjs`) |
+| | `now-camlock` | the server of the streets: done, now attacked by somebody who wants to break it |
 | The streets | `now-eyes` | free camera, controls, signs for safe and road; then the signs of a fight as data for both, `shared/hud.js` |
 | | `now-panels` | what the screens of the streets say (`shared/boards.js`, `shared/words.js`), drawn by the page, then by Roblox (`place/boards.luau`) |
 | | `now-crowd` | Camlock and the Cage stand (`client/render/arenas/town*.js`; pictures: `node tools/town.mjs <folder>`); now passers-by, keepers, fox, onlookers |

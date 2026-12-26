@@ -20,6 +20,7 @@ local Settings = require(Place.settings)
 local Wire = require(Place.wire)
 local Street = require(Place.streetwire)
 local Pack = require(Place.pack)
+local Scenery = require(Place.scenery)
 local Constants = require(Shared.constants)
 local Jobs = require(Shared.jobs)
 local Protocol = require(Shared.protocol)
@@ -751,6 +752,17 @@ task.spawn(Pack.serve, function()
 		end
 	end
 	return keys
+end)
+
+-- And the town as it looks. Until it stands, and for good if Roblox refuses a piece of it, everybody walks among the plain boxes of the map.
+task.spawn(function()
+	local packed = game:GetService("ServerStorage"):FindFirstChild("Town")
+	if packed then
+		local _, wrong = Scenery.build(packed, workspace)
+		if wrong then
+			warn(`Camlock stays plain: {wrong}`)
+		end
+	end
 end)
 
 -- What the town remembers takes a moment to come, and it must be there before the streets open: the Cage looks only once who holds it.

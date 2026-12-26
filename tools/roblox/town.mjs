@@ -391,6 +391,15 @@ function lumpOf(tris, white) {
   return { about: { n, t: faces.length, grid: +(grid / STUD).toFixed(9), low: low.map((v, k) => v + least[k]), high: [0, 1, 2].map((k) => corners.reduce((m, c) => Math.max(m, c.place[k]), 0)) }, bytes };
 }
 
+/** Is there nothing in this triangle of a see-through picture that one would miss? */
+function faint({ w, h, data }, f, i) {
+  for (const [a, b, c] of [[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [1, 1, 0], [1, 0, 1], [0, 1, 1]]) {
+    const [x, y] = [9, 10].map((k) => (f[i + k] * a + f[i + 11 + k] * b + f[i + 22 + k] * c) / (a + b + c));
+    if (data[(Math.min(h - 1, Math.floor(y)) * w + Math.min(w - 1, Math.floor(x))) * 4 + 3] > 60) return false;
+  }
+  return true;
+}
+
 /** The whole town: { meshes: [{ name, kind, sheet, n, t, grid, low, high, bytes }], sheets: [{ name, sheet, glow, note }] }. */
 export function cut({ piles, pictures }) {
   const heaps = new Map(); // name of a mesh -> its triangles
@@ -401,6 +410,8 @@ export function cut({ piles, pictures }) {
     for (let i = 0; i < p.numbers.length; i += 33) {
       const f = p.numbers;
       const [x, y, z] = [0, 1, 2].map((k) => (f[i + k] + f[i + 11 + k] + f[i + 22 + k]) / 3);
+      // Pools of light on the ground: they are in the colours of the corners already, and would be drawn over half of every picture.
+      if (p.lit && p.see && faint(pictures[p.picture], f, i)) continue;
       const bright = Math.max(...[6, 7, 8].map((k) => (f[i + k] + f[i + 11 + k] + f[i + 22 + k]) / 3)) > 0.5;
       const kind = kindOf(p, bright);
       const sheet = sheetAt(x, y, z);

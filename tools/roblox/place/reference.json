@@ -146,6 +146,7 @@
     "RollOffMode": {"Inverse":0,"Linear":1,"LinearSquare":2,"InverseTapered":3},
     "ReverbType": {"NoReverb":0,"GenericReverb":1,"PaddedCell":2,"Room":3,"Bathroom":4,"LivingRoom":5,"StoneRoom":6,"Auditorium":7,"ConcertHall":8,"Cave":9,"Arena":10,"Hangar":11,"CarpettedHallway":12,"Hallway":13,"StoneCorridor":14,"Alley":15,"Forest":16,"City":17,"Mountains":18,"Quarry":19,"Plain":20,"ParkingLot":21,"SewerPipe":22,"UnderWater":23},
     "AssetFetchStatus": {"Success":0,"Failure":1,"None":2,"Loading":3,"TimedOut":4},
+    "CloseReason": {"Unknown":0,"RobloxMaintenance":1,"DeveloperShutdown":2,"DeveloperUpdate":3,"ServerEmpty":4,"OutOfMemory":5,"Moderation":6},
     "DataStoreRequestType": {"GetAsync":0,"SetIncrementAsync":1,"UpdateAsync":2,"GetSortedAsync":3,"SetIncrementSortedAsync":4,"OnUpdate":5,"ListAsync":6,"GetVersionAsync":7,"RemoveVersionAsync":8,"StandardRead":9,"StandardWrite":10,"StandardList":11,"StandardRemove":12,"OrderedRead":13,"OrderedWrite":14,"OrderedList":15,"OrderedRemove":16},
     "ScrollingDirection": {"X":1,"Y":2,"XY":4},
     "ScrollBarInset": {"None":0,"ScrollBar":1,"Always":2},

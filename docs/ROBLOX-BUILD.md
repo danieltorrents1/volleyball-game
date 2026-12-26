@@ -19,6 +19,8 @@ Studio also runs a script without anybody clicking, with the rights of its comma
 6. `Player.Character` as one invisible part without a `Humanoid`: do chat bubbles, voice and streaming work?
 7. A private published place on the weakest phone there is: seconds to join, memory, how many wound pictures fit. Studio has none of these limits and proves nothing here.
 8. The light the written file asks for, and the label the questionnaire gives for lost limbs.
+9. The town (`--town`): does it stand there after some seconds, and how many? Then five things no page answers: do colours of corners tint the built-in materials (brick, concrete, asphalt), `Neon`, and a part's own picture (`TextureContent`);
+   do pictures which the server has made reach the players; is `GLOW` in `place/scenery.luau` right for lit windows; is the night (`WEATHER.night` in `place/arena.luau`) as dark as in the page, without any glare on the ground.
 
 ## Decisions
 **One command writes the place, nobody builds anything by hand in Studio.** `node tools/roblox/place.mjs <file.rbxlx>` puts the translated rules, our scripts and the models into one file. What was changed in
@@ -56,8 +58,10 @@ servers and Android phones only [10]; writing 49 bones adds about 0.1 ms. So: wh
 `SurfaceAppearance` it works in published games since January 2026, for up to 12 times the memory of a normal picture [24]; one developer was refused after five or six of 1,024 px (DF/3490799). So 512 px, the nearest few only.
 If it is refused, or on low quality: small dark meshes on the bone where the blow went in. Decals are laid on from one side and do not follow our picture (DF/4501956).
 
-**The town** is meshes only to look at (`Anchored`, no collisions, `CanQuery` off): walls and floors that stop anybody are the boxes in `shared/town.js`. At most 20,000 triangles a mesh, few pictures of at most 1,024 px, near and far
-versions. It is 370 x 300 studs and lies whole inside the streaming distance [12]. Budget as in `CLAUDE.md`; Roblox's guide figure for weak phones is 500 draw calls and 500,000 triangles altogether [13].
+**The town** is meshes only to look at (`Anchored`, no collisions, `CanQuery` off): walls and floors that stop anybody are the boxes in `shared/town.js`. `tools/roblox/town.mjs` takes them out of the page as it draws them: 58 meshes, 138,000 triangles, five sheets of
+pictures; on average 33 draw calls and 82,000 triangles in view, at worst 56 and 131,000. The lamplight lies in the colours of the corners, which multiply with the colour of the part (DF/3050119) but not under a `SurfaceAppearance` (DF/3981469): there it is in the
+picture. What shines has an `EmissiveMask` (DF/4357705). No mirrors, no shadows in the street: frame rate first. The server makes it all, in a few seconds, and what it makes with `CreateDataModelContentAsync` travels to the players, pictures as well [4].
+It is 370 x 300 studs and lies whole inside the streaming distance [12]. Budget as in `CLAUDE.md`; Roblox's guide figure for weak phones is 500 draw calls and 500,000 triangles altogether [13].
 Streaming is off now and goes on with the town, or everybody waits for all of it when joining. `StreamingEnabled`, `StreamingMinRadius` 64, `StreamingTargetRadius` 1024, `ModelStreamingBehavior` and `StreamOutBehavior` stand in
 the written file: only places made in Studio have them by themselves, and scripts cannot set them [12]. The same goes for `LightingStyle` and `PrioritizeLightingQuality` (DF/3401512); shadows go by themselves on low quality.
 **Joining** waits for all of `ReplicatedFirst` and `ReplicatedStorage`, the first of `Workspace` and what scripts preload [8]: only the own person and the gym. Of the Android players 6 in 10 have 2 to 4 GB of memory [25].
