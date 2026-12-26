@@ -260,10 +260,10 @@ class Judgement {
     this.node = el('div.judge', { role: 'status', hidden: true }, this.title, this.both, this.plea, el('div.fuse', null, this.fuse));
   }
 
-  /** v: from client/verdict.js, or null. */
+  /** v: from client/verdict.js, or null. told: out in the streets a board says it to whoever is on the floor. */
   set(v, device) {
-    show(this.node, !!v);
-    if (!v) return;
+    show(this.node, !!v && !(v.lost && this.told));
+    if (this.node.hidden) return;
     show(this.both, !v.lost);
     show(this.plea, v.lost);
     setClass(this.node, 'lost', v.lost);

@@ -15,17 +15,18 @@
 import { COLORS } from './constants.js';
 import { crewName } from './crews.js';
 import { DONER, TROLLEY, WALL, cool, payFor } from './jobs.js';
+import { LIFE } from './life.js';
 import { KINDS, RING } from './ring.js';
 import { CAGE, DOORS, PARTS_OF_TOWN, PLACES, ROOMS, SUNK, partAt, zoneAt } from './town.js';
 import { TOWN } from './streets.js';
 import { NAMES, catchUp, newTalk } from './word.js';
-import { counterOf, hasBoard, open, say, seenOf, whoIs } from './counters.js';
+import { counterOf, hasBoard, myName, open, say, seenOf, whoIs } from './counters.js';
 import { SPOTS, indoorsOf, isIndoors } from './indoors.js';
 import { callOf, crewAskOf, flooredOf, overOf, personOf, talkOf } from './meet.js';
 import { goalOf, isMate, phoneOf, warmth } from './phone.js';
 import { capital, clockOf, count, icon, money, placeOf } from './blocks.js';
 import { WEAPON_LIST } from './weapons.js';
-import { FIRST_SIGNS, WHY, ZONES, fill, said, spoken } from './words.js';
+import { FIRST_SIGNS, WHY, ZONES, fill, said, spoken, toUs } from './words.js';
 
 /** How long things stay: seconds a line stands there at least and per letter, a bubble, a crossing, one of the first signs. */
 const STAYS = { least: 2.2, letter: 0.045, most: 6, bubble: 5, crossing: 2.5, sign: 7, purse: 3 };
@@ -34,6 +35,7 @@ const NEAR = 12; // metres from which a name over a head can be read
 const PERSON = 2.2; // metres: so near one is beside somebody
 const PAST = 0.6; // metres one may step back from a counter before the board closes
 const NEWS = 12; // so much of what the town talks about is remembered
+const QUEUE = 5; // so many lines wait for the one place at the top
 
 /**
  * What one player's side knows. id: our own number. who: everybody by name { id, name, color, hat, skin, team }. mine, town: the last word of the rules, see docs/STREETS.md.
@@ -44,7 +46,7 @@ export const newSee = () => ({
   me: { x: 0, y: 0, z: 0, yaw: 0, away: true, floor: 0, blood: 100, lost: 0, wounds: 0, alive: true }, near: [],
   at: null, visit: 0, goal: '',
   lines: [], news: [], heard: 0, bubbles: [],
-  beaten: null, over: null, purse: { by: 0, left: 0 },
+  beaten: null, down: 0, over: null, purse: { by: 0, left: 0 },
   zone: '', part: '', crossing: null, lesson: { n: FIRST_SIGNS.length, t: 0, walked: 0 },
   keys: { walk: 'W A S D', look: 'the mouse', use: 'E', phone: 'M' },
 });
@@ -84,25 +86,36 @@ function mine(see, msg) {
 
 function told(see, msg) {
   const { k } = msg;
-  if (k === 'beaten') see.beaten = { who: msg.who, id: msg.id };
+  if (k === 'beaten') {
+    see.beaten = { who: msg.who, id: msg.id }; // the board for whoever is on the floor says the rest
+    return;
+  }
   if (k === 'freed' || k === 'gone' || k === 'over') see.beaten = null;
   if (k === 'over') {
     see.over = { who: msg.who, w: msg.w, nights: msg.nights, wins: msg.wins, kills: msg.kills, spared: msg.spared, lost: msg.lost };
     see.at = null;
     return;
   }
-  const { text, tone, all } = said(msg);
-  if (text === '') return;
+  const { text: news, tone, all } = said(msg);
+  if (news === '') return;
   if (all) {
-    see.news.push({ n: see.heard, text });
+    see.news.push({ n: see.heard, text: news });
     see.heard++;
     if (see.news.length > NEWS) see.news.shift();
   }
-  const line = { text, tone, all, left: Math.min(STAYS.most, STAYS.least + text.length * STAYS.letter) };
-  // Why something did not work wants to be read now, and the same thing is not said twice.
-  if (Object.hasOwn(WHY, k)) see.lines = [line, ...see.lines.filter((l) => l.text !== text)];
-  else see.lines.push(line);
-  if (see.lines.length > 4) see.lines.splice(see.lines[1].all ? 1 : 0, 1);
+  const text = all ? toUs(msg, myName(see), news) : news;
+  // Whoever has only just arrived reads how to walk before they read who is about.
+  if (text === '' || (all && see.lesson.n < FIRST_SIGNS.length)) return;
+  // Why something did not work wants to be read now, what concerns them comes before what the town talks about, and the same thing is not said twice.
+  const line = { k, text, tone, all, left: Math.min(STAYS.most, STAYS.least + text.length * STAYS.letter) };
+  const rest = see.lines.filter((l) => l.text !== text);
+  const town = rest.findIndex((l) => l.all);
+  const at = Object.hasOwn(WHY, k) ? 0 : all || town < 0 ? rest.length : town;
+  rest.splice(at, 0, line);
+  // Too much to say: the oldest news goes first, it stands on the notice board anyway.
+  const old = rest.findIndex((l, i) => i > 0 && l.all);
+  if (rest.length > QUEUE) rest.splice(old < 0 ? 1 : old, 1);
+  see.lines = rest;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -117,6 +130,7 @@ const less = (o, dt) => {
 export function frame(see, { me, near, t }, dt) {
   const hurt = me.blood < see.me.blood - HURTS;
   see.lesson.walked += Math.min(1, Math.hypot(me.x - see.me.x, me.z - see.me.z));
+  if (me.floor > 0 && see.me.floor === 0) see.down = LIFE.floor;
   see.me = me;
   see.near = near;
   see.t = t;
@@ -134,18 +148,21 @@ function clocks(see, dt) {
     b.left -= dt;
     return b.left > 0;
   });
-  if (see.lines.length > 0) {
+  // Pat's word at the gate is over once one stands in one's corner.
+  if (see.lines.length > 0 && see.lines[0].k === 'cageUp' && inBout(see)) see.lines.shift();
+  if (see.lines.length > 0 && !waits(see)) {
     // With more to say it goes a little quicker.
     see.lines[0].left -= see.lines.length > 1 ? dt * 1.5 : dt;
     if (see.lines[0].left <= 0) see.lines.shift();
   }
   see.purse.left = Math.max(0, see.purse.left - dt);
+  see.down = Math.max(0, see.down - dt);
   if (see.crossing !== null) {
     see.crossing.left -= dt;
     if (see.crossing.left <= 0) see.crossing = null;
   }
   const { lesson } = see;
-  if (lesson.n < FIRST_SIGNS.length && see.lines.length === 0 && see.at === null) {
+  if (lesson.n < FIRST_SIGNS.length && see.lines.length === 0 && see.at === null && see.me.away) {
     lesson.t += dt;
     if (lesson.t > STAYS.sign && (lesson.n > 0 || lesson.walked > 4)) see.lesson = { n: lesson.n + 1, t: 0, walked: 0 };
   }
@@ -159,6 +176,10 @@ function clocks(see, dt) {
   if (rest !== null) rest.secs = Math.max(0, rest.secs - dt);
   if (job !== null && job.key === 'doner') cool(job, dt);
 }
+
+/** Whoever is reading a board hears what they have done there; what the town talks about can wait until they look up. */
+const waits = (see) => see.at !== null && see.lines[0].all;
+const inBout = (see) => see.town.cage !== null && see.town.cage.on !== null && (see.town.cage.on.a.id === see.id || see.town.cage.on.b.id === see.id);
 
 // From one street into another: one line for two seconds.
 function borders(see) {
@@ -269,7 +290,7 @@ export function useOf(see) {
     if (wall) return sign('wall', 'Paint the wall', `${WALL.secs} seconds, both hands`, wall.wall.stand, use('wall'));
   }
   const beside = besideOf(see);
-  return beside === null ? null : sign('person', 'Talk', whoIs(see, beside.id) === null ? '' : whoIs(see, beside.id).name, [beside.x, beside.y + 1.2, beside.z], open('person', '', [beside.id]));
+  return beside === null ? null : sign('person', 'Talk', whoIs(see, beside.id) === null ? '' : whoIs(see, beside.id).name, [beside.x, beside.y + 0.2, beside.z], open('person', '', [beside.id]));
 }
 
 /** Whoever stands near enough to be talked to, with their weapon away. */
@@ -381,18 +402,21 @@ function boutOf(see) {
   const { cage } = see.town;
   if (cage === null || cage.on === null) return null;
   const { a, b, kind, phase, left, won } = cage.on;
-  const inIt = a.id === see.id || b.id === see.id;
+  const inIt = inBout(see);
   const { x, z } = see.me;
   if (!inIt && Math.hypot(x - (CAGE.x0 + CAGE.x1) / 2, z - (CAGE.z0 + CAGE.z1) / 2) > RING.sees / 2) return null;
-  const note = phase === 'over' ? (won < 0 ? 'Nobody won' : `${won === 0 ? a.name : b.name} wins`) : phase === 'count' ? `${count(Math.ceil(left))}` : clockOf(left);
+  const best = won === 0 ? a : b;
+  const note = phase === 'over' ? (won < 0 ? 'Nobody won' : best.id === see.id ? 'You win' : `${best.name} wins`) : phase === 'count' ? `${count(Math.ceil(left))}` : clockOf(left);
+  // Whoever is in it has the name of the other one before their eyes anyway.
+  if (inIt) return line('bout', 'bout', capital(KINDS[kind]), { note, tone: 'gold' });
   return line('bout', 'bout', `${a.name} against ${b.name}`, { note: `${capital(KINDS[kind])}, ${note}`, tone: 'gold' });
 }
 
 function topOf(see) {
   const { lines, lesson, crossing, keys } = see;
-  if (lines.length > 0) return line(`told${lines[0].text}`, 'top', lines[0].text, { tone: lines[0].tone });
+  if (lines.length > 0 && !waits(see)) return line(`told${lines[0].text}`, 'top', lines[0].text, { tone: lines[0].tone });
   if (see.at !== null) return null; // the rest can wait until they look up again
-  if (lesson.n < FIRST_SIGNS.length) return line(`first${lesson.n}`, 'top', fill(FIRST_SIGNS[lesson.n], keys), { tone: 'gold' });
+  if (lesson.n < FIRST_SIGNS.length && see.me.away) return line(`first${lesson.n}`, 'top', fill(FIRST_SIGNS[lesson.n], keys), { tone: 'gold' });
   return crossing === null ? null : line(`crossing${crossing.text}`, 'top', crossing.text, { note: crossing.note, tone: crossing.tone });
 }
 

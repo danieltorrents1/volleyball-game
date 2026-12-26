@@ -120,7 +120,7 @@ export const tryOn = (at, outfit, id, color) => open(at.key, at.tab, [id, color,
 /** One piece of clothing. outfit: what the mirror shows. worth: what stands on the right. */
 export function garmRow(see, at, outfit, id, color, words, on, note) {
   const p = PIECES[id];
-  return row(`${p.key}${color}`, p.name, note, { icon: wearIcon(p, color, ownHex(see)), text: words, on, act: tryOn(at, outfit, id, color) });
+  return row(`${p.key}${color}`, p.name, capital(note), { icon: wearIcon(p, color, ownHex(see)), text: words, on, act: tryOn(at, outfit, id, color) });
 }
 export const aboutGarm = (p) => (p.mark === '' ? p.text : `${p.text} ${p.mark}.`);
 
@@ -323,7 +323,7 @@ export function bodyRows(see, less) {
     const ends = whyNotTrain(life, i);
     const no = ends === 'top' || ends === 'most' ? ends : life.graft < price ? 'graft' : '';
     rows.push(row(b.key, b.name, effects(doesAt(i, step), no === 'top' || no === 'most' ? null : doesAt(i, step + 1)), {
-      icon: icon('body', b.key), value: step / STEPS, text: `${step}`,
+      icon: icon('body', b.key), value: step / STEPS, text: `${step} of ${STEPS}`,
       buttons: [button(no === 'top' || no === 'most' ? 'Done' : `${count(price)} Graft`, say('train', { what: b.key }), { note: no === '' || no === 'graft' ? 'Train' : '', main: no === '', why: no === 'graft' ? `${count(price - life.graft)} short` : why(no) })],
     }));
   });

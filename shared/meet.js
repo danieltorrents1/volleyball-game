@@ -2,14 +2,14 @@
 // floor, and the end of a life.
 import { COLORS } from './constants.js';
 import { crewName } from './crews.js';
-import { thingsOf } from './life.js';
+import { LIFE, thingsOf } from './life.js';
 import { KINDS } from './ring.js';
 import { SAYINGS } from './wander.js';
 import { WEAPON_LIST } from './weapons.js';
 import { NAMES } from './word.js';
 import { PAINT, myName, say, seenOf, whoIs } from './counters.js';
 import { atHome } from './indoors.js';
-import { board, button, capital, clockOf, count, grid, icon, listed, money, plural, row, text } from './blocks.js';
+import { bar, board, button, capital, clockOf, count, grid, icon, listed, money, plural, row, text } from './blocks.js';
 import { SET_LINES, STAKES, obituary, why } from './words.js';
 
 const CLOSE = { close: true };
@@ -82,14 +82,15 @@ function carried(save) {
 /** On the floor. */
 export function flooredOf(see) {
   const { save } = see.mine;
-  const { beaten } = see;
+  const { beaten, down } = see;
   return board('floored', beaten === null ? 'You are down' : `${beaten.who} has you on the floor`, {
     where: 'low', color: '#8f1d22', face: beaten === null || whoIs(see, beaten.id) === null ? null : faceOf(whoIs(see, beaten.id)),
     items: [
+      beaten === null ? text('alone', 'Nobody is near. You will be up again in a moment.')
+        : bar('left', 'They decide now: let you go, or finish you', `${count(Math.ceil(down))} s`, down / LIFE.floor, { tone: 'bad', note: 'Press anything to beg' }),
       row('stake', 'On you', capital(carried(save)), { icon: icon('sign', 'coat'), tone: 'bad' }),
       row('home', 'Safe', atHome(save), { icon: icon('sign', 'home'), tone: 'good' }),
     ],
-    says: beaten === null ? 'Nobody is near. You will be up again in a moment.' : 'They decide now: let you go, or finish you.',
   });
 }
 

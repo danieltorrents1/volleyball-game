@@ -283,7 +283,7 @@ class Glass {
         this.next = t + EVERY * 1000;
         this.mirror ??= this.paper.mirror?.(this.canvas, { width: 300, height: 380, quality: 'medium' }) || null;
         if (this.mirror) {
-          this.mirror.near = this.near;
+          this.mirror.near = this.near > 0 ? this.near : -0.07; // a little air over whatever somebody wears on their head
           this.mirror.show(this.who);
           this.mirror.turn(this.yaw);
           this.mirror.draw(EVERY);
@@ -373,14 +373,26 @@ class Board {
     this.foot = new Plates(paper, el('footer'));
     this.shut = el('button.shut', { 'aria-label': 'Close', title: 'Close', onclick: () => paper.press({ act: { close: true }, why: '' }) }, sign('shut'));
     this.list = new List(this.box, (i) => new MAKE[i.kind](paper), (view, i) => view.set(i));
-    this.node = el(`section.placard.at-${where}`, { 'aria-label': key }, el('header', null, this.face, this.title, this.note, this.shut), this.says, this.tabs.box, this.box, this.heard, this.foot.box);
+    // What one is told goes where the keeper speaks, or over the name where nobody does: whatever one is about to press stays where it is.
+    this.mouth = el('div.mouth', null, this.says);
+    this.name = el('div.name', null, this.title, this.heard);
+    this.node = el(`section.placard.at-${where}`, { 'aria-label': key }, el('header', null, this.face, this.name, this.note, this.shut), this.mouth, this.tabs.box, this.box, this.foot.box);
     this.node.dataset.key = key;
+    this.box.addEventListener('scroll', () => this.#ends(), { passive: true });
+  }
+
+  /** Is there more further down? Then the list fades out instead of being cut off in the middle of a line. */
+  #ends() {
+    const { box } = this;
+    setClass(box, 'more', box.scrollTop + box.clientHeight < box.scrollHeight - 6);
   }
 
   /** The one line at the top of the screen, or undefined. */
   tell(line) {
     show(this.heard, line !== undefined);
     if (line === undefined) return;
+    const place = this.b.says !== '' ? this.mouth : this.name;
+    if (this.heard.parentNode !== place) place.append(this.heard);
     setText(this.heard, line.text);
     tone(this.heard, line.tone);
   }
@@ -406,6 +418,12 @@ class Board {
     this.tab = tab;
     this.list.set(b.items.map((i) => ({ ...i, id: `${i.kind}/${i.key}` })));
     this.foot.set(b.foot);
+    // Measuring makes the browser lay out the board, so only when there is more or less on it than before.
+    const long = `${tab}/${b.items.length}/${b.foot.length}/${b.items.map((i) => i.list.length > 0)}`;
+    if (long !== this.long) {
+      this.long = long;
+      requestAnimationFrame(() => this.#ends());
+    }
   }
 
   gone() {
@@ -426,8 +444,7 @@ export class Boards {
     Object.assign(this, { ui, mirror, act: press, open: [], busy: false });
     this.views = new Map();
     this.node = el('div.streets');
-    this.bout = el('div.bout', { hidden: true }, el('b'), el('small'));
-    this.node.append(this.bout);
+    this.bout = el('div.bout', { hidden: true }, el('b'), el('small')); // who fights whom in the Cage: hangs at the top, see hang()
     // Beside one's own health: what one has on oneself, and what one is in the middle of.
     this.ps = el('b');
     this.change = el('small', { hidden: true });
@@ -443,15 +460,23 @@ export class Boards {
     removeEventListener('keydown', this.onkey, true);
     for (const view of this.views.values()) view.gone();
     this.views.clear();
-    this.ui.screens.game.vitals.coat = null;
+    const { game } = this.ui.screens;
+    game.vitals.coat = null;
+    game.verdict.told = false;
+    setClass(game.node, 'strip', false);
     this.node.remove();
     this.own.remove();
+    this.bout.remove();
   }
 
   draw(see) {
     const lines = linesOf(see);
     this.open = boardsOf(see);
     this.busy = this.open.some((b) => b.where !== 'low');
+    // A strip at the bottom takes the place of what the fight would say there.
+    const { game } = this.ui.screens;
+    setClass(game.node, 'strip', this.open.some((b) => b.where === 'low'));
+    game.verdict.told = this.open.some((b) => b.key === 'floored');
     for (const [key, view] of this.views) {
       if (this.open.some((b) => b.key === key)) continue;
       view.gone();
@@ -570,6 +595,7 @@ export function hang(town, ui, stage) {
   const boards = new Boards({ ui, press: (act) => town.press(act), mirror: stage && ((canvas, size) => new Mirror(stage, canvas, size)) });
   game.node.append(boards.node);
   game.vitals.node.append(boards.own);
+  game.foe.node.after(boards.bout); // beside the plate of whoever one fights, so that neither covers the other
   town.paper = {
     get busy() { return boards.busy; },
     draw(see) {

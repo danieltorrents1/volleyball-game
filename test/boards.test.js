@@ -377,7 +377,8 @@ test('on the floor, and the end of a life', () => {
   whole(down);
   assert.equal(down.key, 'floored');
   assert.match(down.title, /Yusuf/);
-  assert.match(down.items[0].note, /400 Ps/);
+  assert.match(down.items[0].name, /let you go, or finish you/);
+  assert.match(down.items[1].note, /400 Ps/);
   hear(o.see, { m: 'tell', k: 'over', who: 'Yusuf', w: 2, nights: 3, wins: 9, kills: 0, spared: 4, lost: 400 });
   const [over] = boardsOf(o.see);
   whole(over);

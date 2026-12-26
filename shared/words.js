@@ -127,9 +127,26 @@ const ALL = [
   ['dealt', (m) => `${m.by} has dealt with ${m.who}.`],
   ['wall', (m) => `${crewName(m.crew)} have painted the wall at ${partOf(m.part)}.`],
 ];
+/** The same news when it is about whoever reads it. '' = they have been told already. me: their own name. */
+const OURS = [
+  ['called', (m) => `They say you are ${NAMES[m.i].name} now.`],
+  ['fox', () => 'The fox walks with you.'],
+  ['statue', () => 'Somebody has changed the statue at Old Stables. It is you now.'],
+  ['dealt', () => ''],
+  ['cageBeat', () => ''],
+  ['cageHolds', () => 'You hold the Cage.'],
+  ['cageLate', (m, me) => (m.who === me ? `You bottled it. ${m.by} was there.` : `${m.who} bottled it. You were there.`)],
+];
 const TOWN_HEARS = ['cageOn', 'cageLate', 'cageNeither', 'cageBeat', 'cageHolds', 'cageFree'];
 const GOOD = ['sold', 'mended', 'trained', 'done', 'slept', 'paid', 'mercy', 'took', 'learned', 'joined', 'mates', 'bought', 'cageWon', 'cageRow'];
 const BAD = ['broke', 'beaten', 'gone', 'over', 'nomore', 'cageLost', 'cageLostNothing'];
+
+/** What stands at the top of the screen of somebody called `me`: news about themselves is put to them as such. text: the news as the town hears it. */
+export function toUs(msg, me, text) {
+  const about = msg.k === 'dealt' ? msg.by === me : msg.who === me || msg.by === me;
+  const ours = about ? OURS.find((o) => o[0] === msg.k) : undefined;
+  return ours === undefined ? text : ours[1](msg, me);
+}
 
 /** A `tell` message in words: { text, tone, all: does the whole town hear it }. */
 export function said(msg) {

@@ -25,6 +25,7 @@ import { grabDoes, weaponName } from './prompts.js';
 import { portrait } from './render/fighters.js';
 import { Stage } from './render/stage.js';
 import { weaponIcons } from './render/weapons.js';
+import { hang } from './street/boards.js';
 import { TOWN_KEEPS, Town, ourStreet } from './street/town.js';
 import { UI } from './ui.js';
 import { Harm } from './ui/anatomy-words.js';
@@ -206,6 +207,7 @@ class Game {
     const out = place === 'town';
     this.room = new Room({ street: place === 'street', keep: out ? TOWN_KEEPS : null });
     this.town = out ? new Town({ say: (m, more) => this.session?.say(m, more) }) : null;
+    if (out) hang(this.town, this.ui, this.stage);
     this.controls.set({ town: out, walking: out, armed: false });
     this.ui.place = place;
     this.session = new Session({
@@ -271,6 +273,7 @@ class Game {
   #leave(home = true, to = 'title') {
     const cost = home && this.life.walkOut();
     this.session?.leave();
+    this.town?.paper?.dispose();
     this.session = this.room = this.town = null;
     this.controls.lend(false);
     this.controls.set({ town: false, walking: false, armed: false });

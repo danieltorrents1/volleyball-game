@@ -7,12 +7,16 @@
 .at-side { top: calc(var(--st) + 14px); right: calc(var(--sr) + 14px); width: clamp(330px, 20.5rem, 47%); max-height: calc(100% - var(--st) - var(--sb) - 28px); }
 .at-low { left: 50%; bottom: calc(var(--sb) + 14px); width: min(33rem, 94%); max-height: 70%; transform: translateX(-50%); }
 .at-middle { left: 50%; top: 50%; width: min(28rem, 94%); max-height: 92%; transform: translate(-50%, -50%); }
+/* At a PC one's own health hangs at the lower left: a strip keeps to the right of it, and takes the place of what the fight would say there */
+.desk .at-low { left: calc(var(--sl) + 18.4rem + 84px); right: calc(var(--sr) + 16px); width: auto; max-width: 33rem; margin-inline: auto; transform: none; }
+.strip .prompt { visibility: hidden; }
 .port .at-side { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 60%; padding-bottom: var(--sb); border-radius: 8px 8px 0 0; }
 .touch.land:not(.roomy) .at-side { top: calc(var(--st) + 6px); right: calc(var(--sr) + 6px); max-height: calc(100% - var(--st) - var(--sb) - 12px); }
 
 /* The fascia: painted in the colour of the shop, with a line round it as on enamel */
 .placard > header { flex: none; display: flex; align-items: center; gap: .55rem; margin: 0; padding: .42rem .7rem; background: var(--paint); box-shadow: inset 0 0 0 3px var(--paint), inset 0 0 0 4.5px rgba(244, 241, 232, .5); }
-.placard h2 { flex: 1; min-width: 0; font: 700 1.28rem/1.05 var(--plate); letter-spacing: .015em; text-transform: uppercase; overflow-wrap: anywhere; }
+.placard .name { flex: 1; min-width: 0; position: relative; z-index: 1; }
+.placard h2 { font: 700 1.28rem/1.05 var(--plate); letter-spacing: .015em; text-transform: uppercase; overflow-wrap: anywhere; }
 .placard > header .sum { flex: none; font: 700 1.08rem/1 var(--plate); }
 .placard > header .portrait { --p: 2.3rem; border-color: rgba(244, 241, 232, .85); }
 .placard .shut { flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; min-width: 34px; min-height: 34px; margin: -.15rem -.35rem -.15rem 0; }
@@ -33,6 +37,7 @@
 footer .plate.main { background: var(--red) !important; color: #fff !important; }
 .plate.on { box-shadow: inset 0 0 0 2px var(--vis); }
 .plate.off { background: rgba(244, 241, 232, .05) !important; color: rgba(244, 241, 232, .5) !important; cursor: default; }
+footer .plate.main.off { background: rgba(244, 241, 232, .05) !important; color: rgba(244, 241, 232, .5) !important; }
 .plate.off small { opacity: 1; color: #f0a08d; }
 .plate:active:not(.off) { transform: translateY(1px); }
 .plate .mini svg { display: block; width: 1.25rem; height: 1.25rem; }
@@ -126,8 +131,8 @@ footer .plate.main { background: var(--red) !important; color: #fff !important; 
 .own li { width: max-content; min-width: 10rem; max-width: min(19rem, 60vw); padding: .28rem .6rem .34rem; border-left: 4px solid var(--sign); border-radius: 3px; background: rgba(15, 17, 24, .84); }
 .own li b { display: block; font: 700 max(14px, .92rem)/1.15 var(--text); } .own li small { display: block; opacity: .85; } .own li .meter { margin-top: .25rem; }
 .own li.is-good { border-color: #48d27c; } .own li.is-bad { border-color: #ff6f58; } .own li.is-gold { border-color: var(--hype); }
-.bout { position: absolute; top: calc(var(--st) + 10px); left: 50%; padding: .25rem 1rem .3rem; border-radius: 4px; background: #15171d; box-shadow: inset 0 0 0 1.5px var(--hype); text-align: center; transform: translateX(-50%); white-space: nowrap; }
-.bout b { display: block; font: 700 max(15px, 1.05rem)/1.1 var(--plate); } .bout small { color: var(--hype); font-weight: 600; } .touch .bout { top: calc(var(--st) + 52px); }
+.bout { padding: .2rem .8rem .25rem; border-radius: 4px; background: #15171d; box-shadow: inset 0 0 0 1.5px var(--hype); text-align: center; white-space: nowrap; }
+.bout b { display: block; font: 700 max(15px, 1.05rem)/1.1 var(--plate); } .bout small { color: var(--hype); font-weight: 600; }
 
 .vitals .where { display: block; font-size: max(11.5px, .62rem); line-height: 1.1; opacity: .8; } .vitals .weapon.away { opacity: .62; }
 
@@ -141,6 +146,10 @@ footer .plate.main { background: var(--red) !important; color: #fff !important; 
 .thestreets + .onelife .btn { min-height: 2.35rem; font-size: 1.05rem !important; }
 .land:not(.roomy) .thestreets h1 { font-size: 1.9rem; }
 
-/* What one is told stands on the open board, where one is looking anyway */
-.placard .heard { flex: none; padding: .45rem .8rem; background: #2a2e3a; font: 700 max(13px, .8rem)/1.25 var(--text); }
+/* What one is told stands on the open board, where one is looking anyway: in the place of the keeper's words, or over the name on the sign. Nothing moves for it */
+.placard .mouth { flex: none; position: relative; z-index: 1; }
+.placard .heard { position: absolute; left: 0; right: 0; top: 0; min-height: 100%; padding: .42rem .8rem; background: #2a2e3a; font: 700 max(13px, .8rem)/1.25 var(--text); }
+.placard .name .heard:not([hidden]) { left: -.25rem; right: -.35rem; top: 50%; display: flex; align-items: center; min-height: 2.05rem; padding: .1rem .5rem; border-radius: 3px; transform: translateY(-50%); }
 .placard .heard.is-good { background: #17633f; } .placard .heard.is-bad { background: #a51f27; } .placard .heard.is-gold { background: var(--hype); color: var(--ink); }
+/* A list that goes on further down fades out */
+.placard .items.more::after { content: ''; position: sticky; bottom: -.45rem; display: block; height: 2.4rem; margin-top: -2.4rem; pointer-events: none; background: linear-gradient(rgba(15, 17, 24, 0), #0f1118 88%); }
