@@ -63,6 +63,19 @@ test('an evening in the streets: arrive, walk, shop, talk, fight, be floored, go
     assert.ok(ali.says('LONDON SIMULATOR') && ali.says('STEP OUT') && ali.says('W A S D'), said(ali));
     assert.ok(!ali.words().some((q) => /Ps$|In the coat/.test(q.text)), 'nothing lies over the title');
     tidy(ali, 'title');
+    // As long as the town is being put up the title is dark and lets nobody through.
+    st.run('MOCK.plain(false)');
+    const early = st.visit('Early', { id: 19, fps: 30 });
+    st.pass(1);
+    assert.ok(early.says('Putting the streets up ...') && !early.says('STEP OUT') && !early.says('<'), said(early));
+    early.key('Return');
+    early.tap(683, 266);
+    st.pass(0.2);
+    assert.equal(early.sees().inside, false);
+    st.run('MOCK.plain(true)');
+    st.pass(0.3);
+    assert.ok(early.says('STEP OUT'), said(early));
+    st.run('MOCK.leave(MOCK.at.Early)');
     // Who one is: chosen with the arrows, and there one stands with it, seen from the front.
     const us = () => st.get('for _, p in MOCK.at.Ali and MOCK.town().guests do if p.who.name == "Ali" then return p.who end end');
     const was = us();
@@ -169,12 +182,8 @@ test('an evening in the streets: arrive, walk, shop, talk, fight, be floored, go
     cy.button('ButtonL2', true);
     st.run('MOCK.seat("Cy").body.blood = 30');
     for (let i = 0; i < 16 && !cy.sees().floored; i++) {
-      const now = ali.sees();
-      const foe = now.people.find((p) => p.name === 'Cy');
       if (i === 2) cy.button('ButtonL2', false);
-      st.run(`MOCK.mouse(${ali.world}, ${foe.px - now.x}, ${foe.py - now.y})`);
-      st.pass(0.05);
-      ali.key('MouseButton1');
+      ali.strike('Cy');
       st.pass(0.6);
     }
     assert.ok(cy.sees().floored, 'Cy is on the floor');
@@ -186,11 +195,7 @@ test('an evening in the streets: arrive, walk, shop, talk, fight, be floored, go
   await t.test('finished: a life is over, and the next one begins in one\'s own room under the street', () => {
     st.pass(0.6);
     for (let i = 0; i < 6 && !cy.sees().over; i++) {
-      const now = ali.sees();
-      const foe = now.people.find((p) => p.name === 'Cy');
-      if (foe) st.run(`MOCK.mouse(${ali.world}, ${foe.px - now.x}, ${foe.py - now.y})`);
-      st.pass(0.05);
-      ali.key('MouseButton1');
+      ali.strike('Cy');
       st.pass(0.7);
     }
     assert.ok(cy.sees().over, said(ali, cy));

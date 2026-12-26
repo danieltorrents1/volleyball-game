@@ -153,7 +153,7 @@ local function make(pack, key: string, who)
 		mesh:Destroy()
 		error(part)
 	end
-	return { part = part, mesh = mesh, image = image, floor = -index.bones[1][4] }
+	return { part = part, mesh = mesh, image = image, soles = y0 }
 end
 
 local function away(made)
@@ -229,9 +229,9 @@ end
 
 --- The eye goes round, not the person: that costs nothing. The light comes along, from the left and above.
 function Glass:_look()
-	local middle = (1 + 0.72 * self.near) * STUDS - (if self.made then self.made.floor else 0.9 * STUDS)
+	local middle = (1.03 + 0.69 * self.near) * STUDS + (if self.made then self.made.soles else -0.9 * STUDS)
 	local round = CFrame.new(0, middle, 0) * CFrame.Angles(0, math.pi - self.yaw, 0)
-	local eye = round * Vector3.new(0, 0.12 * STUDS, (5.1 - 3.2 * self.near) * STUDS)
+	local eye = round * Vector3.new(0, 0.12 * STUDS, (5.6 - 3.7 * self.near) * STUDS)
 	self.camera.CFrame = CFrame.lookAt(eye, Vector3.new(0, middle, 0))
 	self.view.LightDirection = round:VectorToWorldSpace(Vector3.new(0.45, -0.75, -1).Unit)
 end

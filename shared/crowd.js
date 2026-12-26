@@ -690,14 +690,16 @@ function givesWay(o, x, z, vx, vz, others, free, dt) {
     const ex = STEPS[(best % n) * 2];
     const ez = STEPS[(best % n) * 2 + 1];
     const on = best >= n ? 0 : 0.25; // where their own way takes them meanwhile
-    if (best % n !== 0 && !(free(bx + ex * 0.15 + vx * on, bz + ez * 0.15 + vz * on, bx, bz) && free(bx + ex * 0.35, bz + ez * 0.35, bx, bz))) {
+    const there = best % n !== 0;
+    if (((there || (off > 0.05 && best < n)) && !free(bx + ex * 0.15 + vx * on, bz + ez * 0.15 + vz * on, bx, bz)) || (there && !free(bx + ex * 0.35, bz + ez * 0.35, bx, bz))) {
       WORTH[best] = -1; // a wall there
       continue;
     }
     o.way = best;
     o.halt = best >= n;
-    o.ax += ex * fast * dt;
-    o.az += ez * fast * dt;
+    const go = Math.min(0.3, fast * dt); // whoever is far away is only worked out every now and then: no further than has been looked at
+    o.ax += ex * go;
+    o.az += ez * go;
     return;
   }
   o.way = -1;

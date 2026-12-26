@@ -1,9 +1,10 @@
 // The open streets on the stand-in for Roblox (stage.mjs), with players who have eyes and hands: they read what is drawn on their screen and press it where it is
 // drawn, with a mouse, thumbs or a gamepad. test/street.test.js plays an evening with them, and from the command line this file takes pictures of one:
 //
-//   node tools/roblox/place/street.mjs <folder> [start,shop ...] [--size 1366x768] [--touch] [--plain] [--gore mild]
+//   node tools/roblox/place/street.mjs <folder> [title,shop ...] [--size 1366x768] [--touch] [--plain] [--gore real] [--crowd 9]
 //
-// Without names it takes all of SCENES below. --plain: everybody out of plain parts and the town out of boxes, as it looks in the first seconds. Needs Playwright.
+// Without names it takes all of SCENES at the end of this file. --plain: everybody out of plain parts and the town out of boxes, which is quicker. --touch: a phone with a
+// notch. Needs Playwright, and two minutes.
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,8 +44,9 @@ end
 MOCK.folk = MOCK.folk or {}
 MOCK.folk[player.Name] = function() return folk.people end`;
 
-/** The same for the server: who sits where, and a hand that puts people somewhere. */
+/** The same for the server: who sits where, a hand that puts people somewhere, and whether there is a town to wait for. */
 const HAND = `
+MOCK.plain = function(on) workspace:SetAttribute("Plain", on) end
 MOCK.town = function() return { match = match, guests = guests, keep = keep, tick = tick } end
 MOCK.seat = function(name) for _, g in guests do if g.who.name == name then return match:seat(g.id), g end end return nil end
 MOCK.put = function(name, x, z, yaw) MOCK.seat(name).body:place({ [0] = x, 0.14, z }, yaw or 0) end`;
@@ -129,6 +131,15 @@ export class Visitor {
     else this.#do(`MOCK.touch(WORLD, 1, "End", ${this.w * 0.17}, ${this.h * 0.7 - 70})`);
   }
 
+  /** Points at somebody with the mouse and strikes. */
+  strike(name) {
+    const now = this.sees();
+    const at = now.people.find((p) => p.name === name);
+    if (at) this.st.run(`MOCK.mouse(${this.world}, ${at.px - now.x}, ${at.py - now.y})`);
+    this.st.pass(0.05);
+    this.key('MouseButton1');
+  }
+
   // ---------------------------------------------------------------- help from outside
 
   /** Takes something out of the picture on this machine: 'passers', 'drops', 'sounds' or 'folk'. For whoever has not much time. */
@@ -201,3 +212,94 @@ export async function streets({ crowd = 16, real = false, gore = 'mild', ...more
 }
 
 export const doorOf = (key) => PLACES.find((p) => p.key === key).p;
+
+// ---------------------------------------------------------------- pictures
+
+/** One evening, picture by picture: what happens before each of them. us: whose screen it is, foe: somebody with a mouse. */
+const SCENES = {
+  early: (st) => st.pass(2), // the town is still being put up
+  title(st, us) {
+    st.until('a town', () => us.says('STEP OUT'), 45);
+    st.pass(1);
+  },
+  start(st, us, foe) {
+    for (const v of [us, foe]) v.press('STEP OUT');
+    st.pass(0.6);
+  },
+  high(st, us) {
+    us.put(0.5, 27, Math.PI);
+    st.pass(0.6);
+  },
+  door(st, us) {
+    us.put(4.6, 6.8, Math.PI / 2);
+    st.pass(0.5);
+  },
+  shop(st, us) {
+    if (us.touch) us.press('USE');
+    else us.key('E');
+    st.pass(0.5);
+  },
+  talk(st, us, foe) {
+    if (us.touch) us.tap(120, 200);
+    else us.key('E');
+    us.put(-3.4, 18.4, -Math.PI / 4);
+    foe.put(-4.8, 20.4, 2.6);
+    foe.key('T');
+    st.pass(0.4);
+    foe.press('Nice trainers.');
+    st.pass(0.6);
+  },
+  drawn(st, us, foe) {
+    us.put(0, -20, 0);
+    foe.put(0.3, -18.2, Math.PI);
+    st.pass(0.3);
+    foe.key('X');
+    if (us.touch) us.press('DRAW');
+    else us.key('X');
+    st.pass(0.6);
+  },
+  blow(st, us, foe) {
+    const [a, b] = us.touch ? [foe, us] : [us, foe];
+    a.strike(b.name);
+    st.pass(0.32);
+  },
+  floored(st, us, foe) {
+    const [a, b] = us.touch ? [foe, us] : [us, foe];
+    st.run(`MOCK.seat("${b.name}").body.blood = 30`);
+    for (let i = 0; i < 20 && !b.sees().floored; i++) {
+      st.pass(0.6);
+      a.strike(b.name);
+    }
+    st.pass(0.8);
+  },
+};
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { draw, sceneOf } = await import('./picture.mjs');
+  const o = { size: null, touch: false, plain: false, gore: 'real', crowd: 9 };
+  const names = [];
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--touch' || args[i] === '--plain') o[args[i].slice(2)] = true;
+    else if (args[i].startsWith('--')) o[args[i].slice(2)] = args[++i];
+    else names.push(args[i]);
+  }
+  const all = Object.keys(SCENES);
+  const [folder = '.', list = all.join()] = names;
+  const wanted = list.split(',');
+  const none = wanted.find((k) => !SCENES[k]);
+  if (none) throw new Error(`there is no picture "${none}", only ${all.join(', ')}`);
+  mkdirSync(folder, { recursive: true });
+  const st = await streets({ crowd: +o.crowd, real: !o.plain, gore: o.gore });
+  const size = (o.size ?? (o.touch ? '844x390' : '1366x768')).split('x').map(Number);
+  const us = st.visit('You', { id: 11, size, touch: o.touch, notch: o.touch ? 47 : 0, fps: 30 });
+  const foe = st.visit('Somebody', { id: 12, fps: 30 });
+  const pictures = [];
+  for (const k of all.slice(0, Math.max(...wanted.map((w) => all.indexOf(w))) + 1)) {
+    SCENES[k](st, us, foe);
+    if (wanted.includes(k)) pictures.push({ scene: sceneOf(st, us.world), out: path.join(folder, `${k}.png`) });
+  }
+  for (const e of new Set(st.errors().concat(st.get('return MOCK.warnings')).map((x) => x.split('\n')[0]))) console.log('error:', e);
+  await draw(pictures);
+  console.log(pictures.map((p) => p.out).join('\n'));
+}

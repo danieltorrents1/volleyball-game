@@ -57,6 +57,7 @@ local FORGET = 450 -- ms after which a stroke the server has not confirmed is no
 local EVERY = 15.5 -- ms between two packets
 local SAYS = 0.09 -- seconds between two looks at what the screen has to say: as on the page
 local LOOKS = 0.35 -- seconds between two changes of who we are
+local PATIENCE = 40 -- seconds on the title without a town, at the most
 
 local player = Players.LocalPlayer
 local paper = player:WaitForChild("PlayerGui")
@@ -76,6 +77,8 @@ local meId = -1
 local shake = 0
 local wanted: any = nil -- who we want to be, from a click on the title until the room says so: { hat, color, skin }
 local wantedAt, asked, again = 0, true, 0 -- when we have last said so, whether we have, and how often we have had to say it once more
+local stands = false -- is there a town to see? Nobody should meet the boxes that are there until it has been put up; see waits()
+local came = os.clock()
 local inside = false -- has clicked the title away; until then one sees the town behind it, and nothing is written over it
 
 local function now(): number
@@ -255,8 +258,15 @@ local function choose()
 	end
 end
 
+--- The town is put up when a server starts: some seconds in which the title is dark. Whoever comes later finds it there. If Roblox refuses a piece of it, everybody walks
+--- among the boxes, and if nobody says so, after a while all the same.
+local function waits()
+	stands = arena ~= nil and (not arena.awaits or workspace:GetAttribute("Plain") == true or os.clock() - came > PATIENCE)
+	return not stands
+end
+
 hud.play = function()
-	if not inside then
+	if not inside and stands then
 		inside = true
 		sounds:ui("tap")
 		camera:cut() -- out of the picture of ourselves, behind our own back
@@ -476,7 +486,7 @@ local function frame(dt: number)
 	if wanted then
 		choose()
 	end
-	hud:frame({ said = said, mark = mark, near = near, controls = controls, onScreen = spot, dt = dt, playing = playing, cover = not inside, look = wanted or ourselves(), known = mine ~= nil and mine.save.age > 60 })
+	hud:frame({ said = said, mark = mark, near = near, controls = controls, onScreen = spot, dt = dt, playing = playing, cover = not inside, waits = not stands and waits(), look = wanted or ourselves(), known = mine ~= nil and mine.save.age > 60 })
 	if signs.gui.Enabled ~= playing then
 		signs.gui.Enabled = playing
 	end

@@ -813,12 +813,15 @@ end)
 -- And the town as it looks. Until it stands, and for good if Roblox refuses a piece of it, everybody walks among the plain boxes of the map.
 task.spawn(function()
 	local packed = game:GetService("ServerStorage"):FindFirstChild("Town")
+	local wrong: any = "there is none"
 	if packed then
-		local _, wrong = Scenery.build(packed, workspace)
+		local _, said = Scenery.build(packed, workspace)
+		wrong = said
 		if wrong then
 			warn(`Camlock stays plain: {wrong}`)
 		end
 	end
+	workspace:SetAttribute("Plain", wrong ~= nil) -- true: nobody has to wait on the title for a town that never comes, see street.luau
 end)
 
 -- What the town remembers takes a moment to come, and it must be there before the streets open: the Cage looks only once who holds it.

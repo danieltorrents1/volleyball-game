@@ -33,7 +33,7 @@ end
 
 --- What a colour becomes in bronze: a little of how light it was stays, or neither eyes nor zips could be told from the rest.
 local function bronze(was: Color3): Color3
-	local t = 0.36 + 0.46 * math.sqrt(was.R * 0.3 + was.G * 0.59 + was.B * 0.11)
+	local t = 0.45 + 0.42 * math.sqrt(was.R * 0.3 + was.G * 0.59 + was.B * 0.11)
 	return if t < 0.5 then DEEP:Lerp(BROWN, t * 2) else BROWN:Lerp(GOLD, t * 2 - 1)
 end
 

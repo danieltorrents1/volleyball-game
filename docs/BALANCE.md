@@ -6,7 +6,7 @@ measure against the table below, keep or undo. Bots of the same level fight each
 ## What is wanted
 | | target | how to measure |
 |---|---|---|
-| every weapon, average against all others | 45 to 55% | `node tools/balance.mjs --rounds 30 --seed 77` (3 minutes on 3 cores; an average is right to within 5%) |
+| every weapon, average against all others | 45 to 55% | `node tools/balance.mjs --rounds 30 --seed 77` (3 minutes on 3 cores; an average is right to within 5%). Outside of it: `--only` that weapon with 120 rounds and another seed before touching anything |
 | bare hands against a sword | 30 to 40% | `node tools/tourney.mjs --suite weapons` |
 | two equals: how long a round lasts, middle value | 15 to 35 s | both print seconds |
 | whoever draws first blood wins | 60 to 65%, never over 70% | `node tools/tourney.mjs --suite levels` |
@@ -37,22 +37,23 @@ Everyone should be able to say in one sentence how it wants to be played and wha
 | Revolver, Sawn-Off, Machine Pistol, Crossbow | distance and nerves: raise, click, then the line is fixed for 0.24 to 0.3 s | a step aside after the click makes it miss; few shots; a poor club up close |
 | bare hands | boxing: 0.19 s for a jab, combinations, head movement, headbutts, taking weapons off people | everything else |
 
-## Where it stands (25 December 2026, 30 rounds a pair, level Final Boss, seed 77)
+## Where it stands (26 December 2026, 60 rounds a pair, level Final Boss, seed 77)
 ```
 wins of   v knif swor  axe pike  bat umbr trim pist shot  smg musk mach   all   seconds
-knife          .   41   53   63   50   44   50   38   50   63   44   48    49   30
-sword         59    .   53   69   56   69   41   47   56   50   41   53    54   22
-axe           47   47    .   59   47   72   69   34   53   41   47   53    52   28
-pike          38   31   41    .   47   31   44   63   66   38   41   34    43   29
-bat           50   44   53   53    .   69   60   47   44   47   41   44    50   32
-umbrella      56   31   28   69   31    .   67   34   41   53   59   50    47   22
-trimmer       50   59   31   56   40   33    .   52   50   61   56   42    48   34
-pistol        63   53   66   38   53   66   48    .   75   44   34   53    54   30
-shotgun       50   44   47   34   56   59   50   25    .   47   53   56    47   32
-smg           38   50   59   63   53   47   39   56   53    .   47   53    51   39
-musket        56   59   53   59   59   41   44   66   47   53    .   63    55   29
-machete       52   47   47   66   56   50   58   47   44   47   38    .    50   29
+knife          .   52   50   55   32   45   54   33   37   38   35   39    43   31
+sword         48    .   50   77   57   57   43   45   37   40   47   52    50   23
+axe           50   50    .   55   57   57   38   47   48   40   40   60    49   26
+pike          45   23   45    .   55   40   52   53   58   52   58   48    48   29
+bat           68   43   43   45    .   62   53   40   47   40   50   57    50   34
+umbrella      55   43   43   60   38    .   59   43   52   45   58   53    50   23
+trimmer       46   57   62   48   47   41    .   49   53   71   54   41    52   36
+pistol        67   55   53   47   60   57   51    .   70   51   57   57    57   29
+shotgun       63   63   52   42   53   48   47   30    .   60   60   58    53   32
+smg           62   60   60   48   60   55   29   49   40    .   45   57    52   37
+musket        65   53   60   42   50   42   46   43   40   55    .   57    50   30
+machete       61   48   40   52   43   47   59   43   42   43   43    .    47   29
 ```
+Knife and pistol lay at the edge, so both were measured again with 120 rounds a pair (`--only knife --rounds 120 --seed 5`): 47 and 54%. Over all rounds that is 46 and 55%, so no number was changed.
 Levels, rounds won: Final Boss against Roadman 60%, against Local 63%, against Tourist 93%; Roadman against Local 70%, against Tourist 93%; Local against Tourist 78%.
 A match to five makes that 73 to 100%. First blood wins 50 to 65% of the rounds between equals. Something happens 87% of the time, about 69 blows a minute, the middle pause 0.4 s.
 Arenas: 4 of 36 deaths by the bus road, hardly any elsewhere. Armour sets (full kit against another full kit, 48 rounds a pair): tank 51%, knight 44, butcher 54, guard 46, batsman 44, allround 47.

@@ -401,4 +401,4 @@ export const BANNERS = {
 };
 export const GO = { fight: 'FIGHT', feds: 'Feds!', win: 'You win!', wins: '{winner} wins!' };
 /** The hospital chart of whoever has lost. */
-export const CHART = { title: 'A&E, E21 General', sub: 'Worst first. Take a seat.', end: 'Good as new by the next round. The NHS works wonders.' };
+export const CHART = { title: 'A&E, E21 General', sub: 'Worst first. Take a seat.', end: 'Good as new by the next round. The night shift works wonders.' };

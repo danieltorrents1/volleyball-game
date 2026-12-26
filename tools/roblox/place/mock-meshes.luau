@@ -572,6 +572,7 @@ function Mock.travel()
 	local find = METHODS.ServiceProvider.GetService
 	for _, w in worlds do
 		if w ~= server then
+			DATA[find(w.game, "Workspace")].attributes = table.clone(DATA[find(server.game, "Workspace")].attributes)
 			for _, t in TRAVELS do
 				local name = t[2]
 				local from, to = find(server.game, t[1]), find(w.game, t[1])

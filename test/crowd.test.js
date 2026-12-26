@@ -1,10 +1,12 @@
 // The people of Camlock whom nobody plays: they get everywhere on foot, through nothing and nobody, and mind whoever is played.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Extras } from '../client/street/extras.js';
 import { DAY, KEEPERS, PASSERS, REFEREE, moves, newFolk, newPlace, poses, whereabouts } from '../shared/crowd.js';
 import { Ground, MAPS } from '../shared/maps.js';
 import { gathers, hears, newShow, referees, thrills, watches } from '../shared/onlookers.js';
 import { SKELETON } from '../shared/skeleton.js';
+import { WAYS } from '../shared/town.js';
 
 const ground = new Ground(MAPS.town);
 const floor = (x, z) => ground.floor(x, z, 2.2)?.y ?? 0;
@@ -108,6 +110,57 @@ test('whoever is about to be walked into steps aside, and hurries off when a wea
 
 const cage = (phase) => ({ on: phase === '' || phase === 'called' ? null : { phase, crowd: 10, won: phase === 'over' ? 0 : -1 }, list: phase === 'called' ? [1] : [] });
 const phaseAt = (u) => (u < 1 ? '' : u < 45 ? 'called' : u < 50 ? 'count' : u < 100 ? 'fight' : u < 106 ? 'over' : '');
+
+test('fourteen people run blindly through the streets: nobody trembles, gets into a wall or steps into the canal, and hardly anybody is run through', () => {
+  const extras = new Extras(ground, { passers: PASSERS.length, far: 45, lazy: [] });
+  let seed = 777;
+  const luck = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }; // the same every time
+  const ways = WAYS.nodes.map(() => []);
+  for (const [a, b] of WAYS.edges) { ways[a].push(b); ways[b].push(a); }
+  const ends = ways.map((w, i) => i).filter((i) => ways[i].length > 0);
+  const run = Array.from({ length: 14 }, (_, i) => {
+    const from = ends[Math.floor(luck() * ends.length)];
+    const [x, z] = WAYS.nodes[from];
+    return { to: from, x, z, pace: 1.6 + luck() * 3.6, body: { id: i + 1, pid: i + 1, alive: true, floor: 0, away: i > 2, pos: new Float32Array(33), vel: [0, 0, 0] } };
+  });
+  const view = { dt: 1 / 30, t: 0, clock: 0, fighters: run.map((r) => r.body) };
+  const was = new Map();
+  const seen = { all: 0, trembles: 0, wall: 0, water: 0, jumps: 0, through: 0 };
+  for (let n = 0; n < 7200; n++) {
+    view.t += view.dt;
+    view.clock = view.t;
+    for (const r of run) {
+      let [dx, dz] = [WAYS.nodes[r.to][0] - r.x, WAYS.nodes[r.to][1] - r.z];
+      const d = Math.hypot(dx, dz);
+      if (d < 0.8) { r.to = ways[r.to][Math.floor(luck() * ways[r.to].length)]; r.pace = 1.6 + luck() * 3.6; } else [dx, dz] = [dx / d, dz / d];
+      const { vel, pos } = r.body;
+      vel[0] += (dx * r.pace - vel[0]) * 0.12;
+      vel[2] += (dz * r.pace - vel[2]) * 0.12;
+      r.x += vel[0] * view.dt;
+      r.z += vel[2] * view.dt;
+      const y = ground.floor(r.x, r.z, 3)?.y ?? 0;
+      pos.set([r.x, y + 1.6, r.z]);
+      pos.set([r.x, y + 0.95, r.z], 6);
+    }
+    extras.look(view, run[0].x + 1.5, 1.8, run[0].z + 2, () => true);
+    for (const { i, o, me } of extras.slots) {
+      const w = o.walker;
+      if (me.x > 1e5 || w.fresh || o.n < 0) { was.delete(i); continue; }
+      seen.all++;
+      const l = was.get(i) || { x: w.x, z: w.z, ax: o.ax, az: o.az, dx: 0, dz: 0 };
+      const now = { x: w.x, z: w.z, ax: o.ax, az: o.az, dx: o.ax - l.ax, dz: o.az - l.az };
+      was.set(i, now);
+      if (now.dx * l.dx + now.dz * l.dz < -1e-4) seen.trembles++;
+      if (Math.hypot(w.x - l.x, w.z - l.z) > 0.25) seen.jumps++;
+      if (!ground.clear([w.x, w.y + 1.1, w.z], [w.x + 0.01, w.y + 0.5, w.z])) seen.wall++;
+      if ((ground.floor(w.x, w.z, 2.2)?.y ?? -9) < -0.5 && Math.hypot(o.ax, o.az) > 0.05) seen.water++;
+      for (const r of run) if (Math.hypot(r.x - w.x, r.z - w.z) < 0.22) seen.through++;
+    }
+  }
+  assert.ok(seen.all > 100000, JSON.stringify(seen));
+  assert.deepEqual([seen.wall, seen.water, seen.jumps], [0, 0, 0], JSON.stringify(seen));
+  assert.ok(seen.trembles < 250 && seen.through < 15, JSON.stringify(seen)); // it was thousands when they weighed one side against the other anew in every frame
+});
 
 test('a bout brings ten of them to the Cage, round the fence and not through it, and then they go home', () => {
   for (const [start, count, most] of [[0, 18, 9], [96, 18, 9], [150, 9, 5], [60, 5, 2]]) {

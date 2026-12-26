@@ -126,6 +126,8 @@ local function face(gui)
 	b.keeper = words(b.held, 0.03, 0.16, 0.6, 0.68, WHITE, "Left")
 	b.run = words(b.held, 0.64, 0.2, 0.33, 0.6, WHITE, "Right")
 	b.next = words(b.bout, 0.03, 0.88, 0.94, 0.09, GOLD)
+	-- Dark until somebody says who holds the Cage.
+	b.idle.Visible, b.bout.Visible = false, false
 	return b
 end
 

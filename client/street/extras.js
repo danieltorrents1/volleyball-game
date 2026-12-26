@@ -12,6 +12,7 @@ const HITS = { hurts: 9, hard: 17 }; // from how much damage on the onlookers at
 const OFF = 1e6; // a place where nobody meets anybody
 const LENS = 0.7; // metres: whoever is nearer to the camera than this is not drawn
 const BEYOND = 12; // metres behind the last one who can be seen: from there on they stand still in time
+const LONG = 0.07; // seconds: the longest step of time they are moved by
 const UNSEEN = 8; // whoever is not in the picture goes on in every eighth one, if there are pictures to be saved
 const STEPS = 9; // metres within which one hears feet
 const TALKS = 17; // and talk
@@ -56,12 +57,17 @@ export class Extras {
     /** For whoever listens, see client/audio/district.js. */
     this.told = { x: 0, z: 0, n: 0, at: 0, show: this.show, shut: false, fox: this.fox, steps: [] };
 
-    this.floor = (x, z) => {
+    const floor = (x, z) => {
       const hit = ground.floor(x, z, 2.2);
       return hit === null ? 0 : hit.y;
     };
+    this.floor = floor; // whoever needs it in here calls it `floor`: written as a call on `this`, Luau would hand it `this` too
     this.free = (x, z, fromx, fromz) => {
       if (!ground.clear([fromx, 0.8, fromz], [x, 0.8, z])) return false; // from where they are: inside of something one sees no wall
+      // Nor with one foot over the edge of the canal.
+      const long = Math.hypot(x - fromx, z - fromz);
+      const on = long > 0.01 ? 1 + 0.3 / long : 1;
+      if (Math.abs(floor(fromx + (x - fromx) * on, fromz + (z - fromz) * on) - floor(fromx, fromz)) > 0.3) return false;
       if (!ground.clear([x, 1.1, z], [x + 0.01, 0.55, z])) return false;
       for (const r of ROUND) if (!ground.clear([x, 0.8, z], [x + r[0], 0.8, z + r[1]])) return false;
       return true;
@@ -149,7 +155,9 @@ export class Extras {
       if (s.late > 0 && ((seen && !s.seen) || (this.turn + s.i) % every === 0)) {
         const x = w.x;
         const z = w.z;
-        this.#moves(o, s.late, clock);
+        // In one long step of time their feet would stay behind, and their hips drop to reach them.
+        const n = Math.ceil(s.late / LONG);
+        for (let k = n - 1; k >= 0; k--) this.#moves(o, s.late / n, clock - (s.late / n) * k);
         me.vx = (w.x - x) / s.late;
         me.vz = (w.z - z) / s.late;
         s.late = 0;

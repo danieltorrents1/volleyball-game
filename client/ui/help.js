@@ -3,7 +3,9 @@ import { BOX, BUTT, COUNTER, DUCK, GUARD, KICK, STAMINA, SHAVE, STEP, STOOP } fr
 import { GEAR, KITS, SLOTS, STUFF, WEIGHT } from '../../shared/gear.js';
 import { AID, HYPE } from '../../shared/injury.js';
 import { LIFE } from '../../shared/life.js';
+import { TOWN } from '../../shared/streets.js';
 import { PUNCHES, WEAPONS, WEAPON_LIST } from '../../shared/weapons.js';
+import { STAKES, ZONES } from '../../shared/words.js';
 import { BodyChart } from './anatomy.js';
 import { WORST } from './anatomy-words.js';
 import { stops } from './armour.js';
@@ -145,7 +147,31 @@ const STUFFS = [
 
 const moves = (list, cls = '') => el(`ul.moves${cls}`, null, list.map(([pic, name, how]) => el('li', null, picture(...[pic].flat()), el('div', null, el('strong', null, name), el('span', null, how)))));
 
+/** What is different out in the streets, by device: [picture, name, how]. */
+const STREETS = (device) => {
+  const words = { grab: 'Grab', draw: 'Draw', phone: 'Phone', talk: 'Talk' };
+  const on = (what) => (device === 'touch' ? ['press', words[what]] : device === 'pad' ? ['key', PAD[what]] : cap(what));
+  const walk = { touch: ['walkTouch', 'Left thumb. Look round with the right one'], pad: ['walkPad', 'Left stick. Look round with the right one'],
+    keys: [['walkKeys', ...WALKS.map((k) => keys.main(k))], `Look round with the mouse. ${keys.say('stroll')} held down: no hurry`] }[device];
+  return [
+    [walk[0], 'Walk', walk[1]],
+    [on('grab'), 'Use', 'Does what is in front of you: eat, buy, knock, talk, pick up. A sign says what'],
+    [on('draw'), 'Weapon out', 'Out of the coat, or back in. Not in safe streets'],
+    [on('phone'), 'Phone', `Map, jobs, your crew and your things. ${device === 'touch' ? words.talk : device === 'pad' ? PAD.talk : keys.say('talk')}: say something to whoever is near`],
+  ];
+};
+const tips = (list) => el('ol.tips', null, list.map(([a, b]) => el('li', null, el('strong', null, `${a}.`), ` ${b}`)));
+const upper = (s) => s[0] + s.slice(1).toLowerCase();
+
 const PAGES = {
+  streets: ['Streets', (ui, device) => [
+    moves(STREETS(device)),
+    el('h3', null, 'Where you are'),
+    tips([ZONES.safe, ZONES.road, ZONES.cage].map(([a, b]) => [a === ZONES.cage[0] ? 'The Cage' : upper(a), b])),
+    el('h3', null, 'Fights in the Cage'),
+    tips(STAKES),
+    el('p.wise', null, `What you carry can be taken. What is at home is safe. For your first ${TOWN.fresh} minutes nobody lays a hand on you, unless you draw first or carry more than ${TOWN.rich} Ps.`),
+  ]],
   basics: ['Basics', (ui, device) => [
     moves(BASICS[device](ui.options.leftHanded)),
     el('p.wise', null, `The blue bar is stamina. Blows, blocks and dodges cost some, and it comes back ${STAMINA.wait} s after the last. Run out and it is peak for you.`),
@@ -203,10 +229,10 @@ function whatHurts() {
   return c.node;
 }
 
-const DEVICED = new Set(['basics', 'tricks', 'boxing', 'life']); // chapters in which buttons are named
+const DEVICED = new Set(['streets', 'basics', 'tricks', 'boxing', 'life']); // chapters in which buttons are named
 
 export function helpSheet(ui) {
-  let page = 'basics';
+  let page = ui.streets ? 'streets' : 'basics';
   let device = ui.touch ? 'touch' : 'keys';
   const box = el('div.chapter');
   const paint = () => {

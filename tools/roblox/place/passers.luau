@@ -356,15 +356,9 @@ function Passers:_pose(one, s)
 		end
 		hand, other = to.at[RIGHT], to.at[LEFT]
 	end
-	-- How fast they went since the last pose, for the frames until the next one.
-	local w, now = o.walker, self.extras.clock
-	local since = now - one.time
-	if one.here and since > 0 and since < 0.5 then
-		one.vx, one.vz = (w.x - one.x) / since, (w.z - one.z) / since
-	else
-		one.vx, one.vz = 0, 0
-	end
-	one.x, one.z, one.time, one.way = w.x, w.z, now, Vector3.zero
+	local w = o.walker
+	one.vx, one.vz = math.sin(w.yaw) * w.v, math.cos(w.yaw) * w.v
+	one.x, one.z, one.time, one.way = w.x, w.z, self.extras.clock, Vector3.zero
 	one.base, one.hand, one.other = one.on and one.on.root.CFrame, hand, other
 	one.here = true
 	local what = o.hand

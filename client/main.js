@@ -208,6 +208,7 @@ class Game {
     const out = place === 'town';
     this.room = new Room({ street: place === 'street', keep: out ? TOWN_KEEPS : null });
     this.town = out ? new Town({ say: (m, more) => this.session?.say(m, more) }) : null;
+    this.ui.streets = out; // which chapter of the help opens first
     if (out) hang(this.town, this.ui, this.stage);
     this.controls.set({ town: out, walking: out, armed: false });
     this.ui.place = place;
@@ -276,6 +277,7 @@ class Game {
     this.session?.leave();
     this.town?.paper?.dispose();
     this.session = this.room = this.town = null;
+    this.ui.streets = false;
     this.controls.lend(false);
     this.controls.set({ town: false, walking: false, armed: false });
     this.camera.home();

@@ -80,6 +80,9 @@ from the Output window. Change things in `shared/` and `tools/roblox/place/`, ne
 | `people`, `arms`, `arena`, `drops`, `parts` | The same out of plain parts, posed by `shared/figure.js` like on the page; the arenas, blood and sparks |
 | `mock.luau`, `stage.mjs`, `picture.mjs` | Play the place without Studio and take pictures of it: `node tools/roblox/place/picture.mjs out.png --map shop --at 8`. What the stand-in allows comes from the official reference (`reference.json`, fetched anew by `reference.mjs`) |
 
+Now and then the Luau that our tests run in (built for browsers, not Roblox's own) falls over with the word `unreachable`, mostly on a busy computer, and then everything after it in the same file fails as well.
+That says nothing about the game: run that file again.
+
 `node --test test/place.test.js` plays it with lost and late packets, with plain people, with real ones and with a refusal in the middle; `test/pack.test.js` compares the real ones with the page, corner by
 corner. Measured there with four people: everybody is shown within 5 cm of where the server had them, 13 kB/s to each player. Out of plain parts all four are 235 parts, 252 moved in one call and 19 other
 changes a frame; the real ones 307 to 349 bones, 30 to 39 parts and 22 to 30 other changes; eight real ones 539 bones, 51 parts and 35. In our own Luau one real person costs a player's machine 0.29 ms a frame when
@@ -94,6 +97,10 @@ How it is played: `folk.luau` asks `Body.ready(look)`; the real person takes ove
 (`update`, `event`, `clear`) and stands in the list `scene` in `client.luau`: that is the one place where something new is hooked in (streets, sounds). Never change `Transparency`, `Size` or the parent of
 a skinned model in play: Roblox then draws it anew and shows nothing for a moment. What is not wanted waits far up in the sky.
 Whoever has no picture of their own gets flat stains on a table of how far out the clothes are (`clothes` in `pack.mjs`). What is worn for faith has no blood either way.
+**Clothes from the shops** (only with `--town`, 6 MB more in the file). The 18 people come as they are drawn in the title; whatever else somebody wears is put together in play: `tools/roblox/tailor.mjs` packs the 94 pieces of
+`client/assets/wear` one by one, `place/tailor.luau` sews them on as the page does it (pushed out over what is underneath, hidden where covered, one skin over all bones). An outfit is a look with a longer name, `hood 0.0 13.0 14.0 58.1 57.1`
+(whose face, then piece and colour of each slot), so all that draws people takes it as it is. The server makes the meshes of up to 40 outfits, each machine paints the picture; until both are there one goes on in the old clothes.
+The mirror (`place/glass.luau`, a ViewportFrame) sews on the player's own machine what is only tried on. `test/tailor.test.js` compares an outfit with the whole person, triangle by triangle.
 The arenas of the fight alone are still plain parts: `tools/roblox/scenery.mjs` has their meshes. The town is real, see below.
 
 ## Camlock, the open streets (`--town`)

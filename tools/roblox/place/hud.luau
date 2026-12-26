@@ -42,6 +42,7 @@ local SIGNS = {
 } :: any
 local MARKS = { drop = { hex("#ff3b41"), 7, 7 }, bone = { hex("#ffc928"), 8, 4 }, tendon = { hex("#ffffff"), 8, 3 }, wrap = { hex("#ffffff"), 9, 5 } } :: any
 
+local CLEAR = 0.58 -- how much of the town one sees behind the title
 local CHOICES = { hat = Constants.HATS, color = Constants.COLORS, skin = Constants.SKINS } :: any
 
 --- What is on which key: about town, and in a fight.
@@ -178,11 +179,12 @@ function Hud.new(parent: any)
 	self.night = frame(quick, hex("#000000"), 1)
 	self.night.Size, self.night.Visible = FULL, false
 	-- The title. One click anywhere joins in; in Studio that click is also what gives the window the keyboard.
-	local cover = make("TextButton", top, { Name = "Cover", BackgroundColor3 = BACK, BackgroundTransparency = 0.58, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Size = FULL })
+	local cover = make("TextButton", top, { Name = "Cover", BackgroundColor3 = BACK, BackgroundTransparency = 0, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Size = FULL })
 	self.cover = { node = cover, title = label(cover, TITLE, WHITE, nil, true), about = label(cover, BOLD, WHITE, nil, true), go = frame(cover, GOLD, 0, 6), help = { frame(cover, BACK, 0.2, 6), frame(cover, BACK, 0.2, 6) }, rows = {} }
 	self.cover.goes = label(self.cover.go, TITLE, INK)
 	self.cover.goes.Size = FULL
 	self.cover.title.Text = "LONDON SIMULATOR"
+	self.cover.clear = 0 -- 0: dark, 1: the town behind it can be seen
 	for side = 1, 2 do
 		for i = 1, 7 do
 			table.insert(self.cover.rows, { side = side, i = i, key = label(self.cover.help[side], BOLD, GOLD, "Left"), what = label(self.cover.help[side], PLAIN, WHITE, "Left") })
@@ -482,7 +484,7 @@ function Hud:_judges(v: any)
 	put(j.node, (self.w - W) / 2, self.base - 22 * u - y, W, y)
 end
 
---- o = { said, mark, near, controls, onScreen: place -> pixels, dt, playing, cover: is the title still up?, look: who we are, { hat, color, skin }, or nil, known: have we been here before? }
+--- o = { said, mark, near, controls, onScreen: place -> pixels, dt, playing, cover: is the title still up?, waits: is there no town to see yet?, look: who we are, { hat, color, skin }, or nil, known: have we been here before? }
 function Hud:frame(o: any)
 	self.now += o.dt
 	local t, u, controls = self.now, self.u, o.controls
@@ -590,7 +592,12 @@ function Hud:_cover(o: any)
 	if not o.cover then
 		return
 	end
-	local device, look = o.controls.device, o.look
+	-- Until there is a town to see it is dark, and then it clears.
+	c.clear = if o.waits then 0 else math.min(1, c.clear + o.dt / 0.6)
+	set(c.node, "BackgroundTransparency", c.clear * CLEAR)
+	set(c.go, "BackgroundTransparency", if o.waits then 1 else 0)
+	set(c.goes, "TextColor3", if o.waits then WHITE else INK)
+	local device, look = o.controls.device, if o.waits then nil else o.look
 	set(c.who, "Visible", look ~= nil)
 	if look then
 		for _, r in c.choices do
@@ -603,7 +610,7 @@ function Hud:_cover(o: any)
 		end
 	end
 	set(c.about, "Text", "Camlock. A town to walk about in: work, trade, fight, find a crew, do up a place of your own.")
-	set(c.goes, "Text", if o.known then "BACK TO TOWN" else "STEP OUT")
+	set(c.goes, "Text", if not o.waits then (if o.known then "BACK TO TOWN" else "STEP OUT") elseif self.now > 0.7 then "Putting the streets up ..." else "")
 	if device ~= c.device then
 		c.device = device
 		local list = HELP[device]
