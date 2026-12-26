@@ -18,12 +18,19 @@ export const BRICK = { stock: '#8d6f4c', red: '#7c4234', soot: '#5c4a3e' };
 /** A box from corner to corner, as the map gives them. o.bevel is 0 unless asked for: most of them are seen from afar. */
 export const block = (f, x0, x1, y0, y1, z0, z1, color, o = {}) => f.box(x1 - x0, y1 - y0, z1 - z0, color, { bevel: 0, ...o, p: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2] });
 
+/** Is this the version for afar? See `flatFor` in town-homes-far.js. */
+export const afar = (f) => f.least >= 0.2;
+/** Where the picture in a window belongs: d metres behind the front, or from afar just before it, because there the wall has no hole. */
+export const setBack = (f, d) => (afar(f) ? 0.025 : -d);
+
 /**
  * A w x h wall facing +z, its lower left corner at the origin, with openings [x0, x1, y0, y1]. Like Flat.tiled for what the kit draws
  * itself (brick, plaster), but cut into as few pieces as the openings allow: a front with sixty windows needs a sixth of the triangles.
  * cell: the longest piece, so that lamplight shows. A dark card behind it hides hairlines where pieces of different length meet.
+ * panes: openings that are filled with a picture, see `setBack`.
  */
-export function wall(f, w, h, color, { mat = 'brick', holes = [], cell = 2.4, cutY = [0.55], back = true } = {}) {
+export function wall(f, w, h, color, { mat = 'brick', holes: open = [], panes = [], cell = 2.4, cutY = [0.55], back = true } = {}) {
+  const holes = afar(f) ? open : [...open, ...panes];
   const ys = [...new Set([0, h, ...cutY, ...holes.flatMap((q) => [q[2], q[3]])].filter((y) => y >= 0 && y <= h).map((y) => +y.toFixed(3)))].sort((a, b) => a - b);
   const pos = [];
   const idx = [];
@@ -93,7 +100,7 @@ export function awning(f, w, a, b, n, colors, o = {}) {
     const order = up !== away ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
     for (const i of order) pos.push(...list[i]);
   };
-  for (const up of [true, false]) {
+  for (const up of afar(f) ? [true] : [true, false]) { // from afar it is too low to look under it
     colors.forEach((color, k) => {
       pos.length = 0;
       for (let i = k; i < n; i += colors.length) quad(a[0] + (i * w) / n, a[0] + ((i + 1) * w) / n, up);
@@ -130,6 +137,15 @@ export const sagging = (a, b, sag, n = 8) => Array.from({ length: n + 1 }, (_, i
   const u = i / n;
   return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - sag * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u];
 });
+/** A picture on something thin that hangs or stands free: once more on its back. */
+export function bothSides(f, name, { r = [0, 0, 0], ...o }) {
+  f.picture(name, { ...o, r }).picture(name, { ...o, r: [r[0], Math.PI, -r[2]] });
+}
+/** A light bulb, s metres wide: hundreds of them hang in this town, so from afar it has the fewest triangles that still look round. */
+export function lightbulb(f, s, color, p) {
+  if (!afar(f)) return f.box(s, s * 1.5, s, color, { p, glow: 1.7, bevel: 0 });
+  return f.add(BUD, color, { p, s: [s * 0.62, s * 0.85, s * 0.62], glow: 1.7 });
+}
 /** A wire with bulbs on it. bulb(p, i) may add a glow. */
 export function lampString(f, a, b, sag, bulbs, { colors = ['#ffe2a4'], size = 0.07, bulb = null } = {}) {
   const points = sagging(a, b, sag);
@@ -137,7 +153,7 @@ export function lampString(f, a, b, sag, bulbs, { colors = ['#ffe2a4'], size = 0
   for (let i = 0; i < bulbs; i++) {
     const u = (i + 0.5) / bulbs;
     const p = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - sag * 4 * u * (1 - u) - size, a[2] + (b[2] - a[2]) * u];
-    f.box(size, size * 1.5, size, colors[i % colors.length], { p, glow: 1.7, bevel: 0 });
+    lightbulb(f, size, colors[i % colors.length], p);
     bulb?.(p, i);
   }
 }
@@ -184,7 +200,7 @@ export function bush(f, name, w, h, o = {}) {
 const LUMP = new THREE.IcosahedronGeometry(1, 0);
 const BUD = new THREE.OctahedronGeometry(1, 0);
 /** A lump of leaves, or a flower: a handful of triangles each, because there are hundreds of them. */
-export const lump = (f, r, color, p, o = {}) => f.add(LUMP, color, { mat: 'foliage', ...o, p, s: o.s ? o.s.map((k) => k * r) : r });
+export const lump = (f, r, color, p, o = {}) => f.add(afar(f) ? BUD : LUMP, color, { mat: 'foliage', ...o, p, s: o.s ? o.s.map((k) => k * r) : r });
 export const bud = (f, r, color, p, o = {}) => f.add(BUD, color, { glow: 0.2, ...o, p, s: r });
 
 /** A wheelie bin, its front to +z. */
@@ -253,8 +269,9 @@ export function joined(list) {
  * without baking the others again: that is how a house gets a new door while somebody walks past.
  */
 export class Slots {
-  constructor(town, { fill = 0.12, cast = false, light = town.lamps.at, name = '' } = {}) {
-    Object.assign(this, { town, fill, cast, light });
+  /** film: who takes what is see-through, as a list of geometries, instead of a mesh for it; false: nobody needs it. */
+  constructor(town, { fill = 0.12, cast = false, light = town.lamps.at, name = '', film = null } = {}) {
+    Object.assign(this, { town, fill, cast, light, film });
     this.solid = [];
     this.seen = [];
     this.group = new THREE.Group();
@@ -265,12 +282,12 @@ export class Slots {
   /** What stands in place i: a Flat of Town.flat, or null for nothing. light: only if it brings lamps of its own. */
   set(i, f, light = this.light) {
     const make = (flat, transparent) => (flat && !flat.empty ? flat.bake(light, this.fill).mesh(this.town.kit, { transparent, cast: false, fixed: true }) : null);
-    const [a, b] = [make(f, false), make(f?.glass, true)];
+    const [a, b] = [make(f, false), this.film === false ? null : make(f?.glass, true)];
     this.solid[i] = a?.geometry || null;
     this.seen[i] = b?.geometry || null;
     if (!this.meshes) this.meshes = [null, null];
     for (const [k, mesh] of [a, b].entries()) {
-      if (!mesh || this.meshes[k]) continue;
+      if (!mesh || this.meshes[k] || (k && this.film)) continue;
       mesh.castShadow = this.cast && !k;
       mesh.receiveShadow = !k;
       mesh.renderOrder = k ? 2 : 1;
@@ -283,6 +300,7 @@ export class Slots {
 
   /** Puts the places together. Call once after the last `set`. */
   join() {
+    if (this.film) this.film(this.seen.filter(Boolean));
     for (const [k, list] of [this.solid, this.seen].entries()) {
       const mesh = this.meshes?.[k];
       if (!mesh) continue;

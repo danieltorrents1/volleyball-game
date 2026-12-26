@@ -2,7 +2,6 @@
 // Everything exactly as large as its box in shared/town.js.
 import { CAGE } from '../../../shared/town.js';
 import { seeded, shade } from '../kit.js';
-import { both } from './town-homes-far.js';
 import { gnome } from './town-homes-row.js';
 import { BRICK, FLAT_UP, HALF_PI, TONE, bin, block, bush, footDark, lump, planter, strut, through, wall } from './town-homes-tools.js';
 import { tree } from './trees.js';
@@ -108,7 +107,7 @@ function lockups(f, town) {
   function face(i) {
     wall(f, 6, h, '#8a4c3a', { cell: 1.5, holes: [[0.3, 2.8, 0, 2.15], [3.2, 5.7, 0, 2.15]] });
     for (const k of [0, 1]) {
-      f.picture('garage-door', { p: [1.55 + k * 2.9, 1.075, -0.06], tint: PAINT[i + k], glow: 0.05, nx: 2, ny: 2 });
+      f.picture('garage-door', { p: [1.55 + k * 2.9, 1.12, -0.04], w: 2.7, h: 2.24, tint: PAINT[i + k], glow: 0.05, nx: 2, ny: 2 });
       f.box(2.62, 0.16, 0.05, TONE.stone, { p: [1.55 + k * 2.9, 2.23, 0.02], bevel: 0 });
     }
     f.box(0.3, 0.14, 0.12, '#ffd79a', { p: [3, 2.4, 0.06], glow: 1.5, bevel: 0 });
@@ -192,20 +191,19 @@ const shrubs = (colors, flowers, seed) => (f, w, d) => {
   for (let i = 0; i < 2; i++) f.group([(rnd() - 0.5) * w * 0.7, 0, (rnd() - 0.5) * d * 0.7], null, () => bush(f, 'buddleia', 0.9, 0.9, { turn: i }));
 };
 
-export function buildYard(town, atlas) {
-  both(town, atlas, 'yard', (f, to, leaves) => {
-    cage(f, to);
-    lockups(f, to);
-    planter(f, -41, -38.4, 26.4, 29, 0.55, BRICK.red, shrubs(['#4a7038', '#3a5a2e', '#5f8a44'], ['blooms-gold', 'blooms-red'], 3));
-    planter(f, -32, -29.4, 29.6, 32.2, 0.55, BRICK.red, shrubs(['#5f8a44', '#3a5a2e'], ['blooms-red'], 7));
-    f.group([-39.7, 0.5, 27.7], null, () => tree(f, leaves, 6.2, 2));
-    f.group([-30.7, 0.5, 30.9], null, () => tree(f, leaves, 5.4, 5));
-    bench(f, -36.6, -34.4, 26.6, 27.1);
-    bench(f, -36.6, -34.4, 31.4, 31.9);
-    binRow(f, -13, -12.1, 26, 30, ['#2f5a44', '#2f5a44', '#2f4f86'], -HALF_PI);
-    binRow(f, -43.8, -43, 14, 17, ['#3f4a52', '#7a4a2c'], HALF_PI);
-    for (const [x0, x1, z0, z1] of [[-41, -38.4, 26.4, 29], [-32, -29.4, 29.6, 32.2]]) footDark(f, x0, x1, z0, z1, 0.35);
-  });
+/** What stands between the two blocks: the Cage, the lock-ups, trees, benches, bins. */
+export function yard(f, to, leaves) {
+  cage(f, to);
+  lockups(f, to);
+  planter(f, -41, -38.4, 26.4, 29, 0.55, BRICK.red, shrubs(['#4a7038', '#3a5a2e', '#5f8a44'], ['blooms-gold', 'blooms-red'], 3));
+  planter(f, -32, -29.4, 29.6, 32.2, 0.55, BRICK.red, shrubs(['#5f8a44', '#3a5a2e'], ['blooms-red'], 7));
+  f.group([-39.7, 0.5, 27.7], null, () => tree(f, leaves, 6.2, 2));
+  f.group([-30.7, 0.5, 30.9], null, () => tree(f, leaves, 5.4, 5));
+  bench(f, -36.6, -34.4, 26.6, 27.1);
+  bench(f, -36.6, -34.4, 31.4, 31.9);
+  binRow(f, -13, -12.1, 26, 30, ['#2f5a44', '#2f5a44', '#2f4f86'], -HALF_PI);
+  binRow(f, -43.8, -43, 14, 17, ['#3f4a52', '#7a4a2c'], HALF_PI);
+  for (const [x0, x1, z0, z1] of [[-41, -38.4, 26.4, 29], [-32, -29.4, 29.6, 32.2]]) footDark(f, x0, x1, z0, z1, 0.35);
 }
 
 /** What stands behind the shops on the way to Boarded Row. */

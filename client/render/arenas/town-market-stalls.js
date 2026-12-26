@@ -1,7 +1,7 @@
 // The stalls of the Old Stables: a table under a striped roof, and on it whatever STALLS in shared/town.js says. Each is drawn in
 // a frame of its own: +z to the customers, the table 2.7 m long and 0.92 m high round the origin.
 import { seeded, shade } from '../kit.js';
-import { HALF_PI, TAU, TONE, awning, block, bud, lump, pot, strut, valance } from './town-homes-tools.js';
+import { HALF_PI, TAU, TONE, awning, block, bothSides, bud, lightbulb, lump, pot, strut, valance } from './town-homes-tools.js';
 
 const [W, D, H] = [1.35, 0.4, 0.92]; // half the table's width and depth, and its height
 const [EAVES, RIDGE] = [2.68, 3.14];
@@ -37,7 +37,7 @@ export function stall(f, what) {
   });
   for (const s of [-1, 1]) {
     strut(f, [s * 0.66, 2.86, 0.1], [s * 0.66, 2.44, 0.1], 0.006, TONE.rubber, { seg: 3 });
-    f.box(0.07, 0.11, 0.07, '#ffe2a4', { p: [s * 0.66, 2.38, 0.1], glow: 1.7, bevel: 0 });
+    lightbulb(f, 0.07, '#ffe2a4', [s * 0.66, 2.38, 0.1]);
   }
 }
 export const stallLamp = [0, 2.1, 0.4];
@@ -156,7 +156,7 @@ const GOODS = {
       f.cyl(0.01, 0.07, 0.2, '#4a7f3e', { p: [0.95 + i * 0.13 - 0.1, 0.68, -0.26], seg: 5 });
     }
     for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) strut(f, [-0.9 + i * 0.45, 1.6, 0.2], [-0.9 + i * 0.45 + 0.05 * (k - 1), 1.36, 0.23 + 0.04 * (k % 2)], 0.02, k % 2 ? '#e8c82c' : '#f0d84a', { mat: 'plain', seg: 4, glow: 0.1 });
-    for (const x of [-0.27, 0.78]) f.picture('slate-fruit', { p: [x, 0.62, -0.3], r: [-0.14, 0, 0], glow: 0.16 });
+    for (const x of [-0.27, 0.78]) bothSides(f, 'slate-fruit', { p: [x, 0.62, -0.3], r: [-0.14, 0, 0], glow: 0.16 });
   },
   caps(f) {
     f.box(2.5, 0.12, 0.26, '#3a3a46', { mat: 'cloth', p: [0, 0.06, -0.22], bevel: 0 });
@@ -166,9 +166,10 @@ const GOODS = {
     strut(f, [-1.3, 1.7, 0.3], [1.3, 1.7, 0.3], 0.008, TONE.rubber, { seg: 3 });
   },
   vinyl(f) {
+    const SLEEVE = { w: 0.31, h: 0.31, glow: 0.12 };
     for (let i = 0; i < 4; i++) f.group([-0.98 + i * 0.44, 0, 0.12], null, () => {
       crate(f, 0, 0, 0.4, 0.44, 0.2);
-      for (let k = 0; k < 4; k++) f.group([0.01 * (k % 2), 0.21, 0.14 - k * 0.1], [-0.34, 0, 0], () => f.picture(`sleeve-${(i * 4 + k) % 6}`, { w: 0.31, h: 0.31, glow: 0.12 }));
+      for (let k = 0; k < 4; k++) f.group([0.01 * (k % 2), 0.21, 0.14 - k * 0.1], [-0.34, 0, 0], () => (k < 3 ? f.picture(`sleeve-${(i * 4 + k) % 6}`, SLEEVE) : bothSides(f, `sleeve-${(i * 4 + k) % 6}`, SLEEVE)));
     });
     f.group([0.86, 0, 0.06], null, () => {
       f.box(0.52, 0.1, 0.42, '#5a3a24', { mat: 'wood', p: [0, 0.05, 0], bevel: 0.01 });
@@ -180,7 +181,7 @@ const GOODS = {
       f.box(0.34, 0.5, 0.24, '#26221f', { mat: 'wood', p: [0, 0.25, 0], bevel: 0 });
       for (const [y, r] of [[0.17, 0.12], [0.38, 0.06]]) f.disc(r, '#8a8c92', { p: [0, y, 0.124], seg: 10 }).disc(r * 0.45, '#26262c', { p: [0, y, 0.128], seg: 8 });
     });
-    for (let i = 0; i < 6; i++) f.picture(`sleeve-${(i * 5 + 1) % 6}`, { p: [-1.02 + i * 0.41, 1.52, 0.32], r: [0, 0, 0.04 * ((i % 3) - 1)], glow: 0.16 });
+    for (let i = 0; i < 6; i++) bothSides(f, `sleeve-${(i * 5 + 1) % 6}`, { p: [-1.02 + i * 0.41, 1.52, 0.32], r: [0, 0, 0.04 * ((i % 3) - 1)], glow: 0.16 });
     strut(f, [-1.3, 1.7, 0.315], [1.3, 1.7, 0.315], 0.008, TONE.rubber, { seg: 3 });
   },
   trainers(f) {

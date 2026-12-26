@@ -1,9 +1,10 @@
 // The Flats: two slab blocks called Lockside, with walkways that hang over the yard, front doors in all colours, and what
 // people keep outside them. A block is drawn in the frame of its front: x along it, y up, +z out over the yard.
 import { seeded, shade } from '../kit.js';
+import { onWall } from './town-high-levels.js';
 import { both } from './town-homes-far.js';
 import { number } from './town-homes-windows.js';
-import { BRICK, HALF_PI, TONE, block, dish, facets, footDark, strut, through, wall } from './town-homes-tools.js';
+import { BRICK, HALF_PI, TONE, afar, block, dish, facets, footDark, setBack, strut, through, wall } from './town-homes-tools.js';
 
 const GROUND = 3.2;
 const STOREY = 2.9;
@@ -43,28 +44,28 @@ function front(f, b, town) {
   const rnd = seeded(b.seed);
   const top = floorAt(b.floors);
   const [s0, s1] = b.stairs;
-  const holes = [[s0, s1, 0, top]];
+  const panes = [];
   for (let j = 0; j < b.floors; j++) {
     const y = floorAt(j);
-    for (const x of b.doors) holes.push([x - 0.45, x + 0.45, y, y + 2.1]);
-    for (const x of b.small) holes.push([x - 0.42, x + 0.42, y + 1, y + 2.1]);
-    for (const x of b.big) holes.push([x - 0.75, x + 0.75, y + 1, y + 2.1]);
+    for (const x of b.doors) panes.push([x - 0.45, x + 0.45, y, y + 2.1]);
+    for (const x of b.small) panes.push([x - 0.42, x + 0.42, y + 1, y + 2.1]);
+    for (const x of b.big) panes.push([x - 0.75, x + 0.75, y + 1, y + 2.1]);
   }
-  wall(f, b.length, top, b.brick, { holes });
+  wall(f, b.length, top, b.brick, { holes: [[s0, s1, 0, top]], panes });
   for (let j = 0; j < b.floors; j++) {
     const y = floorAt(j);
     b.doors.forEach((x, i) => {
-      f.picture('flat-door', { p: [x, y + 1.07, -0.09], tint: DOORS[Math.floor(rnd() * DOORS.length)], glow: 0.12 });
-      f.box(1.02, 0.03, 0.4, '#5a4a3a', { mat: 'cloth', p: [x, y + 0.02, 0.24 - (j ? 0 : 0.2)], bevel: 0, s: j ? 1 : [1, 1, 0.2] });
+      f.picture('flat-door', { p: [x, y + 1.07, setBack(f, 0.09)], tint: DOORS[Math.floor(rnd() * DOORS.length)], glow: 0.12 });
+      if (!afar(f)) f.box(1.02, 0.03, 0.4, '#5a4a3a', { mat: 'cloth', p: [x, y + 0.02, 0.24 - (j ? 0 : 0.2)], bevel: 0, s: j ? 1 : [1, 1, 0.2] });
       if (j < 2) number(f, b.first + j * b.doors.length + i, 0.13, { p: [x - 0.62, y + 1.62, 0.012], glow: 0.2 });
     });
     for (const x of b.small) {
       const lit = rnd() < 0.42;
-      f.picture(lit ? 'slim-home' : 'slim-dark', { p: [x, y + 1.55, -0.07], w: 0.84, h: 1.1, glow: lit ? 0.62 : 0.2 });
+      f.picture(lit ? 'slim-home' : 'slim-dark', { p: [x, y + 1.55, setBack(f, 0.07)], w: 0.84, h: 1.1, glow: lit ? 0.62 : 0.2 });
     }
     for (const x of b.big) {
       const kind = BIG[Math.floor(rnd() * BIG.length)];
-      f.picture(`flat-${kind}`, { p: [x, y + 1.55, -0.07], h: 1.1, glow: kind === 'dark' ? 0.2 : 0.66 });
+      f.picture(`flat-${kind}`, { p: [x, y + 1.55, setBack(f, 0.07)], h: 1.1, glow: kind === 'dark' ? 0.2 : 0.66 });
       if (j < 3) f.box(1.62, 0.07, 0.12, TONE.stone, { p: [x, y + 0.965, 0], bevel: 0 });
       if (kind === 'telly' && j < 4) town.halo(place(b, [x, y + 1.5, 0.12]), 1.1, 'telly');
     }
@@ -82,6 +83,7 @@ function walkway(f, b, j, y, rnd) {
   f.box(L + 0.04, 0.24, DECK + 0.06, TONE.stone, { p: [L / 2, y - 0.12, DECK / 2], bevel: 0 });
   const [s0, s1] = b.stairs;
   const spans = [[0, s0], [s1, L]];
+  for (const s of [-1, 1]) f.card(DECK, 0.9, TONE.stone, { p: [s < 0 ? 0 : L, y + 0.45, DECK / 2], r: [0, s * HALF_PI, 0] }); // closed at the end
   for (const [a, e] of spans) {
     const n = Math.round((e - a) / 2.4);
     const w = (e - a) / n;
@@ -142,8 +144,10 @@ function stairs(f, b, top, town) {
   town.halo(place(b, [x, from + 4, 0.5]), 3.4, 'door');
 }
 
-export function buildFlats(town, atlas) {
-  if (town.quality === 'low') both(town, atlas, 'flats', (f, to) => BLOCKS.forEach((b) => flats(f, b, to)), { wall: true });
+/** yard: draws what stands between the two blocks. On `low` all of it is one piece, because where one of them is near the others are as well. */
+export function buildFlats(town, atlas, yard) {
+  if (town.quality !== 'low') both(town, atlas, 'yard', yard);
+  if (town.quality === 'low') both(town, atlas, 'flats', (f, to, leaves) => { BLOCKS.forEach((b) => flats(f, b, to)); yard(onWall(f, false), to, leaves); }, { wall: true });
   else for (const b of BLOCKS) both(town, atlas, b.key, (f, to) => flats(f, b, to), { wall: true });
 }
 

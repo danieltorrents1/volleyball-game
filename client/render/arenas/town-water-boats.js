@@ -2,6 +2,8 @@
 // trolleys that people have thrown in.
 import { CANAL, SUNK } from '../../../shared/town.js';
 import { THREE, shade } from '../kit.js';
+import { coarse } from './town-high-levels.js';
+import { onFilm } from './town-homes-far.js';
 import { HALF_PI, TAU, TONE, block, bush, facets, lump, pot, strut, through } from './town-homes-tools.js';
 
 const WATER = CANAL.water;
@@ -173,7 +175,7 @@ export function coot(f, x, z) {
   });
 }
 
-/** All trolleys in one call. show(list of 8 booleans) says which of them are still down there. */
+/** The trolleys lie in the mesh of everything see-through. show(list of 8 booleans) says which of them are still down there. */
 export function makeTrolleys(town, atlas) {
   const f = town.flat(atlas);
   const g = f.glass;
@@ -194,6 +196,7 @@ export function makeTrolleys(town, atlas) {
     for (let i = 0; i < 4; i++) net(low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i]);
     net(low[0], low[1], low[2], low[3]);
     for (let i = 0; i < 4; i++) strut(g, high[i], high[(i + 1) % 4], 0.018, '#b8bec4', { mat: 'metal', seg: 4 });
+    if (town.quality === 'low') coarse(g, 0.1); // the rim is what looks out of the water; of the rest the net shows enough
     for (const s of [-1, 1]) {
       strut(g, [s * 0.2, 0.42, 0.34], [s * 0.24, 0.12, -0.36], 0.018, '#9aa0a6', { mat: 'metal', seg: 4 });
       strut(g, [s * 0.24, 0.12, -0.42], [s * 0.2, 0.12, 0.42], 0.018, '#9aa0a6', { mat: 'metal', seg: 4 });
@@ -203,29 +206,20 @@ export function makeTrolleys(town, atlas) {
     strut(g, [-0.29, 1.06, 0.56], [0.29, 1.06, 0.56], 0.026, '#d8322c', { mat: 'plastic', seg: 5, glow: 0.2 });
   });
   const once = g.mesh(town.kit, { transparent: true, cast: false, receive: false });
-  const mesh = new THREE.InstancedMesh(once.geometry, once.material, SUNK.length);
-  mesh.name = 'trolleys';
-  mesh.renderOrder = 0.5; // before the water, so that it lies over what is below
-  mesh.castShadow = mesh.receiveShadow = false;
-  const [m, q, e, p, s] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(), new THREE.Vector3()];
+  // Each has come down in a way of its own: on its nose, on its side, or standing there as if in front of the shop.
+  const each = SUNK.map(([x, z], i) => {
+    const way = i % 3;
+    const turn = new THREE.Euler([0.5, 0, -0.42][way], i * 1.9, [0.12, 0.62, 0.2][way]);
+    return once.geometry.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(turn).setPosition(x, CANAL.bed + [0.1, 0.16, 0.12][way], z));
+  });
+  let there = null;
   const show = (list) => {
-    SUNK.forEach(([x, z], i) => {
-      // Each has come down in a way of its own: on its nose, on its side, or standing there as if in front of the shop.
-      const way = i % 3;
-      e.set([0.5, 0, -0.42][way], i * 1.9, [0.12, 0.62, 0.2][way]);
-      p.set(x, CANAL.bed + [0.1, 0.16, 0.12][way], z);
-      s.setScalar(list && !list[i] ? 0 : 1);
-      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), s));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
+    const now = each.filter((_, i) => !list || list[i] === true);
+    if (there && now.length === there.length && now.every((g, i) => g === there[i])) return;
+    there = now;
+    onFilm(town, atlas, 'trolleys', there); // drawn before the water, so that it lies over what is below
   };
   show(null);
-  mesh.computeBoundingSphere();
-  /** Shows them all as soon as one of them is less than `far` metres away: this many entries for Town.pieces. */
-  const near = (far) => {
-    let any = false;
-    return SUNK.map(([x, z], i) => ({ at: { x, y: CANAL.bed, z }, r: 0, far, g: { set visible(v) { any = (i > 0 && any) || v; mesh.visible = any; } } }));
-  };
-  return { mesh, show, near };
+  return { show };
 }
 export { bush };

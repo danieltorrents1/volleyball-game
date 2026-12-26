@@ -10,6 +10,8 @@ import { animateWeapon, weaponMesh } from '../weapons.js';
 import { ROUND, fade, round, words } from './town-homes-brush.js';
 import { homesAtlas } from './town-homes-paint.js';
 import { MADE_OF, TONE } from './town-homes-tools.js';
+import { coarse } from './town-high-levels.js';
+import { either } from './town-homes-far.js';
 import { BASE, CAST, bronze, relief, still } from './town-statue-cast.js';
 import { cone, fox } from './town-statue-fox.js';
 import { FLOOR, hero } from './town-statue-pose.js';
@@ -79,18 +81,25 @@ class Statue {
     this.town = town;
     this.shown = 'null';
     this.work = null;
-    const f = town.flat(homesAtlas(town), MADE_OF);
-    front(f, 'fox-plaque');
-    const from = f.pos.length / 3;
-    onPlinth(f, () => f.group([0, 0, 0.02], [0, -0.12, 0], () => {
-      f.box(0.92, 0.05, 1.06, TONES.base, { ...BASE, p: [0.03, 0.025, -0.03], bevel: 0.012 });
-      f.group([0, 0.05, 0], null, () => {
-        fox(f, TONES);
-        weather(f, from);
-        f.group([0.082, 0.862, 0.035], [-0.12, 0.3, -0.42], () => cone(f), 0.56);
-      }, 1.42);
-    }));
-    this.fox = town.piece(f, { far: FAR, fill: 0.16, cast: true });
+    // The fox twice: from some steps away on a third of the triangles will do.
+    const [near, far] = [town.quality === 'low' ? 1 : 2, 0].map((fine, i) => {
+      const f = town.flat(homesAtlas(town), MADE_OF);
+      if (i) coarse(f, 0.08);
+      front(f, 'fox-plaque');
+      const first = f.pos.length / 3;
+      onPlinth(f, () => f.group([0, 0, 0.02], [0, -0.12, 0], () => {
+        f.box(0.92, 0.05, 1.06, TONES.base, { ...BASE, p: [0.03, 0.025, -0.03], bevel: i ? 0 : 0.012 });
+        f.group([0, 0.05, 0], null, () => {
+          fox(f, TONES, fine);
+          weather(f, first);
+          f.group([0.082, 0.862, 0.035], [-0.12, 0.3, -0.42], () => cone(f), 0.56);
+        }, 1.42);
+      }));
+      const g = town.piece(f, { fill: 0.16, cast: !i });
+      g.children[0].name = i ? 'statue far' : 'statue';
+      return g;
+    });
+    this.fox = either(town, near, far, FAR);
     this.hero = null;
   }
 
@@ -113,9 +122,7 @@ class Statue {
     }
     this.hero = hero;
     if (hero) this.town.add(hero, { far: FAR });
-    // Whoever is not there now must not come back into the picture by its distance.
-    const show = !hero;
-    this.fox.traverse((o) => { if (o.isMesh) o.visible = show; });
+    this.fox.hidden = !!hero;
   }
 
   /** The work of a foundry, a few milliseconds at a time. */
@@ -123,10 +130,10 @@ class Statue {
     const { town } = this;
     const { kit } = town;
     const small = town.quality === 'low';
-    const f = hero(said);
+    const f = { ...hero(said), wear: said.outfit ?? null };
     let missing = false;
-    loadLook(f.hat, small).catch(() => { missing = true; });
-    while (!lookNow(f.hat, small)) {
+    loadLook(f, small).catch(() => { missing = true; });
+    while (!lookNow(f, small)) {
       if (missing) return;
       yield;
     }
@@ -149,7 +156,7 @@ class Statue {
     const c = canvas.getContext('2d', { willReadFrequently: true });
     c.fillStyle = '#ffffff';
     c.fillRect(0, 0, canvas.width, canvas.height);
-    relief(c, lookNow(f.hat, small).color.image, 0, 0, 512 * k);
+    relief(c, lookNow(f, small).color.image, 0, 0, 512 * k);
     yield;
     c.save();
     c.translate(0, 516 * k);
@@ -174,7 +181,7 @@ class Statue {
       const first = s.pos.length / 3;
       onPlinth(s, () => {
         s.box(1.2, 0.05, 1.06, TONES.base, { ...BASE, p: [0.06, 0.025, 0.03], bevel: 0.012 });
-        s.group([0.52, 0.05, 0.14], [0, -0.35, 0], () => fox(s, TONES, size === 0), 0.62);
+        s.group([0.52, 0.05, 0.14], [0, -0.35, 0], () => fox(s, TONES, size ? 1 : 2), 0.62);
         weather(s, first);
         s.group([-0.06, 0.05, 0], null, () => {
           let n = s.pos.length / 3;
