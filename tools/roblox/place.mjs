@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { BOT_LEVELS, MAX_PLAYERS } from '../../shared/constants.js';
 import { MAPS } from '../../shared/maps.js';
 import { ARMOURY } from '../../shared/weapons.js';
+import { soundtable } from './sounds.mjs';
 import { CLIENT, MODULES, everything } from './translate.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -20,7 +21,7 @@ const REFERENCE = JSON.parse(readFileSync(path.join(OWN, 'reference.json'), 'utf
 /** Studio takes no script that is longer: https://devforum.roblox.com/t/3928089 */
 const LONGEST = 199999;
 /** Scripts of the place that both sides or the player's side fetch with require(). */
-const PARTS = ['wire', 'parts', 'people', 'arms', 'arena', 'drops', 'hands', 'screen', 'models'];
+const PARTS = ['wire', 'parts', 'people', 'arms', 'arena', 'drops', 'hands', 'screen', 'sounds', 'models'];
 
 export const DEFAULTS = { map: 'estate', bots: 3, level: 1, mode: 'last', target: 3, arms: 'all', kit: 'none', gore: 'mild' };
 
@@ -55,7 +56,7 @@ export function tree(settings = {}) {
     thing('TextChatService', 'TextChatService', { ChatVersion: 'TextChatService' }),
     thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
       thing('Folder', 'Shared', {}, shared),
-      thing('Folder', 'Place', {}, [...PARTS.map((name) => script('ModuleScript', name, own(name))), script('ModuleScript', 'settings', words)]),
+      thing('Folder', 'Place', {}, [...PARTS.map((name) => script('ModuleScript', name, own(name))), script('ModuleScript', 'soundtable', soundtable()), script('ModuleScript', 'settings', words)]),
       thing('Folder', 'Line', {}, [thing('UnreliableRemoteEvent', 'Input'), thing('UnreliableRemoteEvent', 'Picture'), thing('RemoteEvent', 'Say')]),
     ]),
     thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', own('server'))]),

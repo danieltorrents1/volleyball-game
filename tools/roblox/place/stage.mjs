@@ -9,8 +9,16 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REFERENCE = JSON.parse(readFileSync(path.join(HERE, 'reference.json'), 'utf8'));
 
 /** What a script finds in Roblox without asking for it: here it is handed in, on the line on which its own text begins. */
-const GLOBALS = ['game', 'workspace', 'require', 'Instance', 'Enum', 'CFrame', 'Vector3', 'Vector2', 'Color3', 'UDim', 'UDim2', 'typeof', 'task', 'os', 'print', 'warn'];
+const GLOBALS = ['game', 'workspace', 'require', 'Instance', 'Enum', 'CFrame', 'Vector3', 'Vector2', 'Color3', 'UDim', 'UDim2', 'NumberRange', 'typeof', 'task', 'os', 'print', 'warn'];
 const HEAD = `local ENV, script = ...; local ${GLOBALS.join(', ')} = ${GLOBALS.map((g) => `ENV.${g}`).join(', ')}; `;
+
+/** The stand-in as one text: mock.luau with what has to do with sound (mock-sounds.luau) in it, before the first world is made. */
+export function stand() {
+  const start = 'server = newWorld("server", "server")';
+  const text = (name) => readFileSync(path.join(HERE, `${name}.luau`), 'utf8');
+  if (text('mock').split(start).length !== 2) throw new Error('mock.luau has changed: where does the server begin?');
+  return text('mock').replace(start, () => `${text('mock-sounds')}\n${start}`);
+}
 
 /** All scripts of a place with their paths, in the order of the tree. */
 export function scriptsOf(roots) {
@@ -44,7 +52,7 @@ export async function stage(roots, options = {}) {
     return { class: t.class, name: t.name, props, kids: t.kids.map((k) => plant(k, at)), ...(Source === undefined ? {} : { run: load(HEAD + Source, at.join('.')) }) };
   };
   const tree = roots.map((r) => plant(r, []));
-  const mock = load(readFileSync(path.join(HERE, 'mock.luau'), 'utf8'), 'mock').call(REFERENCE, tree, options)[0];
+  const mock = load(stand(), 'mock').call(REFERENCE, tree, options)[0];
   lua.globals.set('MOCK', mock);
   const run = (code) => {
     const [ok, ...values] = lua.execute(`return xpcall(function()\n${code}\nend, function(e) return tostring(e) .. "\\n" .. debug.traceback() end)`, { name: '=run' });

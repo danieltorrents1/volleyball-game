@@ -1221,6 +1221,7 @@ local function newWorld(side, name)
 	environment.Color3 = Color3
 	environment.UDim = UDim
 	environment.UDim2 = UDim2
+	environment.NumberRange = Mock.NumberRange
 	environment.typeof = typeof
 	environment.task = task
 	environment.os = { clock = function()

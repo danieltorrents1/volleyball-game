@@ -25,6 +25,7 @@ local Arena = require(Place.arena)
 local Drops = require(Place.drops)
 local Hands = require(Place.hands)
 local Screen = require(Place.screen)
+local Sounds = require(Place.sounds)
 
 local JS = require(Shared.runtime)
 local Constants = require(Shared.constants)
@@ -56,6 +57,7 @@ local camera, lock, marks = Camera.new(), Lock.new(), Marks.new()
 local hands = Hands.new()
 local screen = Screen.new(player:WaitForChild("PlayerGui"))
 local drops = Drops.new(world, gore)
+local sounds = Sounds.new(world)
 local joiner = Wire.joiner()
 
 local room: any = nil
@@ -132,6 +134,7 @@ local function steer(i: any)
 end
 
 screen.again = function()
+	sounds:ui("tap")
 	Line.Say:FireServer("again")
 end
 
@@ -139,6 +142,7 @@ local inside = false -- has clicked the title away; until then one watches the o
 screen.play = function()
 	if not inside then
 		inside = true
+		sounds:ui("tap")
 		Line.Say:FireServer("play")
 	end
 end
@@ -289,6 +293,7 @@ local function happen(view: any)
 	for _, e in JS.each(timeline.news) do
 		drops:event(e, view)
 		screen:event(e, timeline)
+		sounds:event(e, view)
 		local victim = if e.f and e.f >= 0 then timeline:who(e.f) else nil
 		local striker = if e.by and e.by >= 0 then timeline:who(e.by) else nil
 		local mine, ours = victim and victim.id == meId, striker and striker.id == meId
@@ -394,6 +399,8 @@ local function frame(dt: number)
 		end
 	end
 	camera:fight(view, { me = me, target = target, bird = bird, winner = if room.winner then room.winner.id else nil, size = size, dt = dt })
+	sounds:music(if not inside or view.phase == PHASE.MATCH_OVER then "title" elseif view.t > view.fedsStart then "sudden" else "fight")
+	sounds:frame(view, room, meId, camera, dt)
 	happen(view)
 	draw(view, dt)
 	for id, v in people do

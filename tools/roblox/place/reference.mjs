@@ -14,10 +14,12 @@ export const SITE = 'https://create.roblox.com/docs/reference/engine/';
 /** What the place makes, asks for or listens to; what they inherit from comes along by itself. */
 const CLASSES = `DataModel Part MeshPart Folder Model Script LocalScript ModuleScript SpecialMesh Workspace Camera RunService Players Player StarterPlayer StarterPlayerScripts
 StarterGui PlayerGui InputObject UserInputService GuiService ScreenGui SurfaceGui Frame TextLabel TextButton UICorner UIStroke Lighting Atmosphere Sky
-ColorCorrectionEffect PointLight RemoteEvent UnreliableRemoteEvent ReplicatedStorage ServerScriptService AssetService SoundService Highlight TextChatService`.split(/\s+/);
+ColorCorrectionEffect PointLight RemoteEvent UnreliableRemoteEvent ReplicatedStorage ServerScriptService AssetService SoundService Highlight TextChatService
+Sound SoundGroup EqualizerSoundEffect CompressorSoundEffect Attachment ContentProvider AudioTextToSpeech AudioDeviceOutput Wire`.split(/\s+/);
 const ENUMS = `PartType MeshType Material BulkMoveMode MouseBehavior CoreGuiType KeyCode UserInputType UserInputState RenderPriority ScreenInsets CameraType SurfaceType NormalId
 ZIndexBehavior TextXAlignment TextYAlignment TextTruncate AutomaticSize Font ApplyStrokeMode LineJoinMode HighlightDepthMode SurfaceGuiSizingMode RunContext SignalBehavior
-LightingStyle Technology DevComputerMovementMode DevTouchMovementMode DevComputerCameraMovementMode DevTouchCameraMovementMode CollisionFidelity RenderFidelity ChatVersion`.split(/\s+/);
+LightingStyle Technology DevComputerMovementMode DevTouchMovementMode DevComputerCameraMovementMode DevTouchCameraMovementMode CollisionFidelity RenderFidelity ChatVersion
+RollOffMode ReverbType AssetFetchStatus`.split(/\s+/);
 
 const [folder] = process.argv.slice(2);
 
