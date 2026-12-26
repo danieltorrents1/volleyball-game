@@ -168,11 +168,22 @@ async function streets(lock) {
   return { c, node, say, end: () => ([globalThis.document, globalThis.addEventListener] = old) };
 }
 
-test('one can look round while walking, whatever the browser says about the parts of a movement', async () => {
+test('one can look round while walking, and quickly, whatever the browser says about the parts of a movement', async () => {
   const { c, node, say, end } = await streets(() => Promise.resolve());
   try {
     document.pointerLockElement = node;
-    say('keydown', { code: 'KeyW' });
+    const flick = Array.from({ length: 10 }, () => [60, 0]);
+    const quick = (parts) => {
+      c.poll(20);
+      say('pointermove', { movementX: 600, getCoalescedEvents: () => parts.map(([movementX, movementY]) => ({ movementX, movementY, clientX: 0, clientY: 0, timeStamp: 1 })) });
+      return Math.round(c.poll(40).look[0] * 1000);
+    };
+    for (const key of [false, true]) {
+      if (key) say('keydown', { code: 'KeyW' });
+      assert.equal(quick(flick), -1320, 'most of half a turn in one slow picture');
+      assert.equal(quick(flick.map(() => [0, 0])), -1320, 'also in Firefox');
+      assert.equal(quick([[5, 0], [590, 0], [5, 0]]), -22, 'but a leap no hand makes is none');
+    }
     const turned = (parts) => {
       c.poll(20);
       say('pointermove', { movementX: 30, movementY: -8, getCoalescedEvents: () => parts.map(([movementX, movementY]) => ({ movementX, movementY, clientX: 0, clientY: 0, timeStamp: 1 })) });
@@ -210,5 +221,40 @@ test('where the browser refuses to catch the mouse, a click strikes all the same
     } finally {
       end();
     }
+  }
+});
+
+test('just after Esc no browser catches the mouse again: that is no refusal for good, and a click a moment later has it back', async () => {
+  let may = true;
+  let t = performance.now();
+  performance.now = () => t;
+  const { c, say, end } = await streets((node) => {
+    if (!may) return Promise.reject(new Error('too soon'));
+    document.pointerLockElement = node;
+    say('pointerlockchange');
+    return Promise.resolve();
+  });
+  const click = async () => {
+    say('pointerdown', { button: 0, buttons: 1, timeStamp: t });
+    await new Promise((go) => setImmediate(go));
+    say('pointerup', { button: 0, buttons: 0, timeStamp: t + 20 });
+    return c.poll((t += 40)).strokes.length;
+  };
+  try {
+    assert.equal(await click(), 0);
+    assert.ok(c.captured, 'the first click catches it');
+    document.pointerLockElement = null; // Esc
+    may = false;
+    say('pointerlockchange');
+    c.active = false;
+    c.active = true;
+    for (let i = 0; i < 5; i++) assert.equal(await click(), 0, 'nobody draws a weapon by asking for the mouse');
+    t += 1500;
+    may = true;
+    assert.equal(await click(), 0);
+    assert.ok(c.captured, 'and has it back');
+  } finally {
+    delete performance.now;
+    end();
   }
 });

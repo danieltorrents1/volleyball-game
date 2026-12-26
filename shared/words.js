@@ -130,6 +130,7 @@ const ALL = [
 ];
 /** The same news when it is about whoever reads it. '' = they have been told already. me: their own name. */
 const OURS = [
+  ['cageOn', () => ''], // those two are standing in it, under a sign that says so
   ['called', (m) => `They say you are ${NAMES[m.i].name} now.`],
   ['fox', () => 'The fox walks with you.'],
   ['statue', () => 'Somebody has changed the statue at Old Stables. It is you now.'],

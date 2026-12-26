@@ -21,6 +21,9 @@ console.log('pictures:', OUT);
 
 export async function open({ w = 960, h = 540, touch = false, quality = 'low', query = '&town', keep = null } = {}) {
   const server = spawn(process.execPath, ['server.js', '--port', String(5300 + (process.pid % 600))], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] });
+  // Whatever happens to the trial, its server goes with it.
+  process.on('exit', () => server.kill());
+  for (const end of ['SIGTERM', 'SIGINT']) process.once(end, () => process.exit(1));
   const address = await new Promise((done, fail) => {
     let said = '';
     server.stdout.on('data', (d) => (said += d) && /http:\S+/.test(said) && done(/http:\S+/.exec(said)[0]));
@@ -47,12 +50,18 @@ export async function open({ w = 960, h = 540, touch = false, quality = 'low', q
     window.step = (ms) => { t += ms; for (const cb of q.splice(0)) cb(t); };
     window.waiting = () => q.length;
   }, keep);
-  await page.goto(`${address}?debug&quality=${quality}${touch ? '&touch' : ''}${query}`);
-  await page.waitForFunction(() => globalThis.game && !document.getElementById('loading'));
   const close = async () => {
     await browser.close().catch(() => {});
     server.kill();
   };
+  try {
+    await page.goto(`${address}?debug&quality=${quality}${touch ? '&touch' : ''}${query}`);
+    await page.waitForFunction(() => globalThis.game && !document.getElementById('loading'), null, { timeout: 150000 });
+  } catch (e) {
+    console.log('THE PAGE DOES NOT COME UP', wrong.join('\n').slice(0, 1500));
+    await close();
+    throw e;
+  }
   return { page, wrong, close, address };
 }
 

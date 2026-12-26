@@ -1144,8 +1144,8 @@ function Boards:_top(l: any)
 	if l == nil then
 		return
 	end
-	-- Under the sign of the Cage it hangs as low as the purse and one's own plate on a phone (hud.luau, layout): there it has the room between them.
-	local beside = if not touch then 60 elseif self.bout.Visible then math.max(self.right, 12 + 360 * u) + 10 else 130
+	-- Under the plate of whoever one fights it hangs as low as the purse and one's own plate on a phone (hud.luau, layout): there it has the room between them.
+	local beside = if not touch then 60 elseif self.bout.Visible or self.coat == nil then math.max(self.right, 12 + 360 * u) + 10 else 130
 	local most = math.max(200, math.min(700 * u, self.w - 2 * beside) - 34 * u)
 	local w, h = fit(self.topText, l.text, px(18), most)
 	local nw, nh = fit(self.topNote, l.note, px(14), most)

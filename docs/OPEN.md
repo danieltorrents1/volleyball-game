@@ -30,11 +30,14 @@ Open:
 - In 32,000 frames of fights 15 jumps of more than 28 cm; the worst, 2.4 m, with one's back in the recess of a front door (19.4, 26.7). On a walk 30 of 29,000 frames come in by more than 25 cm, when one turns quickly past the edge of a wall.
 - Boxes on the roof of the white car in Boarded Row are drawn, but not in `shared/town.js` (cars): the camera stands right beside them.
 - Names over many heads are written anew in every frame (`#name` in `client/overlay.js`, 0.5 ms with eight).
+- With two gamepads the first one counts, also if it is one that a driver has made up and nobody touches (`#gamepad` in `controls.js`): take the one that was moved last.
 
 Learned:
 - A material that changes a switch needs a new shader, 0.15 s and more in the middle of the game: rehearse it in `Stage.warm`.
 - What the search for a spot feels (`#flaws`) and what the arm does (`#reach`) have to use the same width.
 - The gates of the Cage are not in the ground, so the camera keeps to its four sides by itself (`SIDES`).
+- Browsers differ with a captured mouse: Firefox says 0 in the parts of a bundled movement (`bundle` in `controls.js`), Chrome refuses for a second after Esc, older Safari promises nothing. `test/input.test.js` plays all three.
+- `server.js` hands out nothing through links that lead out of its folder: a trial in a copy needs real files.
 
 ## The town (`client/render/arenas/town*.js`) and its people (`client/street/`, `shared/crowd.js`)
 Open:
@@ -67,12 +70,14 @@ Open:
 - Passers-by wear the clothes of their look, not outfits of their own, so two or three women have the same cream coat: `Tailor.wants({ hat, wear })` as in `bronze.luau`, three or four outfits at most.
 - The bronze is life size (page: 1.14 times). Whoever stands in view when one arrives stays away until one looks aside.
 - `folk` 0.8 ms, `passers` 0.5, `timeline` 0.5, camera 0.3 of a player's frame in plain Luau: `timeline.js` could work out hidden people more simply. Should eight fighters cost too much: `SLOW` in `body.luau` from 8 m on.
+- Played with real hands on the stand-in (`place/street.mjs`, `test/street.test.js`): title, walking, shop, talk, a fight on the road, a life lost, a bout in the Cage, a crew, painting a wall, throwing a weapon and picking it up, letting somebody go, a doner run. Not yet: a bout for keeps, the trolley, one's own bando (their boards are pressed one by one in `test/boards-place.test.js`). "Invert camera" of Roblox's settings is not asked for.
 - Bolts, the icon of a weapon and the skull in the news are plain frames and words. More than eight wounded nearby: the rest has flat stains.
 - Faces hang on 16 bones: with 24 a snarl would be twice as exact.
 
 Learned:
 - Never destroy a part in the frame in which it was given to `Parts.move`. Never change `Transparency`, `Size` or `Parent` of a person in play: Roblox shows nothing of them for a moment. They are parked 6000 studs up instead.
 - A mesh with colours at its corners must not wear a `SurfaceAppearance`. `TextSize` stops at 100, and letters are as high as it says with their line, 0.84 of a browser's (`px()` in `boards.luau`).
+- At the top of a phone there is one hand's breadth between purse and thumbs: whatever hangs there in a fight covers heads, so gossip waits (`waits` in `shared/boards.js`).
 - A frame lets clicks through to the button behind it: a panel over a button has to be a button itself. What is turned is not cut off by a scrolling frame.
 - In Luau nothing tells a list from an object, `undefined < 0` breaks, and a module has room for 200 names: `check.mjs` does not see that, `test/place.test.js` does.
 - Two modules cannot have the same name, `shared/` and `client/` together. A new file in `place/` first gets its name in `place.mjs`.

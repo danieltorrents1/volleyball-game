@@ -182,9 +182,9 @@ function clocks(see, dt) {
   if (job !== null && job.key === 'doner') cool(job, dt);
 }
 
-/** Whoever is reading a board hears what they have done there; what the town talks about can wait until they look up. */
-const waits = (see) => see.at !== null && see.lines[0].all;
 const inBout = (see) => see.town.cage !== null && see.town.cage.on !== null && (see.town.cage.on.a.id === see.id || see.town.cage.on.b.id === see.id);
+/** Whoever is reading a board hears what they have done there, and nobody reads the paper with a weapon in their hand: what the town talks about can wait until they look up. */
+const waits = (see) => see.lines[0].all && (see.at !== null || !see.me.away || inBout(see));
 
 // From one street into another: one line for two seconds.
 function borders(see) {

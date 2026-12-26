@@ -17,6 +17,7 @@ const ASKS = ['phone', 'talk']; // what is not for the fight but for the screens
  */
 const LOOK = { mouse: 0.0022, finger: 3.2, stick: 3.4, key: 2.3, jump: 260, tap: [260, 12] };
 const STROLL = 0.5; // how far the stick goes with Shift held down
+const AGAIN = 1500; // ms after Esc in which browsers do not let anybody catch the mouse again
 /** Flicks of a gamepad's right stick, as lines on the enemy (see aim.js), by eighths of a turn from "right" upwards. */
 const FLICKS = [
   [-0.5, 0.3, 0.5, 0.3], [-0.5, 0.56, 0.5, 0.56], [0, -0.4, 0, 0.6], [0.5, 0.56, -0.5, 0.56],
@@ -25,17 +26,19 @@ const FLICKS = [
 
 /**
  * The movements a browser has bundled into one between two frames; a quick swipe needs every one of them. far: does it count how far each went, and not
- * where it was? Firefox leaves that out of the parts of a captured mouse, or puts the place there instead. Then the whole has to do, or nobody could look round while walking.
+ * where it was? Firefox leaves that out of the parts of a captured mouse, or puts the place there instead. Then each gets an equal share of the whole.
  */
 export function bundle(e, far) {
   const parts = e.getCoalescedEvents?.() || [];
-  if (!parts.length) return [e];
+  const n = parts.length;
+  if (!n) return [e];
   if (!far) return parts;
   const adds = (k) => {
-    const sum = parts.reduce((n, c) => n + c[k], 0);
-    return Math.abs(sum - e[k]) <= parts.length / 2 && (sum !== 0 || e[k] === 0);
+    const sum = parts.reduce((m, c) => m + c[k], 0);
+    return Math.abs(sum - e[k]) <= n / 2 && (sum !== 0 || e[k] === 0);
   };
-  return adds('movementX') && adds('movementY') ? parts : [e];
+  if (adds('movementX') && adds('movementY')) return parts;
+  return parts.map((c) => ({ movementX: e.movementX / n, movementY: e.movementY / n, clientX: c.clientX, clientY: c.clientY, timeStamp: c.timeStamp }));
 }
 
 /** Older browsers (Safari before 18.4) promise nothing here, and only the document hears how it went. */
@@ -67,6 +70,9 @@ export class Controls {
     this.held = new Map(); // key or mouse button that is down -> what it does
     this.strokes = null; // of the newest finger on the fight
     this.hover = null; // where the mouse is
+    this.lost = -1e9; // when it was last let go, in ms
+    this.failed = 0; // so many clicks in a row that did not catch it
+    this.refused = false; // does this browser not let us have it at all?
     this.pad = { flick: false, trigger: false, next: false };
     this.polled = 0;
     this.beat = 16; // ms from one frame to the next, about
@@ -88,6 +94,7 @@ export class Controls {
     addEventListener('keyup', (e) => this.#key(e, false));
     addEventListener('blur', () => this.reset());
     document.addEventListener('pointerlockchange', () => {
+      if (!this.captured) this.lost = performance.now();
       if (this.captured || !this.on || !this.caught) return;
       this.caught = false;
       this.freed();
@@ -269,7 +276,8 @@ export class Controls {
     // On a walk the mouse turns the view, unless a stroke is being drawn with it.
     const steers = this.armed && [...this.fingers.values()].some((f) => f.key);
     const looks = this.walking && !steers;
-    for (const c of this.held.size && e.type === 'pointermove' ? bundle(e, looks || this.captured) : [e]) {
+    // Part by part also while one only looks round: at 30 pictures a second a quick turn is further in one of them than any hand goes between two reports.
+    for (const c of (looks || this.held.size) && e.type === 'pointermove' ? bundle(e, looks || this.captured) : [e]) {
       if (looks && e.type === 'pointermove' && (this.captured || (e.buttons & 2) !== 0)) {
         if (Math.abs(c.movementX) < LOOK.jump && Math.abs(c.movementY) < LOOK.jump) this.#look(c.movementX, c.movementY, LOOK.mouse * (this.options.mouse || 1));
       }
@@ -295,7 +303,7 @@ export class Controls {
       this.#code(code, down, e.timeStamp);
     }
     if (e.type !== 'pointerdown') return;
-    if ((this.town ? e.button === 0 && !this.refused : this.options.capture) && !this.captured) this.#catch();
+    if ((this.town ? e.button === 0 : this.options.capture) && !this.captured) this.#catch();
     try {
       this.node.setPointerCapture(e.pointerId);
     } catch {
@@ -303,15 +311,16 @@ export class Controls {
     }
   }
 
-  /** asked: did the player click for it? Only then does a refusal say anything. */
+  /** asked: did the player click for it? Only then does a refusal say anything, and not just after Esc: two quick clicks must not lose the mouse for good. */
   async #catch(asked = true) {
     try {
       await catchMouse(this.node);
       this.caught = true;
       this.failed = 0;
+      this.refused = false;
     } catch {
-      // Not in this browser, or not just now: a free mouse does as well. In the streets the right button turns then.
-      if (asked) this.failed = (this.failed || 0) + 1;
+      // Not in this browser, or not just now: a free mouse does as well. In the streets the right button turns then, and every click tries again.
+      if (asked && performance.now() - this.lost > AGAIN) this.failed++;
       this.refused = this.failed > 1;
     }
   }
