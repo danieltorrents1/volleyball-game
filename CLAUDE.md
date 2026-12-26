@@ -65,6 +65,7 @@ Simulation: under 2 ms per step with eight fighters. Network on Roblox: under 25
 node server.js                     play it in the browser, alone against bots
 node --test test/*.test.js         all tests (split them up and run the parts side by side, it is quicker)
 node tools/smoke.mjs [folder]      does the page really run? Title, a fight, One Life (before every push of the page)
+node tools/trials/monkey.mjs 1 6    somebody who presses everything everywhere for six minutes; beside it a whole evening, fights all over town and more (first line of each)
 node tools/roblox/check.mjs        the game logic in Luau against the same in JavaScript
 node tools/roblox/place.mjs London.rbxlx   writes the place for Roblox Studio: double click, Play (docs/ROBLOX.md, "The first evening"); with --town the streets
 node tools/roblox/town.mjs         packs the town anew for Roblox after it looks different in the page (2 minutes, needs Playwright)
@@ -86,6 +87,7 @@ for whatever takes pictures. The game itself needs only Node.
 | read this | when |
 |---|---|
 | `docs/STATUS.md` | always, right after this file: what is done, half done and next |
+| `docs/OPEN.md` | the part you are about to touch: what is still open there, and what we learned the hard way |
 | `docs/STREETS.md` | before touching the open district: map, shops, jobs, crews, bando, status |
 | `docs/ROBLOX.md` | before touching anything that has to be ported, and for the port itself |
 | `docs/MMO.md` | servers, saving, fairness and safety once strangers play |

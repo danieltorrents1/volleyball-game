@@ -473,10 +473,11 @@ function armTo(p, f, k, to) {
   // An arm that has to fold, or that is somewhere else altogether, has its elbow down and out.
   let fold = Math.max(smooth((far1(SHOULDER, P1) - far1(SHOULDER, to) - 0.05) / 0.15), smooth((far1(P1, to) - 0.16) / 0.25));
   if (!p.armed[k]) {
-    // It takes an elbow a moment to get there.
     p.armed[k] = true;
-    fold = p.fold[k] = clamp(fold, p.fold[k] - p.dt / 0.12, p.fold[k] + p.dt / 0.12);
+    p.folded[k] = p.fold[k];
   }
+  // It takes an elbow a moment to get there, however often the hand is put somewhere else in one picture.
+  fold = p.fold[k] = clamp(fold, p.folded[k] - p.dt / 0.12, p.folded[k] + p.dt / 0.12);
   if (fold > 0) {
     // For a hand that goes to the face the elbow comes to the front.
     const high = smooth((to[1] - SHOULDER[1]) / 0.2);
@@ -629,6 +630,11 @@ function strike(p, f, fighters, dt) {
     return;
   }
   const { stand } = p;
+  if (mode === STOP && t <= dt * 1.5 && p.part >= 0 && !(foe.off & (1 << p.part))) {
+    // It meets them where they are to be seen: whoever still reels from the blow before is not quite where the rules have them.
+    const air = airTo(p.touch.p, p.touch.q, p.lo, p.hi, p.thick, foe.pos, foe.rot, p.part);
+    if (air > 0.012) for (const o of [p.touch, p.spring]) mad(o.p, N, -Math.min(air, FAR), o.p);
+  }
   if (mode === STAB && !p.freed) {
     // In as far as it goes, held, and out along its own line: slowly at first.
     const u = clamp((t - stand) / 0.1, 0, 1);
@@ -780,47 +786,80 @@ function aside(p, f, fighters, dt) {
       set(TIP, Q[0] * s, Q[1] * s, Q[2] * s);
       const l = len(TIP);
       if (l > 0.75) mad(NIL, TIP, 0.75 / l, TIP);
+      // A blade that only brushes somebody stays where it is: out of the way of an arm it would be swept through the chest behind it.
+      if (inside(TIP, f, fighters, 0) < inside(TIP, f, fighters, 1) + 0.008) {
+        set(TIP, 0, 0, 0);
+        deepest = 0;
+      }
     }
   }
-  if (!deepest && turned[0] === 0 && turned[1] === 0 && turned[2] === 0) return;
+  if (!deepest && turned[0] === 0 && turned[1] === 0 && turned[2] === 0 && len(p.wrist) === 0) return;
   const k = 1 - Math.exp(-dt / (len(TIP) > len(turned) ? (p.mode === SAW ? 0.008 : 0.018) : passes ? 0.02 : 0.09));
   mix(turned, TIP, k, turned);
   if (len(turned) < 0.002) {
     set(turned, 0, 0, 0);
-    if (!deepest) return;
+    if (!deepest && len(p.wrist) < 0.004) {
+      set(p.wrist, 0, 0, 0);
+      set(p.twist, 0, 0, 0);
+      return;
+    }
   }
-  if (f.w === 0 || f.hand === 0 || !f.alive || f.down) return;
+  if (f.w === 0 || f.hand === 0 || !f.alive || f.down) {
+    set(p.wrist, 0, 0, 0);
+    set(p.twist, 0, 0, 0);
+    return;
+  }
   if (!passes) {
     // On its way from one side of somebody to the other it would go through them: then rather less of it.
-    let least = inside(p, f, fighters, 1);
+    let least = inside(turned, f, fighters, 1);
     let best = 1;
     for (let n = 1; n >= 0 && least > 0.01; n--) {
-      const deep = inside(p, f, fighters, n * 0.5);
+      const deep = inside(turned, f, fighters, n * 0.5);
       if (deep > least - 0.01) continue;
       least = deep;
       best = n * 0.5;
     }
     if (best < 1) mad(NIL, turned, best + (1 - best) * Math.exp(-dt / (0.025 * Math.min(1, WEAPON_LIST[f.w].tip))), turned); // a short one is round quickly
   }
-  turnedBy(p, f, 1, AT);
+  follow(p, passes, k, dt);
+  turnedBy(p.wrist, f, 1, AT);
   carry(p, f, AT);
 }
 
-/** The weapon, turned about the hand by k times what `aside` wants. */
-function turnedBy(p, f, k, at) {
+/** Where a blade ought to be may change from one side of an arm to the other at once. A wrist gets going, goes there and comes to rest. */
+function follow(p, passes, k, dt) {
+  const { turned, wrist, twist } = p;
+  // At the moment of contact wood stands still where it meets the bone.
+  if (passes || p.mode === SAW || (p.mode !== 0 && p.t < p.stand)) {
+    mix(wrist, turned, passes ? k : 1, wrist);
+    set(twist, 0, 0, 0);
+    return;
+  }
+  sub(turned, wrist, S0);
+  const far = len(S0);
+  const pace = Math.min(far * Math.min(45, 0.9 / Math.max(dt, 1e-3)), 20); // radians a second, easing out
+  mad(NIL, S0, pace / Math.max(far, 1e-6), S0);
+  const most = (pace > len(twist) ? 600 : 1200) * dt;
+  sub(S0, twist, S1);
+  mad(twist, S1, Math.min(1, most / Math.max(len(S1), 1e-6)), twist);
+  mad(wrist, twist, dt, wrist);
+}
+
+/** The weapon, turned about the hand by k times `turned`. */
+function turnedBy(turned, f, k, at) {
   qRot(f.wq, LONG, Z);
   mad(f.wp, Z, f.slide, SHOULDER);
-  vectorQ(p.turned, k, Q);
+  vectorQ(turned, k, Q);
   qMul(Q, f.wq, at.q);
   qRot(at.q, LONG, Z);
   mad(SHOULDER, Z, -f.slide, at.p);
 }
 
 /** How deep (m) it would then be in anybody. */
-function inside(p, f, fighters, k) {
+function inside(turned, f, fighters, k) {
   const w = WEAPON_LIST[f.w];
   const thick = thickOf(w);
-  turnedBy(p, f, k, SEE);
+  turnedBy(turned, f, k, SEE);
   let most = 0;
   for (const g of fighters) {
     if (g === f) continue;
@@ -1002,15 +1041,12 @@ function nurse(p, f, dt, busy) {
   const { part } = sore;
   const calm = f.alive && !f.down && !busy && sore.lasts > 0 && !f.aiding && !f.stoop;
   const { off } = sore;
-  // Which hand is free? The one without a weapon; and never the hand of the arm that hurts.
+  // Which hand is free? The one without a weapon. If that is the arm that hurts, it is held against the body.
   if (sore.k <= 0 && off[0] === 0 && off[1] === 0) {
     sore.arm = -1;
     if (part >= 0 && f.hand !== 0) {
       const spare = f.w > 0 ? (f.hand < 0 ? 0 : 1) : part === ARM_R || part === FORE_R ? 1 : part === ARM_L || part === FORE_L ? 0 : sore.p[0] > 0 ? 1 : 0;
-      const [upper, fore] = ARMS[spare];
-      const own = part === upper || part === fore;
-      const useless = f.wounds & ~f.mended & (spare === 0 ? WOUND.BONE_ARM_R : WOUND.BONE_ARM_L);
-      if (!own && !useless) sore.arm = spare;
+      if (!(f.wounds & ~f.mended & (spare === 0 ? WOUND.BONE_ARM_R : WOUND.BONE_ARM_L))) sore.arm = spare; // a broken one hangs
     }
   }
   feel.press[0] = 0;
@@ -1025,7 +1061,8 @@ function nurse(p, f, dt, busy) {
   const l = Math.hypot(sore.p[0], sore.p[2]);
   const nx = l > 0.02 ? sore.p[0] / l : 0;
   const nz = l > 0.02 ? sore.p[2] / l : 1;
-  const there = part >= 0 && part !== upper && part !== fore && !(f.off & (1 << part)) && !(part <= PELVIS && nz < -0.35);
+  const own = part === upper || part === fore;
+  const there = part >= 0 && !(f.off & (1 << part)) && (own || !(part <= PELVIS && nz < -0.35));
   sore.k = clamp(sore.k + (calm && there && sore.t > 0.28 ? dt / 0.26 : -dt / 0.13), 0, 1);
   if (f.off & ((1 << upper) | (1 << fore)) || !f.alive) {
     set(off, 0, 0, 0);
@@ -1035,10 +1072,13 @@ function nurse(p, f, dt, busy) {
   const k = smooth(sore.k);
   set(B, 0, 0, 0);
   if (k > 0 && there) {
-    partQ(f.rot, part, R);
-    qRot(R, set(C, nx, 0, nz), OUTWARD);
-    const r = wide(f.rot, part, OUTWARD) + 0.02;
-    onPart(f.pos, f.rot, part, set(C, nx * r, clamp(sore.p[1], skin[0] - 0.03, skin[1] + 0.05), nz * r), SORE);
+    partQ(f.rot, own ? CHEST : part, R);
+    qRot(R, own ? FRONT : set(C, nx, 0, nz), OUTWARD);
+    if (own) onPart(f.pos, f.rot, CHEST, set(C, sore.arm === 1 ? 0.03 : -0.03, -0.13, SKIN[CHEST][3] + 0.05), SORE); // across the belly
+    else {
+      const r = wide(f.rot, part, OUTWARD) + 0.02;
+      onPart(f.pos, f.rot, part, set(C, nx * r, clamp(sore.p[1], skin[0] - 0.03, skin[1] + 0.05), nz * r), SORE);
+    }
     onPart(f.pos, f.rot, CHEST, PARTS[upper].fromParent, SHOULDER);
     const d = far1(SORE, SHOULDER);
     const most = UPPER_ARM + FOREARM - 0.03;

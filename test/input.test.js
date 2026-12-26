@@ -149,3 +149,66 @@ test('a tap beside them hits them, a tap far away does not', () => {
   assert.deepEqual(stabPoint([0.5, 0.1]), [0.24, 0.1]);
   assert.deepEqual(stabPoint([1.5, 0.1]), [1.5, 0.1]);
 });
+
+// ---------------------------------------------------------------- other browsers
+
+/** Controls out in the streets with the mouse caught, on a stage that is no browser. say(type, event) is what the browser would tell them. */
+async function streets(lock) {
+  const old = [globalThis.document, globalThis.addEventListener];
+  const heard = new Map();
+  const listen = (type, f) => heard.set(type, [...(heard.get(type) || []), f]);
+  const node = { addEventListener: listen, setPointerCapture() {}, classList: { toggle() {} }, dataset: {}, requestPointerLock: () => lock(node) };
+  globalThis.document = { addEventListener: listen, exitPointerLock() {}, pointerLockElement: null };
+  globalThis.addEventListener = listen;
+  const { Controls } = await import('../client/input/controls.js');
+  const c = new Controls(node, { place: (x, y) => [x, y], options: {} });
+  c.active = true;
+  c.set({ town: true, walking: true, armed: false });
+  const say = (type, e = {}) => (heard.get(type) || []).forEach((f) => f({ type, pointerType: 'mouse', button: -1, buttons: 0, movementX: 0, movementY: 0, clientX: 400, clientY: 200, target: {}, timeStamp: 1, preventDefault() {}, ...e }));
+  return { c, node, say, end: () => ([globalThis.document, globalThis.addEventListener] = old) };
+}
+
+test('one can look round while walking, whatever the browser says about the parts of a movement', async () => {
+  const { c, node, say, end } = await streets(() => Promise.resolve());
+  try {
+    document.pointerLockElement = node;
+    say('keydown', { code: 'KeyW' });
+    const turned = (parts) => {
+      c.poll(20);
+      say('pointermove', { movementX: 30, movementY: -8, getCoalescedEvents: () => parts.map(([movementX, movementY]) => ({ movementX, movementY, clientX: 0, clientY: 0, timeStamp: 1 })) });
+      const { look, move } = c.poll(40);
+      assert.ok(move[1] > 0.9, 'and one walks on');
+      return look.map((v) => Math.round(v * 1e4) / 1e4);
+    };
+    const right = turned([]);
+    assert.ok(right[0] < -0.05 && right[1] > 0.01, 'to the right and up');
+    assert.deepEqual(turned([[10, -2], [20, -6]]), right, 'told part by part');
+    assert.deepEqual(turned([[0, 0], [0, 0], [0, 0]]), right, 'the parts say nothing (Firefox)');
+    assert.deepEqual(turned([[412, 208], [430, 200]]), right, 'the parts say where it is, not how far it went (Firefox)');
+  } finally {
+    end();
+  }
+});
+
+test('where the browser refuses to catch the mouse, a click strikes all the same, also where it promises nothing', async () => {
+  for (const promises of [true, false]) {
+    const { c, say, end } = await streets(() => {
+      if (promises) return Promise.reject(new Error('no'));
+      queueMicrotask(() => say('pointerlockerror'));
+      return undefined;
+    });
+    try {
+      c.set({ town: true, walking: false, armed: true });
+      for (let i = 0; i < 3; i++) {
+        c.poll(20 + i * 40);
+        say('pointerdown', { button: 0, buttons: 1, timeStamp: 20 + i * 40 });
+        await new Promise((go) => setImmediate(go));
+        say('pointerup', { button: 0, buttons: 0, timeStamp: 40 + i * 40 });
+        const { strokes } = c.poll(40 + i * 40);
+        assert.equal(strokes.length > 0, i === 2, `click ${i + 1}: the first two only ask for the mouse`);
+      }
+    } finally {
+      end();
+    }
+  }
+});

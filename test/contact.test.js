@@ -10,7 +10,7 @@ import { noInput } from '../shared/fighter.js';
 import { packSnapshot, readSnapshot } from '../shared/protocol.js';
 import { fk, onPart } from '../shared/rig.js';
 import { Sim } from '../shared/sim.js';
-import { SKIN } from '../shared/touch.js';
+import { SKIN, airTo } from '../shared/touch.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { BRUISE, HOLE, LINE, STUMP, lookOf, newLook, worldOf } from '../shared/wounds.js';
 import { perform, rehearse, sceneOf } from '../tools/contact.mjs';
@@ -262,6 +262,21 @@ test('a free hand goes to the wound, and is back before the next blow comes', ()
   assert.equal(at60.off, 0, 'a quarter of a second after somebody winds up it is where it can block');
 });
 
+test('a hurt arm that nobody can hold is held against the body, a broken one hangs', () => {
+  let belly = 9;
+  let before = 9;
+  watch('pistol-shoulder', (ms, { b }, p) => {
+    const d = far(onPart(b.pos, b.rot, PART.FORE_L, HAND, [0, 0, 0]), onPart(b.pos, b.rot, PART.CHEST, [0, -0.13, 0.15], [0, 0, 0]));
+    if (ms < -100) before = d;
+    if (ms > 700 && ms < 900) belly = Math.min(belly, d);
+    if (ms > 700 && ms < 900) assert.equal(p.b.sore.arm, 1);
+  });
+  assert.ok(belly < 0.12 && belly < before - 0.03, `${(belly * 100).toFixed(1)} cm from the belly, ${(before * 100).toFixed(1)} before`);
+  watch('bat-forearm', (ms, { b }, p) => {
+    if (ms > 100 && b.wounds & (WOUND.BONE_ARM_L | WOUND.BONE_ARM_R)) assert.ok(p.b.sore.arm < 0 || !(b.wounds & (p.b.sore.arm === 1 ? WOUND.BONE_ARM_L : WOUND.BONE_ARM_R)));
+  });
+});
+
 test('nobody drops their guard for a wound, and a hand with a weapon keeps it', () => {
   goOn('knife-belly', 1.2, 60, ([, b]) => { b.guard = 1; }, ([, b], n) => {
     if (n === 59) assert.equal(b.feel.press[0] + b.feel.press[1], 0);
@@ -352,6 +367,66 @@ test('what a blow has shifted goes home at the pace of an arm, never from one pi
   }
   assert.ok(n > 60, `only ${n} pictures looked at`);
   if (process.env.SAY) console.log('SAY', n, 'pictures of a weapon on its way home');
+});
+
+test('a weapon that is kept out of somebody does not swing to and fro: a wrist gets going and comes to rest', () => {
+  let worst = 0;
+  let where = '';
+  for (const key of ['knife-chest', 'knife-thigh', 'brolly-wrist', 'sword-thrust']) {
+    const was = [];
+    watch(key, (ms, { a }, p) => {
+      const calm = ms > 150 && !a.strike && a.w > 0 && a.hand !== 0;
+      was.push(calm ? [...p.a.wrist] : null);
+      const [x, y, z] = was.slice(-3);
+      if (!x || !y || !z) return;
+      const jerk = Math.hypot(...[0, 1, 2].map((k) => z[k] - 2 * y[k] + x[k])) * (180 / Math.PI);
+      if (jerk > worst) [worst, where] = [jerk, `${key} at ${ms.toFixed(0)} ms`];
+    });
+  }
+  if (process.env.SAY) console.log('SAY', worst.toFixed(1), where);
+  assert.ok(worst > 0.5 && worst < 21, `${worst.toFixed(1)} degrees more from one picture to the next: ${where}`);
+});
+
+test('of a jab and the cross behind it the fist stops that has just come, and it does not leap back', () => {
+  const arms = [];
+  let worst = 0;
+  let was = null;
+  let air = 9;
+  watch('jab', (ms, { a, b }, p) => {
+    const [jab, cross] = [p.a.t === 0 && p.a.mode !== 0, onPart(a.pos, a.rot, PART.FORE_R, HAND, [0, 0, 0])];
+    if (jab || (p.a.mode !== 0 && p.a.t < 0.017 && ms > 300)) arms.push(p.a.arm);
+    if (was && ms > 350 && ms < 450) worst = Math.max(worst, far(cross, was));
+    was = cross;
+    // The head still reels from the jab: it is not quite where the rules have it, and the fist has to meet it where one sees it.
+    if (ms > 395 && ms < 405) air = airTo(onPart(a.pos, a.rot, PART.FORE_R, [0, HAND[1] - 0.05, 0], [0, 0, 0]), [0, 0, 0, 1], 0, 0, p.a.thick, b.pos, b.rot, PART.HEAD);
+  });
+  assert.equal(arms[arms.length - 1], 0, `the right one lands last: ${arms.join(' ')}`);
+  assert.ok(worst < 0.14, `${(worst * 100).toFixed(1)} cm from one picture to the next`);
+  assert.ok(Math.abs(air) < 0.03, `the cross stops ${(air * 100).toFixed(1)} cm from the face that one sees`);
+});
+
+test('an elbow never leaps: neither that of the off hand on a bat nor that of an arm held against the body', () => {
+  let worst = 0;
+  let where = '';
+  for (const key of ['bat-ribs', 'bat-forearm', 'axe-shoulder', 'trimmer-arm']) {
+    const was = { a: [], b: [] };
+    watch(key, (ms, who, p) => {
+      for (const n of ['a', 'b']) {
+        const f = who[n];
+        const [i, chest] = [PART.FORE_L * 3, PART.CHEST * 3];
+        // Against the chest: people who fly do not count. And what the arm does by itself is taken off.
+        const real = truthOf(p[n]).pos;
+        const seen = [0, 1, 2].map((k) => f.pos[i + k] - f.pos[chest + k] - (real[i + k] - real[chest + k]));
+        was[n].push(ms > 120 && f.alive && !f.down && f.hand !== 0 && !(f.off & (1 << PART.FORE_L)) ? seen : null);
+        const [x, y, z] = was[n].slice(-3);
+        if (!x || !y || !z) continue;
+        const jerk = Math.hypot(...[0, 1, 2].map((k) => z[k] - 2 * y[k] + x[k]));
+        if (jerk > worst) [worst, where] = [jerk, `${key} ${n} at ${ms.toFixed(0)} ms`];
+      }
+    }, 2.3);
+  }
+  if (process.env.SAY) console.log('SAY', (worst * 100).toFixed(1), where);
+  assert.ok(worst < 0.11, `${(worst * 100).toFixed(1)} cm more from one picture to the next: ${where}`);
 });
 
 test('nobody sees a blow later than it comes, and no number is ever broken', () => {

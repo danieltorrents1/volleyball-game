@@ -21,6 +21,10 @@ Studio also runs a script without anybody clicking, with the rights of its comma
 8. The light the written file asks for, and the label the questionnaire gives for lost limbs.
 9. The town (`--town`): does it stand there after some seconds, and how many? Then five things no page answers: do colours of corners tint the built-in materials (brick, concrete, asphalt), `Neon`, and a part's own picture (`TextureContent`);
    do pictures which the server has made reach the players; is `GLOW` in `place/scenery.luau` right for lit windows; is the night (`WEATHER.night` in `place/arena.luau`) as dark as in the page, without any glare on the ground.
+10. Clothes and wounds: how long does the server need for a bought outfit (`place/tailor.luau`); does the mirror (`place/glass.luau`) show anybody in its `ViewportFrame`; what does `WritePixelsBuffer` cost for the wounds (`place/wounds.luau`), are eight
+   pictures granted, and does anybody blink when they get theirs?
+11. Does `Model:ScaleTo(1.14)` hold for a body with bones (the bronze statue)? Is skin too dark? It comes out 10 to 20% darker on the stand-in than in the page: a little more `Lighting.Ambient`, or lighter `tones` in `tools/roblox/pack.mjs`.
+12. The mouse: locked while walking and free over a board? The notch of a phone, how wide letters run, `F9` for the server and the MicroProfiler with everybody in sight: 7 keepers, 6 onlookers, 12 passers-by, 8 fighters.
 
 ## Decisions
 **One command writes the place, nobody builds anything by hand in Studio.** `node tools/roblox/place.mjs <file.rbxlx>` puts the translated rules, our scripts and the models into one file. What was changed in

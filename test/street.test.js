@@ -23,7 +23,9 @@ const meet = (a, b) => Math.min(Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[
 
 /** Nothing on a screen lies on something else or outside. But for what moves with people: names and bubbles of a crowd may touch now and then, as on the page. */
 function tidy(v, when) {
-  const loose = new Set(v.sees().signs.flatMap((s) => [s.text, s.note]));
+  const { signs, board, heard } = v.sees();
+  const loose = new Set(signs.flatMap((s) => [s.text, s.note]));
+  if (board) loose.add(heard); // comes in over the name of the board, on purpose
   const list = v.words().filter((q) => !loose.has(q.text) && q.text !== 'London' && !(q.within && meet(q.at, q.within) < q.at[3] - 3));
   list.forEach((a, i) => {
     const [x, y, w, h] = a.at;
@@ -230,6 +232,82 @@ test('an evening in the streets: arrive, walk, shop, talk, fight, be floored, go
     assert.ok(count(ali) < before - 10, `${before} things, then ${count(ali)}`);
   });
 
+  quiet(st);
+});
+
+test('two who have never met: called out, a bout in the Cage, then one crew', { skip }, async () => {
+  const st = await place.streets({ crowd: 2, stores: { [place.LIVES]: { User_11: life(900, 'bat'), User_12: life(300, 'bat') } } });
+  const ali = st.visit('Ali', { id: 11, fps: 30 });
+  const bo = st.visit('Bo', { id: 12, size: [844, 390], notch: 47, touch: true, fps: 30 });
+  const both = [ali, bo];
+  const neat = (when) => both.forEach((v) => tidy(v, when));
+  st.pass(1);
+  for (const v of both) {
+    v.press('STEP OUT');
+    v.without('passers');
+  }
+  ali.put(-27, 7.6, -Math.PI / 2);
+  bo.put(-28.6, 7.6, Math.PI / 2);
+  st.pass(0.4);
+  assert.ok(ali.says('Talk'), said(ali));
+  ali.key('E');
+  st.pass(0.4);
+  neat('beside somebody');
+  ali.press('Call out'); // the first of three: hands only
+  st.pass(0.4);
+  neat('called out');
+  bo.press('Yes, at the Cage');
+  st.until('both in the Cage', () => both.every((v) => v.sees().zone === 'cage' && !v.sees().walking), 6, () => said(ali, bo));
+  st.pass(0.3);
+  neat('in the Cage');
+  for (const v of both) assert.ok(v.says('Bare Hands') && v.says('Hands only') && !v.sees().board, said(v));
+  const phase = () => st.run('local b = MOCK.town().match.cage.bout; return if b then b.phase else "none"');
+  st.until('the bout', () => phase() === 'fight', 8);
+  st.run('MOCK.seat("Bo").body.blood = 22');
+  for (let i = 0; i < 30 && phase() === 'fight'; i++) {
+    const { me, people } = ali.sees();
+    const him = people.find((p) => p.name === 'Bo');
+    const far = Math.hypot(him.x - me.x, him.z - me.z);
+    if (far > 0.95) {
+      ali.key('W', true);
+      st.pass(Math.min(0.6, (far - 0.8) / 3));
+      ali.key('W', false);
+    }
+    ali.strike('Bo');
+    st.pass(0.4);
+  }
+  st.until('somebody has won', () => ali.says('You win') && bo.says('Ali wins'), 4, () => said(ali, bo));
+  st.pass(1.2); // the words of the last blow still hang in the air
+  neat('won');
+  st.until('both have their things back', () => both.every((v) => v.sees().walking && v.says('Baseball Bat')), 8, () => said(ali, bo));
+
+  // No hard feelings: a crew is founded on the phone, and whoever stands beside one is asked in.
+  ali.put(-24, 7.2, 0);
+  bo.put(-24, 8.8, Math.PI);
+  st.pass(0.4);
+  ali.key('M');
+  st.pass(0.3);
+  ali.press('Crew');
+  st.pass(0.3);
+  ali.press('Found it');
+  st.pass(0.4);
+  neat('founded');
+  ali.key('M');
+  st.pass(0.3);
+  ali.key('E');
+  st.pass(0.4);
+  ali.press('Into my crew');
+  st.pass(0.4);
+  neat('asked in');
+  bo.press('I am in');
+  st.pass(0.4);
+  assert.equal(st.run('local a, b = MOCK.seat("Ali").save.crew, MOCK.seat("Bo").save.crew; return a ~= nil and b ~= nil and a.name[0] == b.name[0] and a.name[1] == b.name[1]'), true, said(ali, bo));
+  bo.press('PHONE');
+  st.pass(0.3);
+  bo.press('Crew');
+  st.pass(0.3);
+  assert.ok(bo.says('2 of you'), said(bo));
+  neat('the page of the crew');
   quiet(st);
 });
 

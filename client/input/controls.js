@@ -23,6 +23,27 @@ const FLICKS = [
   [0.5, 0.3, -0.5, 0.3], [0.5, -0.35, -0.5, -0.35], [0, 0.95, 0, 0], [-0.5, -0.35, 0.5, -0.35],
 ];
 
+/**
+ * The movements a browser has bundled into one between two frames; a quick swipe needs every one of them. far: does it count how far each went, and not
+ * where it was? Firefox leaves that out of the parts of a captured mouse, or puts the place there instead. Then the whole has to do, or nobody could look round while walking.
+ */
+export function bundle(e, far) {
+  const parts = e.getCoalescedEvents?.() || [];
+  if (!parts.length) return [e];
+  if (!far) return parts;
+  const adds = (k) => {
+    const sum = parts.reduce((n, c) => n + c[k], 0);
+    return Math.abs(sum - e[k]) <= parts.length / 2 && (sum !== 0 || e[k] === 0);
+  };
+  return adds('movementX') && adds('movementY') ? parts : [e];
+}
+
+/** Older browsers (Safari before 18.4) promise nothing here, and only the document hears how it went. */
+const catchMouse = (node) => node.requestPointerLock() || new Promise((yes, no) => {
+  document.addEventListener('pointerlockchange', yes, { once: true });
+  document.addEventListener('pointerlockerror', no, { once: true });
+});
+
 export class Controls {
   /**
    * node: gets the fingers. place(clientX, clientY) -> [x, y] on the stage. options: see client/ui/store.js.
@@ -195,10 +216,8 @@ export class Controls {
     this.#drag(f, e);
   }
 
-  // Browsers bundle the movements between two frames; a quick swipe needs every one of them.
   #drag(f, e) {
-    const parts = f.strokes ? e.getCoalescedEvents?.() || [] : [];
-    for (const c of parts.length ? parts : [e]) this.#to(f, ...this.place(c.clientX, c.clientY), c.timeStamp);
+    for (const c of f.strokes ? bundle(e, false) : [e]) this.#to(f, ...this.place(c.clientX, c.clientY), c.timeStamp);
   }
 
   #to(f, x, y, t) {
@@ -247,11 +266,10 @@ export class Controls {
   // One pointer, several buttons. Whatever strikes or blocks, a button or a key, is steered by the mouse.
   #mouse(e) {
     this.device = 'mouse';
-    const parts = this.held.size && e.type === 'pointermove' ? e.getCoalescedEvents?.() || [] : [];
     // On a walk the mouse turns the view, unless a stroke is being drawn with it.
     const steers = this.armed && [...this.fingers.values()].some((f) => f.key);
     const looks = this.walking && !steers;
-    for (const c of parts.length ? parts : [e]) {
+    for (const c of this.held.size && e.type === 'pointermove' ? bundle(e, looks || this.captured) : [e]) {
       if (looks && e.type === 'pointermove' && (this.captured || (e.buttons & 2) !== 0)) {
         if (Math.abs(c.movementX) < LOOK.jump && Math.abs(c.movementY) < LOOK.jump) this.#look(c.movementX, c.movementY, LOOK.mouse * (this.options.mouse || 1));
       }
@@ -288,7 +306,7 @@ export class Controls {
   /** asked: did the player click for it? Only then does a refusal say anything. */
   async #catch(asked = true) {
     try {
-      await this.node.requestPointerLock();
+      await catchMouse(this.node);
       this.caught = true;
       this.failed = 0;
     } catch {

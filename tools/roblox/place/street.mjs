@@ -28,8 +28,10 @@ MOCK.eyes[player.Name] = function()
 		if f.id == timeline.view.me then mine = one else table.insert(people, one) end
 	end
 	for _, s in JS.each(outing.signs) do table.insert(signs, { kind = s.kind, text = s.text, note = s.note }) end
+	local heard = nil -- what one is told: at the top, or over the name of an open board
+	for _, l in JS.each(outing.lines) do if l.where == "top" then heard = l.text end end
 	return { me = mine, inside = inside, look = camera.yaw, walking = not walk.fighting, armed = controls.armed, board = see.at and see.at.key, busy = boards.busy, usable = outing.usable, device = controls.device,
-		x = controls.x, y = controls.y, people = people, signs = signs, zone = see.zone, floored = see.beaten and true or false, over = see.over and true or false }
+		x = controls.x, y = controls.y, people = people, signs = signs, zone = see.zone, floored = see.beaten and true or false, over = see.over and true or false, heard = heard }
 end
 MOCK.view = function(name) return MOCK.views[name]() end
 MOCK.views = MOCK.views or {}

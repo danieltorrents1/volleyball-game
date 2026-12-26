@@ -14,7 +14,7 @@ try {
   if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; // `npm install` in tools/roblox has not been run
 }
 const skip = !tools && 'needs npm install in tools/roblox';
-const PARTS = ['wire', 'parts', 'pack', 'people', 'arms', 'wounds', 'body', 'armoury', 'shade', 'passers', 'bronze'];
+const PARTS = ['wire', 'parts', 'pack', 'people', 'arms', 'wounds', 'body', 'armoury', 'shade', 'trainers', 'folk', 'passers', 'bronze'];
 const FAR = 42; // as in passers.luau
 const LAZY = [8, 15, 27];
 
@@ -99,6 +99,7 @@ const CLIENT = `
     it.cut = false
   end
   it.path = nil
+  it.fighters = function() return require(RS.Place.folk).new(workspace, "off") end
   game:GetService("RunService").PreRender:Connect(function(dt)
     view.dt = dt
     view.time += dt
@@ -107,6 +108,7 @@ const CLIENT = `
     it.time += dt
     if it.path then it.path(dt) end
     passers:update(view, dt, camera)
+    if it.folk then it.folk:update(view, dt, camera) end
     local n = Parts.flush()
     it.moved, it.sum, it.frames = math.max(it.moved, n), it.sum + n, it.frames + 1
     if it.watch then eyes() end
@@ -140,6 +142,40 @@ async function place({ people = ['hoops', 'nan'], refuse = null } = {}) {
   if (refuse) assert.deepEqual([...st.errors()], []);
   else quiet();
   return { st, it, get, quiet, pass };
+}
+
+/** Trainers from filthy to gold soles on one person whom folk.luau draws: every bit of dirt and gold has to sit on their feet, and go with them. */
+async function trainers({ it, get, pass }) {
+  const { film, lit } = await import('../tools/roblox/place/beside.mjs');
+  const f = film({ weapon: 'fists', move: 'stand', who: { id: 1, pid: 1, name: 'Ali', hat: 7, color: 1, skin: 2, clean: 0 } }).at(-1);
+  it(`local L = JS.list; view.map, view.fighters, view.items, view.birds, view.shots = "estate", L(${lit(f)}), L(), L(), L(); it.look(0, 1, 3, 0, 0.6, 0); it.folk = it.fighters()`);
+  const worn = (clean) => {
+    it(`view.fighters[0].clean = ${clean}`);
+    pass(0.2);
+    return get(`local one, n, worst = it.folk.people[1], 0, 0
+      local function bone(i, name) return if one.real then one.real.body:bone(i) else one.plain:bone(name) end
+      local feet = { bone(27, "RightFoot").Position, bone(49, "LeftFoot").Position }
+      for _, p in passers.parent.Parent:GetDescendants() do
+        if p.Name == "trainers" then
+          n += 1
+          local at = p.Position
+          worst = math.max(worst, math.min((at - feet[1]).Magnitude, (at - feet[2]).Magnitude) * 0.28)
+        end
+      end
+      return { n = n, worst = worst, real = one.real ~= nil }`);
+  };
+  const seen = [0, 1, 2, 3, 4, 5].map(worn);
+  assert.deepEqual(seen.map((s) => s.n), [14, 10, 0, 0, 4, 12]);
+  assert.ok(seen.every((s) => s.worst < 0.17), JSON.stringify(seen));
+  // Whoever is gone takes them along, and nobody sees them from the other end of the street.
+  it('it.look(0, 1.7, 40, 0, 1, 0)');
+  pass(0.2);
+  assert.ok(get('for _, p in passers.parent.Parent:GetDescendants() do if p.Name == "trainers" and p.Position.Y < 5000 then return { near = true } end end return { near = false }').near === false);
+  it('view.fighters = JS.list()');
+  pass(0.2);
+  it('it.folk = nil');
+  assert.equal(get('for _, p in passers.parent.Parent:GetDescendants() do if p.Name == "trainers" then return { left = true } end end return { left = false }').left, false);
+  return seen[0].real;
 }
 
 const BOUT = (phase, won = -1) => `passers:tell({ cage = { list = JS.list(), open = JS.list(), shut = true, on = { phase = "${phase}", kind = 1, left = 42, won = ${won}, purse = 40, show = false, crowd = 9,
@@ -231,6 +267,7 @@ test('two minutes in Camlock: everybody walks, stands, sells and watches where t
   it('it.bronze:tell(false)');
   pass(0.2);
   assert.equal(get('return { n = it.left() }').n, get('return { n = #passers.parent:GetDescendants() + 1 }').n, 'nothing but the empty folder is left');
+  assert.equal(await trainers({ it, get, pass }), true, 'on a real body');
   quiet();
 });
 
@@ -247,6 +284,8 @@ test('if Roblox refuses every mesh they are all there in plain parts', { skip },
   assert.deepEqual([...all.wrong], []);
   assert.equal(all.real, 0);
   assert.ok(all.plain > 20 && all.drawn >= 4 && all.fox && all.bronze > 20, JSON.stringify(all));
+  it('it.watch = false');
+  assert.equal(await trainers({ it, get, pass }), false, 'on plain parts');
   assert.deepEqual([...st.errors()], []);
 });
 

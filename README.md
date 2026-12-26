@@ -16,7 +16,8 @@ person against bots, to try, see and tune everything. Made for a PC with mouse a
 ## Start it
 
 1. Install [Node.js](https://nodejs.org) if the computer does not have it. It is free, and the only thing the game needs.
-2. Download this game (green button "Code", then "Download ZIP") and unpack it.
+2. Download this game and unpack it: on GitHub choose the branch `claude/amazing-planck-f77q3c` first (the menu to the left above the files, as long as
+   `main` is still empty), then the green button "Code" and "Download ZIP".
 3. Double-click **Play on Windows** or **Play on Mac**. On Linux, run `./play.sh`.
 
 A small window opens, and the game in your browser. Keep the small window open while you play. It works without internet, and nobody but this computer can see it.

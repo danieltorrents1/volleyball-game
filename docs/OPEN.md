@@ -1,0 +1,80 @@
+# What is still open, and what we learned the hard way
+
+Read the part you are about to touch, not the whole page. In every part the most important thing comes first. Done? Delete the line. What is done and what comes next: `docs/STATUS.md`.
+What only Roblox Studio can answer stands in `docs/ROBLOX-BUILD.md`, "Try first in Studio".
+
+## Never tried by anybody
+A real graphics card, a real phone, a real gamepad, any browser but Chromium, the sounds by ear, Roblox Studio. All pictures and all frame times so far come from a machine without a graphics card.
+
+## The blow (`shared/contact.js`, `landing.js`, `touch.js`, `fall.js`; pictures: `tools/contact.mjs`)
+Open:
+- Small leaps in the picture right after a blow: sword on forearm and chest at 83 ms, bat on forearm at 250 ms, trimmer on arm just before it, the shin of whoever is dropkicked at 117 ms. In the rules, not in the look: the knife's arm jumps 10 cm in one step of a wind-up, a jab 7 cm in its first.
+- A fist stops 3 cm short of a bare jaw: the hull of the head (`SKIN` in `touch.js`) was measured with a hood on. A second, tighter one for the lower half of a face would close it.
+- Whoever dies standing sinks with the face past the blade that is being drawn back (300 ms).
+- Blood on the thighs of a long loose coat can lie up to 5 cm beside it; a leg cut off under the checked cotton of `macawiis` leaves a small gap at the hip.
+
+Learned:
+- Measure what is seen to move, not the gap between what is shown and what the rules say: that one leaps on purpose when a hit holds somebody still.
+- What is drawn may be up to 12 cm away from the truth for 0.3 s. The truth: `timeline.contact.people[..].now`.
+- `p.part` is -1 for a blow that a guard has stopped. The event of a hit comes while the fist is still 10 to 20 cm away.
+
+## Walking (`shared/fighter.js`, `gait.js`)
+Open: knees bend too fast going up the footbridge (the hips probably stand 2 to 3 cm too high there); two people who run into each other still jolt their heads; at edges of boats and kerbs a foot is under the ground now and then (worst 20 cm);
+a step counts as finished while the foot is still up to 8 cm up.
+Learned: a test that is green on the old code too proves nothing. Any change here changes every fight: play the old ones again and compare them bit for bit.
+
+## Camera and controls (`client/camera.js`, `client/input/`)
+Trials in which nobody has to play: `tools/trials/` (without a browser `duels`, `trace`, `incage`, `walkcage`, `round`; with one `evening`, `monkey`, `start`, `out`, `menus`, `looks`).
+
+Open:
+- In 32,000 frames of fights 15 jumps of more than 28 cm; the worst, 2.4 m, with one's back in the recess of a front door (19.4, 26.7). On a walk 30 of 29,000 frames come in by more than 25 cm, when one turns quickly past the edge of a wall.
+- Boxes on the roof of the white car in Boarded Row are drawn, but not in `shared/town.js` (cars): the camera stands right beside them.
+- Names over many heads are written anew in every frame (`#name` in `client/overlay.js`, 0.5 ms with eight).
+
+Learned:
+- A material that changes a switch needs a new shader, 0.15 s and more in the middle of the game: rehearse it in `Stage.warm`.
+- What the search for a spot feels (`#flaws`) and what the arm does (`#reach`) have to use the same width.
+- The gates of the Cage are not in the ground, so the camera keeps to its four sides by itself (`SIDES`).
+
+## The town (`client/render/arenas/town*.js`) and its people (`client/street/`, `shared/crowd.js`)
+Open:
+- The mirror image in the canal is photographed once while one already plays (0.4 s here): better while loading.
+- `low`: slits of 2 or 3 pixels beside the shop windows from 10 m on; the patch of tarmac by the bus looks like sandpaper; an awning seen exactly from its end shows a thin gap.
+- A runner who turns sharply beside a passer-by goes through their shoulder for a tenth of a second. On the stand beside the Cage whoever climbs rises a whole step at once.
+
+Learned:
+- `ground.clear` sees no wall when the ray starts inside a box: always look from where somebody stands.
+- Whoever weighs left against right anew in every frame trembles. Count how often it turns round, one does not see it in still pictures.
+- `hide()` works with `layers`, not `visible`: whoever photographs the town from elsewhere calls `showAll(town)` first. The exporter makes a part of its own of every mesh that has a name: name the group instead.
+- What the town looks like has changed: `node tools/roblox/town.mjs`. A sound has changed: `node tools/roblox/sounds.mjs`.
+
+## People and clothes (`tools/people/`, `client/assets/wear/`, `shared/wear.js`)
+Open:
+- Adeer's brown jacket looks like a bare back from behind in the evening light: another cloth colour. Big Kev in red with white fur trim looks like Father Christmas.
+- Long gowns and cargo pockets come up to 4 cm through long coats at the lower edge (rare pairs, `test/fit.test.js` knows them). From far away: two spots of skin on the balaclava, the strap on the yellow tracksuit, a dark triangle in a white sock.
+- Labels of injuries overlap on a phone. The bench of screens can show a vest in another colour than the swatch.
+
+Learned:
+- Positions are whole numbers up to `REACH`: whatever is higher is pressed flat. `care` 2 and more for everything narrow, or it crumples in the smaller sizes; `since` for what exists only from afar.
+- A flat shape is only printed on cloth: in an opening with nothing behind it one looks through the person, so give it `thick`. Two sheets that meet edge to edge leave a slit: let one end inside the other.
+
+## Screens (`shared/boards.js`; page `client/street/boards.js`, Roblox `place/boards.luau`)
+Open: an evening of twenty minutes in one go was never played, only scene by scene; on the left half of a phone a tap beside an open board does not shut it in the page (it does on Roblox).
+Learned: in the page `window.game` is only there with `?debug`; `game.stage.draw = () => {}` makes a slow machine quick, the boards stay the same. `tools/ui.html` has its own list of imports.
+
+## Roblox (`tools/roblox/place/`)
+Open:
+- Passers-by wear the clothes of their look, not outfits of their own, so two or three women have the same cream coat: `Tailor.wants({ hat, wear })` as in `bronze.luau`, three or four outfits at most.
+- The bronze is life size (page: 1.14 times). Whoever stands in view when one arrives stays away until one looks aside.
+- `folk` 0.8 ms, `passers` 0.5, `timeline` 0.5, camera 0.3 of a player's frame in plain Luau: `timeline.js` could work out hidden people more simply. Should eight fighters cost too much: `SLOW` in `body.luau` from 8 m on.
+- Bolts, the icon of a weapon and the skull in the news are plain frames and words. More than eight wounded nearby: the rest has flat stains.
+- Faces hang on 16 bones: with 24 a snarl would be twice as exact.
+
+Learned:
+- Never destroy a part in the frame in which it was given to `Parts.move`. Never change `Transparency`, `Size` or `Parent` of a person in play: Roblox shows nothing of them for a moment. They are parked 6000 studs up instead.
+- A mesh with colours at its corners must not wear a `SurfaceAppearance`. `TextSize` stops at 100, and letters are as high as it says with their line, 0.84 of a browser's (`px()` in `boards.luau`).
+- A frame lets clicks through to the button behind it: a panel over a button has to be a button itself. What is turned is not cut off by a scrolling frame.
+- In Luau nothing tells a list from an object, `undefined < 0` breaks, and a module has room for 200 names: `check.mjs` does not see that, `test/place.test.js` does.
+- Two modules cannot have the same name, `shared/` and `client/` together. A new file in `place/` first gets its name in `place.mjs`.
+- The stand-in: its clock stands still without `MOCK.pass`, a script's first line runs before `MOCK` is there, warnings are in `MOCK.warnings`, and only the folders named in `mock-meshes.luau` (`TRAVELS`) reach the players.
+- More light on people washes the street out: the painted town needs an almost white night.

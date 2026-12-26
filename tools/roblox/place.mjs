@@ -27,7 +27,7 @@ const REFERENCE = JSON.parse(readFileSync(path.join(OWN, 'reference.json'), 'utf
 /** Studio takes no script that is longer: https://devforum.roblox.com/t/3928089 */
 const LONGEST = 199999;
 /** Scripts of the place that both sides or the player's side fetch with require(). */
-const PARTS = ['wire', 'parts', 'pack', 'tailor', 'people', 'arms', 'wounds', 'body', 'armoury', 'shade', 'folk', 'scenery', 'homes', 'bronze', 'shows', 'arena', 'drops', 'hands', 'fightscreen', 'screen', 'sounds'];
+const PARTS = ['wire', 'parts', 'pack', 'tailor', 'people', 'arms', 'wounds', 'body', 'armoury', 'shade', 'trainers', 'folk', 'scenery', 'homes', 'bronze', 'shows', 'arena', 'drops', 'hands', 'fightscreen', 'screen', 'sounds'];
 
 /** What the open streets need besides: a part for both sides, and scripts that nobody but the server may ever see. */
 const TOWN = { both: ['streetwire', 'boards', 'boardart', 'glass', 'paper', 'controls', 'hud', 'signs', 'passers'], server: ['keep', 'forget'], settings: { town: true, crowd: 16 } };

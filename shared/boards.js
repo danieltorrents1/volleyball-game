@@ -217,6 +217,9 @@ function wallWords(see, part) {
   return !by ? 'Nobody has painted the wall yet' : by.crew ? `The wall belongs to ${crewName(by.crew)}` : '';
 }
 
+/** Is it their colour that is on that wall already? */
+const paintedBy = (by, name) => !!by && !!by.crew && by.crew[0] === name[0] && by.crew[1] === name[1];
+
 /** May this board stay open where we are now? */
 function stays(see, at) {
   const { me } = see;
@@ -294,9 +297,9 @@ export function useOf(see) {
       if (mate && whoIs(see, mate.id) !== null) return sign(place.key, 'Go in', `At ${whoIs(see, mate.id).name}'s`, place.p, use(place.key));
     }
   }
-  if (job === null && own.save.crew !== null) {
+  if (job === null && own.rest === null && own.save.crew !== null) {
     const wall = PARTS_OF_TOWN.find((a) => a.wall.by === 'paint' && metres(see, a.wall.stand[0], a.wall.stand[2]) < WALL.near);
-    if (wall) return sign('wall', 'Paint the wall', `${WALL.secs} seconds, both hands`, wall.wall.stand, use('wall'));
+    if (wall && !paintedBy(town.walls[wall.key], own.save.crew.name)) return sign('wall', 'Paint the wall', `${WALL.secs} seconds, both hands`, wall.wall.stand, use('wall'));
   }
   const beside = besideOf(see);
   return beside === null ? null : sign('person', 'Talk', whoIs(see, beside.id) === null ? '' : whoIs(see, beside.id).name, [beside.x, beside.y + 0.2, beside.z], open('person', '', [beside.id]));

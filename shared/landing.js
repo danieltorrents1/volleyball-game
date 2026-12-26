@@ -5,7 +5,7 @@ import { WOUND } from './injury.js';
 import { mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, set, setQ, sub } from './math3.js';
 import { fk, onPart, partQ } from './rig.js';
 import {
-  A, airTo, apart, between, C, entryOf, far1, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, nearest, newPlace, onPlace, P0, P1, place, POS, Q, R, S0, S1,
+  A, B, airTo, apart, between, C, entryOf, far1, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, nearest, newPlace, onPlace, P0, P1, place, POS, Q, R, S0, S1,
   seenBy, standAs, X, Z,
 } from './touch.js';
 import { WEAPON_LIST } from './weapons.js';
@@ -67,12 +67,12 @@ export const newPerson = (id) => ({
   n: [0, 0, 0], touch: newPlace(), spring: newPlace(), rel: newPlace(), at: newPlace(), home: 0, last: 0, wound: 0,
   /** What a cut has gone through: which parts, how deep, and out to which side. */
   slits: Array.from({ length: SLITS }, () => ({ part: -1, thin: false, deep: 0, n: [0, 0, 0] })),
-  lunge: 0, backed: 0, room: 0, turned: [0, 0, 0], // how far the head goes on to where it meets the other one, and how far a weapon is turned aside
+  lunge: 0, backed: 0, room: 0, turned: [0, 0, 0], wrist: [0, 0, 0], twist: [0, 0, 0], // how far the head goes on to where it meets the other one, and how far a weapon is turned aside, how far the wrist has come with that and how quick it is
   // The place that a free hand goes to.
   sore: { part: -1, p: [0, 0, 0], worst: 0, t: 0, lasts: 0, bit: 0, k: 0, arm: -1, off: [0, 0, 0], was: [0, 0, 0] },
   busy: false, bones: 0, gone: true, driven: new Float64Array(24), stoop: [0, 0, 0, 0], struck: { part: -1, d: [0, 0, 0], heavy: 0 }, crack: new Float64Array(8), rest: new Float64Array(8),
   // How much of them stands (0 lying, 1 on their feet), how far each elbow has gone down and out, and whether it has been put up in this picture.
-  tall: 1, dt: 0, fold: [0, 0], armed: [false, false], touched: [false, false],
+  tall: 1, dt: 0, fold: [0, 0], folded: [0, 0], armed: [false, false], touched: [false, false],
   // What was drawn a picture ago, and how far weapon and hips really went since: see `steady` in contact.js.
   drawn: newPose(), reach: [[0, 0, 0], [0, 0, 0]], holds: -1, pace: 0, spin: 0, stride: 0,
   // How far the weapon was shown from where the rules had it, and how it was turned against that.
@@ -218,7 +218,7 @@ function land(p, f, foe, v, e) {
     return;
   }
   if (kind === 'punch' || kind === 'kick') {
-    p.arm = kind === 'punch' ? nearest4(f, e.p, 0) : nearest4(f, e.p, 2);
+    p.arm = kind === 'punch' ? nearest4(p, f, e.p, 0) : nearest4(p, f, e.p, 2);
     p.lo = p.hi = 0;
   } else {
     p.lo = kind === 'stab' ? w.edge[0] : Math.max(0, w.edge[0]);
@@ -378,15 +378,26 @@ function airOf(p, pose, other, i) {
   return airTo(PLACE.p, PLACE.q, p.lo, p.hi, p.thick, POS, other.rot, i);
 }
 
-/** Which hand (from = 0) or foot (2) was it? The nearer one. */
-function nearest4(f, p, from) {
+const WAS = new Float64Array(PART_COUNT * 3);
+/**
+ * Which of the two fists (0) or boots (2) has struck: the nearer one. Of a jab and the cross behind it both are out there, and then it is the one
+ * that has just come the way to it, not the one that is on its way back.
+ */
+function nearest4(q, f, p, from) {
   const { pos } = f;
+  const then = q.full > 1 ? q.past[1] : q.full > 0 ? q.past[0] : q.now;
+  set(A, then.root[0], then.root[1], then.root[2]);
+  for (let k = 0; k < 3; k++) WAS[PELVIS * 3 + k] = A[k];
+  fk(WAS, then.rot, f.off);
   let best = from;
   let least = 1e9;
   for (let k = from; k < from + 2; k++) {
     if (f.off & (1 << LIMBS[k][1])) continue;
-    onPart(pos, f.rot, LIMBS[k][1], from ? SOLE : KNUCKLES, A);
-    const d = far1(A, p);
+    const tool = from ? SOLE : KNUCKLES;
+    onPart(pos, f.rot, LIMBS[k][1], tool, A);
+    onPart(WAS, then.rot, LIMBS[k][1], tool, B);
+    const now = far1(A, p);
+    const d = now - 1.5 * clamp(far1(B, p) - now, 0, 0.3);
     if (d < least) {
       least = d;
       best = k;
@@ -523,7 +534,7 @@ function parried(p, f, v, g, e, clash) {
   p.home = 0;
   p.freed = false;
   p.stand = stand;
-  p.arm = f.w === 0 ? nearest4(f, e.p, 0) : -1;
+  p.arm = f.w === 0 ? nearest4(p, f, e.p, 0) : -1;
   p.lo = f.w === 0 ? 0 : Math.max(0, w.edge[0]);
   p.hi = f.w === 0 ? 0 : w.tip;
   p.thick = thickOf(w);

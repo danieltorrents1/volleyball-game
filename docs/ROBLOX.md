@@ -78,7 +78,7 @@ from the Output window. Change things in `shared/` and `tools/roblox/place/`, ne
 | `body`, `armoury`, `pack` | The real people and weapons: unpacked on the server (`pack`), dressed, posed and cut on every player's machine. `publish.luau`: gives them numbers for good (`docs/ROBLOX-BUILD.md`) |
 | `wounds` | Cuts, blood and bruises, painted dot by dot into a picture of one's own; bolts that stick, wet blades. Same marks as in the page (`shared/wounds.js`), sums in `client/render/blood/brush.js` |
 | `people`, `arms`, `arena`, `drops`, `parts` | The same out of plain parts, posed by `shared/figure.js` like on the page; the arenas, blood and sparks |
-| `mock.luau`, `stage.mjs`, `picture.mjs` | Play the place without Studio and take pictures of it: `node tools/roblox/place/picture.mjs out.png --map shop --at 8`. What the stand-in allows comes from the official reference (`reference.json`, fetched anew by `reference.mjs`) |
+| `mock*.luau`, `stage.mjs`, `picture.mjs` | Play the place without Studio and take pictures of it (never part of the place): `node tools/roblox/place/picture.mjs out.png --map shop --at 8`. What the stand-in allows comes from the official reference (`reference.json`, fetched anew by `reference.mjs`) |
 
 Now and then the Luau that our tests run in (built for browsers, not Roblox's own) falls over with the word `unreachable`, mostly on a busy computer, and then everything after it in the same file fails as well.
 That says nothing about the game: run that file again.
