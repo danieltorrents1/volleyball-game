@@ -1,6 +1,5 @@
 // Boards that have to do with other people: what one can say and do to somebody, being called out or asked into a crew, lying on the
 // floor, and the end of a life.
-import { COLORS } from './constants.js';
 import { crewName } from './crews.js';
 import { LIFE, thingsOf } from './life.js';
 import { KINDS } from './ring.js';
@@ -9,7 +8,7 @@ import { WEAPON_LIST } from './weapons.js';
 import { NAMES } from './word.js';
 import { PAINT, myName, say, seenOf, whoIs } from './counters.js';
 import { atHome } from './indoors.js';
-import { bar, board, button, capital, clockOf, count, grid, icon, listed, money, plural, row, text } from './blocks.js';
+import { PAINTED, bar, board, button, capital, clockOf, count, grid, icon, listed, money, plural, row, text } from './blocks.js';
 import { SET_LINES, STAKES, obituary, why } from './words.js';
 
 const CLOSE = { close: true };
@@ -41,7 +40,7 @@ export function personOf(see, at) {
   if (!mate) foot.push(button('Into my crew', say('ask', { id }), { why: save.crew === null ? why('nocrew') : !save.crew.own ? why('owner') : crew ? why('other') : '' }));
   foot.push(button(SET_LINES[8], say('line', { i: 8 }), { sign: 'nod' }), button(SET_LINES[9], say('line', { i: 9 }), { sign: 'wave' }));
   return board(at.key, w.name, {
-    color: crew ? COLORS[crew.color].hex : PAINT.people, face: faceOf(w), says: p.nick >= 0 ? `They say this is ${NAMES[p.nick].name}.` : '', note: crew ? crewName(crew.name) : '', items, foot,
+    color: crew ? PAINTED[crew.color] : PAINT.people, face: faceOf(w), says: p.nick >= 0 ? `They say this is ${NAMES[p.nick].name}.` : '', note: crew ? crewName(crew.name) : '', items, foot,
   });
 }
 
@@ -64,7 +63,7 @@ export function crewAskOf(see) {
   const { id, who, name, color, left } = see.mine.crewAsk;
   const w = whoIs(see, id);
   return board('crewAsk', `${who} asks you in`, {
-    where: 'low', color: COLORS[color].hex, face: w === null ? null : faceOf(w), note: clockOf(left),
+    where: 'low', color: PAINTED[color], face: w === null ? null : faceOf(w), note: clockOf(left),
     items: [text('what', `${crewName(name)}. One colour, one wall after the other, and nobody in it can hurt you.`)],
     foot: [button('I am in', say('join', { id }), { key: 'Y', main: true }), button('No', say('join', { id: -1 }), { key: 'N' })],
   });

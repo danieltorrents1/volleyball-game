@@ -4,11 +4,15 @@
 // their clothes on the rail (color: which of COLORS is theirs).
 import { COLORS } from '../../../shared/constants.js';
 import { ROOM, ROOMS } from '../../../shared/town.js';
+import { GEAR, SLOTS } from '../../../shared/gear.js';
+import { HOUSE } from '../../../shared/trade.js';
+import { WEAPON_LIST } from '../../../shared/weapons.js';
+import { comfortOf, finishOf } from '../../street/bando.js';
 import { THREE } from '../kit.js';
 import { homesAtlas } from './town-homes-paint.js';
 import { MADE_OF, Slots, withLamps } from './town-homes-tools.js';
-import { rack, shown } from './town-room-rack.js';
-import { rail } from './town-room-rail.js';
+import { rack, shown, thing } from './town-room-rack.js';
+import { rail, railPieces } from './town-room-rail.js';
 import { bed, bench, bulb, door, odds, shell, sofa, weights } from './town-room-things.js';
 
 export const draws = (b) => b.tag === 'room';
@@ -41,7 +45,55 @@ function lightOf([, shelves, sleep, work, , sit], finish, comfort) {
   }, list);
 }
 
+/**
+ * Everything that can stand in here, each by itself and round the middle of the floor, for Roblox (see town.js): `room-bed-2` is the bed of level 2,
+ * `room-odds-7` what comes by itself once all levels together are 7, `room-shell-1` the walls of a room that is no longer bare. The light of each is
+ * that of a room in which everything is about as far. What can be on the rack is `gear-vest`: { thing }, see town-room-rack.js.
+ */
+export function pieces(town) {
+  const atlas = homesAtlas(town);
+  const out = [];
+  const piece = (name, level, draw) => {
+    const f = town.flat(atlas, MADE_OF);
+    const house = HOUSE.map((h) => Math.min(level, h.prices.length));
+    const comfort = comfortOf(house);
+    const finish = finishOf(comfort);
+    draw(f, finish);
+    if (!f.empty || !f.glass.empty) out.push({ name: `room-${name}`, f, light: lightOf(house, finish, comfort), fill: FILL });
+  };
+  for (const finish of [0, 1, 2]) piece(`shell-${finish}`, finish, (f) => { shell(f, finish); bulb(f, finish); });
+  const things = { door, bed, bench, weights, sofa, shelves: (f, level) => rack(f, town.kit, level, Array(99).fill(''), 'medium') };
+  for (const { key, prices } of HOUSE) for (let level = 0; level <= prices.length; level++) piece(`${key}-${level}`, level, (f) => things[key](f, level));
+  // What comes by itself: only what is new at each step.
+  let before = 0;
+  for (let comfort = 0; comfort <= HOUSE.reduce((n, h) => n + h.prices.length, 0); comfort++) {
+    const f = town.flat(atlas, MADE_OF);
+    odds(f, comfort, 2);
+    const now = f.pos.length + f.glass.pos.length;
+    if (now !== before) piece(`odds-${comfort}`, Math.floor(comfort / HOUSE.length), (g) => odds(g, comfort, 2, comfort));
+    before = now;
+  }
+  // Clothes on their hangers: light as it is beside the door.
+  const beside = lightOf([1, 1, 1, 1, 1, 1], 1, 6);
+  const [x0, z0] = [2.1, 0.3 - ROOM.half[1]];
+  railPieces((name, draw, half) => {
+    const [f, black] = ['#ffffff', '#000000'].map((dye) => {
+      const g = town.flat(atlas, MADE_OF);
+      draw(g, dye);
+      return g;
+    });
+    // What is of another colour when the cloth is black is what is dyed.
+    const dyed = (v) => [0, 1, 2].some((k) => f.col[v * 3 + k] !== black.col[v * 3 + k]);
+    if (half) f.idx = f.idx.filter((_, i) => dyed(f.idx[i - (i % 3)]) === (half === 1));
+    const rail = name === 'rail';
+    if (f.idx.length) out.push({ name: rail ? 'room-rail' : name, f, light: rail ? beside : (x, y, z, nx, ny, nz, c) => beside(x + x0, y + 1.6, z + z0, nx, ny, nz, c), fill: FILL });
+  });
+  const keys = [...SLOTS.flatMap((slot) => GEAR[slot].slice(1)), ...WEAPON_LIST.filter((w) => w.kind !== 'fists')].map(({ key }) => key);
+  return [...out, ...keys.map((key) => ({ name: `gear-${key}`, thing: thing(town.kit, key, 'medium') }))];
+}
+
 export function build(town) {
+  if (town.apart) return {};
   const atlas = homesAtlas(town);
   const { u0, u1, v0, v1 } = atlas.pictures.get('white');
   const white = [(u0 + u1) / 2, (v0 + v1) / 2];
@@ -59,8 +111,8 @@ export function build(town) {
     now = key;
     const house = BARE.map((_, i) => want.house?.[i] || 0);
     const [d, s, b, w, iron, sit] = house;
-    const comfort = house.reduce((n, k) => n + k, 0);
-    const finish = comfort < 4 ? 0 : comfort < 11 ? 1 : 2;
+    const comfort = comfortOf(house);
+    const finish = finishOf(comfort);
     const light = lightOf(house, finish, comfort);
     const f = town.flat(atlas, MADE_OF);
     shell(f, finish);

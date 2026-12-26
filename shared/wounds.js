@@ -25,7 +25,7 @@ const MOST = 12; // marks on one person: the oldest makes room
 /** The neck belongs to the head, but it is much thinner. */
 const NECK = [-0.21, -0.11, 0.085, 0.085];
 const skinOf = (m) => (m.neck ? NECK : SKIN[m.part]);
-const SOAKS = 14; // seconds that a wound goes on soaking
+export const SOAKS = 14; // seconds that a wound goes on soaking
 
 /** Half as wide as each blade tears cloth, and how ragged the edges are, 0 = as if with scissors, 1 = torn. */
 const EDGES = { knife: [0.0055, 0.08], sword: [0.0065, 0.05], machete: [0.0085, 0.35], axe: [0.0115, 0.35], trimmer: [0.012, 1], pike: [0.0105, 0.7], umbrella: [0.006, 0.6] };

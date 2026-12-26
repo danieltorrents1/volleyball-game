@@ -2,6 +2,7 @@
 // people keep outside them. A block is drawn in the frame of its front: x along it, y up, +z out over the yard.
 import { seeded, shade } from '../kit.js';
 import { onWall } from './town-high-levels.js';
+import { alleyEnd } from './town-homes-ends.js';
 import { both } from './town-homes-far.js';
 import { number } from './town-homes-windows.js';
 import { BRICK, HALF_PI, TONE, afar, block, dish, facets, footDark, setBack, strut, through, wall } from './town-homes-tools.js';
@@ -167,6 +168,7 @@ function flats(f, b, town) {
     block(f, -48.5, -45.5, top + 0.4, top + 2.3, 11, 14, '#7a7772'); // the tank
     aerials(f, [[-47, top + 0.4, 20], [-46.5, top + 0.4, 34]]);
     f.decal('no-games', { p: [-43.98, 1.85, 27.1], r: [0, HALF_PI, 0] });
+    alleyEnd(f, town, 'flats', { ivy: [[0.7, 0.95]], posters: [['poster-choir', 3.1, 1.5, 0.04]] });
     footDark(f, -52, -44, 8, 42, 0.5, 0.016, 'ne');
   } else {
     for (const [x, turn] of [[-40, -HALF_PI], [-12, HALF_PI]]) f.group([x, 0, turn < 0 ? 35 : 42], [0, turn, 0], () => wall(f, 7, top, shade(b.brick, 0.9)));

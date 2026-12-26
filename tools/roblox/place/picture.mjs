@@ -136,6 +136,7 @@ for (const q of s.screens) {
   if (q.stroke && !q.stroke.text) o.style.boxShadow = '0 0 0 ' + q.stroke.width + 'px ' + rgb(q.stroke.color, 1 - q.stroke.clear);
   if (q.text) {
     o.textContent = q.text;
+    if (q.wrap) Object.assign(o.style, { whiteSpace: 'pre-wrap', textAlign: q.across.toLowerCase(), alignItems: 'center' });
     Object.assign(o.style, { color: rgb(q.ink, 1 - q.faint), ...(/Builder/.test(q.font) ? { fontFamily: 'Inter,Arial', fontSize: q.high * .84 + 'px', fontWeight: /ExtraBold/.test(q.font) ? 800 : /Bold/.test(q.font) ? 700 : 500 } : { fontSize: q.high * .92 + 'px', fontWeight: /Black/.test(q.font) ? 900 : 700 }), justifyContent: { Left: 'flex-start', Right: 'flex-end', Center: 'center' }[q.across] || 'center', alignItems: { Top: 'flex-start', Bottom: 'flex-end', Center: 'center' }[q.down] || 'center' });
     if (q.edge) { const k = rgb(q.edge, (1 - q.edgeClear) * (1 - q.faint)); o.style.textShadow = '1px 1px 0 ' + k + ',-1px -1px 0 ' + k + ',1px -1px 0 ' + k + ',-1px 1px 0 ' + k; }
   }

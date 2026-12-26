@@ -4,7 +4,7 @@
 import { COLORS, MODES, PART_COUNT, TEAMS } from '../../shared/constants.js';
 import { BLANK } from '../../shared/hud.js';
 import { HYPE } from '../../shared/injury.js';
-import { HUD } from '../../shared/words.js';
+import { CHART, HUD } from '../../shared/words.js';
 import { el, List, replay, setClass, setText, setVar, show } from './dom.js';
 import { bolt, doll, glyph } from './glyphs.js';
 
@@ -13,7 +13,6 @@ const MAX_CONES = 5; // more than this many cones do not fit under a face
 const ROOMY_ROW = { faces: 3, width: 800 }; // up to here the kill feed fits beside the faces
 const FEED = { rows: 4, ms: 5000 };
 
-const CHART_ROWS = 6;
 
 const PLATES = { '': '', whole: ' plated', dented: ' plated dented' };
 const HEX = Object.fromEntries(COLORS.map((c) => [c.key, c.hex]));
@@ -248,9 +247,9 @@ export class Hud {
     this.lessonNode = el('div.lesson', { role: 'status', hidden: true }, this.lessonText, this.lessonSteps);
     this.chartRows = el('ul');
     this.chartNode = el('aside.chart', { hidden: true, 'aria-label': 'What went wrong' },
-      el('header', null, el('strong', null, 'A&E, E21 General'), el('span', null, 'Worst first. Take a seat.')),
+      el('header', null, el('strong', null, CHART.title), el('span', null, CHART.sub)),
       this.chartRows,
-      el('p', null, 'Good as new by the next round. The NHS works wonders.'));
+      el('p', null, CHART.end));
     this.node = el(`section.screen.hud${desk ? '.desk' : ''}`, { 'aria-label': 'Fight' },
       el('div.top', null,
         el('div.left', null, this.menu, !desk && this.vitals.node, this.fps, this.watching),
@@ -301,11 +300,12 @@ export class Hud {
     if (h.watching !== '') setText(this.watching, h.watching);
   }
 
-  /** how: a short cause such as 'Heart', for what the picture does not say. */
+  // Feed, banner, countdown and chart: what shared/news.js says.
+
   feed({ killer, victim, icon, head, how }) {
     const who = (p) => {
       const b = el('b', null, p.name);
-      b.style.color = typeof p.color === 'number' ? COLORS[p.color]?.hex : p.color;
+      b.style.color = HEX[p.color];
       return b;
     };
     const row = el('li', null, killer && who(killer), el('span.how', null, this.ui.picture(icon, 26)), who(victim), how && el('small', null, how));
@@ -315,29 +315,26 @@ export class Hud {
     setTimeout(() => row.remove(), FEED.ms);
   }
 
-  banner(text, { sub = '', color = null, ms = 1800, tone = 'big' } = {}) {
+  banner({ text, sub, color, big, secs }) {
     clearTimeout(this.bannerTimer);
-    show(this.bannerNode, !!text);
-    if (!text) return;
+    show(this.bannerNode, true);
     setText(this.bannerText, text);
     setText(this.bannerSub, sub);
     show(this.bannerSub, !!sub);
-    setVar(this.bannerNode, '--c', (typeof color === 'number' ? COLORS[color]?.hex : color) || '#d8232a');
-    setClass(this.bannerNode, 'small', tone === 'small');
+    setVar(this.bannerNode, '--c', HEX[color] ?? '#d8232a');
+    setClass(this.bannerNode, 'small', !big);
     setClass(this.bannerNode, 'long', text.length > 16);
     replay(this.bannerNode, 'in');
-    this.bannerTimer = setTimeout(() => show(this.bannerNode, false), ms);
+    this.bannerTimer = setTimeout(() => show(this.bannerNode, false), secs * 1000);
   }
 
-  countdown(n) {
+  countdown({ left, text, secs }) {
     clearTimeout(this.countTimer);
-    const on = n !== null && n !== undefined;
-    show(this.count, on);
-    if (!on) return;
-    setText(this.count.firstChild, n > 0 ? Math.ceil(n) : 'FIGHT');
-    setClass(this.count, 'go', !(n > 0));
+    show(this.count, true);
+    setText(this.count.firstChild, text);
+    setClass(this.count, 'go', left === 0);
     replay(this.count, 'in');
-    this.countTimer = setTimeout(() => show(this.count, false), n > 0 ? 1500 : 800);
+    this.countTimer = setTimeout(() => show(this.count, false), secs * 1000);
   }
 
   lesson(text, { step = 0, steps = 0, done = false } = {}) {
@@ -350,15 +347,14 @@ export class Hud {
     [...this.lessonSteps.children].forEach((d, i) => setClass(d, 'on', done || i < step));
   }
 
-  /** rows: [{ place, name, by, weapon }], worst first; null takes the card away. */
+  /** rows: [{ text, who }], worst first; none takes the card away. */
   chart(rows) {
-    const on = !!rows?.length;
+    const on = rows.length > 0;
     show(this.chartNode, on);
     setClass(this.node, 'charted', on);
     setClass(this.node, 'mirrored', this.ui.touch && this.ui.options.leftHanded); // the buttons are on the other side
     if (!on) return;
-    this.chartRows.replaceChildren(...rows.slice(0, CHART_ROWS).map(({ place, name, by, weapon }) => el('li', null,
-      el('b', null, place ? `${place}: ` : '', place ? name.toLowerCase() : name), el('span', null, [by, weapon].filter(Boolean).join(', ') || 'Own work'))));
+    this.chartRows.replaceChildren(...rows.map(({ text, who }) => el('li', null, el('b', null, text), el('span', null, who))));
     replay(this.chartNode, 'in');
   }
 
@@ -368,7 +364,7 @@ export class Hud {
     show(this.bannerNode, false);
     show(this.count, false);
     this.lesson(null);
-    this.chart(null);
+    this.chart([]);
     this.feedBox.replaceChildren();
   }
 }

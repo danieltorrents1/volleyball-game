@@ -162,14 +162,14 @@ window.bench = (s) => {
     const target = { ...WELL, name: NAMES[2], color: 1, blood: 60, stamina: 22, stun: !!s.hurt, doll: s.hurt ? [2, 0, 1, 0, 1, 2, 0] : [0, 0, 1, 0, 0, 0, 0], gush: s.hurt ? 1 : 0, hype: 2.5, kit: [1, 0, 0, 2] };
     says(me, { target, players: room.players, watching: s.out ? NAMES[1] : '', brave: !!s.spend, verdict: s.judge ? JUDGED[s.judge] : null,
       grab: { act: s.prompt || null, w: armed('bat'), p: s.prompt === 'stoop' ? [0, 0, 0] : null } }, s.fog ? +s.fog : 999);
-    for (let i = 0; i < +(s.feed ?? 3); i++) ui.feed({ killer: i === 1 ? null : { name: NAMES[2 + i], color: 2 + i }, victim: { name: NAMES[4 + i], color: 4 + i }, icon: ['sword', 'fog', 'shotgun', 'thames'][i], head: i === 2, how: ['Bled out: throat', undefined, 'Heart'][i] });
+    for (let i = 0; i < +(s.feed ?? 3); i++) ui.feed({ killer: i === 1 ? null : { name: NAMES[2 + i], color: COLORS[2 + i].key }, victim: { name: NAMES[4 + i], color: COLORS[4 + i].key }, icon: ['sword', 'fog', 'shotgun', 'thames'][i], head: i === 2, how: ['Bled out: throat', undefined, 'Heart'][i] });
   }
-  if (s.banner) ui.banner(...((b) => [b[0], { sub: b[1], ms: 60000, tone: s.small ? 'small' : 'big', color: 2 }])(s.banner.split('|')));
+  if (s.banner) ui.banner({ text: s.banner.split('|')[0], sub: s.banner.split('|')[1] ?? '', color: COLORS[2].key, big: !s.small, secs: 60 });
   if (s.chart) ui.chart([
-    { place: 'Neck', name: 'Throat cut', by: NAMES[2], weapon: 'baseball bat' }, { place: 'Weapon arm', name: 'Tendon cut', by: 'Tiny', weapon: 'samurai sword' }, { place: 'Weapon arm', name: 'Broken arm', by: 'Tiny', weapon: 'bare hands' },
-    { place: 'Belly', name: 'Gut wound', by: 'Tiny', weapon: 'samurai sword' }, { place: 'Leg', name: 'Hamstrung', by: 'Smiley', weapon: 'fire axe' }, { place: 'Chest', name: 'Cracked ribs', by: null, weapon: null },
+    { text: 'Neck: throat cut', who: `${NAMES[2]}, baseball bat` }, { text: 'Weapon arm: tendon cut', who: 'Tiny, samurai sword' }, { text: 'Weapon arm: broken arm', who: 'Tiny, bare hands' },
+    { text: 'Belly: gut wound', who: 'Tiny, samurai sword' }, { text: 'Leg: hamstrung', who: 'Smiley, fire axe' }, { text: 'Chest: cracked ribs', who: 'Own work' },
   ]);
-  if (s.count) ui.countdown(+s.count);
+  if (s.count) ui.countdown({ left: +s.count, text: +s.count > 0 ? s.count : 'FIGHT', secs: 60 });
   if (s.lesson) ui.lesson(s.lesson, { step: 2, steps: 5 });
   if (s.toast) ui.toast(s.toast);
   if (s.sheet) ui.open(s.sheet);
@@ -190,6 +190,7 @@ function street(s) {
   game.chips.node.hidden = true;
   game.node.append(it.boards.node);
   game.vitals.node.append(it.boards.own);
+  game.foe.node.after(it.boards.bout); // as hang() in client/street/boards.js does it
   says({ ...WELL, blood: 82, stamina: 90, w: armed('bat'), kit: [0, 2, 0, 0] }, { streets: true });
   it.boards.draw(it.see);
   it.show(s.scene || 'doner');

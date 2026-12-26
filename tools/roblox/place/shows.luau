@@ -1,18 +1,20 @@
 --!nonstrict
 -- What changes in Camlock when its people do something: the gates of the Cage, the board over them with who fights and who holds it, the traffic
--- lights, and the walls that crews paint. Everything else that stands there never changes and comes from scenery.luau. What the board says is worked
--- out in shared/scoreboard.js; the page draws the same in client/render/arenas/town-cage-live.js and town-walls.js.
+-- lights, the walls that crews paint, who stands on the plinth, and (homes.luau) the houses of Boarded Row with their rooms. Everything else that stands
+-- there never changes and comes from scenery.luau. What the board says is worked out in shared/scoreboard.js; the page draws the same in
+-- client/render/arenas/town-cage-live.js, town-walls.js and town-statue.js.
 --
---   local shows = Shows.new(model)       shows:take(folder)  the real town is here: its own gates are slid from now on
---   shows:tell({ cage = ..., walls = ... })                  `town` as the player's side knows it (shared/word.js); what is nil has not changed
+--   local shows = Shows.new(model)       shows:take(folder, pieces)      the real town is here: its own gates are slid from now on
+--   shows:tell({ cage = ..., walls = ..., statue = ..., houses = ..., room = ... })   see `changes` in client/street/outing.js; what is nil has not changed
 --   shows:update(time)                                       every frame; costs nothing as long as nothing moves
---   shows:look(p)                                            where the camera is, in metres: the one room under the street goes to whoever is down there
+--   shows:look(p)                                            where the camera is, in metres
 local Shared = script.Parent.Parent.Shared
 local Constants = require(Shared.constants)
 local Crews = require(Shared.crews)
 local JS = require(Shared.runtime)
 local Scoreboard = require(Shared.scoreboard)
 local Town = require(Shared.town)
+local Homes = require(script.Parent.homes)
 local Parts = require(script.Parent.parts)
 
 local Shows = {}
@@ -222,7 +224,7 @@ end
 -- ---------------------------------------------------------------- all of it
 
 function Shows.new(parent: Instance)
-	local self = setmetatable({ parent = parent, faces = {}, lamps = {}, gates = {}, walls = {}, held = {}, room = {}, here = 0, at = 0, speed = 0, shut = false, light = "", time = 0, known = false }, Shows)
+	local self = setmetatable({ parent = parent, faces = {}, lamps = {}, gates = {}, walls = {}, held = {}, late = {}, at = 0, speed = 0, shut = false, light = "", time = 0, known = false }, Shows)
 	for _, b in BOARDS do
 		local at, wide, yaw = b[1], b[2], b[3]
 		local part = Parts.make("block", { wide, wide / 2, 0.136 }, INK, { clear = 1, shadow = false, name = "board" })
@@ -248,8 +250,8 @@ function Shows.new(parent: Instance)
 	return self
 end
 
---- The gates of the real town, which stand open in it, take the place of the plain ones.
-function Shows:take(folder: Instance)
+--- The gates of the real town, which stand open in it, take the place of the plain ones. pieces: what there is to choose from, see scenery.luau.
+function Shows:take(folder: Instance, pieces: Instance)
 	for _, g in self.gates do
 		g.part:Destroy()
 	end
@@ -258,31 +260,19 @@ function Shows:take(folder: Instance)
 		local way = if string.sub(part.Name, 1, 10) == "cage-gate0" then 1 elseif string.sub(part.Name, 1, 10) == "cage-gate1" then -1 else 0
 		if way ~= 0 then
 			table.insert(self.gates, { part = part, open = (part :: BasePart).CFrame, way = way })
-		elseif string.sub(part.Name, 1, 5) == "under" then
-			table.insert(self.room, { part = part, at = (part :: BasePart).CFrame })
 		end
 	end
 	self:_slide()
+	self.pieces = pieces
+	self.homes = Homes.new(self.parent, pieces)
+	self:_statue(false)
+	-- What was told before there was anything to show it with.
+	self:tell(self.late)
 end
 
---- All sixteen rooms are alike and nobody ever sees two of them, so there is one of each thing in it. It was drawn where the first one is.
 function Shows:look(p)
-	if p[1] > Town.ROOM.y + 9 then
-		return
-	end
-	local best, near = 0, math.huge
-	for i, r in JS.each(Town.ROOMS) do
-		local off = math.abs(r[0] - p[0]) + math.abs(r[2] - p[2])
-		if off < near then
-			best, near = i, off
-		end
-	end
-	if best ~= self.here then
-		self.here = best
-		local from, to = Town.ROOMS[0], Town.ROOMS[best]
-		for _, r in self.room do
-			Parts.move(r.part, r.at + Vector3.new(to[0] - from[0], to[1] - from[1], to[2] - from[2]) * STUDS)
-		end
+	if self.homes then
+		self.homes:look(p)
 	end
 end
 
@@ -312,6 +302,18 @@ function Shows:tell(state)
 			self:_wall(part, state.walls[part.key])
 		end
 	end
+	if self.homes == nil then
+		for _, k in { "houses", "room", "statue" } do
+			if state[k] ~= nil then
+				self.late[k] = state[k]
+			end
+		end
+		return
+	end
+	self.homes:tell(state)
+	if state.statue ~= nil then
+		self:_statue(state.statue)
+	end
 end
 
 --- held: nil once nobody has the wall any more. It is painted anew only if somebody else has it now.
@@ -335,6 +337,33 @@ function Shows:_wall(part, held)
 	mural(plate, part.wall.by, held)
 	plate.Parent = self.parent
 	self.walls[part.key] = plate
+end
+
+--- The middle of the plinth, looking north, and the plate at the feet of whoever stands there: see `front` in town-statue.js.
+local PLINTH = CFrame.new(-32 * STUDS, 1.1 * STUDS, -14.02 * STUDS) * CFrame.Angles(0, math.pi, 0)
+local PLATE = PLINTH * CFrame.new(0, 0.02 * STUDS, 0.78 * STUDS) * CFrame.Angles(-0.98, 0, 0) * CFrame.new(0, 0.19 * STUDS, 0.012 * STUDS)
+
+--- said: `statue` of the town, or false as long as nobody has earned it: then the fox stands there by itself.
+function Shows:_statue(said)
+	local name = if said then "statue-base" else "statue-fox"
+	if self.plinth == nil or self.plinth.Name ~= name then
+		if self.plinth then
+			self.plinth:Destroy()
+		end
+		self.plinth = self.pieces[name]:Clone()
+		self.plinth.Parent = self.parent
+	end
+	if said then
+		local part = Parts.make("block", { 0.72, 0.345, 0.02 }, INK, { clear = 1, shadow = false, name = "plate" })
+		part.CFrame = PLATE
+		local gui = paper(part, Enum.NormalId.Back, 740, 1)
+		frame(gui, 0, 0, 1, 1, hex("#a87c3e"), 0.05)
+		local ink = hex("#2c1d0b")
+		words(gui, 0.07, 0.16, 0.86, 0.36, ink).Text = said.name
+		words(gui, 0.07, 0.58, 0.86, 0.14, ink, nil, Enum.Font.GothamBold).Text = "Kept the fox longer than anybody."
+		words(gui, 0.25, 0.77, 0.5, 0.14, ink, nil, Enum.Font.GothamBold).Text = "So far."
+		part.Parent = self.plinth
+	end
 end
 
 function Shows:_signal(on: boolean)

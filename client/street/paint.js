@@ -40,6 +40,7 @@ export class Paint {
 
   /** The one line at the top, and the small sign beside one's own health that says what counts here. */
   lines(list) {
+    this.bout = list.some((l) => l.where === 'bout');
     for (const l of list) {
       if (l.where === 'top') this.#top(l);
       else if (l.key === 'zone') this.#zone(l);
@@ -223,7 +224,7 @@ export class Paint {
     w += px * 1.7;
     const h = note ? px * 2.75 : px * 1.85;
     const x = beside > edges.left ? (beside + size.w - edges.right) / 2 : size.w / 2;
-    const y = edges.top + (!this.touch ? 62 * big : vitals && size.w < size.h ? vitals.y + vitals.h + 44 : 12) + (this.fight ? 42 * big : 0); // in a fight the plate of the enemy hangs above it
+    const y = edges.top + (!this.touch ? 62 * big : vitals && size.w < size.h ? vitals.y + vitals.h + 44 : 12) + (this.fight || this.bout ? 42 * big : 0); // in a fight the plate of the enemy hangs above it, at the Cage a sign who fights whom
     g.beginPath();
     g.roundRect(x - w / 2, y, w, h, 5);
     g.fillStyle = ground;

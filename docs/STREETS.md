@@ -176,6 +176,8 @@ The town itself remembers `{ v: 1, records, statue, walls, fox, kept, cage }` (`
   (list of marks `{ x, z, sign, name, tone, yaw }` over the boxes of `PLAN`, `shared/phone.js`), `grid` (a heading and buttons side by side). Nothing is ever missing: '' or null or [] or -1 instead.
 - Button `{ text, note, sign, key, color, main, on, why, act }`: a `why` that is not '' greys it out and is shown. `act`: `{ say: message }`, `{ open: { key, tab, pick } }`, `{ close: true }`, `{ go: place }` (the arrow points there), `{ look: { color } }`.
 - Icon `{ kind: 'thing' | 'body' | 'wear' | 'food' | 'sign' | 'face', id, color, skin, wear }`. Who made what: `blocks.js` the pieces, `words.js` every sentence, `counters.js` shops, `indoors.js` the bando, `phone.js`, `meet.js` other people.
+- Roblox's drawer: `tools/roblox/place/boards.luau` (`Boards.new(gui, hooks)`, then `draw(see)` ten times a second), its small pictures `boardart.luau` (written by `boardart.mjs`, again after a change in `client/street/pictures.js`).
+  Look at it without Studio: `node tools/roblox/place/boards.mjs out.jpg --crop --scenes tools,phone`; `test/boards-place.test.js` proves that every word of the data is there, whole, and that everything can be pressed.
 
 ### Seen by one player
 Snapshots carry a new bit `away`; whoever is more than 45 m off is left out of the packet for that player. Without a browser, so that Roblox gets them through the translator: `client/camera.js`, `lock.js`, `pilot.js`, `client/street/walk.js` (free camera with walls, when is it a walk

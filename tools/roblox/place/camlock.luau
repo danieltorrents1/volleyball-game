@@ -39,6 +39,7 @@ local STEP = Constants.DT * 1000
 local MOST_STEPS = 6 -- after a hiccup, catch up on no more than this: a slow server gets slower, but never stuck
 local QUIET = 500 -- ms without a word before a fighter stops doing what they were last told
 local NAME_LENGTH = 14
+local PATIENCE = 4000 -- ms: somebody whose things have still not come by then is told so
 local SIGHT = StreetsModule.TOWN.sight -- metres
 local FLOORS = 9 -- metres of height between the street and the rooms under it, as in shared/protocol.js
 local STUDS = 1 / 0.28 -- in a metre, as in parts.luau
@@ -46,8 +47,9 @@ local FOLLOWS = 30 -- steps between two looks at where the characters of Roblox 
 -- What one player may send and gets sent. Whoever says more is not heard; nothing they say costs more than looking at it once.
 local INPUTS = { burst = 40, second = 90 } -- their machine sends 60 a second and one more for every new press
 local WORDS = { burst = 40, second = 12 } -- as in shared/room.js. How often somebody may speak, ask or call others out is counted by the rules
+local LOOKS = { burst = 5, second = 0.5 } -- everybody is told of every one
 local HELLOS = { burst = 3, second = 0.1 } -- the answer to one is everything there is to know about the town
-local BYTES = { burst = 5000, second = 25000 } -- the budget in CLAUDE.md, for everything together: with a lot to tell, pictures get smaller
+local BYTES = { burst = 5000, second = 24000 } -- CLAUDE.md allows 25,000 for everything together, and the engine wraps something round it. With a lot to tell, pictures get smaller
 --- Seconds until the streets are open again after a mistake in the rules, and longer each time if it happens again soon.
 local MENDS = { least = 0.5, most = 60, soon = 120 }
 
@@ -68,6 +70,8 @@ type Guest = {
 	inputs: Bucket,
 	words: Bucket,
 	hellos: Bucket,
+	looks: Bucket,
+	since: number?, -- when they said hello as a guest; nil = they know that their things are still on their way
 	bytes: Bucket,
 	eyes: Street.Viewer, -- what they have been shown lately
 	stand: Model?, -- see standIn()
@@ -105,14 +109,16 @@ local function pay(b: Bucket, rate: { burst: number, second: number }, cost: num
 end
 
 local told: { [string]: boolean } = {}
+local mistakes = 0
 
---- Runs something that may go wrong. The same mistake is written into the Output only once, however often it happens.
+--- Runs something that may go wrong. The same mistake is written into the Output only once, however often it happens, and after fifty different ones it is enough.
 local function try(f: (...any) -> ...any, ...: any): (boolean, any)
 	local ok, answer = xpcall(f, function(message)
 		return debug.traceback(tostring(message))
 	end, ...)
-	if not ok and not told[answer] then
+	if not ok and not told[answer] and mistakes < 50 then
 		told[answer] = true
+		mistakes += 1
 		warn(`camlock: {answer}`)
 	end
 	return ok, answer
@@ -152,7 +158,7 @@ end
 
 --- Fourteen letters at the most, whole ones, and nobody is called like somebody else.
 local function freeName(wanted: string): string
-	local plain = cut(wanted, NAME_LENGTH)
+	local plain = string.match(cut(wanted, NAME_LENGTH), "^%s*(.-)%s*$") or ""
 	if plain == "" or not utf8.len(plain) then
 		plain = "Londoner"
 	end
@@ -198,6 +204,7 @@ local function enrol(player: Player): Guest
 		-- Whoever comes back without having chosen anything looks the same as last time.
 		who = { name = freeName(player.DisplayName), color = freeColor(user), hat = plainHat(user), skin = user // 7 % JS.len(Constants.SKINS) },
 		save = nil,
+		since = nil,
 		ready = false,
 		told = false,
 		packet = nil,
@@ -208,6 +215,7 @@ local function enrol(player: Player): Guest
 		inputs = { left = INPUTS.burst, at = t },
 		words = { left = WORDS.burst, at = t },
 		hellos = { left = HELLOS.burst, at = t },
+		looks = { left = LOOKS.burst, at = t },
 		bytes = { left = BYTES.burst, at = t },
 		eyes = Street.viewer(),
 		stand = nil,
@@ -476,6 +484,10 @@ local function steer(g: Guest, s: any)
 	end
 	if g.save == nil then
 		input.buttons, input.guard, input.target = 0, nil, -1
+		if g.since and now() - g.since > PATIENCE then
+			g.since = nil
+			tell(g, { m = "tell", k = "guest" })
+		end
 		s.save.age = 0 -- for the rules they have only just arrived, however long it takes: nobody lays a hand on them
 		if s.body then
 			s.body.protect = math.max(s.body.protect, 0.5)
@@ -600,7 +612,7 @@ Input.OnServerEvent:Connect(pressed)
 
 --- Somebody's machine is there and listens. They get a body, or their old one if it is still about, and everything there is to know.
 local function hello(g: Guest)
-	g.ready = true
+	g.ready, g.since = true, if g.save then nil else now()
 	g.eyes = Street.viewer()
 	tell(g, { m = "welcome", id = g.id })
 	if match == nil then
@@ -638,7 +650,9 @@ local function spoken(player: Player, word: any)
 			try(hello, g)
 		end
 	elseif more.m == "look" then
-		dress(g, more)
+		if pay(g.looks, LOOKS, 1) then
+			dress(g, more)
+		end
 	elseif more.m == "do" then
 		try(wish, g, more)
 	end
@@ -726,13 +740,17 @@ keep = Keep.start({
 		end
 	end,
 	closing = function(reason: Enum.CloseReason)
-		for _, g in guests do
-			-- Whoever has pulled the plug pays for it, even if the server goes before their body does. Those whom the shutting down has sent away a moment ago do not.
-			if match and g.player == nil and (reason == Enum.CloseReason.ServerEmpty or now() - g.heard > 2000) then
-				try(match.leave, match, g.id)
+		-- Whoever has pulled the plug pays for it, even if the server goes before their body does. Those whom the shutting down has sent away a moment ago do not.
+		-- Whatever goes wrong here, everybody is written afterwards.
+		try(function()
+			for _, g in guests do
+				if match and g.player == nil and (reason == Enum.CloseReason.ServerEmpty or now() - g.heard > 2000) then
+					match:leave(g.id)
+				end
 			end
-		end
+		end)
 	end,
+
 })
 Players.PlayerAdded:Connect(arrive)
 Players.PlayerRemoving:Connect(leave)

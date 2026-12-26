@@ -386,7 +386,8 @@ test('publishing goes on where it stopped, and afterwards the place needs only n
   assert.ok(![...one.names, ...two.names].some((n) => /cut|flesh|blood/i.test(n)));
   assert.deepEqual(JSON.parse(/NUMBERS (.*)/.exec(two.log)[1]).hood.from, all.hood.from);
   const done = await pack({ ...what, assets: all });
-  assert.deepEqual(done.scripts.map(([name]) => name).sort(), ['arms_about', 'hood_about', 'hood_cuts1', 'index']);
+  // hood_paint: where every dot of the picture lies on the body, for the wounds that are painted into it.
+  assert.deepEqual(done.scripts.map(([name]) => name).sort(), ['arms_about', 'hood_about', 'hood_cuts1', 'hood_paint1', 'index']);
   assert.deepEqual(done.looks.map((l) => l.name).sort(), ['arms', 'hood']);
   // And a player who gets it that way sees the same person.
   const at = prepare(await open({

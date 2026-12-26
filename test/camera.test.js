@@ -11,7 +11,7 @@ import { EYES, Walk, jogs } from '../client/street/walk.js';
 import { BTN, PHASE, clamp, wrapAngle } from '../shared/constants.js';
 import { Ground, MAPS } from '../shared/maps.js';
 import { Room } from '../shared/room.js';
-import { ROOMS, WAYS } from '../shared/town.js';
+import { CAGE, ROOMS, WAYS } from '../shared/town.js';
 
 const SIZE = { w: 1280, h: 720 };
 const DT = 1 / 60;
@@ -127,6 +127,40 @@ function town() {
 }
 
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+test('Whoever fights in the Cage sees no fence: the camera stays in there, comes along the wire without a jump, and still sees the other one', () => {
+  const keeps = (v, a, b) => clamp(v, a + 0.45, b - 0.45);
+  let [n, seen, before] = [0, 0, null];
+  for (let run = 0; run < 6; run++) {
+    const cam = new Camera();
+    cam.walls = ground;
+    before = null;
+    for (let i = 0; i < 12 * 60; i++) {
+      const t = i * DT;
+      // Both of them wander all over the pitch and along its sides, and go round one another.
+      const [x, z] = [(CAGE.x0 + CAGE.x1) / 2 + Math.sin(t * 0.31 + run) * 7, (CAGE.z0 + CAGE.z1) / 2 + Math.sin(t * 0.43 + run * 2.1) * 5];
+      const a = run * 0.7 + t * (run % 2 ? 0.8 : -0.6) + Math.sin(t * 0.9 + run) * 0.9;
+      const d = (1.7 + Math.sin(t * 1.7 + run) * 0.8) / 2;
+      const spot = (k) => [keeps(x + Math.sin(a) * d * k, CAGE.x0, CAGE.x1), keeps(z + Math.cos(a) * d * k, CAGE.z0, CAGE.z1)];
+      const [p, q] = [spot(-1), spot(1)];
+      const yaw = Math.atan2(q[0] - p[0], q[1] - p[1]);
+      const [me, e] = [stands(1, ...p, yaw), stands(2, ...q, yaw + Math.PI)];
+      if (before) me.vel = [(p[0] - before.x) / DT, 0, (p[1] - before.z) / DT];
+      cam.fight({ phase: PHASE.FIGHT, clock: t, fighters: [me, e], ground }, { me, target: e, bird: null, winner: -1, size: SIZE, dt: DT, others: [] });
+      assert.ok(cam.p[0] > CAGE.x0 && cam.p[0] < CAGE.x1 && cam.p[2] > CAGE.z0 && cam.p[2] < CAGE.z1, `outside of the wire at ${cam.p}`);
+      if (before) {
+        const jump = Math.hypot(cam.p[0] - before.p[0] - (p[0] - before.x), cam.p[1] - before.p[1], cam.p[2] - before.p[2] - (p[1] - before.z));
+        assert.ok(jump < 0.28, `a jump of ${jump.toFixed(2)} m, run ${run} at ${t.toFixed(2)} s`);
+      }
+      before = { p: [...cam.p], x: p[0], z: p[1] };
+      if (t > 1 && Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.7) {
+        n++;
+        seen += sees(cam, me, e).share;
+      }
+    }
+  }
+  assert.ok(seen / n > 0.8, `one sees ${(100 * seen / n).toFixed(0)}% of the other one`);
+});
 
 test('On a walk the camera follows without a jump, never stands in a wall and never looks into a head', () => {
   const w = town();

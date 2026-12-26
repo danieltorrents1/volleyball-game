@@ -1,11 +1,16 @@
-// The town as it goes to Roblox: tools/roblox/town.mjs packs the page's own town, place/scenery.luau makes it again on the server, place/shows.luau changes
-// in it what its people do. Is everything there that one can stand on or bump into, does it keep to what Roblox takes and what a frame may cost, and what
+// The town as it goes to Roblox: tools/roblox/town.mjs packs the page's own town, place/scenery.luau makes it again on the server, place/shows.luau and
+// place/homes.luau change in it what its people do. Is everything there that one can stand on or bump into, does it keep to what Roblox takes and what a frame may cost, and what
 // happens if Roblox refuses a piece of it? How it looks: `node tools/roblox/town.mjs`, then docs/ROBLOX.md, "The town".
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { hangs, railOf } from '../client/street/bando.js';
+import { GEAR, SLOTS } from '../shared/gear.js';
 import { Ground, MAPS } from '../shared/maps.js';
-import { CAGE, ROOMS } from '../shared/town.js';
+import { BANDOS, CAGE, ROOMS } from '../shared/town.js';
+import { HOUSE } from '../shared/trade.js';
+import { PIECES } from '../shared/wear.js';
+import { WEAPON_LIST } from '../shared/weapons.js';
 
 let town = null;
 let stage = null;
@@ -34,9 +39,9 @@ const all = () => {
 test('it keeps to what Roblox takes and to what a frame may cost', { skip }, () => {
   const { table } = town.saved();
   const meshes = all();
-  assert.ok(meshes.length <= 60, `${meshes.length} meshes`);
-  const triangles = meshes.reduce((s, m) => s + m.t, 0);
-  assert.ok(triangles <= 145000, `${triangles} triangles in the whole town`);
+  const cost = (list) => [list.length, list.reduce((s, m) => s + m.t, 0)];
+  const [pieces, triangles] = cost(meshes.filter((m) => !m.of));
+  assert.ok(pieces <= 60 && triangles <= 145000, `${pieces} meshes, ${triangles} triangles in the whole town`);
   for (const m of meshes) {
     assert.ok(m.t <= 20000 && m.n <= 60000, `${m.name}: ${m.t} triangles, ${m.n} corners`);
     assert.equal(m.b.length, 16 * m.n + 6 * m.t, m.name);
@@ -44,26 +49,57 @@ test('it keeps to what Roblox takes and to what a frame may cost', { skip }, () 
     if (m.sheet) assert.ok(table.sheets.some((s) => s.name === m.sheet), `${m.name}: no picture ${m.sheet}`);
   }
   assert.equal(new Set(meshes.map((m) => m.name)).size, meshes.length, 'every piece has a name of its own');
-  assert.ok(table.sheets.length <= 5 && table.sheets.every((s) => s.px <= 1024 && (!s.glow || s.glow <= 256)));
+  assert.ok(table.sheets.length <= 6 && table.sheets.every((s) => s.px <= 1024 && (!s.glow || s.glow <= 256)));
   const scripts = town.packTown();
   assert.ok(scripts.every(([, text]) => text.length < 200000));
   assert.equal(new Set(scripts.map(([n]) => n)).size, scripts.length);
+
+  // What there is to choose from: every front in every stage, everything that can be had for a room, everything that can hang in it.
+  const of = (name) => meshes.filter((m) => m.of === name);
+  BANDOS.forEach((_, i) => [0, 1, 2, 3, 4].forEach((stage) => {
+    const [n, t] = cost(of(`front-${i}-${stage}`));
+    assert.ok(n > 0 && n <= 4 && t < 1000, `house ${i} in stage ${stage}: ${n} meshes, ${t} triangles`);
+  }));
+  for (const { key, prices } of HOUSE) prices.forEach((_, k) => assert.ok(of(`room-${key}-${k + 1}`).length, `${key} ${k + 1}`));
+  const best = meshes.filter((m) => HOUSE.some((h) => m.of === `room-${h.key}-${h.prices.length}`) || m.of === 'room-shell-2' || /^room-odds/.test(m.of));
+  assert.ok(cost(best)[0] <= 45 && cost(best)[1] <= 12000, `a room with everything in it: ${cost(best)}`);
+  for (const g of SLOTS.flatMap((slot) => GEAR[slot].slice(1))) assert.ok(of(`gear-${g.key}`).length && table.things[g.key], g.key);
+  for (const w of WEAPON_LIST) if (w.kind !== 'fists') assert.ok(table.things[w.key], w.key);
+  const list = railOf(PIECES.map((p) => ({ id: p.id, color: 0 })));
+  assert.ok(['face', 'side', 'pair', 'hat', 'chain'].every((how) => list.some((t) => t.how === how)));
+  for (const p of PIECES.filter((q) => q.price)) {
+    for (const how of { top: ['face', 'side'], legs: ['legs'], feet: ['pair'], head: ['hat'] }[['top', 'legs', 'feet', 'head'].find((slot) => railOf([{ id: p.id, color: 0 }])[0]?.how === { top: 'face', legs: 'legs', feet: 'pair', head: 'hat' }[slot])] || []) {
+      assert.ok(of(`hang-${hangs(how, p.id)}`).length || of(`hang-${hangs(how, p.id)}-own`).length, `${p.key} as ${how}`);
+    }
+  }
 });
 
 test('whatever one can stand on or bump into is there to be seen', { skip }, () => {
-  const meshes = all();
-  const corners = meshes.flatMap((m) => m.at);
-  const seen = (c, h) => {
+  const every = all();
+  const seen = (corners, c, h) => {
     let n = 0;
     for (const p of corners) if ([0, 1, 2].every((k) => Math.abs(p[k] - c[k]) < h[k] + 0.25) && ++n > 3) return true;
     return false;
   };
-  for (const b of MAPS.town.boxes) {
-    // All rooms are one: see Shows:look().
-    const room = b.tag === 'room' ? ROOMS.reduce((best, r) => (Math.hypot(r[0] - b.c[0], r[2] - b.c[2]) < Math.hypot(best[0] - b.c[0], best[2] - b.c[2]) ? r : best)) : null;
-    const c = room ? b.c.map((v, k) => v - room[k] + ROOMS[0][k]) : b.c;
-    assert.ok(seen(c, b.h), `nothing is drawn of ${b.tag} at ${b.c}`);
+  const cornersOf = (test) => every.filter((m) => test(m.of || '')).flatMap((m) => m.at);
+  // All rooms are one, and it lies round the middle of its floor: see place/homes.luau.
+  for (const finish of [0, 1, 2]) {
+    const shell = cornersOf((of) => of === `room-shell-${finish}`);
+    for (const b of MAPS.town.boxes) {
+      if (b.tag !== 'room') continue;
+      const room = ROOMS.reduce((best, r) => (Math.hypot(r[0] - b.c[0], r[2] - b.c[2]) < Math.hypot(best[0] - b.c[0], best[2] - b.c[2]) ? r : best));
+      assert.ok(seen(shell, b.c.map((v, k) => v - room[k]), b.h), `nothing is drawn of a wall at ${b.c}`);
+    }
   }
+  const town0 = cornersOf((of) => !of);
+  for (const stage of [0, 1, 2, 3, 4]) {
+    const fronts = cornersOf((of) => new RegExp(`^front-\\d-${stage}$`).test(of));
+    for (const b of MAPS.town.boxes) {
+      if (b.tag === 'room' || (stage && b.key !== 'bando')) continue;
+      assert.ok(seen(stage ? fronts : town0, b.c, b.h) || seen(fronts, b.c, b.h), `nothing is drawn of ${b.tag} at ${b.c} in stage ${stage}`);
+    }
+  }
+  const meshes = every.filter((m) => !m.of || /^front-\d-0$/.test(m.of));
 
   // No hole in the ground: under every spot on which the rules let somebody stand there is something, at the height at which they stand.
   const cell = 2;
@@ -116,7 +152,7 @@ const place = () => [
   thing('Workspace', 'Workspace'), thing('Players', 'Players', { CharacterAutoLoads: false }), thing('Lighting', 'Lighting'),
   thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
     thing('Folder', 'Shared', {}, Object.entries(everything(lists.MODULES, lists.CLIENT)).map(([n, t]) => script('ModuleScript', n, t))),
-    thing('Folder', 'Place', {}, ['parts', 'pack', 'scenery', 'shows', 'arms', 'armoury', 'arena'].map((n) => script('ModuleScript', n, own(n)))),
+    thing('Folder', 'Place', {}, ['parts', 'pack', 'scenery', 'homes', 'shows', 'arms', 'armoury', 'arena'].map((n) => script('ModuleScript', n, own(n)))),
   ]),
   thing('ServerStorage', 'ServerStorage', {}, [thing('Folder', 'Town', {}, town.packTown().map(([n, t]) => script('ModuleScript', n, t)))]),
   thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', `
@@ -146,11 +182,11 @@ test('it is built on the server, comes to the players in one go and takes the pl
   const boxes = () => st.get('return #WORLD.workspace.town:GetChildren()');
   const plain = boxes();
   assert.ok(plain > 200, `${plain} boxes until the town is here`);
-  for (let i = 0; i < 40 && !st.get('return #MOCK.printed > 0'); i++) st.run('MOCK.pass(0.5)');
+  for (let i = 0; i < 160 && !st.get('return #MOCK.printed > 0'); i++) st.run('MOCK.pass(0.5)');
   st.run('MOCK.pass(0.5)');
   assert.deepEqual(st.errors(), []);
   assert.deepEqual(st.get('return MOCK.printed'), ['server: built']);
-  assert.equal(st.get('return #WORLD.workspace.Camlock:GetChildren()'), town.saved().table.meshes.length);
+  assert.equal(st.get('return #WORLD.workspace.Camlock:GetChildren()'), town.saved().table.meshes.filter((m) => !m.of).length);
   assert.equal(boxes(), 1, 'of the boxes nothing is left but the folder of what changes');
   assert.ok(st.get('return MOCK.server.game:GetService("ServerStorage"):FindFirstChild("Town") == nil'), 'nobody needs its numbers any more');
 
@@ -197,14 +233,57 @@ test('it is built on the server, comes to the players in one go and takes the pl
   tell('shut = false', 'walls = {}');
   assert.deepEqual(walls().length, 0);
 
+  // Eight houses as far as each has come.
+  const shown = (from) => st.get(`local list = {}; for _, f in WORLD.workspace.town.Shows.${from}:GetChildren() do for _, p in f:GetChildren() do table.insert(list, f.Name .. ": " .. p.Name) end end; return list`);
+  const does = (what) => st.run(`local JS = MOCK.town.JS; MOCK.town.arena:tell({ ${what} })`);
+  assert.equal(shown('Fronts').filter((n) => /-0 picture$/.test(n)).length, 8, 'boarded up, all of them');
+  does('houses = JS.list(0, 0, 4, 0, 1, 0, 0, 0)');
+  assert.deepEqual(shown('Fronts').filter((n) => / picture$/.test(n) && !/-0 /.test(n)), ['front 2: front-2-4 picture', 'front 4: front-4-1 picture']);
+  assert.equal(st.get('return #WORLD.workspace.town.Shows.Fronts:GetChildren()'), 8);
+
   // One room for everybody who is under the street: it is wherever one is oneself.
-  const room = () => st.get(`local p = WORLD.workspace.Camlock["under flat"].Position; return { p.X * ${STUD}, p.Y * ${STUD}, p.Z * ${STUD} }`);
-  const first = room();
-  for (const n of [11, 3, 0]) {
+  const where = (name) => st.get(`for _, p in WORLD.workspace.town.Shows.Room:GetDescendants() do if p.Name == "${name}" then return { p.Position.X * ${STUD}, p.Position.Y * ${STUD}, p.Position.Z * ${STUD} } end end`);
+  const go = (n) => {
     const [x, y, z] = ROOMS[n];
     st.run(`local e = MOCK.town.eye; e[0], e[1], e[2] = ${x + 1.2}, ${y + 1.7}, ${z - 0.8}; MOCK.pass(0.1)`);
-    room().forEach((v, k) => assert.ok(Math.abs(v - first[k] - ROOMS[n][k] + ROOMS[0][k]) < 0.01, `room ${n}`));
+  };
+  const first = where('room-shell-0 brick');
+  for (const n of [11, 3, 0]) {
+    go(n);
+    where('room-shell-0 brick').forEach((v, k) => assert.ok(Math.abs(v - first[k] - ROOMS[n][k] + ROOMS[0][k]) < 0.01, `room ${n}`));
   }
+
+  // Bare at first, then with what has been bought for it, with one's own things on the rack and one's own clothes on the rail.
+  assert.ok(!shown('Room').some((n) => /rack|rail/.test(n)) && shown('Room').some((n) => n.startsWith('door: room-door-0')));
+  const mine = { house: 'JS.list(3, 2, 1, 0, 0, 1)', stash: 'JS.list("knife", "vest", "pike")', wardrobe: `JS.list(${['puffer', 'cap'].map((cut) => `{ id = ${PIECES.find((p) => p.cut === cut && p.price).id}, color = 3 }`)})` };
+  does(`room = { house = ${mine.house}, stash = ${mine.stash}, wardrobe = ${mine.wardrobe}, color = 2 }`);
+  const there = shown('Room');
+  for (const name of ['door: room-door-3', 'shelves: room-shelves-2', 'bed: room-bed-1', 'sofa: room-sofa-1', 'shell: room-shell-1', 'rail: room-rail', 'rail: hang-face-puffer', 'rail: hang-hat-cap', 'rack: knife', 'rack: pike', 'rack: gear-vest']) {
+    assert.ok(there.some((n) => n.startsWith(name)), `${name} is not among ${there.join(', ')}`);
+  }
+  assert.ok(!there.some((n) => /-0 /.test(n) && /door|bed|sofa|shell/.test(n)), 'and what was there before is gone');
+  // They hang on the western wall, between floor and ceiling, whatever the room.
+  const inRoom = (n) => st.get(`local list = {}
+    for _, p in WORLD.workspace.town.Shows.Room.rack:GetDescendants() do
+      if p:IsA("BasePart") then table.insert(list, { p.Name, p.Position.X * ${STUD}, p.Position.Y * ${STUD}, p.Position.Z * ${STUD} }) end
+    end
+    return list`).map(([name, x, y, z]) => [name, x - ROOMS[n][0], y - ROOMS[n][1], z - ROOMS[n][2]]);
+  for (const n of [0, 9]) {
+    go(n);
+    for (const [name, x, y, z] of inRoom(n)) assert.ok(x > -3.45 && x < -2.7 && y > 0 && y < 2.6 && Math.abs(z) < 2.5, `${name} in room ${n} is at ${[x, y, z].map((v) => v.toFixed(2))}`);
+  }
+  // Somebody else's room: nothing of ours.
+  does('room = { house = JS.list(), stash = JS.list(), wardrobe = JS.list(), color = 2 }');
+  assert.ok(!shown('Room').some((n) => /rack:|rail:/.test(n)));
+
+  // The plinth: the fox, until somebody has earned it.
+  const plinth = () => st.get('local list = {}; for _, f in WORLD.workspace.town.Shows:GetChildren() do if string.sub(f.Name, 1, 6) == "statue" then table.insert(list, f.Name) end end; return list');
+  assert.deepEqual(plinth(), ['statue-fox']);
+  does('statue = { name = "Hodan", color = 3, hat = "none", skin = 4, w = 1, kit = JS.list(0, 0, 0, 0), outfit = JS.list() }');
+  assert.deepEqual(plinth(), ['statue-base']);
+  assert.ok(st.get('for _, x in WORLD.workspace.town.Shows["statue-base"]:GetDescendants() do if x:IsA("TextLabel") and x.Text == "Hodan" then return true end end return false'));
+  does('statue = false');
+  assert.deepEqual(plinth(), ['statue-fox']);
   assert.deepEqual(st.errors(), []);
   assert.deepEqual(st.get('return MOCK.warnings'), []);
 });
@@ -212,7 +291,7 @@ test('it is built on the server, comes to the players in one go and takes the pl
 test('Roblox refuses a piece of it: everybody goes on among the boxes', { skip }, async () => {
   const st = await stage(place(), { refuse: { CreateDataModelContentAsync: true } });
   st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
-  for (let i = 0; i < 40 && !st.get('return #MOCK.printed > 0'); i++) st.run('MOCK.pass(0.5)');
+  for (let i = 0; i < 160 && !st.get('return #MOCK.printed > 0'); i++) st.run('MOCK.pass(0.5)');
   assert.deepEqual(st.errors(), []);
   assert.match(st.get('return MOCK.printed')[0], /stays plain: .*StorageLimitExceeded/);
   assert.ok(st.get('return WORLD.workspace:FindFirstChild("Camlock") == nil and #WORLD.workspace.town:GetChildren() > 200'));

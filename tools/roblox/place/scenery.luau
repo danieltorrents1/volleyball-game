@@ -5,9 +5,13 @@
 -- last piece is done: then the attribute "whole" is set. Until then, and for good if Roblox refuses a piece, arena.luau shows plain boxes in its place.
 -- Nothing in here can be touched: what one stands on or bumps into only the rules know (shared/town.js).
 --
+-- What people change by what they do (the fronts of their houses, what is in their rooms, the bronze) lies in ReplicatedStorage.CamlockPieces, one folder for
+-- each piece: homes.luau on the player's side puts those out that are to be seen now.
+--
 -- How it looks as it does: the lamplight is painted into the colours of the corners, so there is not one lamp in it that costs anything. What wears a
 -- SurfaceAppearance shows no colours of corners; for those the light is in the picture already. Lit windows and signs glow by a mask.
 local AssetService = game:GetService("AssetService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Pack = require(script.Parent.pack)
 
@@ -133,8 +137,8 @@ local function dress(part: MeshPart, what, sheet)
 	part.Color = Color3.new(1, 1, 1)
 	part.Anchored = true
 	-- The shadows of houses would lie over everything at this hour, and drawing them costs as much as the houses themselves. Only a room under
-	-- the street needs one, or the sun would shine into it through the ground.
-	part.CastShadow = string.sub(what.name, 1, 5) == "under"
+	-- the street needs one, or the moon would shine into it through the ground.
+	part.CastShadow = string.sub(what.name, 1, 10) == "room-shell"
 	if kind.corners then
 		part.TextureContent = sheet.color
 	elseif kind.alpha then
@@ -146,6 +150,31 @@ local function dress(part: MeshPart, what, sheet)
 	end
 end
 
+local function folderOf(name: string, parent: Instance?): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = name
+	folder.Parent = parent
+	return folder
+end
+
+--- What there is to choose from, and with every thing one can put away how it hangs on the rack (`things` in town-room-rack.js).
+local function choice(things): (Folder, (string) -> Folder)
+	local pieces = folderOf("CamlockPieces")
+	local list = {}
+	local function of(name: string): Folder
+		list[name] = list[name] or folderOf(name, pieces)
+		return list[name]
+	end
+	for key, t in things do
+		local f = of(`gear-{key}`)
+		f:SetAttribute("slot", t.slot)
+		f:SetAttribute("half", Vector3.new(t.half[1], t.half[2], t.half[3]))
+		f:SetAttribute("grip", Vector3.new(t.grip[1], t.grip[2], t.grip[3]))
+		f:SetAttribute("turn", CFrame.new(0, 0, 0, t.turn[1], t.turn[2], t.turn[3], t.turn[4]))
+	end
+	return pieces, of
+end
+
 --- Builds the town into `parent` and returns its folder, or nil and what went wrong: half a town would be worse than none. Takes a few seconds, so call
 --- it with task.spawn. from: the folder with the scripts of town.mjs, which is thrown away in the end: nobody needs those seven megabytes twice.
 function Scenery.build(from: Instance, parent: Instance): (Folder?, string?)
@@ -153,8 +182,8 @@ function Scenery.build(from: Instance, parent: Instance): (Folder?, string?)
 	if pack == nil then
 		return nil, "the town is not in this place"
 	end
-	local folder = Instance.new("Folder")
-	folder.Name = "Camlock"
+	local folder = folderOf("Camlock")
+	local pieces, of = choice(pack.index.things)
 	local ok, message = pcall(function()
 		local sheets = {}
 		for name, about in pack.index.sheets do
@@ -169,28 +198,37 @@ function Scenery.build(from: Instance, parent: Instance): (Folder?, string?)
 				(what.low[3] + what.high[3] / 2) * what.grid
 			)
 			dress(part, what, what.sheet and sheets[what.sheet])
-			part.Parent = folder
+			part.Parent = if what.of then of(what.of) else folder
 			Pack.breathe()
 		end
 	end)
 	if not ok then
 		folder:Destroy()
+		pieces:Destroy()
 		return nil, tostring(message)
 	end
-	folder:SetAttribute("whole", #folder:GetChildren())
+	for _, f in { pieces, folder } do
+		f:SetAttribute("whole", #f:GetDescendants())
+	end
+	pieces.Parent = ReplicatedStorage
 	folder.Parent = parent
 	from:Destroy()
 	return folder, nil
 end
 
---- The town, as soon as all of it has come to this side of the game; until then nil.
-function Scenery.here(parent: Instance): Folder?
-	local folder = parent:FindFirstChild("Camlock")
-	local whole = folder and folder:GetAttribute("whole")
-	if whole and #folder:GetChildren() >= whole then
-		return folder :: Folder
+--- The town and the pieces to choose from, as soon as all of both has come to this side of the game; until then nil.
+function Scenery.here(parent: Instance): (Folder?, Folder?)
+	local list = { parent:FindFirstChild("Camlock"), ReplicatedStorage:FindFirstChild("CamlockPieces") }
+	if #list < 2 then
+		return nil, nil
 	end
-	return nil
+	for _, folder in list do
+		local whole = folder:GetAttribute("whole")
+		if whole == nil or #folder:GetDescendants() < whole then
+			return nil, nil
+		end
+	end
+	return table.unpack(list :: any)
 end
 
 return Scenery

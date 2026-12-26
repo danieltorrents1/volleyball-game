@@ -33,10 +33,10 @@ const own = (name) => readFileSync(path.join(HERE, `${name}.luau`), 'utf8');
 
 let shared = null;
 /** What the real people need of the rules in Luau, with the sleeves and the painter of cuts on top. No more than that, so that nothing half done elsewhere stops this. */
-const WANTED = ['constants', 'figure', 'gear', 'grip', 'injury', 'math3', 'skeleton', 'weapons', 'wear'];
+const WANTED = ['constants', 'figure', 'gear', 'grip', 'injury', 'landing', 'math3', 'rig', 'skeleton', 'touch', 'weapons', 'wear', 'wounds'];
 export function modules() {
   if (!shared) {
-    shared = everything(MODULES.filter((m) => WANTED.includes(path.basename(m, '.js'))), ['client/render/people/sleeves.js', 'tools/people/flesh.mjs']);
+    shared = everything(MODULES.filter((m) => WANTED.includes(path.basename(m, '.js'))), ['client/render/people/sleeves.js', 'client/render/blood/brush.js', 'tools/people/flesh.mjs']);
   }
   return shared;
 }
@@ -56,7 +56,7 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
   const tree = [
     part('ReplicatedStorage', 'ReplicatedStorage', [
       part('Folder', 'Shared', Object.entries(modules()).map(module)),
-      part('Folder', 'Place', ['parts', 'pack', 'people', 'arms', 'body', 'armoury'].map((n) => module([n, own(n)]))),
+      part('Folder', 'Place', ['parts', 'pack', 'people', 'arms', 'wounds', 'body', 'armoury'].map((n) => module([n, own(n)]))),
       part('Folder', 'Pack', packed.scripts.filter(([, , side]) => side === 'all').map(module)),
       ...(packed.looks.length ? [part('Folder', 'Looks', packed.looks.map((l) => part('SurfaceAppearance', l.name)))] : []),
     ]),
@@ -274,7 +274,7 @@ function apart(f) {
 }
 
 /** The page that draws both: above our own people, below what comes from the place. */
-function page(about, drawn) {
+export function page(about, drawn) {
   const chunks = [];
   let at = 0;
   const lay = (b) => { const o = [at, b.length]; const pad = (4 - (b.length % 4)) % 4; chunks.push(b, Buffer.alloc(pad)); at += b.length + pad; return o; };

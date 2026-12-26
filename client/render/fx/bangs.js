@@ -103,7 +103,7 @@ export function counter(box, e) {
 
 /** Forehead first. s: 0 = plain, 1 = through a guard, 2 = both had the same idea. */
 export function butt(box, e) {
-  box.spray(PUFF, e.s === 2 ? 4 : 2, e.p, UP, 1, 0.3, 1.1, 0.7, [PAPER]);
+  // Skin on skin raises no dust.
   if (e.s === 1) box.spray(FLECK, 9, e.p, back(e.d, 0.6, 0.4), 0.8, 1.5, 4);
 }
 

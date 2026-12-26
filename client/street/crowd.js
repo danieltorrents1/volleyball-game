@@ -1,15 +1,15 @@
 // Draws the people of Camlock whom nobody plays: passers-by, keepers, whoever watches at the Cage. Where they are and how they stand is worked out in
-// shared/crowd.js; here they only get a body. All of them together are one mesh with one picture: a street full of people costs one draw call, and
+// shared/crowd.js, who of them is in the picture in extras.js; here they only get a body. All of them together are one mesh with one picture: a street full of people costs one draw call, and
 // one more where the machine can afford real shadows. Soft dark spots under everybody are another.
 //
 // How: everybody's look comes from people/load.js like that of a fighter. The vertices of all of them are copied one after the other into one list, their
 // pictures side by side into one sheet, and every bone of everybody has a place of its own in one table. Whoever is out of sight is left out of the list of
-// corners. On Roblox they are models like the fighters (tools/roblox/place/body.luau), and Roblox sorts out what is cheap by itself.
-import { HOUSE } from '../../shared/trade.js';
-import { KEEPERS, PASSERS, REFEREE, inCage, moves, newFolk, poses } from '../../shared/crowd.js';
-import { gathers, hears, newShow, referees, thrills, watches } from '../../shared/onlookers.js';
-import { FOX_BONES, foxPose, lives, newFox } from '../../shared/fox.js';
+// corners. On Roblox they are models like the fighters (tools/roblox/place/passers.luau).
+import { poses } from '../../shared/crowd.js';
+import { FOX_BONES, foxPose } from '../../shared/fox.js';
 import { SKELETON } from '../../shared/skeleton.js';
+import { CAGE } from '../../shared/town.js';
+import { Extras } from './extras.js';
 import { dyes, hold, letGo, loadLook, outfitFor, REACH, LEVELS } from '../render/people/load.js';
 import { foxMesh } from '../render/fox.js';
 import { HALVES } from '../render/people/halves.js';
@@ -44,28 +44,39 @@ SKELETON.forEach(({ rest: p, q: [x, y, z, w] }, i) => {
   }
 });
 
-const DYE = 'attribute vec4 dye;\nattribute vec4 tone;\nvarying vec4 vDye;\nvarying vec3 vTone;\n#include <common>';
-const HEAD = 'uniform sampler2D whose;\nvarying vec4 vDye;\nvarying vec3 vTone;\n#include <common>';
+const DYE = 'attribute vec4 dye;\nattribute vec4 tone;\nuniform vec4 lamp[MANY];\nvarying vec4 vDye;\nvarying vec3 vTone;\nvarying vec3 vLit;\n#include <common>';
+const HEAD = 'uniform sampler2D whose;\nvarying vec4 vDye;\nvarying vec3 vTone;\nvarying vec3 vLit;\n#include <common>';
 // The same as in people/material.js, only that skin and cloth are told by the corners, because everybody is in one mesh.
 const PAINT = `
 vec3 mine = texture2D(whose, vMapUv).rgb;
 diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * vTone, mine.g), diffuseColor.rgb * vDye.rgb, mine.r);
 #include <color_fragment>`;
 
-function material(kit, color, mask) {
+/**
+ * The light of the town's lamps on whoever stands under them: walls have it painted on, people walk about. lamp: two rows for everybody, where it comes from and its colour
+ * (Lamplight.on in arenas/town-frame.js). On Roblox a few PointLights do the same.
+ */
+const LIT = `
+int who = int(skinIndex.x + 0.5) / ${BONES};
+vLit = lamp[who * 2 + 1].rgb * (0.3 + 0.7 * max(dot(normalize(objectNormal), lamp[who * 2].xyz), 0.0));`;
+const BRIGHT = 0.42; // how much of it they take
+const FLOOD = [(CAGE.x0 + CAGE.x1) / 2, 5, (CAGE.z0 + CAGE.z1) / 2]; // all four floodlights taken together
+
+function material(kit, color, mask, lamp) {
   const m = kit.surface({ mat: 'plain', map: color, skin: true, colours: false, own: true, use: 'bones' });
   const lesson = m.onBeforeCompile;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', DYE).replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = vec4(pow(dye.rgb, vec3(2.2)), dye.a);\nvTone = tone.rgb * 2.0;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', DYE.replace('MANY', lamp.length / 4)).replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = vec4(pow(dye.rgb, vec3(2.2)), dye.a);\nvTone = tone.rgb * 2.0;' + LIT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', HEAD).replace('#include <color_fragment>', PAINT);
     lesson(s);
     s.fragmentShader = s.fragmentShader
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mine.b;')
       .replace('vec3(0.10, 0.022, 0.012) * edge', 'vec3(0.10, 0.022, 0.012) * edge * mine.g')
       // What shines by itself: the screen of a phone.
-      .replace('#include <opaque_fragment>', 'outgoingLight += vDye.rgb * vDye.a * 1.6;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vLit + vDye.rgb * vDye.a * 1.6;\n#include <opaque_fragment>');
     s.uniforms.whose = { value: mask };
+    s.uniforms.lamp = { value: lamp };
   };
   m.customProgramCacheKey = () => `${key},crowd`;
   return m;
@@ -174,10 +185,6 @@ function paintStop(c, s) {
 
 // ------------------------------------------------------------------------------------------------
 
-const FIRST = 900; // nobody who is played has a number that high
-const SOFA = HOUSE.findIndex((h) => h.key === 'sofa');
-const HITS = { hurts: 9, hard: 17 }; // from how much damage on the onlookers at the Cage go "ohh", and jump
-
 const MOST_SPOTS = 32;
 /** Soft dark spots on the ground, one draw call for everybody. */
 class Spots {
@@ -229,7 +236,6 @@ class Spots {
 
 const OUT = new Float64Array(N * 12);
 const PAWS = FOX_BONES.length;
-const ZERO = [0, 0, 0];
 
 /** The matrix that takes the resting body to where a bone is: as in people.js. */
 function move(m, o, a, c) {
@@ -254,46 +260,34 @@ function carry(m, o, a) {
 }
 
 export class Crowd {
-  /** ground: of the map, see Ground in shared/maps.js. */
-  constructor(kit, { quality = 'high', ground }) {
+  /** ground: of the map, see Ground in shared/maps.js; lamps: the town's Lamplight. */
+  constructor(kit, { quality = 'high', ground, lamps }) {
     this.kit = kit;
+    this.lamps = lamps;
+    this.flood = 0; // how bright the floodlights of the Cage are, 0 to 1
+    this.shone = new Map(); // player id -> the light on them, as in `lit`
     this.level = LEVEL[quality] || LEVEL.high;
     this.small = quality === 'low';
     this.group = new THREE.Group();
     this.group.name = 'crowd';
-    this.folk = [
-      ...PASSERS.slice(0, this.level.passers).map((who, n) => newFolk(who, n, FIRST + n)),
-      ...KEEPERS.map((who, i) => newFolk(who, -1, FIRST + 40 + i)),
-      newFolk(REFEREE, -1, FIRST + 39),
-    ];
-    this.show = newShow(); // what goes on at the Cage
-    this.cage = null;
-    this.sight = { watch: false, act: '', x: 0, z: 0, h: 0, yaw: 0 };
-    this.clock = 0;
-    this.eye = [0, 0];
-    this.foxChanged = false;
-    this.floor = (x, z) => ground.floor(x, z, 2.2)?.y ?? 0;
-    this.free = (x, z) => ground.clear([x, 1.1, z], [x + 0.01, 0.55, z]) && [[0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]].every(([dx, dz]) => ground.clear([x, 0.8, z], [x + dx, 0.8, z + dz]));
-    this.others = []; // whoever is played
-    this.mates = []; // they, and all the folk: whoever has left the timetable has to mind everybody
-    this.slots = this.folk.map((o, i) => ({ o, i, level: -1, down: [true, true], seen: false, show: false, d: 0, me: { id: o.id, x: 0, z: 0, h: 0, vx: 0, vz: 0, armed: false, name: false } }));
-    this.order = [...this.slots];
+    const extras = new Extras(ground, { passers: this.level.passers, far: this.level.far, lazy: [] });
+    this.extras = extras;
+    // They are one and the same here and there.
+    this.folk = extras.folk;
+    this.slots = extras.slots;
+    this.show = extras.show;
+    this.fox = extras.fox;
+    for (const s of this.slots) Object.assign(s, { level: -1, drawn: false });
     this.spots = new Spots();
     this.group.add(this.spots.mesh);
-    this.fox = newFox();
-    this.whose = -1; // the number of whoever it runs after
-    this.foxSeen = false;
-    this.under = (x, z, y) => ground.floor(x, z, y)?.y ?? 0;
-    this.gap = (x, z) => ground.clear([x, 0.55, z], [x + 0.12, 0.3, z]) && ground.clear([x, 0.55, z], [x - 0.12, 0.3, z]);
-    this.line = (x, z, tx, tz) => { const [a, b] = [this.under(x, z, 3), this.under(tx, tz, 3)]; return Math.abs(a - b) < 0.8 && ground.clear([x, a + 0.35, z], [tx, b + 0.35, tz]); };
+    this.foxDrawn = false;
+    this.foxChanged = false;
     this.frustum = new THREE.Frustum();
     this.matrix = new THREE.Matrix4();
     this.ball = new THREE.Sphere(new THREE.Vector3(), 1.35);
+    this.inside = (x, y, z, r) => { this.ball.center.set(x, y, z); this.ball.radius = r; return this.frustum.intersectsSphere(this.ball); };
     this.view = null;
     this.mesh = null;
-    this.names = new Set(); // ids of those whom the street has given a name
-    this.told = { x: 0, z: 0, n: 0, at: 0, show: this.show, shut: false, fox: this.fox, steps: [] }; // for whoever listens, see audio/district.js
-    this.clean = new Map(); // player id -> how clean their trainers are, as shared/word.js counts it
     this.gone = false;
     /** Resolves when everybody has something to wear. */
     this.ready = this.#dress().catch((e) => console.warn('The passers-by have stayed at home:', e.message));
@@ -449,7 +443,8 @@ export class Crowd {
     this.rig = new Rig(BONES * looks.length + PAWS);
     for (let b = 0; b < BONES * looks.length + PAWS; b++) hide(this.rig.boneMatrices, b);
     this.sheets = [canvas('color'), canvas('mask')];
-    const mesh = rigged(this.rig, new THREE.Sphere(new THREE.Vector3(), 1e4), g, material(this.kit, ...this.sheets));
+    this.lit = new Float32Array((looks.length + 1) * 8);
+    const mesh = rigged(this.rig, new THREE.Sphere(new THREE.Vector3(), 1e4), g, material(this.kit, ...this.sheets, this.lit));
     mesh.name = 'crowd-people';
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
@@ -467,179 +462,49 @@ export class Crowd {
   /** What everybody is up to. view: as the stage gets it. */
   update(view) {
     this.view = view;
-    view.crowd = this.told;
+    view.crowd = this.extras.told;
   }
 
-  /** state: what the town says, see `town` in shared/streets.js: cage, people. */
-  tell(state) {
-    if (state.cage) this.cage = state.cage;
-    if (state.fox !== undefined) this.whose = state.fox;
-    if (state.room) this.fox.soft = state.room.house[SOFA] > 0;
-    if (state.people) {
-      this.names.clear();
-      this.clean.clear();
-      for (const p of state.people) {
-        if (p.nick) this.names.add(p.id);
-        this.clean.set(p.id, p.clean);
-      }
-    }
-  }
+  /** state: what the town says, see `town` in shared/streets.js: cage, people, fox, room. */
+  tell(state) { this.extras.tell(state); }
 
-  /** Something has happened in a fight. What happens in the Cage, the onlookers have seen. */
-  event(e) {
-    if (!e.p || !inCage(e.p[0], e.p[2])) return;
-    const what = e.k === 'sever' || e.k === 'splat' ? 'nasty' : e.k === 'die' ? 'cheer' : e.k !== 'hit' ? '' : e.dmg >= HITS.hard ? 'cheer' : e.dmg >= HITS.hurts ? 'ohh' : '';
-    if (what) thrills(this.show, what, this.clock);
-  }
+  /** Something has happened in a fight. */
+  event(e) { this.extras.event(e); }
 
   /** And who of them is in the picture, seen by this camera. */
   see(camera) {
-    const { view, level, show } = this;
-    if (!view) return;
-    const dt = Math.min(view.dt, 0.25);
-    const clock = view.clock ?? view.t;
-    this.clock = clock;
-    const { x: ex, y: ey, z: ez } = camera.position;
-    this.eye[0] = ex;
-    this.eye[1] = ez;
-    this.#fighters(view);
+    if (!this.view) return;
     this.matrix.multiplyMatrices(camera.projectionMatrix, this.matrix.copy(camera.matrixWorld).invert());
     this.frustum.setFromProjectionMatrix(this.matrix);
-    if (this.cage) {
-      hears(show, this.cage, clock);
-      gathers(show, this.folk, clock);
-    }
-    const below = ey < -4; // in a room under the street
-    for (const s of this.slots) {
-      const { o, me } = s;
-      const w = o.walker;
-      if (w.fresh) this.#moves(o, 1, clock);
-      s.d = Math.hypot(w.x - ex, w.z - ez);
-      s.show = false;
-      if (below || s.d > level.far + 12) {
-        w.fresh = true;
-        me.x = 1e6;
-        continue;
-      }
-      if (dt > 0) {
-        const [x, z] = [w.x, w.z];
-        this.#moves(o, dt, clock);
-        me.vx = (w.x - x) / dt;
-        me.vz = (w.z - z) / dt;
-      }
-      me.x = w.x;
-      me.z = w.z;
-      me.h = w.y + 1.62;
-      this.ball.center.set(w.x, w.y + 0.95, w.z);
-      // With a little slack, so that nobody comes and goes at the edge of the picture.
-      this.ball.radius = s.seen ? 2.6 : 1.7;
-      s.show = s.d < level.far && this.frustum.intersectsSphere(this.ball);
-    }
-    this.order.sort((a, b) => a.d - b.d);
-    this.#fox(dt, clock, ex, ey, ez);
-    this.#says();
+    const { x, y, z } = camera.position;
+    this.extras.look(this.view, x, y, z, this.inside);
+    this.foxChanged = this.extras.foxSeen !== this.foxDrawn;
+    this.foxDrawn = this.extras.foxSeen;
+    if (this.foxChanged) this.turns = 0; // the list of corners has to be written anew
     this.#draw();
-  }
-
-  /** What one hears of them: who is near enough to be heard talking, who has come to the Cage, and every foot that comes down close by. */
-  #says() {
-    const { told } = this;
-    told.show = this.show;
-    told.shut = this.cage !== null && !!this.cage.shut;
-    told.steps.length = 0;
-    let [x, z, n, there] = [0, 0, 0, 0];
-    for (const s of this.slots) {
-      const w = s.o.walker;
-      if (s.me.x > 1e5) continue;
-      const watches = s.o.goal !== null && !s.o.goal.home;
-      if (watches && w.v < 0.2) there++;
-      if (!watches && s.d < 17) {
-        x += w.x;
-        z += w.z;
-        n++;
-      }
-      for (let k = 0; k < 2; k++) {
-        const down = w.feet[k].t >= 1;
-        if (down && !s.down[k] && s.d < 9 && w.v > 0.3) told.steps.push(w.feet[k].x, w.feet[k].y, w.feet[k].z);
-        s.down[k] = down;
-      }
-    }
-    told.n = n;
-    told.at = there;
-    if (n > 0) {
-      told.x = x / n;
-      told.z = z / n;
-    }
-  }
-
-  /** Where the fox is, and whether one sees it. */
-  #fox(dt, clock, ex, ey, ez) {
-    const { fox } = this;
-    if (dt > 0 || !fox.there) lives(fox, dt, clock, this.whose, this.others, this.under, this.gap, this.line);
-    this.ball.center.set(fox.x, fox.y + 0.35, fox.z);
-    this.ball.radius = this.foxSeen ? 1.4 : 0.9;
-    const seen = fox.there && Math.abs(fox.y - ey) < 9 && Math.hypot(fox.x - ex, fox.z - ez) < this.level.far && this.frustum.intersectsSphere(this.ball);
-    if (seen !== this.foxSeen) this.turns = 0; // the list of corners has to be written anew
-    this.foxChanged = seen !== this.foxSeen;
-    this.foxSeen = seen;
-  }
-
-  #moves(o, dt, clock) {
-    const { show, sight } = this;
-    const sees = o.who === REFEREE ? referees(show, clock, sight) : o.goal !== null && !o.goal.home ? watches(show, o, clock, sight) : null;
-    moves(o, dt, clock, o.goal !== null && !o.walker.fresh ? this.mates : this.others, sees, this.floor, this.free);
-  }
-
-  /** Everybody whom somebody plays, and where in the Cage the fight is. */
-  #fighters(view) {
-    const { others, mates, show } = this;
-    let n = 0;
-    let inside = 0;
-    let [x, z, h] = [0, 0, 0];
-    for (const f of view.fighters) {
-      f.clean = this.clean.get(f.pid ?? f.id); // for whoever draws their trainers, see render/shoes.js
-      if (f.pos[7] < -4 && f.pid !== this.whose) continue;
-      const o = (others[n] ||= { id: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, armed: false, down: false, name: false });
-      const v = f.vel || ZERO;
-      o.id = f.pid ?? f.id;
-      o.x = f.pos[6];
-      o.z = f.pos[8];
-      o.h = f.pos[1];
-      o.y = f.pos[7] - (f.floor > 0 || !f.alive ? 0.15 : 0.95);
-      o.down = f.floor > 0 || !f.alive;
-      o.vx = v[0];
-      o.vz = v[2];
-      const cage = inCage(o.x, o.z);
-      o.armed = f.alive && !f.away && !cage && f.pos[7] > -4;
-      o.name = this.names.has(o.id);
-      n++;
-      if (!cage) continue;
-      inside++;
-      x += o.x;
-      z += o.z;
-      h += o.h;
-    }
-    others.length = n;
-    if (inside > 0) {
-      show.x = x / inside;
-      show.z = z / inside;
-      show.h = h / inside;
-    }
-    mates.length = 0;
-    for (const o of others) mates.push(o);
-    for (const s of this.slots) mates.push(s.me);
   }
 
   #draw() {
     const { level, spots, mesh } = this;
     if (!mesh) return;
+    const { eye, order, under, clock } = this.extras;
     let people = 0;
     let corners = 0;
     let changed = this.foxChanged;
+    const { cage } = this.extras;
+    const flood = cage !== null && cage.on ? 1 : 0.12; // as in shared/scoreboard.js
+    this.flood += Math.max(-1, Math.min(1, flood - this.flood)) * Math.min(1, this.view.dt * 3);
+    for (const f of this.view.fighters) { // whoever is played stands under the same lamps
+      const id = f.pid ?? f.id;
+      if (!this.shone.has(id)) this.shone.set(id, new Float32Array(8));
+      f.lit = this.shone.get(id);
+      this.#light(f.lit, 0, f.pos[6], f.pos[7] + 0.25, f.pos[8]);
+    }
     spots.begin();
-    if (this.foxSeen) {
+    if (this.foxDrawn) {
       const { fox } = this;
-      foxPose(fox, OUT, this.clock, this.under);
+      foxPose(fox, OUT, clock, under);
+      this.#light(this.lit, (this.pawsAt / BONES) * 8, fox.x, fox.y + 0.3, fox.z);
       const m = this.rig.boneMatrices;
       FOX_BONES.forEach(({ at: [x, y, z] }, b) => {
         const [o, a] = [(this.pawsAt + b) * 16, b * 12];
@@ -649,30 +514,31 @@ export class Crowd {
         }
         m[o + 15] = 1;
       });
-      if (level.shade === 0 || Math.hypot(fox.x - this.eye[0], fox.z - this.eye[1]) > level.shade) {
+      if (level.shade === 0 || Math.hypot(fox.x - eye[0], fox.z - eye[1]) > level.shade) {
         spots.put(fox.x + Math.sin(fox.yaw) * 0.14, fox.y, fox.z + Math.cos(fox.yaw) * 0.14, 0.2);
         spots.put(fox.x - Math.sin(fox.yaw) * 0.18, fox.y, fox.z - Math.cos(fox.yaw) * 0.18, 0.2);
       }
     }
-    for (const s of this.order) {
+    for (const s of order) {
       const [near, mid] = level.near;
-      const slack = s.seen ? 0.5 : 0;
+      const slack = s.drawn ? 0.5 : 0;
       let size = Math.max(level.finest, s.d < near + (s.level === 0 ? slack : 0) ? 0 : s.d < mid + (s.level === 1 ? slack : 0) ? 1 : 2);
       if (size < LEVELS - 1 && corners + s.sizes[size].length > level.triangles * 3) size = LEVELS - 1;
-      const seen = s.show && people < level.most && corners + s.sizes[size].length <= level.triangles * 3;
-      if (seen !== s.seen || (seen && size !== s.level)) changed = true;
-      s.seen = seen;
+      const drawn = s.seen && people < level.most && corners + s.sizes[size].length <= level.triangles * 3;
+      if (drawn !== s.drawn || (drawn && size !== s.level)) changed = true;
+      s.drawn = drawn;
       s.level = size;
-      if (!seen) continue;
+      if (!drawn) continue;
       people++;
       corners += s.sizes[size].length;
       this.#pose(s);
+      this.#light(this.lit, s.i * 8, s.o.walker.x, s.o.walker.y + 1.2, s.o.walker.z);
       const w = s.o.walker;
       if (s.d > level.shade) spots.put(w.x, w.y, w.z, s.o.act === 'sit' ? 0.5 : 0.42);
     }
     spots.end();
     this.rig.boneTexture.needsUpdate = true;
-    mesh.visible = people > 0 || this.foxSeen;
+    mesh.visible = people > 0 || this.foxDrawn;
     // Who throws a shadow changes with the distance, and that is looked at when anything else changes, or now and then.
     if (level.shade > 0 && --this.turns < 0) { this.turns = 12; changed = true; }
     if (changed) this.#corners();
@@ -682,15 +548,16 @@ export class Crowd {
 
   #corners() {
     const { array } = this.index;
+    const { eye, order } = this.extras;
     let n = 0;
-    for (const s of this.order) if (s.seen) { array.set(s.sizes[s.level], n); n += s.sizes[s.level].length; }
-    if (this.foxSeen) { array.set(this.paws, n); n += this.paws.length; }
+    for (const s of order) if (s.drawn) { array.set(s.sizes[s.level], n); n += s.sizes[s.level].length; }
+    if (this.foxDrawn) { array.set(this.paws, n); n += this.paws.length; }
     this.seen = [0, n];
     const from = n;
-    if (this.foxSeen && this.level.shade > 0 && Math.hypot(this.fox.x - this.eye[0], this.fox.z - this.eye[1]) < this.level.shade + 1) { array.set(this.paws, n); n += this.paws.length; }
-    for (const s of this.order) {
+    if (this.foxDrawn && this.level.shade > 0 && Math.hypot(this.fox.x - eye[0], this.fox.z - eye[1]) < this.level.shade + 1) { array.set(this.paws, n); n += this.paws.length; }
+    for (const s of order) {
       const list = s.sizes[LEVELS - 1];
-      if (s.d > this.level.shade + 1 || !s.seen || n + list.length > array.length) continue;
+      if (s.d > this.level.shade + 1 || !s.drawn || n + list.length > array.length) continue;
       array.set(list, n);
       n += list.length;
     }
@@ -712,6 +579,25 @@ export class Crowd {
     if (right === 'cup' || right === 'sign') carry(m, base + OTHER * 16, HAND.right * 12);
     else hide(m, i * BONES + OTHER);
     if (o.carry !== '') carry(m, base + BAG * 16, HAND.left * 12);
+  }
+
+  /** What the lamps give to somebody there, and the floodlights of the Cage while there is a bout: eight numbers from lit[o] on. */
+  #light(lit, o, x, y, z) {
+    this.lamps.on(x, y, z, lit, o);
+    for (let c = 4; c < 7; c++) lit[o + c] *= BRIGHT;
+    if (this.flood < 0.01) return;
+    const [dx, dy, dz] = [FLOOD[0] - x, FLOOD[1] - y, FLOOD[2] - z];
+    const d = Math.hypot(dx, dy, dz);
+    const k = (this.flood * 0.62) / (1 + (d / 13) ** 4);
+    if (k < 0.02) return;
+    const was = Math.max(lit[o + 4], lit[o + 5], lit[o + 6]);
+    const each = 1 / (was + k); // from where most of it comes
+    lit[o] = (lit[o] * was + (dx / d) * k) * each;
+    lit[o + 1] = (lit[o + 1] * was + (dy / d) * k) * each;
+    lit[o + 2] = (lit[o + 2] * was + (dz / d) * k) * each;
+    lit[o + 4] += k;
+    lit[o + 5] += k * 0.95;
+    lit[o + 6] += k * 0.86;
   }
 
   dispose() {

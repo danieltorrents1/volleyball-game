@@ -336,6 +336,23 @@ function rows() {
 
 export const rowLamps = () => rows().flatMap((r) => r.houses.filter((h) => h.lived).flatMap((h) => lampsOf(h, 3)));
 
+/** The fronts that change with their owners, each by itself in all five stages: `front-3-2` is the house of BANDOS[3] in stage 2. For Roblox, see town.js. */
+export function rowFronts(town, atlas) {
+  const out = [];
+  for (const r of rows()) {
+    for (const h of r.houses) {
+      if (h.lived) continue;
+      for (let stage = 0; stage < 5; stage++) {
+        const f = flatFor(town, atlas, true, true);
+        f.group(r.origin, [0, r.turn, 0], () => f.group([h.at * W, 0, 0], null, () => bando(f, h, stage)));
+        const mine = lampsOf(h, stage);
+        out.push({ name: `front-${BANDOS.findIndex((b) => b.n === h.n)}-${stage}`, f, light: mine.length ? withLamps(town.lamps.at, mine) : town.lamps.at, fill: 0.12 });
+      }
+    }
+  }
+  return out;
+}
+
 /** lane(f, leaves) draws what stands behind the shops on the way here. */
 export function buildRow(town, atlas, lane) {
   const stages = new Map(BANDOS.map((b, i) => [b.n, i]));
@@ -386,7 +403,7 @@ export function buildRow(town, atlas, lane) {
       slots.set(k, g, mine.length ? withLamps(town.lamps.at, mine) : town.lamps.at);
     });
   };
-  empty.forEach(draw);
+  if (!town.apart) empty.forEach(draw);
   if (low) fronts.forEach((slots, i) => slots.set(empty.length, drawn(town, atlas, !i, (f, to, leaves) => sides.forEach((r) => side(r, f, to, leaves)), true)));
   either(town, ...fronts.map((slots) => slots.join()));
   return {

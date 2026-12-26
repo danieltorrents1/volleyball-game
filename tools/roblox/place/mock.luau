@@ -1160,7 +1160,7 @@ local function plant(world, t, parent)
 end
 
 local function newWorld(side, name)
-	local world = { side = side, name = name, bound = {}, down = {}, moved = { 0, 0 }, pointer = { 0, 0 }, core = {}, loaded = false, players = {}, inputs = {}, touches = {} }
+	local world = { side = side, name = name, bound = {}, down = {}, moved = { 0, 0 }, pointer = { 0, 0 }, core = {}, loaded = false, players = {}, inputs = {}, touches = {}, touched = {} }
 	world.size = v2(1280, 720)
 	world.inset = 58
 	world.notch = 0
@@ -1402,7 +1402,10 @@ function Mock.press(world, name, down)
 		local on = mouse and buttonAt(world, x, y)
 		local taken = on ~= nil and on ~= false
 		local o = inputObject(world, if mouse then name else "Keyboard", if mouse then nil else name, x, y, 0, 0, 0, if down then "Begin" else "End")
-		if taken and not down then
+		-- A button is pressed by whoever goes down and up on it, not by whoever only lets go there.
+		if mouse and down then
+			world.pressed = on
+		elseif taken and world.pressed == on then
 			fire(signalOf(DATA[on], "Activated"), o, 1)
 			fire(signalOf(DATA[on], "MouseButton1Click"))
 		end
@@ -1430,7 +1433,9 @@ function Mock.touch(world, finger, state, x, y)
 		v.UserInputState = Enum.UserInputState[state]
 		local on = buttonAt(world, px, py)
 		local name = if state == "Begin" then "TouchStarted" elseif state == "Change" then "TouchMoved" else "TouchEnded"
-		if on and state == "End" then
+		if state == "Begin" then
+			world.touched[finger] = on
+		elseif on and state == "End" and world.touched[finger] == on then
 			fire(signalOf(DATA[on], "Activated"), o, 1)
 		end
 		fire(signalOf(DATA[world.uis], if state == "Begin" then "InputBegan" elseif state == "Change" then "InputChanged" else "InputEnded"), o, on ~= nil)
@@ -1680,6 +1685,7 @@ function Mock.screenOf(gui)
 				entry.across = g.TextXAlignment.Name
 				entry.down = g.TextYAlignment.Name
 				entry.wrap = g.TextWrapped
+				entry.bounds = { g.TextBounds.X, g.TextBounds.Y }
 				entry.scaled = g.TextScaled
 				entry.edge = if g.TextStrokeTransparency < 1 then hex(g.TextStrokeColor3) else nil
 				entry.edgeClear = g.TextStrokeTransparency

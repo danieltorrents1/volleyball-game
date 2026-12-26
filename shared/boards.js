@@ -70,13 +70,18 @@ export function hear(see, msg) {
   }
 }
 
+/** Has this life only just begun? */
+const isNew = (save) => save.age < 1 && save.stats.lives === 0 && save.stats.fights === 0 && save.stats.earned === 0;
+/** On Roblox people are there a moment before their things. Until those have come their hands are empty, and what comes then is nothing they have earned just now. */
+const isGuest = (save) => isNew(save) && save.cash === 0;
+
 function mine(see, msg) {
   const before = see.mine;
   see.mine = msg;
   const { save } = msg;
-  if (before === null) {
+  if (before === null || isGuest(before.save)) {
     // Somebody who has never been here gets three short signs, one after the other, while they walk about.
-    if (save.age < 1 && save.stats.lives === 0 && save.stats.fights === 0 && save.stats.earned === 0) see.lesson = { n: 0, t: 0, walked: 0 };
+    if (isNew(save) && !isGuest(save)) see.lesson = { n: 0, t: 0, walked: 0 };
     return;
   }
   const by = save.cash - before.save.cash;
@@ -419,7 +424,7 @@ function boutOf(see) {
 function topOf(see) {
   const { lines, lesson, crossing, keys } = see;
   if (lines.length > 0 && !waits(see)) return line(`told${lines[0].text}`, 'top', lines[0].text, { tone: lines[0].tone });
-  if (see.at !== null) return null; // the rest can wait until they look up again
+  if (see.at !== null || see.me.floor > 0) return null; // the rest can wait until they look up again, or are on their feet
   if (lesson.n < FIRST_SIGNS.length && see.me.away) return line(`first${lesson.n}`, 'top', fill(FIRST_SIGNS[lesson.n], keys), { tone: 'gold' });
   return crossing === null ? null : line(`crossing${crossing.text}`, 'top', crossing.text, { note: crossing.note, tone: crossing.tone });
 }
@@ -428,7 +433,7 @@ function topOf(see) {
 // What stands in the world
 
 /**
- * [{ kind, key, x, y, z, text, note, color, tone, far }]. kind: 'name' = over a head, 'bubble' = what somebody says, 'use' = what the Use key does here, 'goal' = where to go: with
+ * [{ kind, key, x, y, z, text, note, color, tone, far, who }]. who: over whose head it stands, -1 = our own or nobody's. kind: 'name' = over a head, 'bubble' = what somebody says, 'use' = what the Use key does here, 'goal' = where to go: with
  * far it is shown at the edge of the screen as well, as an arrow; note = metres.
  */
 export function signsOf(see) {
@@ -440,11 +445,11 @@ export function signsOf(see) {
     if (p.id === see.id || w === null || !p.alive || Math.abs(p.y - me.y) > 3) continue;
     const d = metres(see, p.x, p.z);
     const bubble = see.bubbles.find((b) => b.id === p.id);
-    if (bubble && d < TOWN.hears) list.push(post('bubble', `bubble${p.id}`, p.x, p.y + 1.35, p.z, spoken(bubble.line)));
+    if (bubble && d < TOWN.hears) list.push(post('bubble', `bubble${p.id}`, p.x, p.y + 1.35, p.z, spoken(bubble.line), { who: p.id }));
     if (!me.away || d > NEAR) continue;
     const s = seenOf(see, p.id);
     const crew = s === null || s.crew < 0 ? undefined : see.town.crews.find((c) => c.team === s.crew);
-    list.push(post('name', `name${p.id}`, p.x, p.y + 1.05, p.z, w.name, { note: s !== null && s.nick >= 0 ? `"${NAMES[s.nick].name}"` : '', color: COLORS[crew ? crew.color : w.color].hex }));
+    list.push(post('name', `name${p.id}`, p.x, p.y + 1.05, p.z, w.name, { note: s !== null && s.nick >= 0 ? `"${NAMES[s.nick].name}"` : '', color: COLORS[crew ? crew.color : w.color].hex, who: p.id }));
   }
   const ours = see.bubbles.find((b) => b.id === see.id);
   if (ours) list.push(post('bubble', 'bubbleMe', me.x, me.y + 1.35, me.z, spoken(ours.line)));
@@ -454,4 +459,4 @@ export function signsOf(see) {
   if (to !== null && metres(see, to.x, to.z) > 2) list.push(post('goal', 'goal', to.x, to.y + 2.2, to.z, to.text, { note: `${count(Math.round(metres(see, to.x, to.z)))} m`, tone: 'gold', far: true }));
   return list;
 }
-const post = (kind, key, x, y, z, text, more = {}) => ({ kind, key, x, y, z, text, note: '', color: '', tone: '', far: false, ...more });
+const post = (kind, key, x, y, z, text, more = {}) => ({ kind, key, x, y, z, text, note: '', color: '', tone: '', far: false, who: -1, ...more });

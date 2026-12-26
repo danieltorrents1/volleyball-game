@@ -76,6 +76,38 @@ function weather(f, from, tones = null) {
   }
 }
 
+/** Nobody has earned it yet: the fox by itself, with the cone. fine: 0 to 2. */
+function foxAlone(f, fine, bevel) {
+  front(f, 'fox-plaque');
+  const first = f.pos.length / 3;
+  onPlinth(f, () => f.group([0, 0, 0.02], [0, -0.12, 0], () => {
+    f.box(0.92, 0.05, 1.06, TONES.base, { ...BASE, p: [0.03, 0.025, -0.03], bevel });
+    f.group([0, 0.05, 0], null, () => {
+      fox(f, TONES, fine);
+      weather(f, first);
+      f.group([0.082, 0.862, 0.035], [-0.12, 0.3, -0.42], () => cone(f), 0.56);
+    }, 1.42);
+  }));
+}
+
+/** What somebody stands on who has: slab, plate and lamps, and the fox beside them. plate: the picture on the plate. */
+function besideFox(s, plate, fine) {
+  front(s, plate);
+  const first = s.pos.length / 3;
+  onPlinth(s, () => {
+    s.box(1.2, 0.05, 1.06, TONES.base, { ...BASE, p: [0.06, 0.025, 0.03], bevel: 0.012 });
+    s.group([0.52, 0.05, 0.14], [0, -0.35, 0], () => fox(s, TONES, fine), 0.62);
+    weather(s, first);
+  });
+}
+
+/** For Roblox, see town.js. Who stands there is a person like the others, only of metal: tools/roblox/place/bronze.luau. */
+export const pieces = (town) => [['statue-fox', (f) => foxAlone(f, 2, 0.012)], ['statue-base', (f) => besideFox(f, 'white', 1)]].map(([name, draw]) => {
+  const f = town.flat(homesAtlas(town), MADE_OF);
+  draw(f);
+  return { name, f, light: town.lamps.at, fill: 0.16 };
+});
+
 class Statue {
   constructor(town) {
     this.town = town;
@@ -85,16 +117,7 @@ class Statue {
     const [near, far] = [town.quality === 'low' ? 1 : 2, 0].map((fine, i) => {
       const f = town.flat(homesAtlas(town), MADE_OF);
       if (i) coarse(f, 0.08);
-      front(f, 'fox-plaque');
-      const first = f.pos.length / 3;
-      onPlinth(f, () => f.group([0, 0, 0.02], [0, -0.12, 0], () => {
-        f.box(0.92, 0.05, 1.06, TONES.base, { ...BASE, p: [0.03, 0.025, -0.03], bevel: i ? 0 : 0.012 });
-        f.group([0, 0.05, 0], null, () => {
-          fox(f, TONES, fine);
-          weather(f, first);
-          f.group([0.082, 0.862, 0.035], [-0.12, 0.3, -0.42], () => cone(f), 0.56);
-        }, 1.42);
-      }));
+      foxAlone(f, fine, i ? 0 : 0.012);
       const g = town.piece(f, { fill: 0.16, cast: !i });
       g.children[0].name = i ? 'statue far' : 'statue';
       return g;
@@ -177,12 +200,8 @@ class Statue {
     let material = null;
     for (const [size, from] of SIZES[town.quality] || SIZES.medium) {
       const s = town.flat({ pictures, texture: map }, MADE_OF);
-      front(s, 'plate');
-      const first = s.pos.length / 3;
+      besideFox(s, 'plate', size ? 1 : 2);
       onPlinth(s, () => {
-        s.box(1.2, 0.05, 1.06, TONES.base, { ...BASE, p: [0.06, 0.025, 0.03], bevel: 0.012 });
-        s.group([0.52, 0.05, 0.14], [0, -0.35, 0], () => fox(s, TONES, size ? 1 : 2), 0.62);
-        weather(s, first);
         s.group([-0.06, 0.05, 0], null, () => {
           let n = s.pos.length / 3;
           s.paint('body', still(view.body, view.look.ranges[size]), CAST);
@@ -214,11 +233,12 @@ class Statue {
 }
 
 export function build(town) {
+  if (town.apart) return {};
   const statue = new Statue(town);
   return {
     update: () => statue.step(),
     tell(state) {
-      if (state.statue !== undefined) statue.tell(state.statue);
+      if (state.statue !== undefined) statue.tell(state.statue || null);
     },
   };
 }

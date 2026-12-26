@@ -5,8 +5,8 @@ import { THREE } from '../kit.js';
 import { coatOf } from './load.js';
 import { SKIN_MID, TONES } from './tones.js';
 
-const DYE = 'attribute vec4 dye;\nvarying vec4 vDye;\n#include <common>';
-const HEAD = 'uniform sampler2D whose;\nuniform vec3 coat, skinTone;\nuniform float halo;\nvarying vec4 vDye;\n#include <common>';
+const DYE = 'attribute vec4 dye;\nuniform vec3 lampFrom, lampHue;\nvarying vec4 vDye;\nvarying vec3 vLit;\n#include <common>';
+const HEAD = 'uniform sampler2D whose;\nuniform vec3 coat, skinTone;\nuniform float halo;\nvarying vec4 vDye;\nvarying vec3 vLit;\n#include <common>';
 // Red of the mask: the colour of this piece shows, and the picture is only the shading on it. Green: skin, and the picture
 // says how much lighter or darker than the rest of it this place is. Blue: how rough it is.
 const PAINT = `
@@ -23,12 +23,12 @@ UNHURT.needsUpdate = true;
 
 /** One material per person: { body, tint(wearer), glow(v), hurt(texture), ghost(k) }. */
 export function materials(kit, look) {
-  const uniforms = { whose: { value: look.mask }, coat: { value: new THREE.Color() }, skinTone: { value: new THREE.Vector3() }, halo: { value: 0 }, cutMap: { value: UNHURT } };
+  const uniforms = { whose: { value: look.mask }, coat: { value: new THREE.Color() }, skinTone: { value: new THREE.Vector3() }, halo: { value: 0 }, cutMap: { value: UNHURT }, lampFrom: { value: new THREE.Vector3() }, lampHue: { value: new THREE.Vector3() } };
   const body = kit.surface({ mat: 'plain', map: look.color, cut: UNHURT, skin: true, colours: false, own: true, use: 'bones' });
   const lesson = body.onBeforeCompile;
   const key = body.customProgramCacheKey();
   body.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', DYE).replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = vec4(pow(dye.rgb, vec3(2.2)), dye.a);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', DYE).replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = vec4(pow(dye.rgb, vec3(2.2)), dye.a);\nvLit = lampHue * (0.3 + 0.7 * max(dot(normalize(objectNormal), lampFrom), 0.0));');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', HEAD).replace('#include <color_fragment>', PAINT);
     lesson(s);
     s.fragmentShader = s.fragmentShader
@@ -36,7 +36,7 @@ export function materials(kit, look) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mine.b * (vDye.a > 0.47 ? 0.4 : 1.0);')
       // Only skin lets light through, and whoever has just arrived shimmers.
       .replace('vec3(0.10, 0.022, 0.012) * edge', 'vec3(0.10, 0.022, 0.012) * edge * mine.g')
-      .replace('#include <opaque_fragment>', 'outgoingLight += halo * coat * (0.15 + pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.0));\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vLit + halo * coat * (0.15 + pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.0));\n#include <opaque_fragment>');
     Object.assign(s.uniforms, uniforms);
   };
   body.customProgramCacheKey = () => `${key},person`;
@@ -48,6 +48,8 @@ export function materials(kit, look) {
       uniforms.skinTone.value.set(t[0], t[1], t[2]).multiplyScalar(1 / SKIN_MID);
     },
     glow(v) { uniforms.halo.value = v; },
+    /** The lamps they stand under: eight numbers, see LIT in client/street/crowd.js. */
+    lit(l) { uniforms.lampFrom.value.fromArray(l, 0); uniforms.lampHue.value.fromArray(l, 4); },
     hurt(texture) { uniforms.cutMap.value = texture; },
     /** Only so much of them is to be seen, 0 to 1: in small dots, so that nothing has to be sorted. Roblox: LocalTransparencyModifier. */
     ghost(k) {

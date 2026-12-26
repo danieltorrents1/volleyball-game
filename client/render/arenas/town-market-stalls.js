@@ -85,11 +85,11 @@ export function hatStand(f, kind, color, x, z, y = 0.17) {
       } else {
         f.ball(0.115, HEAD, { s: [0.92, 1.1, 1], seg: 7 });
         if (kind === 'beanie') {
-          f.dome(0.13, 0.62, color, { p: [0, 0.02, 0], seg: 8, ...cloth });
+          f.dome(0.13, color, { p: [0, 0.02, 0], seg: 8, ...cloth });
           f.cyl(0.133, 0.133, 0.05, shade(color, 1.25), { p: [0, 0.04, 0], seg: 8, ...cloth });
           lump(f, 0.045, shade(color, 1.4), [0, 0.16, 0], cloth);
         } else if (kind === 'cap') {
-          f.dome(0.13, 0.55, color, { p: [0, 0.02, 0], seg: 8, ...cloth });
+          f.dome(0.13, color, { p: [0, 0.02, 0], s: [1, 0.9, 1], seg: 8, ...cloth });
           f.box(0.17, 0.015, 0.13, shade(color, 0.8), { p: [0, 0.045, 0.16], r: [0.12, 0, 0], bevel: 0, ...cloth });
         } else {
           f.cyl(0.11, 0.125, 0.1, color, { p: [0, 0.09, 0], seg: 8, ...cloth });
@@ -106,7 +106,7 @@ const GOODS = {
     // The urn, as old as the yard, polished every morning.
     f.cyl(0.19, 0.17, 0.46, '#d0a04a', { mat: 'metal', p: [0.72, 0.31, -0.06], seg: 10 });
     f.cyl(0.21, 0.21, 0.04, '#e8bc62', { mat: 'metal', p: [0.72, 0.1, -0.06], seg: 10 });
-    f.dome(0.19, 0.5, '#e8bc62', { mat: 'metal', p: [0.72, 0.54, -0.06], seg: 10 });
+    f.dome(0.19, '#e8bc62', { mat: 'metal', p: [0.72, 0.54, -0.06], s: [1, 0.5, 1], seg: 10 });
     bud(f, 0.035, '#5a3a22', [0.72, 0.67, -0.06]);
     strut(f, [0.72, 0.2, 0.1], [0.72, 0.16, 0.24], 0.02, '#e8bc62', { mat: 'metal' });
     for (const [x, c] of [[0.3, '#2f6f86'], [0.06, '#a8322c']]) {

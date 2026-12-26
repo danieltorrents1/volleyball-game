@@ -19,6 +19,8 @@ local Parts = require(script.Parent.parts)
 local Sleeves = Shared:FindFirstChild("sleeves") and require(Shared.sleeves)
 --- The painter of cuts. Without it they are plain and dark.
 local Flesh = Shared:FindFirstChild("flesh") and require(Shared.flesh)
+--- Paints wounds and blood into a picture of one's own.
+local Wounds = script.Parent:FindFirstChild("wounds") and require(script.Parent.wounds)
 
 local STUDS = Parts.STUDS
 local AWAY = CFrame.new(0, 6000, 0)
@@ -33,6 +35,8 @@ Body.__index = Body
 
 local LOOKS = {} -- key -> everything that all people of this look share
 local ASKED = {}
+local LOST = {} -- those that will never be ready
+local none = false -- are there no real people in this place at all?
 local cutLooks = {} -- level of blood -> the picture of cuts
 
 -- ---------------------------------------------------------------- colours
@@ -108,8 +112,9 @@ local function cutLook(index, gore: string)
 	return look
 end
 
---- Puts one size of a look together, to be copied for each person: { model, and what of it has to be moved, by name }.
-local function build(look, size: number)
+--- Puts one size of a look together, to be copied for each person: { model, and what of it has to be moved, by name }. calm: for somebody of whom nothing ever comes
+--- off, see Body.calm.
+local function build(look, size: number, calm: boolean?)
 	local index, about = look.index, look.about
 	local name = Pack.SIZES[size]
 	local bones, joints = Pack.bones(index), Pack.joints(index, about)
@@ -160,7 +165,10 @@ local function build(look, size: number)
 		if made[o.name] then
 			return made[o.name]
 		end
-		if o.cuts then
+		if o.cuts and calm then
+			-- Hanging on the bone it goes with, it never has to be moved.
+			return bone(o.name, real(o.bone), OPEN)
+		elseif o.cuts then
 			local at = bones[o.segment]:ToObjectSpace(bones[o.bone])
 			table.insert(plan.ghosts, { name = o.name, i = o.bone, up = o.segment, inv = at:Inverse(), cuts = o.cuts })
 			return bone(o.name, real(o.segment), at)
@@ -185,7 +193,7 @@ local function build(look, size: number)
 	end
 
 	for title, what in Pack.pieces(about) do
-		local side = string.match(title, `^{name}_(%a+)$`) or if title == "cut" and size < 3 then "cut" else nil
+		local side = string.match(title, `^{name}_(%a+)$`) or if title == "cut" and size < 3 and not calm then "cut" else nil
 		if side then
 			local part = look.folder:FindFirstChild(title):Clone()
 			for _, j in what.joints do
@@ -230,7 +238,7 @@ function Body.prepare(pack, key: string, folder: Folder, gore: string)
 		skin.AlphaMode = Enum.AlphaMode.TintMask
 	end
 	Pack.breathe()
-	local look = { key = key, index = index, about = about, folder = folder, skin = skin, sizes = {}, gore = gore, cut = cutLook(index, gore) }
+	local look = { key = key, index = index, about = about, folder = folder, skin = skin, sizes = {}, gore = gore, cut = cutLook(index, gore), pack = pack }
 	for i, b in index.bones do
 		if b[1] == "Head" then
 			look.head = i
@@ -248,9 +256,13 @@ end
 function Body.start(gore: string, ended)
 	local pack = Pack.here()
 	if pack == nil then
+		none = true
 		return
 	end
 	local todo, lost = table.clone(pack.index.people), {}
+	for _, hat in JS.each(Constants.HATS) do
+		LOST[hat.key] = table.find(todo, hat.key) == nil or nil
+	end
 	task.spawn(function()
 		while #todo > 0 do
 			local pick, meshes = nil, nil
@@ -263,12 +275,14 @@ function Body.start(gore: string, ended)
 					table.remove(todo, i)
 					pick = if pick then pick - 1 else nil
 					table.insert(lost, key)
+					LOST[key] = true
 				end
 			end
 			if pick then
 				local key = table.remove(todo, pick)
 				local ok, message = pcall(Body.prepare, pack, key, meshes, gore)
 				if not ok then
+					LOST[key] = true
 					warn(`{key} stays a plain person: {message}`)
 				end
 				task.wait()
@@ -291,9 +305,20 @@ function Body.ready(key: string): boolean
 	return LOOKS[key] ~= nil
 end
 
+--- The same without asking for it: whoever only walks past does not come before those who fight.
+function Body.here(key: string): boolean
+	return LOOKS[key] ~= nil
+end
+
 --- Something about this look does not work here: from now on nobody has it any more.
 function Body.forget(key: string)
 	LOOKS[key] = nil
+	LOST[key] = true
+end
+
+--- Is there no hope of a real body for this look?
+function Body.lost(key: string): boolean
+	return none or LOST[key] == true
 end
 
 -- ---------------------------------------------------------------- one person
@@ -329,6 +354,10 @@ function Body:_dress(size: number)
 		local part = model:FindFirstChild(side)
 		if part then
 			local paint = if side == "cut" then self.look.cut:Clone() else part:FindFirstChildOfClass("SurfaceAppearance")
+			if self.own and side ~= "cut" then
+				paint:Destroy()
+				paint = self.own:Clone()
+			end
 			paint.Color = if side == "cloth" then self.coat else self.tone
 			paint.Parent = part
 		end
@@ -349,6 +378,22 @@ function Body:_dress(size: number)
 	model.Parent = self.model
 	self.sizes[size] = s
 	return s
+end
+
+--- A picture of their own instead of the one that everybody of this look shares: wounds.luau paints into it. Better before anybody looks.
+function Body:wear(own)
+	self.own = own
+	for _, s in self.sizes do
+		for _, side in { "skin", "cloth" } do
+			local part = s.model:FindFirstChild(side)
+			if part then
+				local old, new = part:FindFirstChildOfClass("SurfaceAppearance"), own:Clone()
+				new.Color = old.Color
+				new.Parent = part
+				old:Destroy()
+			end
+		end
+	end
 end
 
 --- How far away it is seen from: 0 near, 1 further away, 2 far. The change comes with one of the next poses, when Roblox has drawn the
@@ -524,6 +569,152 @@ function Body:destroy()
 	self.model:Destroy()
 end
 
+-- ---------------------------------------------------------------- whoever nobody plays
+
+local Calm = {}
+Calm.__index = Calm
+
+--- Somebody who cannot be hurt: one size (2 or 3, see Pack.SIZES), without any cuts, and nothing of it is ever moved but the skeleton: 18 bones, and the fingers now
+--- and then. It waits high up until it is wanted, and may be lent from one to the next. nil if this look is not ready.
+function Body.calm(key: string, size: number, parent)
+	local look = LOOKS[key]
+	if look == nil then
+		return nil
+	end
+	look.calm = look.calm or {}
+	local plan = look.calm[size]
+	if plan == nil then
+		plan = build(look, size, true)
+		look.calm[size] = plan
+	end
+	local model = plan.model:Clone()
+	model.Name = key
+	local found = {}
+	for _, o in model:GetDescendants() do
+		if o:IsA("Bone") then
+			found[o.Name] = o
+		end
+	end
+	for _, l in plan.lids do
+		found[l.name].Transform = l.shut
+	end
+	local function bind(list)
+		local mine = table.create(#list)
+		for k, o in list do
+			mine[k] = { bone = found[o.name], i = o.i, up = o.up, inv = o.inv }
+		end
+		return mine
+	end
+	local paints = {}
+	for _, side in { "skin", "cloth" } do
+		local part = model:FindFirstChild(side)
+		paints[side] = part and part:FindFirstChildOfClass("SurfaceAppearance")
+	end
+	model.Parent = parent
+	return setmetatable({
+		model = model, root = model:FindFirstChild("Root"), back = plan.back, bones = bind(plan.bones), fingers = bind(plan.fingers), paints = paints, look = look, at = {}, here = false,
+	}, Calm)
+end
+
+--- Whose it is now. own: the colour of their clothes, skin: number in SKINS.
+function Calm:dress(own: Color3, skin: number)
+	local tone = self.look.index.tones[skin + 1]
+	if self.paints.skin then
+		self.paints.skin.Color = Color3.new(tone[1], tone[2], tone[3])
+	end
+	if self.paints.cloth then
+		self.paints.cloth.Color = coat(own)
+	end
+end
+
+--- out: twelve numbers a bone from 0 on, as figure.js and crowd.js have them. fingers: them too?
+function Calm:pose(out, fingers: boolean)
+	local at = self.at
+	at[1] = frame(out, 0)
+	self.root.CFrame = at[1] * self.back
+	self.here = true
+	for _, b in self.bones do
+		local i = b.i
+		local here = frame(out, i * 12 - 12)
+		at[i] = here
+		b.bone.Transform = b.inv * at[b.up]:ToObjectSpace(here)
+	end
+	if fingers then
+		for _, b in self.fingers do
+			local i = b.i
+			local here = frame(out, i * 12 - 12)
+			at[i] = here
+			b.bone.Transform = b.inv * at[b.up]:ToObjectSpace(here)
+		end
+	end
+end
+
+--- The fox, out of its one mesh, as somebody calm with 14 bones of its own (see packFox in pack.mjs). nil: its mesh has not come yet, false: and it never will.
+function Body.fox(parent)
+	local pack = Pack.here()
+	if pack == nil or not pack.index.fox then
+		return false
+	end
+	local folder, may = Pack.come("fox")
+	if folder == nil then
+		return if may then nil else false
+	end
+	local about = Pack.about(pack, "fox")
+	local rest = Pack.joints(pack.index, about)
+	local what = Pack.pieces(about).fox_1
+	local model = Instance.new("Model")
+	model.Name = "fox"
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(1, 1, 1)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanQuery = false
+	root.CanTouch = false
+	root.CastShadow = false
+	root.CFrame = AWAY
+	root.Parent = model
+	model.PrimaryPart = root
+	local made, bones = {}, {}
+	for i, joint in about.joints do
+		local up = joint.on
+		local at = if up == 0 then rest[i] else rest[up]:ToObjectSpace(rest[i])
+		local b = Instance.new("Bone")
+		b.Name = joint.name
+		b.CFrame = at
+		b.Parent = if up == 0 then root else made[up]
+		made[i] = b
+		if up > 0 then
+			table.insert(bones, { bone = b, i = i, up = up, inv = at:Inverse() })
+		end
+	end
+	local part = folder:FindFirstChild("fox_1"):Clone()
+	part.Anchored = false
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = Color3.new(1, 1, 1)
+	part.CastShadow = false
+	part.CFrame = root.CFrame * CFrame.new(what.mid[1], what.mid[2], what.mid[3])
+	part.Parent = model
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = part
+	weld.Parent = part
+	model.Parent = parent
+	return setmetatable({ model = model, root = root, back = rest[1]:Inverse(), bones = bones, fingers = {}, paints = {}, at = {}, here = false }, Calm)
+end
+
+function Calm:hide()
+	if self.here then
+		self.here = false
+		self.root.CFrame = AWAY
+	end
+end
+
+function Calm:destroy()
+	self.model:Destroy()
+end
+
 -- ---------------------------------------------------------------- a person of the game
 
 -- The same calls as in people.luau, so that client.luau need not know which of the two it draws.
@@ -576,7 +767,7 @@ function Body.person(f, parent, gore: string, state)
 	end
 	return setmetatable({
 		body = body, model = body.model, state = state, gore = gore, shows = { f.color, f.hat, f.skin, f.team }, size = 0, turn = 0, late = 0, posed = true, here = true,
-		stains = {}, stained = 0, want = table.create(8, 0),
+		stains = {}, stained = 0, want = table.create(8, 0), wounds = Wounds and Wounds.new(body, gore, f.id),
 	}, Person)
 end
 
@@ -600,7 +791,7 @@ function Person:_due(f, dt: number): boolean
 			every = s[2]
 		end
 	end
-	if away > 4 and to.Unit:Dot(eye.LookVector) < -0.2 then
+	if f.hidden or away > 4 and to.Unit:Dot(eye.LookVector) < -0.2 then -- hidden: behind a house, see client/street/outing.js
 		every = 12
 	end
 	if self.back or self.body.shown == nil then
@@ -642,6 +833,12 @@ function Person:update(f, view)
 	body:limbs(f.off)
 	body:pose(OUT, self.state.halves, f.feel and f.feel.bend)
 	self:_mood()
+	if self.wounds then
+		if self.wounds.ready and self.stains[1] then
+			self:_clean() -- the picture shows the same, and better
+		end
+		self.wounds:follow(f, dt)
+	end
 	for _, s in self.stains do
 		Parts.move(s.part, body.at[s.bone] * s.at)
 	end
@@ -698,7 +895,7 @@ function Person:stain(part: number, p, dmg: number?)
 			at, bone = self.body.at[i], i
 		end
 	end
-	if self.gore == "off" or at == nil then
+	if self.gore == "off" or at == nil or self.wounds and self.wounds.ready then
 		return
 	end
 	local hit = at:PointToObjectSpace(Vector3.new(p[0] * STUDS, p[1] * STUDS, p[2] * STUDS))
@@ -745,6 +942,9 @@ function Person:_clean()
 end
 
 function Person:destroy()
+	if self.wounds then
+		self.wounds:destroy()
+	end
 	self.body:destroy()
 end
 

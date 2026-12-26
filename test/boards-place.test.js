@@ -15,8 +15,14 @@ const skip = !place && 'needs npm install in tools/roblox';
 const SCENES = ['doner', 'cafe', 'tools', 'tools-picked', 'norf-picked', 'vintage', 'bally', 'laces', 'kicks', 'boot', 'gym', 'gym-hands', 'garage', 'quid', 'barber', 'cage', 'tin', 'shelf', 'rail', 'bed', 'bench', 'weights', 'sofa',
   'phone', 'phone-work', 'phone-crew', 'phone-crewed', 'phone-things', 'phone-news', 'person', 'talk', 'call', 'call-2', 'asked', 'floored', 'over', 'job'];
 
+const line = (key, where, text, note, tone, value = -1) => ({ key, where, text, note, tone, value, icon: null });
+const CROWDED = [
+  line('purse', 'corner', '12,486 Ps', '+25', 'good'), line('zone', 'corner', 'Safe', '', 'safe'), line('coat', 'corner', 'Baseball Bat', 'In the coat', ''), line('job', 'task', 'Studio 2, under the arches', 'Still hot, 48 Ps', 'good', 0.8),
+  line('bout', 'bout', 'Big Kev against Sorry Simon', 'A straight fight, 1:24', 'gold'), line('told', 'top', 'You beat Sorry Simon. 25 Ps from the gate.', '', 'good'),
+];
+
 /** Every word that has to be on the screen for these boards and lines, once for every time it stands there. */
-function wanted({ boards, lines }, { touch, mirror }) {
+function wanted({ boards, lines }, { touch, mirror, art = true }) {
   const list = [];
   const say = (...words) => list.push(...words.filter((w) => w !== ''));
   const plate = (b, how = '') => {
@@ -26,7 +32,7 @@ function wanted({ boards, lines }, { touch, mirror }) {
   };
   for (const b of boards) {
     say(b.title.toUpperCase(), b.note, b.says === '' ? '' : `\u201c${b.says}\u201d`);
-    if (b.where === 'side' || b.key === 'talk') say('X');
+    if (!art && (b.where === 'side' || b.key === 'talk')) say('X'); // a small picture where there are some
     [...b.tabs, ...b.foot].forEach((x) => plate(x));
     for (const i of b.items) {
       if (i.kind === 'mirror') {
@@ -42,7 +48,7 @@ function wanted({ boards, lines }, { touch, mirror }) {
     }
   }
   const side = boards.some((b) => b.where === 'side');
-  for (const l of lines) if (l.key !== 'coat') say(l.text, l.key === 'zone' || (l.where === 'top' && side) ? '' : l.note);
+  for (const l of lines) if (l.key !== 'coat' && !(side && l.where === 'bout')) say(l.text, l.key === 'zone' || (l.where === 'top' && side) ? '' : l.note);
   return list.map((w) => (/^[\u2190-\u2199]$/.test(w) ? 'ARROW' : w)).sort();
 }
 const isLetter = (q) => /^.$/u.test(q.text) && q.font === 'BuilderSansExtraBold' && q.ink === '#ffffff'; // the letter on somebody's disc
@@ -89,6 +95,12 @@ for (const [what, o] of Object.entries({
       // What one is told stands over the name on the sign for a moment, on a ground of its own.
       bad.push(...faults(st, name, o.size, scene.lines.find((l) => l.where === 'top')?.text));
     }
+    // Everything at once that can stand there without a board: with a bag in the hand at the Cage, the weapon in the coat and out of it.
+    for (const lines of [CROWDED, CROWDED.filter((l) => l.key !== 'coat')]) {
+      st.show([], lines);
+      assert.deepEqual(drawn(st.seen()), wanted({ boards: [], lines }, o), `${what}, a bout: other words than the rules want`);
+      bad.push(...faults(st, 'a bout', o.size));
+    }
     assert.deepEqual(bad, []);
     assert.deepEqual(st.errors(), []);
   });
@@ -98,7 +110,7 @@ test('mouse, thumb, keys and gamepad press what stands there, and nothing that d
   const st = await place.opened();
   /** The middle of the button with these words, on the whole screen. */
   const at = (text) => st.get(`for _, o in WORLD.gui:GetDescendants() do
-    if (o:IsA("TextLabel") or o:IsA("TextButton")) and o.Text == ${JSON.stringify(text)} then
+    if o:IsA("TextLabel") and o.Text == ${JSON.stringify(text)} or o:IsA("TextButton") and o.Name == ${JSON.stringify(text)} and o.Visible then
       local b = if o:IsA("TextButton") then o else o.Parent
       return { b.AbsolutePosition.X + b.AbsoluteSize.X / 2 + WORLD.notch, b.AbsolutePosition.Y + b.AbsoluteSize.Y / 2 + WORLD.inset }
     end
@@ -139,7 +151,7 @@ test('mouse, thumb, keys and gamepad press what stands there, and nothing that d
   same(pad('ButtonL1'), b.tabs[0].act);
   assert.deepEqual(key('Backspace'), [{ close: true }]);
   assert.deepEqual(pad('ButtonB'), [{ close: true }]);
-  assert.deepEqual(click('X'), [{ close: true }]);
+  assert.deepEqual(click('Shut'), [{ close: true }]);
   same(click('News'), b.tabs[4].act);
 
   // A row can be pressed as a whole, and a button in it does its own.
@@ -222,7 +234,7 @@ test('without leave to make pictures there are words and letters, and a mirror c
   const st = await place.opened({ refuse: { CreateEditableImage: true }, mirror: true });
   const s = place.sceneOf('norf-picked');
   st.show(s.boards, s.lines);
-  assert.deepEqual(drawn(st.seen()), wanted(s, { mirror: true }));
+  assert.deepEqual(drawn(st.seen()), wanted(s, { mirror: true, art: false }));
   assert.ok(st.seen().some(isLetter), 'the keeper is a letter on a disc');
   assert.equal(st.seen().some((q) => q.image), false);
   assert.equal(typeof st.run('return MOCK.glass.near'), 'number');

@@ -4,6 +4,7 @@
 --   local me = MOCK.robots.Ali     me.room, me.mine, me.ev ... = the last message of each kind, as the page gets it; me.told = every `tell`; me.word = the town, put together
 --   me.view = the last picture     me:body(id) = somebody in it, by the number of their seat; without one: oneself
 --   me.wants("buy", { thing = 3 }) me.say({ m = "look", hat = 2 })
+--   me.blind = true                gets its pictures and does not look at them, which saves time
 --   me.goal = { x, z }             walks there; me.foe = id: walks up to them and strikes
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared, Place, Line = ReplicatedStorage.Shared, ReplicatedStorage.Place, ReplicatedStorage.Line
@@ -35,7 +36,7 @@ end
 Line.Picture.OnClientEvent:Connect(function(b)
 	count(me.bytes, buffer.len(b) + 3)
 	me.biggest = math.max(me.biggest or 0, buffer.len(b))
-	local s = eyes:add(b)
+	local s = if me.blind then nil else eyes:add(b)
 	if s then
 		me.view = s
 		me.pictures += 1

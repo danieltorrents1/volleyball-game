@@ -11,8 +11,10 @@ import { Walk, jogs } from '../../client/street/walk.js';
 import { BTN, clamp, wrapAngle } from '../../shared/constants.js';
 import { hudOf } from '../../shared/hud.js';
 import { newLife } from '../../shared/life.js';
+import { News } from '../../shared/news.js';
 import { packSnapshot, readSnapshot } from '../../shared/protocol.js';
 import { Streets } from '../../shared/streets.js';
+import { CAGE } from '../../shared/town.js';
 import { newStreet } from '../../shared/trade.js';
 import { mark } from './evening.js';
 
@@ -59,7 +61,65 @@ export const odd = () => [
   { name: 'not in it', said: hudOf(MOMENT, null, { ...PLAIN, watching: 'Two' }) },
 ];
 
+/** What has just happened, one thing after the other, as the host tells it. 1: we, by: who has done it. */
+const HAPPENED = [
+  { k: 'hit', f: 2, by: 1, p: [1, 1, 1], part: 1, w: 1, kind: 'thrust', dmg: 9 }, { k: 'hit', f: 1, by: 2, p: [1, 1, 1], part: 1, w: 1, kind: 'thrust', dmg: 9 }, { k: 'hit', f: 1, by: -1, p: [1, 1, 1], part: 1, w: 0, kind: 'train', dmg: 9 },
+  { k: 'parry', f: 1, by: 2, p: [1, 1, 1], s: 1 }, { k: 'parry', f: 2, by: 1, p: [1, 1, 1], s: 0 }, { k: 'clash', f: 1, by: 2, p: [1, 1, 1] }, { k: 'guard', f: 2, by: 1, p: [1, 1, 1] }, { k: 'heave', f: 2, p: [1, 1, 1], w: 1 },
+  { k: 'injury', f: 1, by: 2, p: [1, 1, 1], j: 1, r: 3, s: 0, o: -1 }, { k: 'injury', f: 2, by: 1, p: [1, 1, 1], j: 0, r: 0, s: 0, o: -1 }, { k: 'injury', f: 1, by: -1, p: [1, 1, 1], j: 1, r: 3, s: 1, o: -1 },
+  { k: 'counter', f: 1, by: 2, p: [1, 1, 1] }, { k: 'shave', f: 2, by: 1, p: [1, 1, 1] }, { k: 'butt', f: 2, by: 1, p: [1, 1, 1], s: 2 }, { k: 'butt', f: 1, by: 2, p: [1, 1, 1], s: 1 }, { k: 'butt', f: 1, by: 2, p: [1, 1, 1], s: 0 },
+  { k: 'back', f: 1, by: 2, p: [1, 1, 1] }, { k: 'slip', f: 1, p: [1, 1, 1] }, { k: 'stoop', f: 2, p: [1, 1, 1], w: 2 }, { k: 'disarm', f: 2, p: [1, 1, 1], w: 2 }, { k: 'disarm', f: 1, p: [1, 1, 1], w: 2 },
+  { k: 'gear', f: 2, by: 1, p: [1, 1, 1], r: 1, w: 1 }, { k: 'winded', f: 1, by: 2, p: [1, 1, 1] }, { k: 'hyped', f: 2, p: [1, 1, 1] }, { k: 'aid', f: 1, p: [1, 1, 1], j: 1, r: 3 }, { k: 'feds' }, { k: 'cue', key: 'train-soon' }, { k: 'cue', key: 'horn' },
+  { k: 'sever', f: 1, by: 2, p: [1, 1, 1], part: 4, w: 2 }, { k: 'sever', f: 2, by: 1, p: [1, 1, 1], part: 9, w: 2 }, { k: 'sever', f: 2, by: 1, p: [1, 1, 1], part: 0, w: 2 },
+  { k: 'beat', f: 3, by: 2, p: [1, 1, 1], w: 2, how: 'cut', s: 8 }, { k: 'beg', f: 3, p: [1, 1, 1], n: 6 }, { k: 'spare', f: 3, by: 2, p: [1, 1, 1], n: 0 }, { k: 'spare', f: 3, by: -1, p: [1, 1, 1], n: 0 }, { k: 'spare', f: 2, by: 1, p: [1, 1, 1], n: 0 },
+  { k: 'die', f: 3, by: 2, p: [1, 1, 1], w: 2, how: 'left', head: 0, part: 1, r: -1 }, { k: 'die', f: 3, by: 2, p: [1, 1, 1], w: 2, how: 'cut', head: 1, part: 0, r: -1 }, { k: 'die', f: 2, by: 2, p: [1, 1, 1], w: 0, how: 'thames', head: 0, part: 1, r: -1 },
+  { k: 'beat', f: 1, by: 2, p: [1, 1, 1], w: 2, how: 'cold', s: 8 }, { k: 'die', f: 1, by: 2, p: [1, 1, 1], w: 5, how: 'bled', head: 0, part: 3, r: 5 },
+];
+/** How it goes on: [phase, seconds in it, who has won, how many rounds we have]. */
+const ROUNDS = [[1, 0, -1, 0], [1, 0.5, -1, 0], [1, 2.5, -1, 0], [2, 0, -1, 0], [2, 1, -1, 1], [3, 0, 1, 1], [1, 0, -1, 1], [2, 0, -1, 0], [3, 0, 2, 0], [2, 0, -1, 0], [3, 0, -1, 0], [4, 0, 2, 0], [4, 1, 2, 0]];
+const PEOPLE = [{ id: 1, name: 'One', color: 1, team: -1, score: 0 }, { id: 2, name: 'Two', color: 3, team: -1, score: 0 }, { id: 3, name: 'Three', color: 5, team: -1, score: 0 }];
+
+/** Everything the news say: [{ name, list }]. */
+export function gossip() {
+  const said = [];
+  const bodies = [{ id: 1, me: true, alive: false, target: 2, w: 1, hand: -1 }, { id: 2, me: false, alive: true, target: 1, w: 2, hand: 1 }, { id: 3, me: false, alive: true, target: 2, w: 0, hand: 1 }];
+  for (const mode of ['last', 'teams', 'ladder', 'life', 'streets']) {
+    const news = new News();
+    const players = PEOPLE.map((p) => ({ ...p, team: mode === 'teams' ? p.id % 2 : -1 }));
+    let now = 0;
+    const tell = (winner) => ({ meId: 1, whose: (id) => PEOPLE[id - 1] ?? null, players, winner, mode, target: 3, streets: mode === 'streets', now });
+    ROUNDS.forEach(([phase, clock, winner, score], i) => {
+      now += 1.5;
+      players[0].score = score;
+      const view = { phase, clock, fighters: bodies };
+      const last = players.find((p) => p.id === winner) ?? null;
+      said.push({ name: `${mode} ${i}`, list: news.frame(view, tell(last === null ? null : { id: winner, team: last.team })) });
+      if (phase === 2 && clock === 0) for (const e of HAPPENED) {
+        now += 0.4;
+        said.push({ name: `${mode} ${i} ${e.k}`, list: news.event(e, view, tell(null)) });
+      }
+    });
+    news.begin();
+    news.reset();
+  }
+  return said;
+}
+
 const yes = (b) => (b ? 1 : 0);
+/** What there is to do, as numbers. */
+function noteNews(told, list) {
+  told.push(list.length);
+  for (const n of list) {
+    told.push(mark(n.to));
+    if (n.to === 'word') told.push(mark(n.text), mark(n.tone), n.p[0], n.p[1], n.p[2]);
+    else if (n.to === 'feed') told.push(n.killer === null ? -1 : mark(n.killer.name) + mark(n.killer.color), mark(n.victim.name) + mark(n.victim.color), mark(n.icon), mark(n.how), mark(n.words), yes(n.head));
+    else if (n.to === 'banner') told.push(mark(n.text), mark(n.sub), mark(n.color), yes(n.big), n.secs);
+    else if (n.to === 'count') told.push(n.left, mark(n.text), n.secs);
+    else if (n.to === 'chart') for (const r of n.rows) told.push(mark(r.text), mark(r.who));
+    else if (n.to === 'voice') told.push(mark(n.text));
+    else if (n.to === 'sound') told.push(mark(n.name));
+    else for (const ms of n.ms) told.push(ms);
+  }
+}
 function noteState(told, s) {
   told.push(s.blood, s.breath, yes(s.brave) + yes(s.full) * 2, s.body.signs.length);
   for (const b of s.bolts) told.push(b);
@@ -103,6 +163,27 @@ class Told {
   }
 }
 
+/** Six seconds in the Cage: two who go round one another right along the wire, and where one looks from meanwhile. */
+function caged(told, ground) {
+  const cam = new Camera();
+  cam.walls = ground;
+  const body = (id, x, z, yaw, vel) => ({ id, pid: id, alive: true, down: false, air: false, yaw, vel, pos: [x, 1.63, z, x, 1.3, z, x, 0.92, z] });
+  let before = null;
+  for (let i = 0; i < 360; i++) {
+    const t = 11 + i / 60;
+    const [x, z] = [(CAGE.x0 + CAGE.x1) / 2 + Math.sin(t * 0.31 + 2) * 7, (CAGE.z0 + CAGE.z1) / 2 + Math.sin(t * 0.43 + 4.2) * 5];
+    const a = 1.4 - t * 0.6 + Math.sin(t * 0.9 + 2) * 0.9;
+    const spot = (k) => [clamp(x + Math.sin(a) * k, CAGE.x0 + 0.45, CAGE.x1 - 0.45), clamp(z + Math.cos(a) * k, CAGE.z0 + 0.45, CAGE.z1 - 0.45)];
+    const [p, q] = [spot(-0.9), spot(0.9)];
+    const yaw = Math.atan2(q[0] - p[0], q[1] - p[1]);
+    const me = body(1, p[0], p[1], yaw, before === null ? [0, 0, 0] : [(p[0] - before[0]) * 60, 0, (p[1] - before[1]) * 60]);
+    const target = body(2, q[0], q[1], yaw + Math.PI, [0, 0, 0]);
+    before = p;
+    cam.fight({ phase: 'streets', clock: t, fighters: [me, target], ground }, { me, target, bird: null, winner: -1, size: SIZE, dt: 1 / 60, others: [] });
+    if (i % 6 === 0) told.push(cam.p[0], cam.p[1], cam.p[2], cam.yaw, cam.pitch, cam.arm, cam.stand, cam.spot.side, cam.spot.turn);
+  }
+}
+
 const nowOf = (list, t) => list.findLast((o) => t >= o[0]);
 
 export function stroll({ seconds }) {
@@ -114,6 +195,7 @@ export function stroll({ seconds }) {
   const [camera, lock, walk] = [new Camera(), new Lock(), new Walk()];
   const told = [];
   for (const { said } of odd()) noteHud(told, said);
+  for (const { list } of gossip()) noteNews(told, list);
   let said = null;
   for (let i = 0; i < seconds * 60; i++) {
     const t = i / 60;
@@ -154,6 +236,7 @@ export function stroll({ seconds }) {
       told.push(f.pid, f.away ? 1 : 0, p === null ? -1 : p[0], p === null ? -1 : p[1]);
     }
   }
+  caged(told, timeline.view.ground);
   // One Life, the moment after: who lies there, who decides, and what either answer would bring.
   const verdict = new Verdict();
   const lives = [{ id: 1, name: 'One', life: { ...newLife(), owned: 1 } }, { id: 2, name: 'Two', life: { ...newLife(), owned: 22 } }];
@@ -161,7 +244,7 @@ export function stroll({ seconds }) {
   for (const [f, by] of [[2, 1], [1, 2]]) {
     verdict.event({ k: 'beat', f, by, s: 8 }, heard, { players: lives });
     if (f === 1) verdict.event({ k: 'beg', f, n: 2 }, heard, { players: lives });
-    for (const mercy of [false, true]) noteHud(told, hudOf(MOMENT, WELL, { ...PLAIN, verdict: verdict.now({ t: 43 }, { alive: true, floor: f === 1, mercy }) }));
+    for (const mercy of [false, true]) noteHud(told, hudOf(MOMENT, WELL, { ...PLAIN, verdict: verdict.now({ t: 43, fighters: [{ id: 1, floor: f === 1 }, { id: 2, floor: f === 2 }] }, { alive: true, floor: f === 1, mercy }) }));
     verdict.event({ k: 'spare', f, by }, heard, { players: lives });
     told.push(verdict.open.length);
   }

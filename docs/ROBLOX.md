@@ -28,12 +28,13 @@ itself, so write down whatever is different from what is said here.
    node tools/roblox/sounds.mjs --studio
    ```
    If you like, with `--map` (estate, shop, bridge, tube, ben, bus, or `rotate` for a new one every round; `town` works too, but stands there as bare walls so far), `--bots 5`,
-   `--level` (0 Tourist, 1 Local, 2 Roadman, 3 Final Boss), `--arms` (all, blades, guns, fists), `--gore` (off, mild, real) behind `London.rbxlx`.
+   `--level` (0 Tourist, 1 Local, 2 Roadman, 3 Final Boss), `--arms` (all, blades, guns, fists), `--gore` (off, mild, real) behind `London.rbxlx`. The second line works for half a minute: it packs
+   the 18 real people and the weapons. `--people none --weapons none` leaves them out (everybody out of plain parts, done in a second), `--px 256` makes their pictures coarser and the file a third smaller.
 4. **Double click `London.rbxlx`** in that folder. Studio opens and shows an empty world. That is right: streets and people are only put together when the game runs.
 5. **At the top, choose "Test" in the list next to the Play button and press Play** (F5). Shift+F5 stops it again.
 6. **Click into the picture** once "LONDON SIMULATOR" stands there. That joins the fight, and it is also what makes Studio listen to your keys.
 
-**What you should see:** first the title, over four who already fight in a fenced court between flats in the evening, with the keys at the bottom left: take your time. After the click it
+**What you should see:** for the first seconds people and weapons are made of plain blocks and balls; then, one after the other and without a jump, they turn into the real ones. First the title, over four who already fight in a fenced court between flats in the evening, with the keys at the bottom left: take your time. After the click it
 begins anew with you in it, seen from behind, against three: "3, 2, 1, FIGHT". At the top whom you fight, at the bottom yourself (red is blood, yellow is stamina), on the right who has won how
 many rounds. The mouse belongs to the fight: a ring shows where you point, and next to it stands which part that is. W A S D walk, click stabs, drag slashes along your line, hold winds up, the
 right button blocks, Space dodges, E picks up, C is hype, Q the next enemy. Who is out watches as a pigeon and is back in the next round. After three rounds won there is a button "Play again".
@@ -52,7 +53,8 @@ To write to the others press `/`: the chat of Roblox opens at the top left.
 | keys do nothing | Click into the picture |
 | the mouse does not come back | Esc opens the menu of Roblox and sets it free |
 | yellow: "No fight to be heard yet" | The sounds are not in Studio's folder: the third line of step 3 |
-| it jerks | Try `--bots 1`. If that is smooth, say so and say which computer it is: then the drawing has to get cheaper, not the fight |
+| people stay made of blocks and balls | A yellow line in the Output says what Roblox refused; that line, word for word, is what an AI needs. The fight itself is the same |
+| it jerks | Try `--bots 1`, then `--people none --weapons none`. If one of them is smooth, say so and say which computer it is: then the drawing has to get cheaper, not the fight |
 
 **Two players on one computer:** choose "Server & Clients" in the same list, two clients, Play. Studio opens one window for the server and one for each player [10].
 **As on a phone, or over a bad line:** both can be tried in Studio, but are still a beta [12]: File, Beta Features, switch on "New Device Simulator", restart Studio. Then choose "Device
@@ -69,17 +71,26 @@ from the Output window. Change things in `shared/` and `tools/roblox/place/`, ne
 | `server.luau` | The only one that decides: places, bots, 60 steps a second, who may send how much. It hears wishes, never results. It also gives everybody a `Character`: one part nobody sees, on which speech bubbles and voices hang |
 | `client.luau`, `wire.luau` | Hears the server, shows it a little in the past and smoothly, moves the camera, sends what the player wants |
 | `hands.luau`, `screen.luau` | Mouse, keys and thumbs; everything that is written over the fight |
-| `people`, `arms`, `arena`, `drops`, `parts` | What one sees, out of plain parts, posed by `shared/figure.js` like on the page |
+| `folk.luau` | Who and what is to be seen: people, weapons in hands and on the ground, pigeons, shots; it changes the plain ones into the real ones |
+| `body`, `armoury`, `pack` | The real people and weapons: unpacked on the server (`pack`), dressed, posed and cut on every player's machine. `publish.luau`: gives them numbers for good (`docs/ROBLOX-BUILD.md`) |
+| `people`, `arms`, `arena`, `drops`, `parts` | The same out of plain parts, posed by `shared/figure.js` like on the page; the arenas, blood and sparks |
 | `mock.luau`, `stage.mjs`, `picture.mjs` | Play the place without Studio and take pictures of it: `node tools/roblox/place/picture.mjs out.png --map shop --at 8`. What the stand-in allows comes from the official reference (`reference.json`, fetched anew by `reference.mjs`) |
 
-`node --test test/place.test.js` plays it with lost and late packets. Measured there with four people: everybody is shown within 5 cm of where the server had them, 249 parts for all four with
-their weapons, about 260 parts moved in one call and 18 other changes a frame, 13 kB/s to each player. How fast Roblox draws that, only Studio can tell. Ten minutes in a row with 70 people who came
+`node --test test/place.test.js` plays it with lost and late packets, with plain people, with real ones and with a refusal in the middle; `test/pack.test.js` compares the real ones with the page, corner by
+corner. Measured there with four people: everybody is shown within 5 cm of where the server had them, 13 kB/s to each player. Out of plain parts all four are 235 parts, 252 moved in one call and 19 other
+changes a frame; the real ones 307 to 349 bones, 30 to 39 parts and 22 to 30 other changes; eight real ones 539 bones, 51 parts and 35. In our own Luau one real person costs a player's machine 0.29 ms a frame when
+close by (0.15 in native code), and the further away the less there is to move: 75 bones a frame at 2 m, 46 at 10 m, 22 at 16 m, 9 at 25 m, 4 or 5 from 30 m on and behind the camera. How fast Roblox draws that, only Studio can tell. Ten minutes in a row with 70 people who came
 and went, up to eleven at once, some flooding the server, one never saying a word: nobody stuck, no picture above 900 bytes (Roblox throws away what has more than 1,000), and nothing piles up on the players' machines. A mistake in the rules ends that match, never the server.
 
 ## Real models instead of plain parts
-The plain parts stay as what one sees while a model is missing. A model plugs in at three places in `client.luau`, with the same few functions as the plain ones:
-`People.new(f, parent, gore)` gives something with `model`, `shows` and `update(f, view)`, `mark(part)`, `stain(part, place)`, `destroy()`; `Arms.new(weapon, parent)` something for
-`Arms.put(it, place, turn)`; `Arena.new(map, parent)` something with `update(view)` and `destroy()`. How the meshes get to Roblox: `docs/ROBLOX-BUILD.md`.
+**In the file** (11 MB; 7 with `--px 256`, 2 without models) lie all 18 people in three sizes and all 12 weapons as packed numbers. The server makes meshes of them in the first seconds, a little in every frame (10 ms of our Luau a person, 15 for
+the weapons; what Roblox itself needs for it is not known yet), first the weapons and the looks that are in the game. **Nobody waits for it:** plain parts are there from the first frame, and what Roblox refuses stays plain.
+512 px stay the measure: from two metres away stripes and folds are clearly sharper than with 256. This is the way to try things in Studio; for friends the models get numbers of their own (`publish.luau`), and then the file and the waiting shrink.
+How it is played: `folk.luau` asks `Body.ready(look)`; the real person takes over the pose, the feet and the blood of the plain one, both are drawn together for five frames, then the plain one goes. Whatever can be seen has the same few functions
+(`update`, `event`, `clear`) and stands in the list `scene` in `client.luau`: that is the one place where something new is hooked in (streets, sounds). Never change `Transparency`, `Size` or the parent of
+a skinned model in play: Roblox then draws it anew and shows nothing for a moment. What is not wanted waits far up in the sky.
+Blood on clothes lies on a table of how far out they are (`clothes` in `pack.mjs`), and what is worn for faith has none.
+Arenas and town are still plain parts: `tools/roblox/scenery.mjs` has their meshes.
 
 ## What comes along by itself, and what does not
 | part | lines | on Roblox |

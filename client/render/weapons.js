@@ -1039,14 +1039,15 @@ function portrait(geometry, pose, middle = null) {
   return { g, middle, half: [(max.x - min.x) / 2, (max.y - min.y) / 2] };
 }
 
-/** A weapon lying on its side, life-size, moving parts at rest: {body: geometry, half: its thickness / 2}. */
+/** A weapon lying on its side, life-size, moving parts at rest: {body: geometry, half: its thickness / 2, own: how the weapon itself is turned and moved for it}. */
 export function showpiece(kit, key) {
   const m = model(kit, key);
   if (!m.show) {
-    const { g } = portrait(m.body, { turn: 0, fat: 1, skip: m.spare });
+    const { g, middle } = portrait(m.body, { turn: 0, fat: 1, skip: m.spare });
     g.rotateX(-HALF_TURN);
     g.computeBoundingBox();
-    m.show = { body: g, half: g.boundingBox.max.y };
+    const own = new THREE.Matrix4().makeRotationX(-HALF_TURN).multiply(new THREE.Matrix4().makeTranslation(...middle.map((v) => -v))).multiply(new THREE.Matrix4().makeRotationY(HALF_TURN));
+    m.show = { body: g, half: g.boundingBox.max.y, own };
   }
   return m.show;
 }

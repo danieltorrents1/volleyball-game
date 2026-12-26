@@ -51,7 +51,7 @@ const passer = (look, skin, color, wears, pace, manner, lane, from, holds, way) 
 export const PASSERS = [
   passer('hoops', 4, 7, 'duvet:main leggings:black bubbles:white hoops:gold', 1.36, 1, 0.1, 0, 'bag', 'w1 w2 w3 @norf:16 w4 w5 w6 w7 w8 @wallW:22 w9 w10 w11 w12 e12 e11 e10 e9 e8 e7 e6 e5 @quid:12 e4 e3 e2 e1'),
   passer('kurta', 3, 3, 'kurta:green jeans:navy flats:white', 1.3, 0, 0.3, 60, '', 'm1 m2 m3 @chai:26 m4 @phones:14 m5 @rugs:16 m6 @fruit:12 m7 n6 n5 n4 n3 n2 n1 m2 m1 w11 w10 w9 t1 s1 m2'),
-  passer('hijab', 5, 4, '', 1.28, 0, 0.5, 124, 'bag', 'e1! e2 e3 @bus:30 e4 e5 @sari:14 e6 e7 e8 @wallE:18 e9 e10 e11 e12 w12 @vinyl:14 w11 w10 w9 w8 w7 @news:14 w6 w5 w4 w3 w2 w1'),
+  passer('hijab', 4, 4, '', 1.28, 0, 0.5, 124, 'bag', 'e1! e2 e3 @bus:30 e4 e5 @sari:14 e6 e7 e8 @wallE:18 e9 e10 e11 e12 w12 @vinyl:14 w11 w10 w9 w8 w7 @news:14 w6 w5 w4 w3 w2 w1'),
   passer('trim', 5, 0, 'cap:black tech:grey techs:grey bubbles:black pouch:black', 1, 3, 0, 0, '', '@gateA:240'),
   passer('beanie', 1, 5, 'beanie:black stormUp:orange cargos:black boots:tan', 1, 2, 0, 7, 'cup', '@gateB:240'),
   passer('trim', 3, 2, 'bucket:cream puffer:black techs:grey bubbles:white', 1.34, 2, 0.5, 124, 'bag', 'w7! w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7! w7! w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7!'),
@@ -72,7 +72,7 @@ export const PASSERS = [
   passer('cap', 0, 3, 'cap:black bench:navy joggers:grey slides:white snood:black', 1.44, 3, 0.3, 220, '', 'a2 a3 a4 a5 a6 a7 a10 a8 a9 a2 @steps:16 a2 a9 a12 a11 a10 a15 a7 a6 a5 a4 a3'),
   // These three never leave the High Street, so that there is always somebody on it.
   passer('kurta', 2, 4, 'kurta:cream jeans:black flats:white', 1.24, 0, 0.5, 225, '', 'e1! e2 e3 e4 e5 e6 e7 e8! w8! w7 w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7! w7! w6 w5 w4 w3 w2 w1!'),
-  passer('hoops', 5, 8, 'puffer:burgundy jeans:navy bubbles:white hoops:gold', 1.30, 1, 0.1, 133, 'cup', 'w3 w4 w5 w6 w7! e7! e6 e5 e4 e3 e2 e1! w1! w2 w3 w4 w5 w6 w7 w8! e8! e7 e6 e5 e4 e3 e2 e1! w1! w2'),
+  passer('hoops', 5, 8, 'puffer:burgundy jeans:navy bubbles:white hoops:gold', 1.30, 1, 0.1, 134, 'cup', 'w3 w4 w5 w6 w7! e7! e6 e5 e4 e3 e2 e1! w1! w2 w3 w4 w5 w6 w7 w8! e8! e7 e6 e5 e4 e3 e2 e1! w1! w2'),
   passer('beanie', 4, 0, 'beanie:navy duvet:black joggers:grey bubbles:black', 1.38, 3, 0.5, 35, '', 'w8! w7 w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7 e8! w8! w7 w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7 e8!'),
 ];
 

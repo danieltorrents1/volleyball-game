@@ -15,7 +15,7 @@ local TextService = game:GetService("TextService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = script.Parent.Parent.Shared
-local Constants = require(Shared.constants)
+local Blocks = require(Shared.blocks)
 local Data = require(Shared.boards)
 local JS = require(Shared.runtime)
 local Phone = require(Shared.phone)
@@ -35,6 +35,7 @@ local VIS, GOLD, RED, SORRY = hex("#e4f222"), hex("#ffc928"), hex("#d8232a"), he
 local TONE = { good = hex("#6fe39b"), bad = hex("#ff9a87"), gold = GOLD, dim = FAINT, safe = hex("#6fe39b"), road = hex("#ff9a87") } :: any
 local PAINT = { good = hex("#17633f"), bad = hex("#a51f27"), gold = GOLD, safe = hex("#17633f"), road = hex("#a51f27") } :: any
 local FACE = "face"
+local CROSS = { kind = "sign", id = "shut", color = "" }
 
 --- How big everything is: 1 in a window of 1366 by 768. How much bigger somebody has asked Roblox to write. No mouse, but thumbs?
 local u, grown, touch = 1, 1, false
@@ -142,7 +143,7 @@ function Picture:set(icon: any, name: string, ink: Color3?): boolean
 		set(self.disc, "Visible", face)
 	end
 	if face then
-		set(self.disc, "BackgroundColor3", hex(Constants.COLORS[icon.color].hex):Lerp(INK, 0.25))
+		set(self.disc, "BackgroundColor3", hex(Blocks.PAINTED[icon.color]))
 		self.first = string.upper(string.sub(name, 1, 1))
 	end
 	if cell and self.image == nil then
@@ -755,6 +756,7 @@ function Board.new(paper: any, b: any): any
 	self.shut.Activated:Connect(function()
 		paper:press({ act = { close = true }, why = "" })
 	end)
+	self.cross = Picture.new(paper, self.shut)
 	self.mouth = frame(node, SIGN)
 	self.says = label(self.mouth, BOLD, INK, true)
 	self.bar = frame(node, BAR)
@@ -803,8 +805,8 @@ function Board:set(b: any, line: any)
 		x += 34 * u + 8 * u
 	end
 	local noteW = fit(self.note, b.note, px(16))
-	local right = if side then wide - cross - 5 * u else wide - pad
-	local room = right - x - (if noteW > 0 then noteW + 9 * u else 0)
+	local right = if side then wide - cross - 8 * u else wide - pad
+	local room = right - x - (if noteW > 0 then noteW + 6 * u else 0)
 	local _, titleH = fit(self.title, string.upper(b.title), px(19), room)
 	local headH = math.max(44 * u, titleH + 16 * u, cross)
 	put(self.head, 0, 0, wide, headH)
@@ -814,6 +816,8 @@ function Board:set(b: any, line: any)
 	put(self.note, right - noteW, 0, noteW, headH)
 	set(self.shut, "Visible", side)
 	put(self.shut, wide - cross - 2, (headH - cross) / 2, cross, cross)
+	set(self.shut, "Text", if self.cross:set(CROSS, "", SIGN) then "" else "X")
+	self.cross:place((cross - 20 * u) / 2, (cross - 20 * u) / 2, 20 * u)
 	local y = headH
 	-- What the keeper says.
 	local _, saysH = fit(self.says, if b.says == "" then "" else `\u{201C}{b.says}\u{201D}`, px(13), wide - 2 * pad)
@@ -1047,7 +1051,7 @@ function Boards:show(list: any, lines: any)
 		view:set(b, if b.where == "side" then top else nil)
 	end
 	self:_own(purse, zone, tasks)
-	self:_bout(bout)
+	self:_bout(if side then nil else bout) -- a board at the side would lie over it
 	self:_top(if side then nil else top)
 	self:_choose()
 end
@@ -1123,8 +1127,9 @@ function Boards:_bout(l: any)
 	if l then
 		local w, h = fit(self.who, l.text, px(16))
 		local nw, nh = fit(self.clock, l.note, px(14))
-		local wide = math.max(w, nw) + 22 * u
-		put(self.bout, self.w / 2 + 165 * self.s + 12 * u, 14 * self.s, wide, h + nh + 9 * u)
+		local wide, high = math.max(w, nw) + 22 * u, h + nh + 9 * u
+		self.low = 14 * self.s + high
+		put(self.bout, math.min(self.w / 2 + 165 * self.s + 12 * u, self.w - wide - 10 * u), 14 * self.s, wide, high)
 		put(self.who, 0, 4 * u, wide, h)
 		put(self.clock, 0, 4 * u + h, wide, nh)
 	end
@@ -1144,8 +1149,9 @@ function Boards:_top(l: any)
 	set(self.topText, "TextColor3", ink)
 	set(self.topNote, "TextColor3", ink)
 	set(self.topLine, "Color", ink)
-	-- With a weapon out the bar of whoever one fights hangs up there.
-	put(self.top, (self.w - wide) / 2, if self.coat then (if touch then 10 else 16 * u) else 76 * self.s, wide, high)
+	-- With a weapon out the bar of whoever one fights hangs up there, at the Cage a sign who fights whom.
+	local y = if self.coat then (if touch then 10 else 16 * u) else 76 * self.s
+	put(self.top, (self.w - wide) / 2, if self.bout.Visible then math.max(y, self.low + 8 * u) else y, wide, high)
 	put(self.topLine.Parent, 3, 3, wide - 6, high - 6)
 	put(self.topText, 0, 7 * u, wide, h)
 	put(self.topNote, 0, 7 * u + h, wide, nh)

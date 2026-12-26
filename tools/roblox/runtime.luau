@@ -481,6 +481,9 @@ end
 
 --- Between plain signs only, never a pattern.
 function JS.split(s, between)
+	if #between > #s then
+		return { [0] = s } -- the Luau of our tests stumbles over that, Roblox's does not
+	end
 	local parts = string.split(s, between)
 	local r = {}
 	for i, part in ipairs(parts) do

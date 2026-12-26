@@ -9,6 +9,9 @@ import { PAIR } from './trade.js';
 import { CLOTH } from './wear.js';
 import { WEAPONS, WEAPON_LIST } from './weapons.js';
 
+/** The colours of shared/constants.js as paint for a sign: dark enough for light letters to stand on them. */
+export const PAINTED = ['#c12d32', '#2b67b2', '#7d6214', '#227441', '#7e4ebb', '#9e5118', '#a14970', '#12736e', '#686661', '#596e17'];
+
 // ------------------------------------------------------------------------------------------------
 // Numbers in words
 

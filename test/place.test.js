@@ -108,7 +108,8 @@ const APART = `
 				MOCK.heads = MOCK.heads or {}
 				MOCK.heads[what] = (MOCK.heads[what] or 0) + 1
 			end
-			if who.plain and who.plain.here then
+			-- Behind the camera and far away nobody is posed anew in every frame (people.luau, body.luau).
+			if who.plain and who.plain.here and who.plain.posed then
 				local sum, m = MOCK.Vector3.new(0, 0, 0), 0
 				for _, part in who.plain.model:GetChildren() do
 					if part.Name == "Head" then sum += part.Position; m += 1 end

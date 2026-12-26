@@ -62,7 +62,6 @@ function Sounds.new(world: any): any
 	self.map, self.track = "", nil
 	self.dipped, self.dipUntil, self.duck = 1, 0, 1
 	self.haze = 0
-	self.phase, self.counted = -1, -1
 	self.lines, self.asked, self.speaking = {}, {}, 0
 	self.remark = nil
 
@@ -379,35 +378,6 @@ function Sounds:event(e: any, view: any)
 	end
 end
 
---- Counting down, and how it ended.
-function Sounds:_phase(view: any, room: any, meId: number)
-	if view.phase == PHASE.COUNTDOWN then
-		local n = math.ceil(3.4 - view.clock)
-		if n ~= self.counted and n >= 1 and n <= 3 then
-			self:ui("count")
-		end
-		self.counted = n
-	end
-	if view.phase == self.phase then
-		return
-	end
-	local was = self.phase
-	self.phase = view.phase
-	local winner = room.winner and room.winner.id
-	if view.phase == PHASE.FIGHT and was == PHASE.COUNTDOWN then
-		self:ui("fight")
-	elseif view.phase == PHASE.ROUND_OVER then
-		self:ui(if winner == nil then "draw" elseif winner == meId then "round" else "lose")
-	elseif view.phase == PHASE.MATCH_OVER then
-		self:ui(if winner == meId then "win" else "beaten")
-		for _, p in JS.each(room.players) do
-			if p.id == winner then
-				self:say(if winner == meId then "You win!" else `{p.name} wins!`)
-			end
-		end
-	end
-end
-
 --- Every frame. camera: as in client/camera.js; dt in real seconds.
 function Sounds:frame(view: any, room: any, meId: number, camera: any, dt: number)
 	local t = os.clock()
@@ -422,7 +392,6 @@ function Sounds:frame(view: any, room: any, meId: number, camera: any, dt: numbe
 		self.commentary:reset()
 		SoundService.AmbientReverb = ECHO[view.map] or Enum.ReverbType.City
 	end
-	self:_phase(view, room, meId)
 	if self.remark and t >= self.remark.at then
 		if t < self.speaking then
 			self.remark = nil

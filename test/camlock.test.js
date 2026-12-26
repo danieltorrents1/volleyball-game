@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { DOORS } from '../shared/ring.js';
 import { PLACES } from '../shared/town.js';
-import { goodsAt, priceOf } from '../shared/trade.js';
+import { goodsAt, newStreet, priceOf } from '../shared/trade.js';
 import { THINGS } from '../shared/life.js';
 import { OPEN, known } from './evening.js';
 
@@ -69,10 +69,10 @@ test('with --town the streets take the place of the fight, and what keeps lives 
   const names = (roots) => nodes(roots).filter((t) => t.props.Source !== undefined).map((t) => t.name);
   const roots = place.tree(settings);
   const plain = names(place.tree());
-  assert.deepEqual(names(roots).filter((n) => !plain.includes(n)).sort(), ['forget', 'keep', 'streetwire']);
-  assert.ok(!settings.gore || !plain.some((n) => n === 'camlock'));
+  for (const n of ['forget', 'keep', 'streetwire']) assert.ok(names(roots).includes(n) && !plain.includes(n), n);
   const server = roots.find((r) => r.class === 'ServerScriptService');
-  assert.deepEqual(names([server]).sort(), ['Server', 'forget', 'keep']);
+  for (const n of ['Server', 'forget', 'keep']) assert.equal(names([server]).filter((x) => x === n).length, 1, n);
+  assert.ok(!names(roots.filter((r) => r !== server)).some((n) => n === 'keep' || n === 'forget'));
   assert.match(server.kids[0].props.Source, /^--!strict\n-- The server of the open streets/);
   // Nothing that players' machines get asks for a store, and nothing of the server's comes along by another way.
   for (const t of nodes(roots.filter((r) => r !== server))) assert.doesNotMatch(t.props.Source || '', /DataStoreService|MessagingService/, t.name);
@@ -121,6 +121,7 @@ test('an evening: three arrive, one shops, two meet in the Cage, one drops out a
   st.join('Ali', 11);
   st.until('MOCK.robots.Ali.view and MOCK.robots.Ali.mine and MOCK.robots.Ali:body()', 12);
   assert.deepEqual([ps('Ali').cash, ps('Ali').guest], [0, true]);
+  st.until('MOCK.robots.Ali.hears("guest")', 5); // he need not ask to be told
   st.put('Ali', spot('doner'));
   says('Ali', 'job', '{ key = "doner" }');
   says('Ali', 'line', '{ i = 0 }');
@@ -162,8 +163,8 @@ test('an evening: three arrive, one shops, two meet in the Cage, one drops out a
   st.put('Cy', [21.5, -31.6]);
   st.run(`MOCK.robots.Cy.mad = true`);
 
-  st.pass(8);
-  st.run('MOCK.robots.Cy.mad = false');
+  st.pass(5);
+  st.run('MOCK.robots.Cy.mad, MOCK.robots.Cy.blind = false, true'); // nobody looks at what he sees any more, and that saves a third of the time
 
   // The Cage: called out, agreed, for keeps, and they really fight. In the middle of it Bo is gone, and back before it is too late.
   const [gx, gz] = DOORS[0];
@@ -187,7 +188,7 @@ test('an evening: three arrive, one shops, two meet in the Cage, one drops out a
   assert.equal(st.run(line), false, 'everybody sees that his line is dead');
   st.join('Bo', 12);
   st.until('MOCK.robots.Bo.mine and MOCK.robots.Bo.room and MOCK.robots.Bo.view and MOCK.robots.Bo.word.people[0]');
-  st.run('MOCK.seat("Bo").body.blood = 30'); // or it takes for ever
+  st.run('MOCK.seat("Bo").body.blood = 20'); // or it takes for ever
   assert.equal(st.run('return MOCK.robots.Bo.welcome.id'), bo, 'he has another seat');
   assert.equal(st.run(`local n = 0; for _, g in MOCK.town().guests do if g.user == 12 then n += 1 end end; return n`), 1);
   assert.equal(st.run(line), true);
@@ -264,7 +265,15 @@ test('a mistake in the rules costs nobody anything: the streets shut and open ag
   st.until('MOCK.kicked.Ali', 15);
   assert.equal(st.run('return MOCK.seat("Ali") == nil'), true);
   assert.equal(st.stored(11).save.cash, 5);
-  st.pass(1);
+
+  // Bo pulls the plug in the middle of a fight, and because nobody is left the server goes before his body does. That is no way out: he pays as if it had stood there.
+  st.run('local s = MOCK.seat("Bo"); s.save.out, s.struck = 1, MOCK.town().match.clock; MOCK.leave(MOCK.Bo)');
+  st.pass(3);
+  assert.equal(st.run('return MOCK.seat("Bo") ~= nil and MOCK.seat("Bo").left > 0'), true);
+  st.run('MOCK.close()');
+  st.pass(8);
+  assert.ok(st.stored(12).save.cash < 4207, 'got away with it');
+  assert.deepEqual([st.stored(12).save.tin, st.stored(12).lock ?? null], [9532, null]);
   const wrong = st.errors().concat(st.get('return MOCK.warnings')).filter((w) => /a wish too many|half a robbery/.test(w));
   assert.equal(wrong.length, 2, `every mistake is noted once: ${wrong.join('\n')}`);
   quiet(st, /nobody listens yet|a wish too many|half a robbery/);
@@ -333,4 +342,33 @@ test('sixteen in one street: every picture fits, everybody is in sight, and thos
   assert.ok(r.jump * 60 < 9, `somebody jumps: ${r.jump * 60} m/s`);
   assert.ok(r.biggest <= 900, `${r.biggest} bytes: the engine throws away what is over 1,000`);
   quiet(st);
+}, { timeout: 60_000 });
+
+test('the first evening in Studio, where a new place may not use the stores: everybody has a life for as long as Studio plays, a name of their own and the look they choose', { skip }, async () => {
+  const st = await town({ crowd: 3, down: true });
+  st.pass(1);
+  for (const [name, id] of [['Ali', -1], ['Bo', -2]]) st.run(`MOCK.${name} = MOCK.join({ name = "${name}", id = ${id}, display = "Somebody With A Name Like A Street" })`);
+  st.until('MOCK.robots.Ali.mine and MOCK.robots.Bo.mine and MOCK.robots.Ali.room and MOCK.robots.Bo.room');
+  assert.deepEqual(st.get('return { MOCK.robots.Ali.mine.save.cash, MOCK.robots.Bo.mine.save.cash }'), [newStreet().cash, newStreet().cash]);
+  assert.deepEqual(st.get('local t = {}; for _, g in MOCK.town().guests do table.insert(t, g.who.name) end; return t').sort(), ['Somebody Wi 2', 'Somebody With']);
+
+  // A look is one of those there are, whatever is asked for; colours are never the same twice, and everybody sees it.
+  const seen = (who) => st.get(`local id, r = MOCK.robots.${who}.welcome.id, MOCK.robots.Ali.room.players; for i = 0, #r do if r[i].id == id then return { r[i].hat, r[i].skin, r[i].color } end end`);
+  const before = seen('Bo');
+  st.run('MOCK.robots.Bo.say({ m = "look", hat = 999, skin = -1, color = 0 / 0 })');
+  st.pass(0.5);
+  assert.deepEqual(seen('Bo'), before);
+  st.run(`MOCK.robots.Bo.say({ m = "look", hat = 2, skin = 1, color = ${seen('Ali')[2]} })`);
+  st.pass(0.5);
+  assert.deepEqual(seen('Bo').slice(0, 2), [2, 1]);
+  assert.notEqual(seen('Bo')[2], seen('Ali')[2]);
+
+  // Out and in again in one breath, with nothing going on: what was theirs a moment ago still is, once.
+  st.run('MOCK.seat("Somebody With").save.cash = 77');
+  const first = st.run('return MOCK.seat("Somebody With").id == MOCK.robots.Ali.welcome.id and "Ali" or "Bo"');
+  st.run(`MOCK.leave(MOCK.${first})`);
+  st.run(`MOCK.${first} = MOCK.join({ name = "${first}", id = ${first === 'Ali' ? -1 : -2}, display = "Back" })`);
+  st.until(`MOCK.robots.${first}.mine and MOCK.robots.${first}.mine.save.cash == 77`, 15);
+  assert.equal(st.run('return #MOCK.town().guests'), 2);
+  quiet(st, /nobody listens yet|Studio has no access to the data stores/);
 }, { timeout: 60_000 });

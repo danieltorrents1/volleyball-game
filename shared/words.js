@@ -365,3 +365,40 @@ export const JUDGE = {
   all: 'Their life is over. You get {things}.', nothing: 'Their life is over. They own nothing you lack.', best: 'They live. You get {thing}.', remember: 'They live. People remember that.',
   beaten: 'You are beaten', winner: 'The winner', waits: '{name} decides. Leave now and your life is over.', heard: 'They heard you.', tap: 'Tap anything to beg.', press: 'Press anything to beg.',
 };
+
+// ------------------------------------------------------------------------------------------------
+// What is said about what has just happened in a fight, see news.js
+
+/** In the arena, at the place where it happened. */
+export const CALLS = {
+  clean: 'Clean!', guard: 'Guard broken!', counter: 'Counter!', shave: 'Close shave!', clonk: 'Clonk!', through: 'Straight through!', back: 'In the back!', winded: 'Winded!',
+  arm: 'Armless!', leg: 'Legless!', loose: 'Bandage off!', patched: 'Patched up', gear: '{gear} gone!', dropped: 'Dropped it!', disarmed: 'Disarmed!', stoop: 'Bending down!', hyped: 'Hyped!',
+};
+/** Said by whoever lies beaten, one after the other. */
+export const PLEAS = ['Please!', 'Allow it!', 'I have work tomorrow!', 'You win, you win!', 'My mum is waiting!'];
+/** The announcer, one after the other: at the first one down, and at every head. */
+export const FIRST = ['First blood!', 'It is kicking off!', 'Bit rude!'];
+export const BEHEADED = ['Lost your head, bruv?', 'Heads up!', 'Fresh trim!', 'Little bit off the top!', 'Head gone!'];
+
+/** What the picture beside a name in the feed stands for. Everything else is a weapon, and has its name. */
+export const ENDS = {
+  thames: 'The river', road: 'The road', fall: 'A long way down', nicked: 'The feds', bled: 'Bled out', train: 'The train', hand: 'The clock', sign: 'The low bridge', kick: 'A boot', spared: 'Spared',
+};
+/** How it ended, where the picture does not say it. */
+export const HOW = {
+  bled: 'Bled out', from: 'Bled out: {where}', heart: 'Through the heart', brain: 'Through the head', cold: 'Out cold', park: 'Home run', head: 'Head gone', spared: 'Spared', away: 'Got away',
+  last: 'The last straw', gone: 'gone', all: 'All over', own: 'Own work',
+};
+/** Lines across the screen: [what, and below it]. */
+export const BANNERS = {
+  'train-soon': ['Stand clear', 'A train is coming'], 'bridge-soon': ['Mind the gap', 'The bridge is opening'], 'sign-soon': ['Low bridge', 'Change buses or duck'], hands: ['Mind the hands', 'Jump them'],
+  feds: ['Feds!', 'Get to the middle'], beaten: ['{loser} is beaten', '{winner} decides'], spared: ['Spared', '{winner} let you live'], away: ['You got away', 'Nobody made up their mind'],
+  home: ['Spared', '{loser} walks home'], none: ['Nobody left', 'No point for that one'], mine: ['Yours', 'That is your round'], theirs: ['{winner}', 'takes the round'], match: ['{winner}', 'takes the match'],
+  stop: ['{stop}', 'This stop: {weapon}'], fell: ['{stop}', 'Back a stop: {weapon}'],
+  // One Life: nobody takes a round, somebody comes through the night
+  let: ['You made it', 'You let {loser} go'], finished: ['You made it', '{loser} is finished'], bus: ['You made it', 'Home before the night bus'], lighter: ['Spared', 'You live, one thing lighter'],
+  over: ['Finished', 'This life is over'], night: ['{winner}', 'comes through the night'], nobody: ['Nobody left', 'Everybody goes home'],
+};
+export const GO = { fight: 'FIGHT', feds: 'Feds!', win: 'You win!', wins: '{winner} wins!' };
+/** The hospital chart of whoever has lost. */
+export const CHART = { title: 'A&E, E21 General', sub: 'Worst first. Take a seat.', end: 'Good as new by the next round. The NHS works wonders.' };

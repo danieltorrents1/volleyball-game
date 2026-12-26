@@ -6,6 +6,8 @@
 //   lamps()      the light it brings along, for everybody's walls: [{ p, c, k, reach }], see Lamplight
 //   build(town)  adds its pieces (see Town in town-frame.js) and returns { update(t, dt, view), event(e, view), tell(state),
 //                see(p, camera), ready: a promise }, each of them only if there is something to do
+//   pieces(town) what can take the place of something else, each by itself: [{ name, f, light, fill }], f as from town.flat. The page has no use for
+//                it: tools/roblox/town.mjs packs them one by one, and builds the town with `apart`, which leaves these places empty
 import { LAMPS } from '../../../shared/town.js';
 import { City } from './city.js';
 import { LEVEL } from './estate-light.js';
@@ -27,8 +29,9 @@ import * as wharf from './town-wharf.js';
 const PARTS = [ground, high, rail, water, market, wharf, homes, room, walls, statue, cage, crowd];
 const SODIUM = [1, 0.62, 0.24];
 
-export function build(kit, map, { quality = 'high' } = {}) {
+export function build(kit, map, { quality = 'high', apart = false } = {}) {
   const town = new Town(kit, map, quality);
+  town.apart = apart;
   LAMPS.forEach(([x, z], i) => {
     const shines = SHINES[lampState(i)]; // on the safe streets all of them burn, on the road some are tired and some are dead
     if (!shines) return;
@@ -88,6 +91,8 @@ export function build(kit, map, { quality = 'high' } = {}) {
     event(e, view) {
       for (const l of events) l.event(e, view);
     },
+    /** See `pieces` at the head of this file. */
+    pieces: () => PARTS.flatMap((part) => (part.pieces ? part.pieces(town) : [])),
     /** What has changed in the town: { houses, walls, sunk, statue, room }, each only if it has. See docs/STREETS.md. */
     tell(state) {
       for (const l of told) l.tell(state);

@@ -26,10 +26,10 @@ const REFERENCE = JSON.parse(readFileSync(path.join(OWN, 'reference.json'), 'utf
 /** Studio takes no script that is longer: https://devforum.roblox.com/t/3928089 */
 const LONGEST = 199999;
 /** Scripts of the place that both sides or the player's side fetch with require(). */
-const PARTS = ['wire', 'parts', 'pack', 'people', 'arms', 'body', 'armoury', 'folk', 'scenery', 'shows', 'arena', 'drops', 'hands', 'screen', 'sounds'];
+const PARTS = ['wire', 'parts', 'pack', 'people', 'arms', 'wounds', 'body', 'armoury', 'shade', 'folk', 'scenery', 'homes', 'bronze', 'shows', 'arena', 'drops', 'hands', 'fightscreen', 'screen', 'sounds'];
 
 /** What the open streets need besides: a part for both sides, and scripts that nobody but the server may ever see. */
-const TOWN = { both: ['streetwire'], server: ['keep', 'forget'], settings: { town: true, crowd: 16 } };
+const TOWN = { both: ['streetwire', 'boards', 'boardart', 'paper', 'controls', 'hud', 'signs', 'passers'], server: ['keep', 'forget'], settings: { town: true, crowd: 16 } };
 
 /** Which real models go in: everybody and everything (null), with pictures as wide as the page has them on a weak machine. */
 export const MODELS = { people: null, weapons: null, px: 512 };
@@ -90,7 +90,7 @@ export function tree(settings = {}, packed = null, town = null) {
     thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', own(s.town ? 'camlock' : 'server')), ...(s.town ? TOWN.server : []).map((name) => script('ModuleScript', name, own(name)))]),
     thing('StarterPlayer', 'StarterPlayer', { DevComputerMovementMode: 'Scriptable', DevTouchMovementMode: 'Scriptable', EnableMouseLockOption: false, CreateDefaultPlayerModule: false }, [
       thing('StarterPlayerScripts', 'StarterPlayerScripts', {}, [
-        script('LocalScript', 'Client', own('client')),
+        script('LocalScript', 'Client', own(s.town ? 'street' : 'client')),
         script('ModuleScript', 'PlayerModule', own('player-module')),
       ]),
     ]),
@@ -313,7 +313,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const { out, folder, settings, models } = asked(process.argv.slice(2));
     const real = models.people?.length !== 0 || models.weapons?.length !== 0;
     if (real) console.log('Packing the real people and weapons: about half a minute ...');
-    const packed = real ? await pack(models) : null;
+    const packed = real ? await pack({ ...models, fox: !!settings.town }) : null;
     const roots = tree(settings, packed, settings.town ? packTown() : null);
     await readable(roots);
     const scripts = [];

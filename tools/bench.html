@@ -95,6 +95,7 @@ if (q.get('solid') && MAPS[map]) {
   stage.scene.add(s.group);
 }
 await stage.warm(view, cam);
+await stage.arena.ready; // in the streets: until everybody who lives there has something to wear
 stage.draw(view, cam);
 window.prepareMs = performance.now() - t0;
 if (q.get('ev')) {

@@ -3,7 +3,7 @@ import { endLamps } from './town-homes-ends.js';
 import { finish } from './town-homes-far.js';
 import { buildFlats, flatLamps } from './town-homes-flats.js';
 import { homesAtlas } from './town-homes-paint.js';
-import { buildRow, rowLamps } from './town-homes-row.js';
+import { buildRow, rowFronts, rowLamps } from './town-homes-row.js';
 import { hide } from './town-homes-sight.js';
 import { lane, yard, yardLamps } from './town-homes-yard.js';
 import { leafMesh } from './trees.js';
@@ -12,6 +12,8 @@ const KEYS = ['home', 'bando', 'blockA', 'blockB'];
 const TAGS = ['fence', 'mast', 'steps', 'lockups', 'planter', 'seat', 'bins', 'skip'];
 export const draws = (box) => (box.tag === 'house' ? KEYS.includes(box.key) : TAGS.includes(box.tag));
 export const lamps = () => [...rowLamps(), ...flatLamps(), ...yardLamps(), ...endLamps()];
+
+export const pieces = (town) => rowFronts(town, homesAtlas(town));
 
 export function build(town) {
   const atlas = homesAtlas(town);

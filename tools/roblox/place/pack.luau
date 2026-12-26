@@ -105,7 +105,10 @@ function Pack.joints(index, about): { CFrame }
 	local head = bones[boneCalled(index, "Head")]
 	local rest = {}
 	for j, joint in about.joints do
-		if joint.bone then
+		if joint.at then
+			-- The fox: not a person's bone.
+			rest[j] = CFrame.new(joint.at[1], joint.at[2], joint.at[3])
+		elseif joint.bone then
 			rest[j] = bones[joint.bone]
 		elseif joint.face then
 			-- Without a turn of its own, so that the moves of a face can be written into it as they are.
@@ -186,6 +189,18 @@ function Pack.mesh(about, bytes: buffer, what, joints, rest)
 	local faceIds = mesh:BatchAdd(Enum.MeshAttribute.Face, through(vertexIds))
 	mesh:BatchSetFaceAttributes(faceIds, through(normalIds))
 	mesh:BatchSetFaceAttributes(faceIds, through(uvIds))
+	if about.dyes then
+		-- No picture: every corner has its colour.
+		local colours, clear = table.create(#about.colours), table.create(#about.colours, 1)
+		for i, c in about.colours do
+			colours[i] = Color3.fromHex(c)
+		end
+		local ids, dyes = mesh:BatchAdd(Enum.MeshAttribute.Color, colours, clear), table.create(#order)
+		for i, v in order do
+			dyes[i] = ids[tonumber(string.sub(about.dyes, v + 1, v + 1)) :: number + 1]
+		end
+		mesh:BatchSetFaceAttributes(faceIds, through(dyes))
+	end
 	breathe()
 	if joints then
 		local bones = {}
@@ -305,12 +320,15 @@ function Pack.serve(wanted)
 	end
 	-- The weapons first: everybody sees them, and there are few. Then whoever is there, or has come in the meantime.
 	local todo = table.clone(index.people)
+	if index.fox then
+		table.insert(todo, 1, "fox")
+	end
 	if index.arms then
 		table.insert(todo, 1, "arms")
 	end
 	while todo[1] do
 		local pick = 1
-		if todo[1] ~= "arms" then
+		if todo[1] ~= "arms" and todo[1] ~= "fox" then
 			for _, key in if wanted then wanted() else {} do
 				local at = table.find(todo, key)
 				if at then

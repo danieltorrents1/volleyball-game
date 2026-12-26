@@ -11,6 +11,8 @@ import { HELLO, NOTICED, RUMOURS, SET_LINES, WHY, obituary, said } from '../shar
 import { SPOTS } from '../shared/indoors.js';
 import { hasBoard } from '../shared/counters.js';
 import { NUMBERED, PLAN } from '../shared/phone.js';
+import { PAINTED } from '../shared/blocks.js';
+import { COLORS } from '../shared/constants.js';
 import { packSnapshot, readSnapshot } from '../shared/protocol.js';
 import { PIECES, buyWear } from '../shared/wear.js';
 import { Evening, known, thing } from './evening.js';
@@ -20,9 +22,18 @@ const KINDS_OF_ITEM = ['head', 'text', 'row', 'bar', 'curve', 'mirror', 'map', '
 const TONES = ['', 'good', 'bad', 'gold', 'dim', 'safe', 'road'];
 const text = (v, where) => assert.ok(typeof v === 'string' && !/undefined|null|NaN|\{|\}|\[object/.test(v), `${where}: ${v}`);
 
+/** How far apart two colours are for the eye: 1 is the same, 21 is black on white. Words want 4.5. */
+const lightness = (hex) => [0.2126, 0.7152, 0.0722].reduce((sum, share, i) => {
+  const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+  return sum + share * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+}, 0);
+const apart = (a, b) => (Math.max(lightness(a), lightness(b)) + 0.05) / (Math.min(lightness(a), lightness(b)) + 0.05);
+const LETTERS = '#f4f1e8'; // on every sign, in both drawers
+
 /** Has it the shape both drawers count on? */
 function whole(board) {
   const { key } = board;
+  if (board.color !== '') assert.ok(apart(board.color, LETTERS) >= 4.5, `${key}: nobody can read light letters on ${board.color}`);
   const buttons = [];
   const button = (b, where) => {
     assert.deepEqual(Object.keys(b).sort(), ['act', 'color', 'key', 'main', 'note', 'on', 'sign', 'text', 'why'], where);
@@ -239,6 +250,12 @@ test('a first evening on the screen: signs, a doner, a bat, home, tin and shelf'
   o.look();
   const top = () => linesOf(o.see).find((l) => l.where === 'top');
   assert.match(top().text, /^Walk with W A S D/);
+  // Whoever lies on the floor has other things to think about.
+  const signs = () => linesOf(o.see).filter((l) => l.key.startsWith('first')).length;
+  assert.equal(signs(), 1);
+  o.see.me.floor = 3;
+  assert.equal(signs(), 0);
+  o.see.me.floor = 0;
   o.see.lesson.walked = 9;
   o.look(8);
   assert.match(top().text, /^E does/);
@@ -405,4 +422,9 @@ test('the map shows everything there is, inside its edges', () => {
   assert.ok(PARTS_OF_TOWN.every((a) => a.wall.p.length === 3));
   assert.equal(typeof ROOM.shelf[0], 'number');
   assert.ok(THINGS.every((t) => t.name !== '') && typeof gain === 'function');
+});
+
+test('a crew of any colour has a sign one can read', () => {
+  assert.equal(PAINTED.length, COLORS.length);
+  PAINTED.forEach((hex, i) => assert.ok(apart(hex, LETTERS) >= 4.5, `${COLORS[i].key}: ${apart(hex, LETTERS).toFixed(1)}`));
 });

@@ -50,6 +50,32 @@ export class Lamplight {
     out[2] = Math.min(1.3, b);
     return out;
   };
+
+  /**
+   * What the lamps give to somebody whose chest is at (x, y, z). out: where it comes from [0 to 2], as long as it comes from one side (0 = from all
+   * round, 1 = from one lamp), then its colour [4 to 6]. For people, who walk about and so cannot have it painted on.
+   */
+  on(x, y, z, out, o = 0) {
+    let all = 0;
+    for (let i = 0; i < 8; i++) out[o + i] = 0;
+    for (const s of this.cells.get(Math.floor(x / CELL) * 1000 + Math.floor(z / CELL)) || []) {
+      const dx = s.p[0] - x;
+      const dy = s.p[1] - y;
+      const dz = s.p[2] - z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      const fall = 1 / (1 + d2 / s.rr);
+      if (fall < 0.06) continue;
+      const k = s.k * fall * fall;
+      const each = k / Math.sqrt(d2 + 0.04);
+      out[o] += dx * each;
+      out[o + 1] += dy * each;
+      out[o + 2] += dz * each;
+      for (let c = 0; c < 3; c++) out[o + 4 + c] += s.c[c] * k;
+      all += k;
+    }
+    if (all > 0) for (let c = 0; c < 3; c++) out[o + c] /= all;
+    return out;
+  }
 }
 
 export class Town {

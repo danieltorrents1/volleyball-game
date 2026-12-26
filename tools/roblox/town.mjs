@@ -9,6 +9,9 @@
 // What decides how it is cut up is the frame rate. Roblox draws every mesh by itself, and leaves out what is out of the picture or
 // behind something. So: one version of everything (the page's `medium`, without the far ones: Roblox makes those itself), cut along the
 // lines in CELLS; and in every cell one mesh for each stuff in STUFF, one for its pictures, one for what shines, one for what has holes.
+//
+// What people change by what they do is not in there but comes piece by piece (`pieces` in the parts of the page's town): the fronts of the eight
+// houses in each of their five stages, everything one can have in one's room at each level, the bronze. Then shows.luau only has to choose.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -32,7 +35,7 @@ async function collect(quality) {
     '/client/vendor/three.module.min.js', '/client/render/kit.js', '/client/render/arenas/index.js', '/shared/maps.js', '/client/render/surfaces/table.js', '/client/render/post/levels.js',
   ].map((p) => import(p)));
   const kit = new Kit(new THREE.WebGLRenderer(), LEVELS[quality]);
-  const arena = await ARENAS.town(kit, maps.MAPS.town, { quality });
+  const arena = await ARENAS.town(kit, maps.MAPS.town, { quality, apart: true });
   arena.update?.(0, 0, { time: 0, t: 0, fighters: [], items: [], ground: new maps.Ground(maps.MAPS.town) });
   arena.group.updateMatrixWorld(true);
   const [M, OWN, N3] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix3()];
@@ -40,7 +43,8 @@ async function collect(quality) {
   const maps2 = new Map(); // texture -> its number
   const piles = new Map();
   const left = {};
-  arena.group.traverse((o) => {
+  let lit = 0.6; // from here on something shines by itself
+  const take = (o) => {
     if (!o.isMesh || !o.geometry.attributes.position) return;
     let [name, hidden] = ['', false];
     for (let p = o; p; p = p.parent) {
@@ -75,8 +79,8 @@ async function collect(quality) {
           const [u, v] = [c.map((k) => at.uv.getX(k) * map.image.width), c.map((k) => at.uv.getY(k) * map.image.height)];
           if (Math.max(...u) - Math.min(...u) + Math.max(...v) - Math.min(...v) > 0.01) picture = maps2.get(map);
         }
-        const key = [piece, made, picture, picture >= 0 && see ? 1 : 0, glow > 0.6 ? 1 : 0, hidden ? 1 : 0].join('|');
-        if (!piles.has(key)) piles.set(key, { piece, made, picture, see: picture >= 0 && see, lit: glow > 0.6, hidden, numbers: [] });
+        const key = [piece, made, picture, picture >= 0 && see ? 1 : 0, glow > lit ? 1 : 0, hidden ? 1 : 0].join('|');
+        if (!piles.has(key)) piles.set(key, { piece, made, picture, see: picture >= 0 && see, lit: glow > lit, hidden, numbers: [] });
         const { numbers } = piles.get(key);
         for (const k of c) {
           V.fromBufferAttribute(at.position, k).applyMatrix4(M);
@@ -88,7 +92,28 @@ async function collect(quality) {
         }
       }
     }
-  });
+  };
+  arena.group.traverse(take);
+  const things = {};
+  for (const { name, f, light, fill, thing } of arena.pieces()) {
+    const g = new THREE.Group();
+    g.name = name;
+    if (f) {
+      for (const [flat, transparent] of [[f, false], [f.glass, true]]) if (!flat.empty) g.add(flat.bake(light, fill).mesh(kit, { transparent, fixed: true }));
+    } else {
+      const { key, slot, half, grip, turn } = thing;
+      const short = (list) => list.map((v) => +v.toFixed(4));
+      things[key] = { slot, half: short(half), grip: short(grip), turn: short(turn) };
+      if (slot < 0) continue; // the weapons themselves are in the place already
+      const { color, normal } = thing.g.attributes;
+      for (let i = 0; i < color.count; i++) color.setXYZ(i, ...[0.62, 0.58, 0.54].map((v, k) => color.getComponent(i, k) * v * (0.85 + 0.25 * normal.getY(i))));
+      g.add(new THREE.Mesh(thing.g, new THREE.MeshBasicMaterial()));
+    }
+    for (const o of g.children) o.name = name;
+    lit = Math.max(0.6, (fill || 0) + 0.02); // in a room under the street nearly all light is painted
+    g.updateMatrixWorld(true);
+    g.traverse(take);
+  }
   const text = (bytes) => {
     let s = '';
     for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
@@ -101,7 +126,7 @@ async function collect(quality) {
     canvas.getContext('2d').drawImage(map.image, 0, 0);
     return canvas.toDataURL('image/png').split(',')[1];
   });
-  return { left, pictures, piles: [...piles.values()].map(({ numbers, ...p }) => ({ ...p, count: numbers.length / 33, numbers: text(new Uint8Array(new Float32Array(numbers).buffer)) })) };
+  return { left, pictures, things, piles: [...piles.values()].map(({ numbers, ...p }) => ({ ...p, count: numbers.length / 33, numbers: text(new Uint8Array(new Float32Array(numbers).buffer)) })) };
 }
 
 /** Draws the town in a browser and brings back what `collect` has found. */
@@ -144,6 +169,10 @@ export async function draw(quality = 'medium') {
 const LEFT_OUT = /^(pigeons|sparks|vapour|cage-light)$/;
 /** Pieces that move or change stay parts of their own, by this name, so that a script can take hold of them. */
 const OWN = /^(doner|train|cage-gate\d|cage-board)$/;
+/** Pieces of which only some are to be seen, see `pieces` in client/render/arenas/town.js. */
+const CHOICE = /^(front|room|gear|hang|statue)-/;
+/** Those that lie round the middle of the floor of a room. */
+const INSIDE = /^(room|gear|hang)-/;
 /** What the stuffs of the page (client/render/surfaces/table.js) are here. The others have no grain that one could see from two metres: plain. */
 const STUFF = { brick: 'brick', concrete: 'stone', asphalt: 'road', water: 'water' };
 /** Where the town is cut: at these x and z, in metres. What most triangles are of is cut finer, the rest only into three strips. */
@@ -155,7 +184,7 @@ const UNDER = -5; // metres: below this are the rooms under the street
 const step = (list, v) => list.filter((l) => v >= l).length;
 
 /** One picture for each of these, so that no mesh needs two: the High Street has as many signs as both sides together. */
-const sheetAt = (x, y, z) => (y < UNDER || Math.hypot(x, z) > FAR ? 'far' : step(STRIPS, x) === 1 ? `middle${z < ROWS[1] ? 1 : 2}` : NAMES[step(STRIPS, x)]);
+const sheetAt = (piece, x, y, z) => (INSIDE.test(piece) ? 'room' : y < UNDER || Math.hypot(x, z) > FAR ? 'far' : step(STRIPS, x) === 1 ? `middle${z < ROWS[1] ? 1 : 2}` : NAMES[step(STRIPS, x)]);
 
 function kindOf(p, bright) {
   if (p.piece === 'cage-board') return 'flat'; // who holds the Cage is written on it by a script: here it is switched off
@@ -163,13 +192,16 @@ function kindOf(p, bright) {
   return p.lit && bright ? 'lamp' : STUFF[p.made] || 'flat';
 }
 
+/** The same for a small piece of its own: as few meshes as will do. What has no picture can be one with what has one, and only a wall is worth its bricks. */
+const plainer = (piece, kind, drawn) => (kind === 'holes' || (kind === 'brick' && CHOICE.test(piece)) || (kind === 'lamp' && /^room-/.test(piece)) || (kind === 'shine' && /^front-/.test(piece)) ? kind : drawn ? 'picture' : CHOICE.test(piece) ? 'flat' : kind);
+
 // ---------------------------------------------------------------- pictures
 
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const srgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 const LINEAR = Float32Array.from({ length: 256 }, (_, i) => linear(i / 255));
 
-const PX = { far: 512, else: 1024 }; // how wide a sheet is. Roblox takes no wider ones than 1024
+const PX = { far: 512, room: 512, else: 1024 }; // how wide a sheet is. Roblox takes no wider ones than 1024
 const EDGE = 3; // pixels round each picture that repeat its rim, or its neighbour would show from far away
 const GLOW = 4; // the pictures of what shines are so many times smaller
 
@@ -400,21 +432,27 @@ function faint({ w, h, data }, f, i) {
   return true;
 }
 
-/** The whole town: { meshes: [{ name, kind, sheet, n, t, grid, low, high, bytes }], sheets: [{ name, sheet, glow, note }] }. */
-export function cut({ piles, pictures }) {
+/**
+ * The whole town: { meshes: [{ name, kind, sheet, n, t, grid, low, high, bytes }], sheets: [{ name, sheet, glow, note }], things }. Pieces to choose from
+ * have `of`: which piece, see `pieces` in client/render/arenas/town.js. things: how what one can put away hangs on the rack, { slot, half, grip, turn } as in town-room-rack.js.
+ */
+export function cut({ piles, pictures, things = {} }) {
   const heaps = new Map(); // name of a mesh -> its triangles
   const sheets = new Map();
+  const home = new Map(); // which sheet the pictures of a piece of its own are on: always the same one, wherever its corners are
+  const withPicture = new Set(piles.filter((p) => p.picture >= 0 && !p.see && p.piece !== 'cage-board').map((p) => p.piece));
   for (const p of piles) {
     if (LEFT_OUT.test(p.piece)) continue;
-    const own = OWN.test(p.piece);
+    const own = OWN.test(p.piece) || CHOICE.test(p.piece);
     for (let i = 0; i < p.numbers.length; i += 33) {
       const f = p.numbers;
       const [x, y, z] = [0, 1, 2].map((k) => (f[i + k] + f[i + 11 + k] + f[i + 22 + k]) / 3);
       // Pools of light on the ground: they are in the colours of the corners already, and would be drawn over half of every picture.
       if (p.lit && p.see && faint(pictures[p.picture], f, i)) continue;
       const bright = Math.max(...[6, 7, 8].map((k) => (f[i + k] + f[i + 11 + k] + f[i + 22 + k]) / 3)) > 0.5;
-      const kind = kindOf(p, bright);
-      const sheet = sheetAt(x, y, z);
+      const kind = own ? plainer(p.piece, kindOf(p, bright), withPicture.has(p.piece)) : kindOf(p, bright);
+      if (own && !home.has(p.piece)) home.set(p.piece, sheetAt(p.piece, x, y, z));
+      const sheet = own ? home.get(p.piece) : sheetAt(p.piece, x, y, z);
       const drawn = p.picture >= 0 && p.piece !== 'cage-board';
       let where = NAMES[step(STRIPS, x)];
       if (own) where = p.piece;
@@ -423,24 +461,21 @@ export function cut({ piles, pictures }) {
       else if (kind === 'flat') where += step(ROWS, z) + 1;
       const t = { p, i, kind };
       const name = `${where}|${kind}`;
-      if (!heaps.has(name)) heaps.set(name, { where, kind, sheet: drawn ? sheet : null, own, tris: [] });
+      if (!heaps.has(name)) heaps.set(name, { where, kind, sheet: null, tris: [] });
       heaps.get(name).tris.push(t);
-      if (drawn) sheets.set(sheet, [...(sheets.get(sheet) || []), t]);
+      if (!drawn) continue;
+      heaps.get(name).sheet = sheet;
+      if (!sheets.has(sheet)) sheets.set(sheet, []);
+      sheets.get(sheet).push(t);
     }
-  }
-  // Small things of their own have no mesh for what is plain on them if they have one with pictures: that one can wear plain colours too.
-  for (const [name, h] of [...heaps]) {
-    const other = h.own && h.kind !== 'holes' && h.kind !== 'picture' && heaps.get(`${h.where}|picture`);
-    if (!other) continue;
-    other.tris.push(...h.tris.map((t) => ({ ...t, kind: 'picture', plain: true })));
-    heaps.delete(name);
   }
   const laidOut = new Map([...sheets].map(([name, tris]) => [name, sheetOf(name, tris, pictures)]));
   const meshes = [];
   const add = (h, tris, part) => {
     const lump = lumpOf(tris, h.sheet && laidOut.get(h.sheet).white);
     if (lump) {
-      meshes.push({ name: `${h.where} ${h.kind}${part}`, kind: h.kind, sheet: h.sheet, ...lump.about, bytes: lump.bytes });
+      const choice = CHOICE.test(h.where) ? { of: h.where } : {};
+      meshes.push({ name: `${h.where} ${h.kind}${part}`, kind: h.kind, sheet: h.sheet, ...choice, ...lump.about, bytes: lump.bytes });
       return;
     }
     // Too much for one: halved across its longer side.
@@ -453,13 +488,13 @@ export function cut({ piles, pictures }) {
   };
   for (const h of heaps.values()) add(h, h.tris, '');
   meshes.sort((a, b) => (a.name < b.name ? -1 : 1));
-  return { meshes, sheets: [...laidOut.values()].sort((a, b) => (a.name < b.name ? -1 : 1)) };
+  return { meshes, sheets: [...laidOut.values()].sort((a, b) => (a.name < b.name ? -1 : 1)), things };
 }
 
 // ---------------------------------------------------------------- the files, and what goes into the place
 
 /** Writes what `cut` has made to `folder`: table.json, meshes.bin and the pictures. */
-export function save({ meshes, sheets }, folder = FOLDER) {
+export function save({ meshes, sheets, things }, folder = FOLDER) {
   mkdirSync(folder, { recursive: true });
   for (const f of readdirSync(folder)) if (/\.png$/.test(f)) rmSync(path.join(folder, f));
   const lumps = [];
@@ -480,7 +515,7 @@ export function save({ meshes, sheets }, folder = FOLDER) {
   };
   writeFileSync(path.join(folder, 'meshes.bin'), Buffer.concat(lumps));
   const lines = (list) => `[\n${list.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}\n  ]`;
-  writeFileSync(path.join(folder, 'table.json'), `{\n  "meshes": ${lines(table.meshes)},\n  "sheets": ${lines(table.sheets)}\n}\n`);
+  writeFileSync(path.join(folder, 'table.json'), `{\n  "meshes": ${lines(table.meshes)},\n  "sheets": ${lines(table.sheets)},\n  "things": ${JSON.stringify(things)}\n}\n`);
   return table;
 }
 
@@ -508,7 +543,7 @@ export function packTown(folder = FOLDER) {
   const made = createHash('sha256');
   const meshes = table.meshes.map((m, i) => {
     made.update(squeezed(m));
-    return { name: m.name, kind: m.kind, sheet: m.sheet, n: m.n, t: m.t, grid: m.grid, low: m.low, high: m.high, ...put(`m${i + 1}_`, squeezed(m), m.size) };
+    return { name: m.name, of: m.of, kind: m.kind, sheet: m.sheet, n: m.n, t: m.t, grid: m.grid, low: m.low, high: m.high, ...put(`m${i + 1}_`, squeezed(m), m.size) };
   });
   const sheets = Object.fromEntries(table.sheets.map((s) => {
     const { w, h, data } = picture(s.name);
@@ -520,7 +555,7 @@ export function packTown(folder = FOLDER) {
     }
     return [s.name, about];
   }));
-  scripts.unshift(['index', module('the town in numbers, for scenery.luau', { from: made.digest('hex').slice(0, 12), meshes, sheets })]);
+  scripts.unshift(['index', module('the town in numbers, for scenery.luau', { from: made.digest('hex').slice(0, 12), meshes, sheets, things: table.things || {} })]);
   return scripts;
 }
 

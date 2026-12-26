@@ -107,9 +107,9 @@ test('what is no longer asked for falls silent, one tune gives way to the other,
   // Two shots in the same moment are one louder one.
   const twins = st.run('local s = MOCK.sounds; local n = #MOCK.played; for i = 1, 8 do s:play("gun.shotgun", nil, 0.5, 1, 1, 0) end return #MOCK.played - n');
   assert.equal(Number(twins), 1);
-  st.run('for i = 1, 9 do MOCK.sounds:say("Line " .. i); MOCK.pass(2.5) end; MOCK.sounds:say("Line 5"); MOCK.pass(2.5); MOCK.sounds:say("Line 5"); MOCK.pass(2.5)');
+  st.run('for i = 1, 9 do MOCK.sounds:say("Line " .. i); MOCK.pass(2.5) end; MOCK.sounds:say("Line 3"); MOCK.pass(2.5); MOCK.sounds:say("Line 3"); MOCK.pass(2.5)'); // the fight has something to say as well
   const said = st.get('return MOCK.spoken').map((l) => l.text);
-  assert.deepEqual(said.filter((t) => /^Line/.test(t)).slice(-2), ['Line 5', 'Line 5'], said.join(', '));
+  assert.deepEqual(said.filter((t) => /^Line/.test(t)).slice(-2), ['Line 3', 'Line 3'], said.join(', '));
   assert.ok(Number(st.run('return MOCK.asked')) <= 6, 'new lines in half a minute');
   assert.deepEqual(errors, []);
   assert.deepEqual(st.get('return MOCK.errors'), []);

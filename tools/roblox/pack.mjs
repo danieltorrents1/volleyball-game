@@ -23,6 +23,8 @@ import { SKELETON } from '../../shared/skeleton.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
 import { HALVES } from '../../client/render/people/halves.js';
 import { SKIN_MID, TONES } from '../../client/render/people/tones.js';
+import { foxMesh } from '../../client/render/fox.js';
+import { FOX_BONES } from '../../shared/fox.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** Numbers of what is published: { hood: { from: which numbers it was made of, near_skin: 123, ..., color: 124 }, ..., arms: {...} }. */
@@ -545,6 +547,25 @@ class Lump {
 }
 
 /**
+ * What place/wounds.luau has to know to paint blood on somebody: where every dot of their picture lies on the resting body. The triangles of the
+ * finest size, first those of the skin, then those of the clothes, without what is worn for faith: no blood is ever to be seen on that.
+ */
+export function paintable(p, level = 0) {
+  const lump = new Lump(false);
+  const sides = { skin: [], cloth: [] };
+  const list = p.levels[level];
+  for (let i = 0; i < list.length; i += 3) {
+    const t = [list[i], list[i + 1], list[i + 2]];
+    if (p.faith[p.owner[t[0]]]) continue;
+    sides[tintOf(p, ...t)].push(...t.map((v) => lump.pool.add(`${v}`, () => ({ pos: placed([0, 1, 2].map((k) => p.pos[v * 3 + k])), nor: [0, 0, 1], uv: [p.uv[v * 2], p.uv[v * 2 + 1]] }))));
+  }
+  const [skin, cloth] = [lump.mesh(sides.skin), lump.mesh(sides.cloth)];
+  const { n, box, bytes } = lump.bytes();
+  // Which way they look can be told from the corners.
+  return { about: { n, box, skin: (skin?.count || 0) / 3, cloth: (cloth?.count || 0) / 3 }, bytes: Buffer.concat([bytes.subarray(0, 6 * n), bytes.subarray(9 * n)]) };
+}
+
+/**
  * One person as { about: for the index, lumps: [name, bytes] }. levels: sizes wanted, px: of the picture.
  *
  * What a corner hangs on is a joint. Most are bones of the skeleton. The others make a body come apart without anything being switched
@@ -636,14 +657,15 @@ export function packPerson(p, { levels = [0, 1, 2], px = 256 } = {}) {
   const body = lump.bytes();
   const open = cuts.bytes();
   const pic = pictures(p, px);
+  const paint = paintable(p);
   return {
     about: {
       n: body.n, box: body.box, joints, levels: made, cut: { n: open.n, box: open.box, ...cut }, lids, hem: p.hem, clothes: clothes(p),
       // For every bone of the face and every mood three studs, turned like everything at rest.
       face: face.moves.map((m) => p.moods.flatMap((_, k) => turned([m[k * 3] / STUD, m[k * 3 + 1] / STUD, m[k * 3 + 2] / STUD]))), moods: p.moods.map((m) => m.name),
-      color: { px: pic.px }, rough: { px: pic.roughPx },
+      color: { px: pic.px }, rough: { px: pic.roughPx }, paint: paint.about,
     },
-    lumps: { body: body.bytes, cuts: open.bytes, color: pic.color, rough: pic.rough },
+    lumps: { body: body.bytes, cuts: open.bytes, paint: paint.bytes, color: pic.color, rough: pic.rough },
     proof: { names: [...lump.pool.seen.keys()], lists: lump.lists, cuts: [...cuts.pool.seen.keys()], cutLists: cuts.lists, lids: whose }, // which corner is which, for the test
     note: { corners: body.n + open.n, triangles: made.map((m) => ((m.skin?.count || 0) + (m.cloth?.count || 0)) / 3), joints: joints.length, face },
   };
@@ -747,6 +769,33 @@ export function packArms(arms) {
   return { about: { n: all.n, box: all.box, list: about, color: { px }, metal: { px }, rough: { px } }, lumps: { arms: all.bytes, color, metal, rough }, note: { corners: all.n, triangles: lump.count / 3, colours: fields.size } };
 }
 
+// ---------------------------------------------------------------- the fox
+
+/**
+ * The fox of Camlock (client/render/fox.js) as { about, lumps }, like a person, but one mesh, a skeleton of its own (shared/fox.js) and no picture: every corner has its colour,
+ * `dyes` says which of `colours`, one figure a corner. It stands as in the game, not turned like people, and is measured from the ground under it.
+ */
+export function packFox() {
+  const fox = foxMesh();
+  const lump = new Lump(true);
+  const list = fox.corners.map((v) => lump.pool.add(v, () => {
+    const [a, b, k] = fox.bones[v];
+    return { pos: fox.points[v].map((c) => c / STUD), nor: fox.normals[v], uv: [0.5, 0.5], joints: fourOf(a === b ? [[a + 1, 1]] : [[a + 1, k], [b + 1, 1 - k]]) };
+  }));
+  const what = lump.mesh(list);
+  const body = lump.bytes();
+  const colours = [...new Set(fox.colours)];
+  if (colours.length > 10) throw new Error('One figure a corner is no longer enough for the colours of the fox.');
+  return {
+    about: {
+      n: body.n, box: body.box, joints: FOX_BONES.map((b) => ({ name: b.name, on: b.parent + 1, at: b.at.map((c) => c / STUD) })), list: { fox: { meshes: [what] } },
+      colours, dyes: [...lump.pool.seen.keys()].map((v) => colours.indexOf(fox.colours[v])).join(''),
+    },
+    lumps: { body: body.bytes },
+    note: { corners: body.n, triangles: what.count / 3 },
+  };
+}
+
 // ---------------------------------------------------------------- as scripts
 
 const short = (v) => (Number.isInteger(v) ? String(v) : String(+v.toFixed(6)));
@@ -794,9 +843,9 @@ const meshesOf = (about) => (about.levels
  * Everything as { scripts: [[name, source, side], ...], looks, note }. side: 'server' = only the server needs it, 'all'. looks: pictures
  * that are published, { name, color, rough, metal: numbers of assets }: they have to stand in the place file, no script may put them in.
  * people, weapons: lists of keys, or null for all there are; levels: sizes of the people's meshes; px: width of their pictures;
- * assets: the numbers from assets.json.
+ * assets: the numbers from assets.json; fox: the one of Camlock too?
  */
-export async function pack({ people = null, weapons = null, levels = [0, 1, 2], px = 256, assets = known() } = {}) {
+export async function pack({ people = null, weapons = null, levels = [0, 1, 2], px = 256, assets = known(), fox = false } = {}) {
   const order = HATS.map((h) => h.key);
   const armed = WEAPON_LIST.map((w) => w.key).filter((k) => k !== 'fists');
   const pick = (asked, all, what) => { for (const k of asked || []) if (!all.includes(k)) throw new Error(`There is no ${what} called ${k}. There are: ${all.join(', ')}.`); return all.filter((k) => !asked || asked.includes(k)); };
@@ -820,10 +869,10 @@ export async function pack({ people = null, weapons = null, levels = [0, 1, 2], 
     // What the skin is tinted with, by the number in SKINS.
     tones: TONES.map((t) => t.map((v) => srgb(v / (SKIN_MID * LIGHTER)))),
     // Everybody there is, and whether there are weapons. What there is to say about each lies in a script of its own, `hood_about`.
-    people: [], arms: false,
+    people: [], arms: false, fox,
   };
   /** One model goes in packed, or by its numbers if it has them all: then `done` is set. */
-  const enter = (name, about, { body, cuts, ...pics }) => {
+  const enter = (name, about, { body, cuts, paint, ...pics }) => {
     const hash = createHash('sha256').update(body);
     for (const b of Object.values(pics)) hash.update(b);
     const made = hash.digest('hex').slice(0, 12);
@@ -840,6 +889,7 @@ export async function pack({ people = null, weapons = null, levels = [0, 1, 2], 
       for (const [k, b] of Object.entries(pics)) about[k] = { ...about[k], id: ids[k], ...put(`${name}_${k}`, b, 'all') };
     }
     if (cuts) about.cuts = put(`${name}_cuts`, cuts, 'server');
+    if (paint) about.paint = { ...about.paint, ...put(`${name}_paint`, paint, 'all') };
     const text = module(`${name} in numbers`, about);
     if (text.length > LONGEST) throw new Error(`What there is to say about ${name} has ${text.length} characters: too many for one script.`);
     scripts.push([`${name}_about`, text, 'all']);
@@ -856,6 +906,11 @@ export async function pack({ people = null, weapons = null, levels = [0, 1, 2], 
     enter('arms', about, { body: arms, ...pics });
     index.arms = true;
     note.arms = n;
+  }
+  if (fox) {
+    const { about, lumps, note: n } = packFox();
+    enter('fox', about, lumps);
+    note.fox = n;
   }
   scripts.unshift(['index', module('what lies in the scripts beside this one, and how a body hangs together', index), 'all']);
   return { scripts, looks, note };

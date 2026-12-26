@@ -8,32 +8,35 @@ import { ORIGIN } from '../doll.js';
 import { THREE } from '../kit.js';
 import { showpiece } from '../weapons.js';
 import { HALF_PI, block, strut } from './town-homes-tools.js';
+import { EYE, MIDDLE, RACK, SHELF, hung } from '../../street/bando.js';
 import { west } from './town-room-things.js';
 
 const PLACES = HOUSE.find((h) => h.key === 'shelves').does;
-/** Per level: how wide the board is, and its colours. */
+/** Per level: the colours of the board. */
 const BOARD = [
-  { w: 1.7 }, { w: 2.3 },
-  { w: 2.9, back: '#a8845a', edge: '#8a6844', mat: 'wood' },
-  { w: 3.5, back: '#7a4f2e', edge: '#c8965a', mat: 'wood' },
-  { w: 3.8, back: '#1f3a40', edge: '#c8a24a', mat: 'metal' },
+  {}, {},
+  { back: '#a8845a', edge: '#8a6844', mat: 'wood' },
+  { back: '#7a4f2e', edge: '#c8965a', mat: 'wood' },
+  { back: '#1f3a40', edge: '#c8a24a', mat: 'metal' },
 ];
-const MIDDLE = -0.2; // of the board, along the wall: the telly needs the other corner
-const [EYE, SHELF] = [1.72, 0.2]; // heights: middle of the weapons, and what the armour stands on
-const HIGH = 0.76; // no stand is higher than this
 /** Which way the tip points on the wall: 1 up, -1 down, 0 to the side. */
 const WAY = { axe: 1, musket: 1, shotgun: 1, smg: 1, pike: 1, pistol: 0 };
 
 /** The geometry of a thing, upright, its front to +z. */
 function weapon(kit, key) {
-  const g = showpiece(kit, key).body.clone();
+  const { body, own } = showpiece(kit, key);
+  const g = body.clone();
   const way = WAY[key] ?? -1;
-  g.applyMatrix4(new THREE.Matrix4().makeRotationZ(way * HALF_PI).multiply(new THREE.Matrix4().makeRotationX(HALF_PI)));
+  const turn = new THREE.Matrix4().makeRotationZ(way * HALF_PI).multiply(new THREE.Matrix4().makeRotationX(HALF_PI));
+  g.applyMatrix4(turn);
   // Something with arms to both sides hangs with them flat on the wall.
   g.computeBoundingBox();
   const { min, max } = g.boundingBox;
-  if (max.z - min.z > max.x - min.x) g.rotateY(HALF_PI);
-  return g;
+  if (max.z - min.z > max.x - min.x) {
+    g.rotateY(HALF_PI);
+    turn.premultiply(new THREE.Matrix4().makeRotationY(HALF_PI));
+  }
+  return [g, turn.multiply(own)];
 }
 function armour(slot, n, quality) {
   const kit = [0, 0, 0, 0];
@@ -58,54 +61,35 @@ function armour(slot, n, quality) {
   return g;
 }
 
-/** What a key of a weapon or a piece of armour looks like, or null if there is no such thing. */
-function thing(kit, key, quality) {
-  let g = null;
+/**
+ * What a key of a weapon or a piece of armour looks like, or null if there is no such thing. half, mid: of its box as it hangs. grip, turn: where the
+ * thing itself, as the rest of the game has it, begins from that middle, and how it is turned, for Roblox.
+ */
+export function thing(kit, key, quality) {
+  let [g, own] = [null, new THREE.Matrix4()];
   const slot = SLOTS.findIndex((s) => GEAR[s].some((p, n) => n && p.key === key));
   if (slot >= 0) g = armour(slot, GEAR[SLOTS[slot]].findIndex((p) => p.key === key), quality);
-  else if (WEAPON_LIST.some((w) => w.key === key && w.kind !== 'fists')) g = weapon(kit, key);
+  else if (WEAPON_LIST.some((w) => w.key === key && w.kind !== 'fists')) [g, own] = weapon(kit, key);
   if (!g) return null;
   g.computeBoundingBox();
   const { min, max } = g.boundingBox;
-  return { key, g, slot, half: [(max.x - min.x) / 2, (max.y - min.y) / 2, (max.z - min.z) / 2], mid: [(max.x + min.x) / 2, (max.y + min.y) / 2, (max.z + min.z) / 2] };
+  const mid = [(max.x + min.x) / 2, (max.y + min.y) / 2, (max.z + min.z) / 2];
+  const turn = new THREE.Quaternion().setFromRotationMatrix(own).toArray();
+  return { key, g, slot, half: [(max.x - min.x) / 2, (max.y - min.y) / 2, (max.z - min.z) / 2], mid, grip: new THREE.Vector3().setFromMatrixPosition(own).toArray().map((v, k) => v - mid[k]), turn };
 }
-
-/** The tallest in the middle, the others to both sides of it. */
-const crown = (list) => {
-  const out = [];
-  [...list].sort((a, b) => b.half[1] - a.half[1]).forEach((t, i) => (i % 2 ? out.push(t) : out.unshift(t)));
-  return out;
-};
-
-/** Spreads things over a board of width w: their middles along it, and how much smaller they have to be to fit. */
-function spread(list, w) {
-  const need = list.reduce((n, t) => n + t.half[0] * 2, 0);
-  const k = Math.min(1, (w - 0.05 * (list.length + 1)) / need);
-  const gap = (w - need * k) / (list.length + 1);
-  let x = -w / 2;
-  return list.map((t) => {
-    x += gap + t.half[0] * k;
-    const at = { ...t, x: MIDDLE + x, k };
-    x += t.half[0] * k;
-    return at;
-  });
-}
-
-const FREE = { half: [0.13, 0.2, 0.1], free: true };
 
 /** Draws board, hooks and stands into f. Answers with the things themselves: [{ g, m }], m = where in the room. */
 export function rack(f, kit, level, stash, quality) {
-  const { w, back, edge, mat } = BOARD[level];
-  const all = stash.slice(0, PLACES[level]).map((key) => thing(kit, key, quality)).filter(Boolean);
-  const long = all.filter((t) => t.half[1] > 0.7);
-  const free = Math.max(0, PLACES[level] - stash.length);
-  const up = spread(crown([...all.filter((t) => t.slot < 0 && !long.includes(t)), ...Array(Math.ceil(free * 0.55)).fill(FREE)]), w - 0.1);
-  const down = spread(crown([...all.filter((t) => t.slot >= 0).map((t) => ({ ...t, half: t.half.map((h) => h * Math.min(1, HIGH / 2 / t.half[1])), s: Math.min(1, HIGH / 2 / t.half[1]) })), ...Array(free - Math.ceil(free * 0.55)).fill(FREE)]), w - 0.1);
+  const w = RACK[level];
+  const { back, edge, mat } = BOARD[level];
+  const all = new Map(stash.slice(0, PLACES[level]).map((key) => [key, thing(kit, key, quality)]).filter(([, t]) => t));
+  const { up, down, long } = hung(level, stash.slice(0, PLACES[level]).map((key) => all.get(key)).filter(Boolean), Math.max(0, PLACES[level] - stash.length));
   const out = [];
   const wall = new THREE.Matrix4().makeRotationY(HALF_PI).setPosition(-3.4, 0, 0); // the same frame as west()
-  const put = (t, x, y, z, k = 1, lean = 0) => {
-    const m = wall.clone().multiply(new THREE.Matrix4().makeRotationZ(lean).setPosition(x, y, z)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-t.mid[0], -t.mid[1], -t.mid[2]));
-    out.push({ g: t.g, m });
+  const put = ({ key, x, y, z, k, lean }) => {
+    const { g, mid } = all.get(key);
+    const m = wall.clone().multiply(new THREE.Matrix4().makeRotationZ(lean).setPosition(x, y, z)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-mid[0], -mid[1], -mid[2]));
+    out.push({ g, m });
   };
   west(f, () => {
     const [x0, x1] = [MIDDLE - w / 2, MIDDLE + w / 2];
@@ -139,7 +123,7 @@ export function rack(f, kit, level, stash, quality) {
         for (const s of [-1, 1]) strut(f, [t.x + s * 0.05, EYE + 0.24, z], [t.x + s * 0.05, EYE + 0.27, z + 0.07], 0.008, level > 3 ? '#e8c060' : '#9aa0a6', { mat: 'metal', seg: 4 });
         continue;
       }
-      put(t, t.x, EYE, z + t.half[2] + 0.004, t.k);
+      put(t);
       const y = EYE + t.half[1] * t.k * 0.55;
       for (const s of t.half[1] > 0.2 ? [-1, 1] : [0]) strut(f, [t.x + s * 0.03, y, z], [t.x + s * 0.03, y + 0.01, z + t.half[2] * 2 + 0.03], 0.007, level > 3 ? '#e8c060' : '#9aa0a6', { mat: 'metal', seg: 4 });
     }
@@ -148,19 +132,17 @@ export function rack(f, kit, level, stash, quality) {
         if (level > 1) f.box(0.2, 0.015, 0.16, level > 3 ? '#2f5a60' : '#8a6844', { p: [t.x, SHELF + 0.008, 0.2], bevel: 0 });
         continue;
       }
-      const k = t.k * t.s;
-      const [hy, hz] = [t.half[1] * t.k, t.half[2] * t.k];
-      // What one wears on the legs stands by itself, everything else needs somebody made of wood.
-      const stands = SLOTS[t.slot] === 'legs';
-      const y = stands ? SHELF + hy + 0.004 : Math.max(SHELF + hy + 0.1, 0.62);
-      put(t, t.x, y, 0.06 + hz, k);
-      if (stands) continue;
+      put(t);
+      const { y } = t;
+      const [hy, hz] = [t.whole[1] * t.k, t.z - 0.06];
+      const wide = t.whole[0] * t.k * 0.7;
+      if (SLOTS[t.slot] === 'legs') continue;
       f.cyl(0.02, 0.02, y - SHELF + hy * 0.6, '#d8b070', { mat: 'wood', p: [t.x, SHELF + (y - SHELF + hy * 0.6) / 2, 0.06 + hz], seg: 5, open: true });
       f.cyl(0.09, 0.1, 0.02, '#d8b070', { mat: 'wood', p: [t.x, SHELF + 0.01, 0.06 + hz], seg: 8 });
       if (SLOTS[t.slot] === 'head') f.ball(0.09, '#d8b070', { mat: 'wood', p: [t.x, y, 0.06 + hz], seg: 7 });
-      else strut(f, [t.x - t.half[0] * t.k * 0.7, y + hy * 0.55, 0.06 + hz], [t.x + t.half[0] * t.k * 0.7, y + hy * 0.55, 0.06 + hz], 0.02, '#d8b070', { mat: 'wood' });
+      else strut(f, [t.x - wide, y + hy * 0.55, 0.06 + hz], [t.x + wide, y + hy * 0.55, 0.06 + hz], 0.02, '#d8b070', { mat: 'wood' });
     }
-    long.forEach((t, i) => put(t, x0 - 0.16 - i * 0.16, t.half[1] + 0.01, 0.1, 1, 0.03));
+    for (const t of long) put(t);
   });
   return out;
 }

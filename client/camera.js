@@ -3,6 +3,7 @@
 // Out in the streets: over the right shoulder, and the player looks where they like (see street/walk.js for when it is which).
 // Works on a `view` and plain numbers only.
 import { PHASE, clamp, lerp, smooth, wrapAngle } from '../shared/constants.js';
+import { CAGE } from '../shared/town.js';
 
 const HEAD = 0.8; // the camera is this far above the player's hips
 const SIDE = [[0.9, 0.9], [1.6, 0.74], [2.6, 0.55], [4.5, 0.38], [8, 0.22]]; // distance to the enemy -> how far round to the side
@@ -18,7 +19,7 @@ const PRIDE = { turn: 1.7, sway: 0.55, slow: 0.45 }; // round to the winner's fa
  * Walking about. eye: where the arm of the camera hangs, above the hips; side, above, back: how far it goes from there, over: and how much higher right behind the head; up, down: how far one can look, in radians;
  * rest: how one looks to begin with; fov: the lens, wide: what a jog adds to it; tall: the lens of an upright screen.
  */
-export const ROAM = { eye: 0.62, side: 0.45, above: 0.16, over: 0.22, back: 3.2, up: 0.61, down: -1.05, rest: -0.14, fov: 52, wide: 5, tall: 64 };
+export const ROAM = { eye: 0.62, side: 0.45, aside: 0.75, above: 0.16, over: 0.22, back: 3.2, up: 0.61, down: -1.05, rest: -0.14, fov: 52, wide: 5, tall: 64 };
 const HIPS = 0.92; // above the ground, for somebody who stands
 const SWAY = 0.22; // so far the hips may bob or duck before the camera takes any notice
 const BLEND = 0.35; // seconds from one way of looking to the other
@@ -88,16 +89,27 @@ const chest = (f) => [f.pos[3], f.pos[4], f.pos[5]];
 const puts = (apart, half) => clamp(Math.min(Math.tan(clamp(apart - Math.atan(EDGE * half), 0, 1.4)), Math.tan(Math.min(apart, 2.8) / 2)) / half, ENEMY_AT, EDGE);
 
 const PIECE = 3; // metres
+/** In the Cage, on its ground? */
+const inside = (p) => p[0] > CAGE.x0 && p[0] < CAGE.x1 && p[2] > CAGE.z0 && p[2] < CAGE.z1 && p[1] > -2;
 
 /** What one can see past: posts and lamps, and wire. */
 const airy = (b) => (b.h[0] < 0.15 && b.h[2] < 0.15) || b.tag === 'fence' || b.tag === 'rail';
+/** The sides of the Cage: [which way: 0 = x, 2 = z, from, to]. */
+const SIDES = [[0, CAGE.x0, CAGE.x1], [2, CAGE.z0, CAGE.z1]];
 
 /**
  * How far a ball of r metres gets from p in the unit direction d before it touches something, `far` at the most. A wall that p is nearer to than r is
- * taken to be just as far away as it is, so that one can look along it.
+ * taken to be just as far away as it is, so that one can look along it. ring: whoever fights in the Cage sees no wire: the camera stays in there with them, for
+ * right in front of the eyes a rail of the fence is as thick as an arm. Its gates are shut then.
  */
-export function sweep(ground, p, d, far, r) {
+export function sweep(ground, p, d, far, r, ring = false) {
   let most = far;
+  if (ring && inside(p)) {
+    for (const [i, from, to] of SIDES) {
+      const room = d[i] > 0 ? to - p[i] : p[i] - from;
+      if (Math.abs(d[i]) > 1e-9) most = Math.min(most, (room - Math.min(r, room - 0.01)) / Math.abs(d[i]));
+    }
+  }
   let from = 0;
   // Piece by piece: the ground knows what is near to a point, and not what is near to a long line.
   while (from < most) {
@@ -285,10 +297,10 @@ export class Camera {
     this.#point(yaw, tilt, dt);
   }
 
-  // A point beside the head, side = 1 over the right shoulder. First there and then back from there: so the head never stands in the middle of the picture, however
+  // A point beside the head, side = 1 over the right shoulder, and further beside it when there is no room behind them: near as it is then, the head would fill half the picture. First there and then back from there: so the head never stands in the middle of the picture, however
   // near the camera comes.
   #beside(eye, yaw, side) {
-    const [x, y] = [ROAM.side * side, ROAM.above + ROAM.over * (1 - Math.abs(side))];
+    const [x, y] = [lerp(ROAM.side, ROAM.aside, this.squeeze) * side, ROAM.above + ROAM.over * (1 - Math.abs(side))];
     const l = Math.hypot(x, y);
     const d = [(-Math.cos(yaw) * x) / l, y / l, (Math.sin(yaw) * x) / l];
     const out = sweep(this.walls, eye, d, l, ARM.wide); // not right up to a wall, or there would be no way back along it
@@ -368,16 +380,16 @@ export class Camera {
 
   // Goes `far` metres from a point near the player, or as far as there is room. Comes in quickly, goes out slowly, and never stands in a wall.
   // soon: no further than that, for a wall that is about to be there.
-  #reach(from, d, far, dt, soon = far, rise = RISE, feel = ARM.feel) {
-    const free = sweep(this.walls, from, d, far, ARM.ball);
+  #reach(from, d, far, dt, soon = far, rise = RISE, feel = ARM.feel, ring = false) {
+    const free = sweep(this.walls, from, d, far, ARM.ball, ring);
     // Feeling a little further round it comes in before it has to.
-    const want = Math.min(free, sweep(this.walls, from, d, far, feel) + feel - ARM.ball) / far;
+    const want = Math.min(free, sweep(this.walls, from, d, far, feel, ring) + feel - ARM.ball) / far;
     const was = this.fresh ? free / far : this.arm;
     this.arm = this.fresh ? want : this.arm + (want - this.arm) * ease(want < this.arm ? ARM.close : ARM.open, dt);
     this.arm = Math.min(Math.max(Math.min(this.arm, soon / far), was - (ARM.quick * dt) / far), free / far);
     const l = this.arm * far;
     this.p = [from[0] + d[0] * l, from[1] + d[1] * l, from[2] + d[2] * l];
-    this.p[1] += sweep(this.walls, this.p, [0, 1, 0], (1 - this.arm) * rise, ARM.ball);
+    this.p[1] += sweep(this.walls, this.p, [0, 1, 0], (1 - this.arm) * rise, ARM.ball, ring);
   }
 
   #follow(view, me, target, others, size, dt) {
@@ -444,6 +456,7 @@ export class Camera {
   // Out in the streets: to the spot from where one sees both, round the player and up, and never through a wall.
   #search(me, target, others, dist, size, dt) {
     const eye = this.#clear([this.at[0], this.at[1] + ROAM.eye, this.at[2]]);
+    if (inside(this.at)) for (const [i, from, to] of SIDES) eye[i] = clamp(eye[i], from + KEEP, to - KEEP);
     // Where the enemy really is from the player, and not a moment ago: how far beside the player's back the camera stands is what decides whether one sees them.
     const near = target === null ? 0 : Math.hypot(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
     if (near > 0.35) this.round = Math.atan2(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
@@ -472,7 +485,8 @@ export class Camera {
     const off0 = Math.max(0.3, this.arm * back);
     const least = near > 0.35 ? Math.asin(Math.min(0.95, (GOES.clear * (off0 + near)) / (off0 * near))) : 0;
     const short = Math.max(0, least - wrapAngle(this.stand - this.round) * spot.side) * spot.side * ease(GOES.chase, dt);
-    this.stand = this.fresh ? want : wrapAngle(this.stand + clamp(Math.abs(short) > Math.abs(turn) ? short : turn, -most * dt, most * dt));
+    const step = this.fresh ? 0 : clamp(Math.abs(short) > Math.abs(turn) ? short : turn, -most * dt, most * dt);
+    this.stand = this.fresh ? want : wrapAngle(this.stand + step * this.#slides(eye, step, back, dt));
     // Right behind the player one's own head would be in the way: so on the way to the other side it goes over it.
     const aside = wrapAngle(this.stand - this.round);
     const over = target === null ? 0 : GOES.lift * (aside * spot.side < 0 ? smooth(1 - (Math.abs(aside) - GOES.over) / 0.4) : smooth(1 - aside * spot.side / GOES.over));
@@ -483,8 +497,8 @@ export class Camera {
       const l = this.arm * back;
       this.p = [eye[0] + way[0] * l, eye[1] + way[1] * l, eye[2] + way[2] * l];
     } else {
-      this.#reach(eye, way, back, dt, this.#closing(me, eye, back), 0, ARM.wide);
-      this.p[1] += sweep(this.walls, this.p, [0, 1, 0], GOES.climb * clamp(1 - (this.arm * back) / 1.2, 0, 1), ARM.ball);
+      this.#reach(eye, way, back, dt, this.#closing(me, eye, back, dt > 0 ? step / dt : 0, Math.max(Math.abs(off), Math.abs(short))), 0, ARM.wide, true);
+      this.p[1] += sweep(this.walls, this.p, [0, 1, 0], GOES.climb * clamp(1 - (this.arm * back) / 1.2, 0, 1), ARM.ball, true);
     }
     this.fov += this.#squeezed(back, dt);
     this.#both(size, dt);
@@ -494,10 +508,10 @@ export class Camera {
   // Something has come between the camera and the player. Does it stay where it is for a moment?
   #winks(eye, d, back, target, dt) {
     const long = this.arm * back;
-    this.behind = this.fresh || target === null || sweep(this.walls, eye, d, long, ARM.ball) > long - 0.3 ? 0 : this.behind + dt;
+    this.behind = this.fresh || target === null || sweep(this.walls, eye, d, long, ARM.ball, true) > long - 0.3 ? 0 : this.behind + dt;
     if (this.behind === 0 || this.behind > GOES.wink) return false;
     const q = [eye[0] + d[0] * long, eye[1] + d[1] * long, eye[2] + d[2] * long];
-    return this.#free(q) && this.#wall(q, chest(target)) === 0;
+    return inside(eye) === inside(q) && this.#free(q) && this.#wall(q, chest(target)) === 0;
   }
 
   // Does the camera fit in there?
@@ -566,8 +580,8 @@ export class Camera {
     const round = turn === 0 ? usual : turn;
     const back = long(turn, dist);
     const d = behind(this.round + side * round, -tip);
-    const free = sweep(this.walls, eye, d, back, ARM.ball);
-    const room = Math.min(free, sweep(this.walls, eye, d, back, ARM.wide) + ARM.wide - ARM.ball, sweep(this.walls, then, d, back, ARM.ball));
+    const free = sweep(this.walls, eye, d, back, ARM.ball, true);
+    const room = Math.min(free, sweep(this.walls, eye, d, back, ARM.wide, true) + ARM.wide - ARM.ball, sweep(this.walls, then, d, back, ARM.ball, true));
     const tight = clamp((SPOTS.room - room) / 1.5, 0, 1);
     let bad = SPOTS.near * tight * (0.4 + 0.6 * tight) + SPOTS.round * Math.abs(round - usual) + SPOTS.up * (tip - SPOTS.tips[0]);
     if (target === null) return bad;
@@ -591,7 +605,7 @@ export class Camera {
     const far = wrapAngle(this.round + side * (turn === 0 ? usual : turn) - this.stand);
     if (Math.abs(far) < 0.5) return SPOTS.way * Math.abs(far);
     let least = back;
-    for (const part of [0.35, 0.7]) least = Math.min(least, sweep(this.walls, eye, behind(this.stand + far * part, -tip), back, ARM.ball));
+    for (const part of [0.35, 0.7]) least = Math.min(least, sweep(this.walls, eye, behind(this.stand + far * part, -tip), back, ARM.ball, true));
     return SPOTS.way * Math.abs(far) + SPOTS.past * clamp((1.2 - least) / 0.8, 0, 1);
   }
 
@@ -602,11 +616,18 @@ export class Camera {
     return sweep(this.walls, q, [d[0] / l, d[1] / l, d[2] / l], l, 0.05) < l - 0.4 ? 1 : 0;
   }
 
-  // As #coming, for the way it goes round the player in a fight.
-  #closing(me, eye, back) {
-    let most = back;
-    for (const t of ARM.soon) most = Math.min(most, sweep(this.walls, this.#ahead(me, eye, 0, t).p, behind(this.stand, -this.tip), back, ARM.ball) + ARM.calm * t);
-    return most;
+  // As #coming, for the way it goes round the player in a fight. spin: how quickly it does, radians per second, and no further than `most`.
+  #closing(me, eye, back, spin, most) {
+    let room = back;
+    for (const t of ARM.soon) room = Math.min(room, sweep(this.walls, this.#ahead(me, eye, 0, t).p, behind(this.stand + clamp(spin * t, -most, most), -this.tip), back, ARM.ball, true) + ARM.calm * t);
+    return room;
+  }
+
+  // Along a wall a hand's breadth further round takes a metre off its room. How much of a step round can it take without having to jump in? 0 to 1.
+  #slides(eye, step, back, dt) {
+    const least = this.arm * back - ARM.quick * dt;
+    for (const part of [1, 0.5, 0.25]) if (sweep(this.walls, eye, behind(this.stand + step * part, -this.tip), back, ARM.ball, true) >= least) return part;
+    return 0;
   }
 
   // Dead: over the shoulder of one's own pigeon, looking at whoever is still at it.

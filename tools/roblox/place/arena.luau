@@ -516,7 +516,8 @@ end
 
 --- The real town is here: the boxes in its place go, all at once.
 function Arena:_arrives()
-	self.town = Scenery.here(workspace)
+	local pieces
+	self.town, pieces = Scenery.here(workspace)
 	if self.town then
 		self.awaits = false
 		for _, old in self.model:GetChildren() do
@@ -524,7 +525,7 @@ function Arena:_arrives()
 				old:Destroy()
 			end
 		end
-		self.shows:take(self.town)
+		self.shows:take(self.town, pieces)
 	end
 end
 

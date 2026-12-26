@@ -53,7 +53,6 @@ local gore = Settings.gore or "mild"
 local timeline = Timeline.new()
 local camera, lock, marks = Camera.new(), Lock.new(), Marks.new()
 local hands = Hands.new()
-local screen = Screen.new(player:WaitForChild("PlayerGui"))
 local joiner = Wire.joiner()
 
 -- ---------------------------------------------------------------- what is seen and heard
@@ -72,6 +71,14 @@ end
 
 local folk = Folk.new(world, gore)
 local sounds = Sounds.new(world)
+local screen = Screen.new(player:WaitForChild("PlayerGui"), {
+	ui = function(name)
+		sounds:ui(name)
+	end,
+	say = function(text)
+		sounds:say(text)
+	end,
+})
 -- Everything that shows or sounds, in the order in which every frame goes through it. This is the one place where something new (the
 -- streets, say) is started. Each of them has any of these: event(e, view) for every blow and whatever else has just happened,
 -- update(view, dt, camera) for every frame, clear() when another match begins.
@@ -94,6 +101,7 @@ Line.Say.OnClientEvent:Connect(function(message: any)
 	elseif message.m == "room" then
 		room = Wire.back(message)
 		if timeline:setRoom(room, meId) then
+			screen:clear()
 			for _, thing in scene do
 				if thing.clear then
 					thing:clear()
@@ -204,7 +212,7 @@ local function happen(view: any)
 				thing:event(e, view)
 			end
 		end
-		screen:event(e, timeline)
+		screen:event(e, timeline, room)
 		local victim = if e.f and e.f >= 0 then timeline:who(e.f) else nil
 		local striker = if e.by and e.by >= 0 then timeline:who(e.by) else nil
 		local mine, ours = victim and victim.id == meId, striker and striker.id == meId
@@ -244,21 +252,6 @@ local function look(dt: number)
 	if math.abs(cam.FieldOfView - camera.fov) > 0.01 then
 		cam.FieldOfView = camera.fov
 	end
-end
-
-local PROMPT = { take = "Pick up", stoop = "Bend down for", butt = "Headbutt", spare = "Let them go", throw = "Throw", aid = "Hold for first aid" }
-
---- What the key for Use would do now, in words.
-local function use(me: any, view: any): string?
-	local does = Prompts.grabDoes(me, view)
-	if not does.act then
-		return nil
-	end
-	local what = PROMPT[does.act]
-	if does.act == "take" or does.act == "stoop" then
-		what ..= " " .. Weapons.WEAPON_LIST[does.w].name
-	end
-	return if hands.touch then `USE: {what}` else `E   {what}`
 end
 
 local function frame(dt: number)
@@ -314,7 +307,7 @@ local function frame(dt: number)
 	end
 	screen:frame({
 		view = view, me = me, target = target, room = room, meId = meId, mark = mark, near = near, hands = hands, dt = dt, playing = playing, cover = not inside,
-		grab = if view.phase == PHASE.FIGHT or view.phase == PHASE.LOBBY then use(alive, view) else nil,
+		grab = Prompts.grabDoes(alive, view),
 		onScreen = function(p)
 			return onScreen(p, camera, size)
 		end,

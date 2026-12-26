@@ -314,13 +314,45 @@ METHODS.EditableImage = {
 		wants("Vector2", "size", size)
 		wants("buffer", "buffer", bytes)
 		local d = DATA[self]
-		if at.X ~= 0 or at.Y ~= 0 or size ~= d.values.Size then
-			error("the stand-in only takes whole pictures", 2)
+		if d.dead then
+			error("this EditableImage has been destroyed", 2)
 		end
 		if buffer.len(bytes) ~= size.X * size.Y * 4 then
 			error(`{buffer.len(bytes)} bytes for {size.X} x {size.Y} pixels of four bytes`, 2)
 		end
-		d.pixels = bytes
+		local whole = d.values.Size
+		if at.X < 0 or at.Y < 0 or at.X + size.X > whole.X or at.Y + size.Y > whole.Y or at.X % 1 ~= 0 or at.Y % 1 ~= 0 then
+			error(`{size.X} x {size.Y} pixels at {at.X}, {at.Y} are not all in a picture of {whole.X} x {whole.Y}`, 2)
+		end
+		Mock.written = (Mock.written or 0) + buffer.len(bytes)
+		if size == whole then
+			d.pixels, d.shared = bytes, true
+			return
+		end
+		-- What was written in one piece may belong to somebody else as well.
+		if d.pixels == nil or d.shared then
+			local mine = buffer.create(whole.X * whole.Y * 4)
+			if d.pixels then
+				buffer.copy(mine, 0, d.pixels)
+			end
+			d.pixels, d.shared = mine, nil
+		end
+		for row = 0, size.Y - 1 do
+			buffer.copy(d.pixels, ((at.Y + row) * whole.X + at.X) * 4, bytes, row * size.X * 4, size.X * 4)
+		end
+	end,
+	ReadPixelsBuffer = function(self, at, size)
+		wants("Vector2", "position", at)
+		wants("Vector2", "size", size)
+		local d = DATA[self]
+		if at.X ~= 0 or at.Y ~= 0 or size ~= d.values.Size then
+			error("the stand-in only gives whole pictures", 2)
+		end
+		local copy = buffer.create(size.X * size.Y * 4)
+		if d.pixels then
+			buffer.copy(copy, 0, d.pixels)
+		end
+		return copy
 	end,
 	Destroy = function(self)
 		DATA[self].dead = true
@@ -388,6 +420,23 @@ local function pictureIn(what)
 	end
 	local d = what.Object and DATA[what.Object]
 	return if d and d.pixels then { size = d.values.Size, pixels = d.pixels } else nil
+end
+--- A picture that can be changed out of any other: of a published one Roblox lets only its owner have it.
+ASSETS.CreateEditableImageAsync = function(self, what, o)
+	wants("Content", "content", what)
+	options("CreateEditableImageAsync", o, {})
+	yields()
+	local found = pictureIn(what)
+	if found == nil and what.Uri then
+		local pixels = assets[string.match(what.Uri, "^[^&]+")].pixels
+		local side = math.sqrt(buffer.len(pixels) / 4)
+		found = { size = v2(side, side), pixels = pixels }
+	end
+	local image = ASSETS.CreateEditableImage(self, { Size = found.size })
+	if image then
+		DATA[image].pixels, DATA[image].shared = found.pixels, true
+	end
+	return image
 end
 ASSETS.CreateDataModelContentAsync = function(_, what, o)
 	wants("Content", "content", what)
@@ -516,14 +565,16 @@ METHODS.Instance.Clone = function(self)
 	return copy(self, DATA[self].world, false)
 end
 
---- What the server has put into ReplicatedStorage.Models and Workspace.Camlock since the start comes to every player. Mock.pass() sees to it ten times a second.
+--- What the server has put into these folders since the start comes to every player. Mock.pass() sees to it ten times a second.
+local TRAVELS = { { "ReplicatedStorage", "Models" }, { "ReplicatedStorage", "CamlockPieces" }, { "Workspace", "Camlock" } }
 Mock.travelled = 0
 function Mock.travel()
 	local find = METHODS.ServiceProvider.GetService
 	for _, w in worlds do
 		if w ~= server then
-			for service, name in { ReplicatedStorage = "Models", Workspace = "Camlock" } do
-				local from, to = find(server.game, service), find(w.game, service)
+			for _, t in TRAVELS do
+				local name = t[2]
+				local from, to = find(server.game, t[1]), find(w.game, t[1])
 				local there, here = childOf(DATA[from], name), childOf(DATA[to], name)
 				if there and not here then
 					here = make("Folder", w, name)
@@ -532,7 +583,7 @@ function Mock.travel()
 				if there then
 					DATA[here].attributes = table.clone(DATA[there].attributes)
 				end
-				for _, k in if there then DATA[there].kids else {} do
+				for _, k in if there and #DATA[there].kids ~= #DATA[here].kids then DATA[there].kids else {} do
 					if childOf(DATA[here], DATA[k].values.Name) == nil then
 						local n = copy(k, w, true)
 						setParent(n, DATA[n], here)

@@ -90,7 +90,8 @@ do
 	end
 
 	--- A button of a gamepad (ButtonA, DPadUp ...) goes down and up again. A presses whatever is chosen, if something is.
-	function Mock.pad(world, name)
+	--- down: true or false for a button that is held; without it it is pressed and let go at once.
+	function Mock.pad(world, name, down)
 		table.insert(world.inputs, function()
 			local chosen = METHODS.ServiceProvider.GetService(world.game, "GuiService").SelectedObject
 			local o = make("InputObject", world, "InputObject")
@@ -98,12 +99,28 @@ do
 			local v = DATA[o].values
 			v.UserInputType, v.KeyCode, v.Position, v.Delta = Enum.UserInputType.Gamepad1, Enum.KeyCode[name], v3(0, 0, 0), v3(0, 0, 0)
 			v.UserInputState = Enum.UserInputState.Begin
-			fire(signalOf(DATA[world.uis], "InputBegan"), o, chosen ~= nil)
-			if name == "ButtonA" and chosen then
-				fire(signalOf(DATA[chosen], "Activated"), o, 1)
+			if down ~= false then
+				fire(signalOf(DATA[world.uis], "InputBegan"), o, chosen ~= nil)
+				if name == "ButtonA" and chosen then
+					fire(signalOf(DATA[chosen], "Activated"), o, 1)
+				end
 			end
-			v.UserInputState = Enum.UserInputState.End
-			fire(signalOf(DATA[world.uis], "InputEnded"), o, chosen ~= nil)
+			if not down then
+				v.UserInputState = Enum.UserInputState.End
+				fire(signalOf(DATA[world.uis], "InputEnded"), o, chosen ~= nil)
+			end
+		end)
+	end
+
+	--- "Thumbstick1" is the left one: it goes there and stays there, up is 1.
+	function Mock.stick(world, name, x, y)
+		table.insert(world.inputs, function()
+			local o = make("InputObject", world, "InputObject")
+			Mock.made -= 1
+			local v = DATA[o].values
+			v.UserInputType, v.KeyCode, v.Position, v.Delta = Enum.UserInputType.Gamepad1, Enum.KeyCode[name], v3(x, y, 0), v3(0, 0, 0)
+			v.UserInputState = Enum.UserInputState.Change
+			fire(signalOf(DATA[world.uis], "InputChanged"), o, false)
 		end)
 	end
 end

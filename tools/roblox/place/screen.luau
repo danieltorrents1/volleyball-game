@@ -1,32 +1,28 @@
 --!nonstrict
--- What is written over the fight: stamina and blood, whom one is fighting, the pointer and the name of the part it means, who has
--- just done what to whom, who won, "Play again", and the title before it all. Everything is made here from plain frames, and only written to
--- when it changes.
--- The words for events are those of client/news.js.
+-- What is written over the fight: the pointer and the name of the part it means, names over heads, who has won how many rounds, the buttons for thumbs, how to play, "Play again",
+-- and the title before it all. Blood, breath, wounds, what the keys would do and everything about what has just happened is worked out in shared/hud.js and shared/news.js
+-- and drawn by fightscreen.luau. Everything is made here from plain frames, and only written to when it changes.
 local Shared = script.Parent.Parent.Shared
 local Constants = require(Shared.constants)
-local Injury = require(Shared.injury)
-local Weapons = require(Shared.weapons)
-local Gear = require(Shared.gear)
 local JS = require(Shared.runtime)
+local News = require(Shared.news).News
+local Verdict = require(Shared.verdict).Verdict
+local hudOf = require(Shared.hud).hudOf
+local Fight = require(script.Parent.fightscreen)
 local Parts = require(script.Parent.parts)
+local Settings = require(script.Parent.settings)
 
 local Screen = {}
 Screen.__index = Screen
 
-local PHASE, PART = Constants.PHASE, Constants.PART
+local PHASE = Constants.PHASE
 local hex = Parts.color
 local BOLD, PLAIN = Enum.Font.GothamBlack, Enum.Font.GothamBold
 local WHITE, INK, FAINT = hex("#fffaf0"), hex("#17141f"), hex("#b9b3c2")
-local BLOOD, STAMINA, GOOD, BAD, GOLD = hex("#d8433b"), hex("#f2c53d"), hex("#8fe388"), hex("#ff7a66"), hex("#ffcf4a")
-local FEED, WORDS, NAMES = 5, 8, 7
-local WARNINGS = {
-	["train-soon"] = { "STAND CLEAR", "A train is coming" },
-	["bridge-soon"] = { "MIND THE GAP", "The bridge is opening" },
-	["sign-soon"] = { "LOW BRIDGE", "Change buses or duck" },
-	hands = { "MIND THE HANDS", "Jump them" },
-}
-local PLEAS = { "Please!", "Allow it!", "I have work tomorrow!", "You win, you win!", "My mum is waiting!" }
+local BLOOD, BAD, GOLD = hex("#d8433b"), hex("#ff7a66"), hex("#ffcf4a")
+local NAMES = 7
+local EVERY = 0.09 -- s between two looks at what the screen has to say, as on the page
+local NOTHING = { act = nil, w = 0, p = nil } -- what the Use key does when it does nothing
 local HELP = {
 	{ "W A S D", "walk" }, { "Left click", "stab where you point" }, { "Drag", "slash along the line you draw" }, { "Hold", "wind up for a heavy blow" },
 	{ "Right button", "block; move the mouse to cover one side" }, { "Space", "dodge; hold to jump" }, { "E", "pick up, headbutt, spare, throw" }, { "Hold E", "first aid" },
@@ -73,36 +69,17 @@ local function label(parent, font: Enum.Font, color: Color3, across: Enum.TextXA
 	})
 end
 
-function Screen.new(gui: any)
+--- does = { ui = function(name), say = function(text) }: a sound of the menus, and a line of the announcer. See fightscreen.luau.
+function Screen.new(gui: any, does: any?)
 	local top = make("ScreenGui", gui, { Name = "Fight", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 5 })
-	local self = setmetatable({ gui = top, w = 0, h = 0, u = 1, feed = {}, words = {}, names = {}, score = {}, keys = {}, rows = {}, now = 0, hurt = 0, phase = -1, counted = -1, bannerUntil = 0, over = false, again = nil :: any, play = nil :: any, helped = 0, waited = 0 }, Screen)
+	local self = setmetatable({ gui = top, w = 0, h = 0, u = 1, names = {}, score = {}, keys = {}, rows = {}, now = 0, hurt = 0, phase = -1, over = false, due = 0, said = nil :: any, facts = {} :: any, news = News.new(), verdict = Verdict.new(), again = nil :: any, play = nil :: any, helped = 0, waited = 0 }, Screen)
 	-- Everything that belongs to one's own fight. Behind the title it is not there.
 	local hud = frame(top, INK, 1)
 	hud.Size = UDim2.fromScale(1, 1)
 	self.hud = hud
 	self.flash = frame(hud, hex("#b3141a"), 1)
-	-- Whoever one is fighting, at the top, and oneself at the bottom.
-	local function bars(name)
-		local b: any = { back = frame(hud, INK, 0.45, 8) }
-		b.name = label(b.back, BOLD, WHITE, Enum.TextXAlignment.Left)
-		b.note = label(b.back, PLAIN, FAINT, Enum.TextXAlignment.Right)
-		b.bloodBack = frame(b.back, hex("#3b2a33"), 0, 4)
-		b.blood = frame(b.bloodBack, BLOOD, 0, 4)
-		b.staminaBack = frame(b.back, hex("#3b372a"), 0, 3)
-		b.stamina = frame(b.staminaBack, STAMINA, 0, 3)
-		b.back.Name = name
-		return b
-	end
-	self.foe, self.me = bars("Foe"), bars("Me")
-	self.prompt = label(hud, PLAIN, WHITE)
-	self.banner, self.sub = label(hud, BOLD, WHITE), label(hud, PLAIN, WHITE)
+	self.fight = Fight.new(hud, does)
 	self.watching = label(hud, PLAIN, WHITE)
-	for i = 1, FEED do
-		self.feed[i] = { label = label(hud, PLAIN, WHITE, Enum.TextXAlignment.Right), till = 0, text = "", color = WHITE }
-	end
-	for i = 1, WORDS do
-		self.words[i] = { label = label(hud, BOLD, WHITE), born = -9, p = nil }
-	end
 	for i = 1, NAMES do
 		local n: any = { name = label(hud, PLAIN, WHITE), back = frame(hud, INK, 0.4, 2) }
 		n.bar = frame(n.back, BLOOD, 0, 2)
@@ -179,32 +156,16 @@ function Screen:layout(w: number, h: number)
 	local function put(o, x, y, wide, high, size: number?)
 		o.Position, o.Size = UDim2.fromOffset(math.round(x), math.round(y)), UDim2.fromOffset(math.round(wide), math.round(high))
 		if size then
-			o.TextSize = math.max(9, math.round(size * u))
+			o.TextSize = math.clamp(math.round(size * u), 9, 100) -- Roblox writes no larger than that
 		end
 	end
 	put(self.flash, 0, 0, w, h)
-	local function bars(b, x, y, wide)
-		put(b.back, x - wide * u / 2, y, wide * u, 54 * u)
-		put(b.name, 10 * u, 4 * u, wide * u * 0.62, 20 * u, 16)
-		put(b.note, wide * u * 0.4, 4 * u, wide * u * 0.6 - 10 * u, 20 * u, 13)
-		put(b.bloodBack, 10 * u, 27 * u, wide * u - 20 * u, 11 * u)
-		put(b.staminaBack, 10 * u, 42 * u, wide * u - 20 * u, 6 * u)
-	end
-	bars(self.foe, w / 2, 14 * u, 330)
-	bars(self.me, w / 2, h - 72 * u, 360)
-	put(self.prompt, w / 2 - 250 * u, h - 104 * u, 500 * u, 24 * u, 16)
-	put(self.banner, w / 2 - 480 * u, h * 0.2, 960 * u, 74 * u, 62)
-	put(self.sub, w / 2 - 480 * u, h * 0.2 + 72 * u, 960 * u, 30 * u, 21)
 	put(self.watching, w / 2 - 300 * u, h - 40 * u, 600 * u, 26 * u, 16)
 	-- Both on the right: the left corner belongs to the chat of Roblox.
 	for i, s in self.score do
 		put(s, w - 276 * u, 62 + (i - 1) * 20 * u, 260 * u, 18 * u, 13)
 	end
 	self.told = nil
-	for _, word in self.words do
-		word.label.TextSize = math.round(20 * u)
-		word.label.Size = UDim2.fromOffset(300 * u, 26 * u)
-	end
 	for _, n in self.names do
 		n.name.TextSize = math.max(10, math.round(12 * u))
 		n.name.Size, n.back.Size = UDim2.fromOffset(160 * u, 16 * u), UDim2.fromOffset(54 * u, 4 * u)
@@ -232,189 +193,72 @@ end
 
 -- ---------------------------------------------------------------- news
 
-function Screen:tell(text: string, color: Color3?)
-	-- The newest is at the bottom of the list.
-	for i = 1, FEED - 1 do
-		local a, b = self.feed[i], self.feed[i + 1]
-		a.text, a.color, a.till = b.text, b.color, b.till
-	end
-	local last = self.feed[FEED]
-	last.text, last.color, last.till = text, color or WHITE, self.now + 7
-end
-
-function Screen:shout(text: string, sub: string?, seconds: number?, color: Color3?)
-	set(self.banner, "Text", text)
-	set(self.banner, "TextColor3", color or WHITE)
-	set(self.sub, "Text", sub or "")
-	self.bannerUntil = self.now + (seconds or 2)
-end
-
---- A word at a place in the fight. p: metres, list from 0.
-function Screen:call(text: string, p: any, tone: string?)
-	local oldest = self.words[1]
-	for _, w in self.words do
-		if w.born < oldest.born then
-			oldest = w
-		end
-	end
-	-- Two words in one place cannot be read: the later one goes above the other, which rises by itself.
-	local y = p[1] + 0.25
-	for _ = 1, 3 do
-		for _, w in self.words do
-			local age = self.now - w.born
-			local high = if w.p and age < 1.1 then w.p[1] + age * 0.35 else -9
-			if math.abs(high - y) < 0.12 and math.abs(w.p[0] - p[0]) + math.abs(w.p[2] - p[2]) < 0.8 then
-				y = high + 0.12
-			end
-		end
-	end
-	oldest.born, oldest.p = self.now, { [0] = p[0], y, p[2] }
-	oldest.label.Text = text
-	oldest.label.TextColor3 = if tone == "good" then GOOD elseif tone == "bad" then BAD else WHITE
-end
-
-local BLED = { [Injury.REGION.HEAD] = "throat", [Injury.REGION.BELLY] = "gut", [Injury.REGION.ARM_R] = "arm", [Injury.REGION.ARM_L] = "arm", [Injury.REGION.LEG_R] = "leg", [Injury.REGION.LEG_L] = "leg" }
-local PLACES = { thames = "the river", road = "the road", fall = "a long way down", nicked = "the feds", train = "the train", hand = "the clock", sign = "the low bridge", kick = "a boot" }
-
 local function colorOf(p: any): Color3
 	return Parts.color(Constants.COLORS[p.color].hex)
 end
 
+--- What News has to know about the room, always the same table.
+function Screen:_about(room: any, meId: number, streets: boolean?): any
+	local a = self.facts
+	a.meId, a.players, a.winner, a.target, a.now = meId, room.players, room.winner, room.target, self.now
+	a.mode, a.streets = room.mode or Settings.mode, streets == true
+	return a
+end
+
 --- One event of the fight. timeline knows who is who.
-function Screen:event(e: any, timeline: any)
-	local view = timeline.view
-	local function mine(id: number?): boolean
-		local p = if id and id >= 0 then timeline:who(id) else nil
-		return p ~= nil and p.id == timeline.meId
+function Screen:event(e: any, timeline: any, room: any)
+	if room == nil then
+		return
 	end
-	local function ours(): boolean
-		return mine(e.f) or mine(e.by)
+	local a = self:_about(room, timeline.meId, self.streets)
+	a.whose = a.whose or function(id)
+		return timeline:who(id)
 	end
-	local tone = if mine(e.f) then "bad" else "good"
-	local other = if mine(e.f) then "good" else "bad"
-	if e.k == "die" or e.k == "spare" then
-		local loser = timeline:who(e.f)
-		local winner = if e.by and e.by >= 0 and e.by ~= e.f then timeline:who(e.by) else nil
-		if loser == nil or e.how == "left" then
-			return
-		end
-		local how
-		if e.k == "spare" then
-			how = if winner then "spared by " .. winner.name else "got away"
-		elseif e.how == "bled" then
-			how = if BLED[e.r] then "bled out: " .. BLED[e.r] else "bled out"
-		elseif PLACES[e.how] then
-			how = PLACES[e.how]
-		elseif e.head == 1 and e.how ~= "blunt" then
-			how = "head gone"
-		else
-			how = string.lower(Weapons.WEAPON_LIST[e.w].name)
-		end
-		self:tell(if winner and e.k == "die" then `{winner.name}  >  {loser.name}  ({how})` else `{loser.name}: {how}`, colorOf(winner or loser))
-	elseif e.k == "hit" then
-		if mine(e.f) then
+	self.verdict:event(e, timeline, room)
+	self.fight:tell(self.news:event(e, timeline.view, a))
+	if e.k == "hit" then
+		local victim = timeline:who(e.f)
+		if victim and victim.id == timeline.meId then
 			self.hurt = math.max(self.hurt, math.clamp(e.dmg / 40, 0.25, 0.7))
 		end
-	elseif e.k == "parry" and e.s and e.s ~= 0 and ours() then
-		self:call("Clean!", e.p, other)
-	elseif e.k == "guard" and ours() then
-		self:call("Guard broken!", e.p, tone)
-	elseif e.k == "injury" and ours() then
-		local name = Injury.ARTERY
-		for _, j in JS.each(Injury.INJURIES) do
-			if e.j ~= 0 and j.bit == e.j then
-				name = j
-			end
-		end
-		self:call(if e.s == 1 then "Bandage off!" else name.call, e.p, tone)
-	elseif e.k == "sever" and e.part ~= PART.HEAD and ours() then
-		self:call(if e.part <= PART.FORE_L then "Armless!" else "Legless!", e.p, tone)
-	elseif (e.k == "counter" or e.k == "shave") and ours() then
-		self:call(if e.k == "counter" then "Counter!" else "Close shave!", e.p, other)
-	elseif e.k == "back" and ours() then
-		self:call("In the back!", e.p, tone)
-	elseif e.k == "winded" and ours() then
-		self:call("Winded!", e.p, tone)
-	elseif e.k == "disarm" and mine(e.f) then
-		self:call("Dropped it!", e.p, "bad")
-	elseif e.k == "gear" and ours() then
-		self:call(`{Gear.GEAR[Gear.SLOTS[e.r]][e.w].name} gone!`, e.p, tone)
-	elseif e.k == "hyped" then
-		self:call("Hyped!", e.p, if mine(e.f) then "good" else nil)
-	elseif e.k == "aid" and mine(e.f) then
-		self:call("Patched up", e.p, "good")
-	elseif e.k == "beg" then
-		self:call(PLEAS[(e.n - 1) % #PLEAS + 1], e.p)
-	elseif e.k == "beat" then
-		local loser, winner = timeline:who(e.f), if e.by and e.by >= 0 then timeline:who(e.by) else nil
-		if mine(e.by) and loser then
-			self:shout(`{loser.name} IS BEATEN`, "Strike to finish it, E to let them go", 3)
-		elseif mine(e.f) then
-			self:shout("BEATEN", if winner then `{winner.name} decides` else nil, 3, BAD)
-		end
-	elseif e.k == "feds" then
-		self:shout("FEDS!", "Get to the middle", 2.6)
-	elseif e.k == "cue" and WARNINGS[e.key] and view.phase == PHASE.FIGHT then
-		self:shout(WARNINGS[e.key][1], WARNINGS[e.key][2], 1.5)
 	end
+end
+
+--- Another match begins: whoever lay there is forgotten, and where one is on the line is said again.
+function Screen:clear()
+	self.verdict:clear()
+	self.news:begin()
 end
 
 -- ---------------------------------------------------------------- every frame
-
-local function bar(b: any, name: string, color: Color3, blood: number, stamina: number, note: string)
-	set(b.name, "Text", name)
-	set(b.name, "TextColor3", color)
-	set(b.note, "Text", note)
-	-- In steps of half a hundredth: nobody sees less, and most frames then change nothing.
-	set(b.blood, "Size", UDim2.fromScale(math.clamp(math.round(blood * 2) / 200, 0, 1), 1))
-	set(b.stamina, "Size", UDim2.fromScale(math.clamp(math.round(stamina * 2) / 200, 0, 1), 1))
-end
 
 local function rounds(n: number): string
 	return if n == 1 then "1 round" else `{n} rounds`
 end
 
---- o = { view, me, target, room, meId, mark, near, grab, hands, onScreen: place -> pixels, dt, playing, cover: is the title still up? }
+--- o = { view, me, target, room, meId, mark, near, grab: from Prompts.grabDoes, hands, onScreen: place -> pixels, dt, playing, cover: is the title still up?,
+--- streets: out in the open streets, coat: there, the line of what is in one's coat (boards.luau), sign: something else to use is announced already }
 function Screen:frame(o: any)
 	self.now += o.dt
 	local now, view, me, target, u = self.now, o.view, o.me, o.target, self.u
 	local alive = me ~= nil and me.alive
 
-	set(self.me.back, "Visible", alive)
-	if alive then
-		local w = Weapons.WEAPON_LIST[me.w]
-		local note = if w.ammo then `{w.name}  {me.ammo}` else w.name
-		bar(self.me, if me.hype >= Injury.HYPE.max then "HYPE IS FULL" else me.name, if me.hype >= Injury.HYPE.max then GOLD else WHITE, me.blood, me.stamina, if me.gush ~= 0 then "BLEEDING  " .. note else note)
+	self.streets = o.streets == true
+	self.due -= o.dt
+	if self.due <= 0 then
+		self.due = EVERY
+		local touch = o.hands.touch
+		self.said = hudOf(view, me, {
+			target = if alive then target else nil, grab = o.grab or NOTHING, verdict = self.verdict:now(view, me), touch = touch, helps = not o.sign, brave = o.hands.brave,
+			keys = if touch then { grab = "Use", strike = "Tap", hype = "Hype" } else { grab = "E", strike = "Left button", hype = "C" },
+			players = if self.streets then JS.list() else o.room.players, streets = self.streets, coat = o.coat, watching = "", before = self.said,
+		})
+		self.fight:draw(self.said)
 	end
-	set(self.foe.back, "Visible", alive and target ~= nil)
-	if alive and target then
-		bar(self.foe, target.name, colorOf(target), target.blood, target.stamina, Weapons.WEAPON_LIST[target.w].name)
-	end
-	set(self.prompt, "Text", if alive and o.grab then o.grab else "")
+	self.fight:tell(self.news:frame(view, self:_about(o.room, o.meId, self.streets)))
+	self.fight:frame(o.dt, o.onScreen)
 	self.hurt = math.max(0, self.hurt - o.dt * 1.8)
 	set(self.flash, "BackgroundTransparency", 1 - math.round(self.hurt * 20) / 20 * 0.55)
-
-	-- Banner, feed and words fade by themselves.
-	local left = self.bannerUntil - now
-	set(self.banner, "Visible", left > 0)
-	set(self.sub, "Visible", left > 0)
-	for _, f in self.feed do
-		local shown = f.till > now
-		set(f.label, "Visible", shown)
-		if shown then
-			set(f.label, "Text", f.text)
-			set(f.label, "TextColor3", f.color)
-		end
-	end
-	for _, w in self.words do
-		local age = now - w.born
-		local at = if age < 1.1 and w.p then o.onScreen({ [0] = w.p[0], w.p[1] + age * 0.35, w.p[2] }) else nil
-		set(w.label, "Visible", at ~= nil)
-		if at then
-			w.label.Position = UDim2.fromOffset(at[0] - 150 * u, at[1] - 13 * u)
-			set(w.label, "TextTransparency", math.clamp(math.round((age - 0.7) * 10) / 4, 0, 1))
-		end
-	end
 
 	-- Names over the heads of the others.
 	local n = 0
@@ -471,7 +315,7 @@ function Screen:frame(o: any)
 	if view.phase == PHASE.FIGHT and alive then
 		self.helped += o.dt
 	end
-	set(self.help, "Visible", (self.helped < 25 and alive and not self.over or o.cover) and not hands.touch and self.w > 900)
+	set(self.help, "Visible", (self.helped < 25 and alive and not self.over or o.cover) and not hands.touch and self.w > 900 and not self.fight.charted and not (self.said and self.said.judge))
 	set(self.card, "Visible", self.over and not o.cover)
 	set(self.hud, "Visible", not o.cover)
 	set(self.cover, "Visible", o.cover)
@@ -481,16 +325,9 @@ function Screen:frame(o: any)
 	end
 end
 
---- Counting down, and what a change of phase means.
+--- What a change of phase means for the card at the end, and why one only watches.
 function Screen:_phase(o: any)
 	local view, room = o.view, o.room
-	if view.phase == PHASE.COUNTDOWN then
-		local n = math.min(4, math.ceil(3.4 - view.clock))
-		if n ~= self.counted and n >= 1 and n <= 3 then
-			self:shout(tostring(n), `Round {room.round}`, 1)
-		end
-		self.counted = n
-	end
 	local winner = nil
 	if room.winner then
 		for _, p in JS.each(room.players) do
@@ -510,20 +347,8 @@ function Screen:_phase(o: any)
 	if view.phase == self.phase then
 		return
 	end
-	local was = self.phase
 	self.phase = view.phase
-	if view.phase == PHASE.FIGHT and was == PHASE.COUNTDOWN then
-		self:shout("FIGHT", nil, 0.9)
-	elseif view.phase == PHASE.ROUND_OVER then
-		if winner == nil then
-			self:shout("NOBODY WINS", "Everybody is out", 3)
-		elseif winner.id == o.meId then
-			self:shout("YOUR ROUND", `{winner.score} of {room.target}`, 3, GOLD)
-		else
-			self:shout(`{string.upper(winner.name)} WINS`, `{winner.score} of {room.target}`, 3, colorOf(winner))
-		end
-	elseif view.phase == PHASE.MATCH_OVER then
-		self.bannerUntil = 0
+	if view.phase == PHASE.MATCH_OVER then
 		set(self.title, "Text", if winner == nil then "ALL OVER" elseif winner.id == o.meId then "YOU WIN" else `{string.upper(winner.name)} WINS`)
 		set(self.title, "TextColor3", if winner then colorOf(winner) else WHITE)
 		set(self.about, "Text", `first to {rounds(room.target)}`)
@@ -550,11 +375,7 @@ function Screen:_scores(o: any)
 		return a.id < b.id
 	end)
 	-- The news come right below whoever plays.
-	for i, f in self.feed do
-		f.label.Position = UDim2.fromOffset(math.round(self.w - 420 * self.u), math.round(62 + (#list * 20 + 8 + (i - 1) * 21) * self.u))
-		f.label.Size = UDim2.fromOffset(math.round(404 * self.u), math.round(20 * self.u))
-		f.label.TextSize = math.max(9, math.round(14 * self.u))
-	end
+	self.fight:layout(self.w, self.h, self.u, 62 + (#list * 20 + 8) * self.u)
 	for i = 1, Constants.MAX_PLAYERS do
 		local p, line, row = list[i], self.score[i], self.rows[i]
 		set(line, "Visible", p ~= nil)

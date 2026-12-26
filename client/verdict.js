@@ -34,7 +34,9 @@ export class Verdict {
   /** What to show now, or null: { lost, name, left (1 to 0), near (could we spare them from here?), all, best, begs }. */
   now(view, me) {
     if (!me?.alive) return null;
-    const o = this.open.findLast((v) => v.lost === !!me.floor);
+    // In the Cage nobody is at anybody's mercy unless it is for keeps: whoever was beaten there gets up again, and there is nothing to decide.
+    const lies = (v) => view.fighters.some((f) => f.id === v.f && f.floor);
+    const o = this.open.findLast((v) => v.lost === !!me.floor && (v.lost || lies(v)));
     if (me.floor) return o ? { ...o, left: this.#left(o, view) } : { lost: true, name: '', left: null, begs: 0 };
     if (o) return { ...o, left: this.#left(o, view), near: me.mercy };
     return me.mercy ? { lost: false, name: '', left: null, near: true, all: '', best: '' } : null;

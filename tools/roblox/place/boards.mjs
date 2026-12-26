@@ -46,7 +46,8 @@ export async function opened({ size = [1366, 768], touch = false, notch = 0, let
   ], { refuse });
   st.run(`MOCK.letters = ${letters}; WORLD = MOCK.join({ name = "Ali", size = { ${size[0]}, ${size[1]} }, touch = ${touch}, notch = ${notch} }); MOCK.pass(0.1)`);
   st.show = (boards, lines) => st.run(`BOARDS, LINES = ${luau(boards)}, ${luau(lines)}; MOCK.boards:show(BOARDS, LINES)`);
-  st.seen = () => st.get('return MOCK.screens(WORLD)');
+  // Whoever wants bigger letters gets them from Roblox, without a word to the script.
+  st.seen = () => st.get('return MOCK.screens(WORLD)').map((q) => (q.text ? { ...q, high: q.high * letters } : q));
   /** The sheet of small pictures as { w, h, data }: four bytes a dot. */
   st.sheet = () => {
     const got = st.run('local s = MOCK.boards.sheet; if s == nil then return nil end; local p = MOCK.pixelsOf(s.image); return p[1], p[2], p[3]');

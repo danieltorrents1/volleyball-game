@@ -342,17 +342,45 @@ function Person:_piece(bone, kind, at, size, color, o)
 	return piece
 end
 
+--- Every bone to its place: out has twelve numbers for each.
+function Person:_bones(out)
+	for _, b in self.bones do
+		local o = b.o
+		b.at = CFrame.new(out[o + 9] * STUDS, out[o + 10] * STUDS, out[o + 11] * STUDS, out[o], out[o + 1], out[o + 2], out[o + 3], out[o + 4], out[o + 5], out[o + 6], out[o + 7], out[o + 8])
+	end
+end
+
+--- For whoever nobody plays: how they stand is known already. out: as figure.js has it, twelve numbers a bone.
+function Person:stand(out)
+	self:_bones(out)
+	for _, piece in self.pieces do
+		Parts.move(piece.part, piece.frame.at * piece.at)
+	end
+end
+
+--- Where a bone is, by its name.
+function Person:bone(name: string): CFrame
+	return self.bones[name].at
+end
+
 --- Every frame. f: the person as the view has them, view: with dt and ground.
 function Person:update(f, view)
-	Figure.figure(f, OUT, self.state, view.dt, view.ground)
+	-- As with real people (body.luau, _due): whoever is far away, behind the camera or behind a house needs no new pose in every frame.
+	local eye = workspace.CurrentCamera.CFrame
+	local to = Vector3.new(f.pos[0], f.pos[1], f.pos[2]) * STUDS - eye.Position
+	local every = if f.hidden or to.Magnitude > 4 * STUDS and to.Unit:Dot(eye.LookVector) < -0.2 then 12 elseif to.Magnitude > 30 * STUDS then 4 elseif to.Magnitude > 15 * STUDS then 2 else 1
+	self.turn, self.late = (self.turn or 11) + 1, (self.late or 0) + view.dt
+	self.posed = self.turn % every == 0
+	if not self.posed then
+		return
+	end
+	Figure.figure(f, OUT, self.state, math.min(self.late, 0.25), view.ground)
+	self.late = 0
 	if f.off ~= self.off then
 		self:_cut(f.off)
 	end
 	self:_face()
-	for _, b in self.bones do
-		local o = b.o
-		b.at = CFrame.new(OUT[o + 9] * STUDS, OUT[o + 10] * STUDS, OUT[o + 11] * STUDS, OUT[o], OUT[o + 1], OUT[o + 2], OUT[o + 3], OUT[o + 4], OUT[o + 5], OUT[o + 6], OUT[o + 7], OUT[o + 8])
-	end
+	self:_bones(OUT)
 	-- A broken bone does not bend here, but it points from joint to joint: a hand hangs on its arm.
 	local bend = f.feel and f.feel.bend
 	for i, name in if bend then LONG else {} do

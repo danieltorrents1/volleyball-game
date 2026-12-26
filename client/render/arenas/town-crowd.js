@@ -7,7 +7,7 @@ export const draws = () => false;
 export const lamps = () => [];
 
 export function build(town) {
-  const crowd = new Crowd(town.kit, { quality: town.quality, ground: new Ground(town.map) });
+  const crowd = new Crowd(town.kit, { quality: town.quality, ground: new Ground(town.map), lamps: town.lamps });
   town.group.add(crowd.group); // not only over the street: the fox goes home with its person
   return {
     crowd,

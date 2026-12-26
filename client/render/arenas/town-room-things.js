@@ -359,10 +359,10 @@ function shoes(f, pairs) {
   }
 }
 
-/** What makes a room somebody's: it comes by itself, the more there is. comfort: all levels together, 0 to 19. */
-export function odds(f, comfort, shelves) {
+/** What makes a room somebody's: it comes by itself, the more there is. comfort: all levels together, 0 to 19. only: nothing but what is new at this one. */
+export function odds(f, comfort, shelves, only = -1) {
   // The biscuit tin in its corner. Everybody knows what is in it. Nobody says so.
-  f.group([2.98, 0, -2.28], [0, -0.5, 0], () => {
+  if (only < 1) f.group([2.98, 0, -2.28], [0, -0.5, 0], () => {
     f.box(0.46, 0.4, 0.36, '#8a6844', { mat: 'wood', p: [0, 0.2, 0], bevel: 0 });
     f.cyl(0.14, 0.14, 0.13, '#a8322a', { mat: 'metal', p: [0, 0.465, 0], seg: 12 });
     f.cyl(0.147, 0.147, 0.03, '#e8c060', { mat: 'metal', p: [0, 0.54, 0], seg: 12 });
@@ -386,5 +386,5 @@ export function odds(f, comfort, shelves) {
     [16, () => { for (const [side, half] of [[north, X], [east, Z], ...(shelves < 2 ? [[west, Z]] : [])]) side(f, () => fairy(f, -half + 0.05, half - 0.05, 2.5, half > 3 ? 5 : 4)); }],
     [18, () => f.group([-3.05, 0.44, -2.42], [0, 0.5, 0], () => cat(f, '#26242a'))],
   ];
-  for (const [from, draw] of pictures) if (comfort >= from) draw();
+  for (const [from, draw] of pictures) if (only < 0 ? comfort >= from : from === only) draw();
 }

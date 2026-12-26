@@ -105,9 +105,9 @@ export class UI {
   }
 
   hud(h, fps) { this.screens.game.update(h, fps); }
-  banner(text, o) { this.screens.game.banner(text, o); }
+  banner(o) { this.screens.game.banner(o); }
   feed(o) { this.screens.game.feed(o); }
-  countdown(n) { this.screens.game.countdown(n); }
+  countdown(o) { this.screens.game.countdown(o); }
   /** Picture quality chosen when the page was opened, and what the graphics chip is good for: { started, now }. */
   picks = null;
 

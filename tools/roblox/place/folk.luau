@@ -12,10 +12,13 @@ local Armoury = require(script.Parent.armoury)
 local Body = require(script.Parent.body)
 local Parts = require(script.Parent.parts)
 local People = require(script.Parent.people)
+local Wounds = require(script.Parent.wounds)
+local Shade = require(script.Parent.shade)
 
 local STUDS = Parts.STUDS
 local TOO_NEAR = 0.7 -- metres: whoever is nearer to the camera than this is not drawn
 local BOTH = 5 -- frames in which the plain body and the real one are drawn together
+local SHADES = 45 -- metres from which on nobody looks for the dark spot under somebody
 
 local Folk = {}
 Folk.__index = Folk
@@ -55,6 +58,7 @@ function Folk:_real(f, state)
 end
 
 local function gone(one)
+	one.shade:destroy()
 	if one.plain then
 		one.plain:destroy()
 	end
@@ -63,7 +67,7 @@ local function gone(one)
 	end
 end
 
---- Whoever is to be drawn as this fighter: { plain, real }, one of the two or for a moment both.
+--- Whoever is to be drawn as this fighter: { plain, real, shade }, one of the first two or for a moment both.
 function Folk:_who(f)
 	local one = self.people[f.id]
 	if one and (one.color ~= f.color or one.hat ~= f.hat or one.skin ~= f.skin) then
@@ -71,7 +75,7 @@ function Folk:_who(f)
 		one = nil
 	end
 	if one == nil then
-		one = { color = f.color, hat = f.hat, skin = f.skin, both = 0, seen = 0, real = self:_real(f, nil) }
+		one = { color = f.color, hat = f.hat, skin = f.skin, both = 0, seen = 0, real = self:_real(f, nil), shade = Shade.new(self.parent) }
 		if one.real == nil then
 			one.plain = People.new(f, self.parent, self.gore)
 		end
@@ -116,7 +120,7 @@ function Folk:_person(one, f, view, seen: boolean): boolean
 		end
 		return real.posed
 	end
-	return true
+	return plain.posed
 end
 
 --- The weapon that belongs to `id` in one of the lists, made anew when it has changed or when there is a better one of it by now.
@@ -163,12 +167,20 @@ function Folk:update(view, dt: number, camera)
 		-- Whoever stands in front of the lens would only hide the fight.
 		local seen = f.me or away(f.pos, 0) > TOO_NEAR and away(f.pos, 6) > TOO_NEAR
 		local follows = self:_person(one, f, view, seen)
+		if seen and away(f.pos, 6) < SHADES then
+			-- Under the hips; under all of whoever lies there.
+			local lies = (f.floor or 0) ~= 0 or not f.alive
+			one.shade:under(view.ground, f.pos[6], f.pos[7], f.pos[8], if lies then 0.3 else 1, if lies then f.pos[3] else nil, if lies then f.pos[5] else nil)
+		else
+			one.shade:hide()
+		end
 		local arm = self:_weapon(self.held, f.id, f.w)
 		if arm then
 			local shown = f.alive and seen and not f.away
 			Parts.show(arm, shown)
 			if shown and follows then
 				Armoury.put(arm, f.wp, f.wq, f, nil, dt)
+				Wounds.wet(arm, f, self.gore)
 			end
 		end
 	end

@@ -18,6 +18,7 @@ import { Batch, THREE } from '../kit.js';
 import { outfitFor } from '../people/load.js';
 import { BOLT, drawBolt } from '../weapons.js';
 import { Drops } from './drops.js';
+import { FLATS } from './brush.js';
 import { Marks } from './marks.js';
 
 /** What the page's setting calls them, now and before. */
@@ -875,12 +876,6 @@ const LYING = 1 << 2; // the pelvis stands for the whole body
 const Q = [0, 0, 0, 1];
 const SOLE = [0, -0.25, 0.05];
 const THREADS = [WHITE, SOOT];
-/** The flats of each blade: half as thick, the middle of it at `from`, how wide, from where to where along it (metres from the hand), slope. Round and toothed ones have none. */
-const FLATS = {
-  knife: { x: 0.0092, y: 0, wide: 0.036, from: 0.07, to: 0.335, lean: 0.01 }, machete: { x: 0.0076, y: -0.012, wide: 0.055, from: 0.1, to: 0.535, lean: 0 },
-  sword: { x: 0.0086, y: -0.008, wide: 0.03, from: 0.14, to: 0.95, lean: 0.045 }, axe: { x: 0.017, y: -0.12, wide: 0.11, from: 0.62, to: 0.86, lean: 0 },
-  pike: { x: 0.019, y: 0, wide: 0.02, from: 1.44, to: 1.545, lean: 0, thin: 0.17 },
-};
 /** Is what they wear there filled with down? */
 function filled(f, part) {
   if (part === 0 || part > 6) return false;

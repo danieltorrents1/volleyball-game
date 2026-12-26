@@ -314,7 +314,7 @@ class Game {
       this.camera.cut();
       this.overlay.forget();
       this.lock = new Lock();
-      this.news.stop = -1;
+      this.news.begin();
       this.verdict.clear();
       this.governor.restart();
     }

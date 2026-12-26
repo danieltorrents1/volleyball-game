@@ -3,9 +3,12 @@
 -- server of the streets run together as they will run on Roblox.
 --
 --   Mock.stores      what is stored: name of the store -> key -> value. OPTIONS.stores: what another server left behind
---   Mock.down = true no store answers any more but with an error, until it is false again
---   Mock.close()     the server is being shut down: everybody is put out, and what was bound to the end begins. Let time pass afterwards
+--   Mock.down = true no store answers any more but with an error, until it is false again. OPTIONS.down: from the very beginning, as in Studio with a place that
+--                    has never been published
+--   Mock.close()     the server is being shut down: everybody is put out, and what was bound to the end begins. Let time pass afterwards. With nobody left on it that
+--                    is because it is empty, otherwise somebody has shut it down
 Mock.stores = OPTIONS.stores or {}
+Mock.down = OPTIONS.down or false
 Mock.requests = 0
 Mock.kicked = {} -- name of a player -> what they were told
 local ending = {} -- what is bound to the end of the server
@@ -136,12 +139,14 @@ Mock.DateTime = {
 }
 
 function Mock.close()
+	local reason = Enum.CloseReason.ServerEmpty
 	for _, world in table.clone(worlds) do
 		if world.side == "client" then
+			reason = Enum.CloseReason.DeveloperShutdown
 			Mock.leave(world)
 		end
 	end
 	for _, f in ending do
-		task.spawn(f)
+		task.spawn(f, reason)
 	end
 end
