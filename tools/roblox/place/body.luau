@@ -129,7 +129,7 @@ local function build(look, size: number)
 	model.PrimaryPart = root
 
 	local made = {}
-	local plan = { model = model, back = bones[1]:Inverse(), bones = {}, fingers = {}, ghosts = {}, lids = {}, faces = {} }
+	local plan = { model = model, back = bones[1]:Inverse(), bones = {}, fingers = {}, halves = {}, ghosts = {}, lids = {}, faces = {} }
 	local function bone(title: string, on, at: CFrame)
 		local b = Instance.new("Bone")
 		b.Name = title
@@ -149,8 +149,8 @@ local function build(look, size: number)
 		end
 		local on = real(up)
 		local at = bones[up]:ToObjectSpace(bones[i])
-		-- Only the bones of the fingers have numbers.
-		local list = if string.find(title, "%d$") then plan.fingers else plan.bones
+		-- Only the bones of the fingers have numbers. Behind the skeleton come the lower halves of long bones.
+		local list = if i > Figure.BONES then plan.halves elseif string.find(title, "%d$") then plan.fingers else plan.bones
 		table.insert(list, { name = title, i = i, up = up, inv = at:Inverse() })
 		return bone(title, on, at)
 	end
@@ -332,8 +332,8 @@ function Body:_dress(size: number)
 		return mine
 	end
 	local s = {
-		model = model, root = model:FindFirstChild("Root"), back = plan.back, bones = bind(plan.bones), fingers = bind(plan.fingers), ghosts = bind(plan.ghosts),
-		lids = bind(plan.lids), faces = bind(plan.faces), loose = {}, off = nil, age = 0, moods = table.create(8, 0),
+		model = model, root = model:FindFirstChild("Root"), back = plan.back, bones = bind(plan.bones), fingers = bind(plan.fingers), halves = bind(plan.halves), ghosts = bind(plan.ghosts),
+		lids = bind(plan.lids), faces = bind(plan.faces), loose = {}, off = nil, age = 0, broken = 0, moods = table.create(8, 0),
 	}
 	model.Parent = self.model
 	self.sizes[size] = s
@@ -392,13 +392,29 @@ local function move(list, at)
 	end
 end
 
---- Puts every bone where figure.js says: out = 12 numbers a bone from 0 on, three rows of its rotation and then its place in metres.
-function Body:pose(out)
+--- One bone of figure.js: twelve numbers from o on, three rows of its rotation and then its place in metres.
+local function frame(out, o: number): CFrame
+	return CFrame.new(out[o + 9] * STUDS, out[o + 10] * STUDS, out[o + 11] * STUDS, out[o], out[o + 1], out[o + 2], out[o + 3], out[o + 4], out[o + 5], out[o + 6], out[o + 7], out[o + 8])
+end
+
+--- Puts every bone where figure.js says. out: twelve numbers a bone from 0 on, halves: the same for the lower halves of the long bones,
+--- bend: how far each of these is broken away from its bone (`feel.bend` of the fighter; nil: nothing is broken).
+function Body:pose(out, halves, bend)
 	local at = self.at
-	local new = CFrame.new
-	for i = 1, #self.look.index.bones do
-		local o = i * 12 - 12
-		at[i] = new(out[o + 9] * STUDS, out[o + 10] * STUDS, out[o + 11] * STUDS, out[o], out[o + 1], out[o + 2], out[o + 3], out[o + 4], out[o + 5], out[o + 6], out[o + 7], out[o + 8])
+	local whole = Figure.BONES
+	for i = 1, whole do
+		at[i] = frame(out, i * 12 - 12)
+	end
+	local index = self.look.index.bones
+	local broken = 0
+	for i = whole + 1, #index do
+		local h = i - whole - 1
+		if bend and bend[h] >= 0.01 then
+			broken += 1
+			at[i] = frame(halves, h * 12)
+		else
+			at[i] = at[index[i][2]]
+		end
 	end
 	local s = self.sizes[self.want]
 	local old = self.shown
@@ -412,6 +428,10 @@ function Body:pose(out)
 	move(s.bones, at)
 	if s.fingers[1] and (fresh or self.want == 1 or self.turn % FINGERS == 0) then
 		move(s.fingers, at)
+	end
+	if broken + s.broken > 0 then
+		move(s.halves, at)
+		s.broken = broken
 	end
 	if s.off ~= self.off then
 		open(s, self.off)
@@ -571,7 +591,7 @@ function Person:update(f, view)
 		self:_clean()
 	end
 	body:limbs(f.off)
-	body:pose(OUT)
+	body:pose(OUT, self.state.halves, f.feel and f.feel.bend)
 	self:_mood()
 	for _, s in self.stains do
 		Parts.move(s.part, body.at[s.bone] * s.at)

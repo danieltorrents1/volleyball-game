@@ -17,6 +17,7 @@ import { HATS, PART } from '../../../shared/constants.js';
 import { BONES, figure, newFigure } from '../../../shared/figure.js';
 import { SKELETON } from '../../../shared/skeleton.js';
 import { WEAPON_LIST } from '../../../shared/weapons.js';
+import { HALVES } from '../../../client/render/people/halves.js';
 import { ease } from '../../../client/render/people/sleeves.js';
 import { scene } from '../../figure-scenes.js';
 import { STUD, pack } from '../pack.mjs';
@@ -180,19 +181,21 @@ export const prepare = (place) => { place.run(LOOK); return place; };
 
 // ---------------------------------------------------------------- the page
 
-/** What the page works out for the same frames: 12 numbers a bone, and the state of the face. */
+/** What the page works out for the same frames: 12 numbers a bone, behind them the halves of long bones, and the state of the face. */
 export function posed(frames) {
-  const out = new Float64Array(BONES * 12);
+  const out = new Float64Array((BONES + HALVES.length) * 12);
   const state = newFigure();
   state.blink = 2 + ((frames[0].id * 0.618) % 1) * 2.5; // as in PersonView of client/render/people.js; test/pack.test.js compares the two
   for (const f of frames) {
     figure(f, out, state, 1 / 60, null);
     ease(out, f.off);
   }
+  const { feel } = frames.at(-1);
+  HALVES.forEach((b, h) => out.set(feel?.bend[h] >= 0.01 ? state.halves.subarray(h * 12, h * 12 + 12) : out.subarray(b * 12, b * 12 + 12), (BONES + h) * 12));
   return { out, state };
 }
 
-const REST = SKELETON.map(({ q: [x, y, z, w], rest }) => ({
+const REST = [...SKELETON, ...HALVES.map((b) => SKELETON[b])].map(({ q: [x, y, z, w], rest }) => ({
   r: [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], p: rest,
 }));
 /** Where corner v of a person is in the page, in studs: the sums of client/render/people/rig.js. p: from readPerson, moved: what a mood adds. */

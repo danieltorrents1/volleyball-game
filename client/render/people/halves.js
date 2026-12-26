@@ -1,7 +1,7 @@
 // Broken bones have to bend where there is no joint. The skeleton has one bone from joint to joint, so the lower half of the eight long
 // ones gets a bone of its own here: whatever hangs on such a bone below its middle is hung on its half when a mesh is loaded.
 // shared/figure.js says where the halves are (`halves` of its state); until something breaks they lie exactly on their bone.
-// The models that go to Roblox need the same eight bones: tools/people/build.mjs can write them once and this file goes.
+// tools/roblox/pack.mjs gives the models for Roblox the same eight bones: they are read through load.js, which calls this.
 import { SKELETON } from '../../../shared/skeleton.js';
 
 const N = SKELETON.length;

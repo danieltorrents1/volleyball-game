@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { HATS, PART } from '../shared/constants.js';
 import { SKELETON } from '../shared/skeleton.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
+import { newPerson } from '../shared/landing.js';
+import { HALVES } from '../client/render/people/halves.js';
 
 const here = (p) => new URL(p, import.meta.url);
 const skip = existsSync(here('../tools/roblox/node_modules/@luau-rs/luau')) ? false : 'run `npm install` in tools/roblox first';
@@ -30,7 +32,7 @@ let place = null;
 const main = () => { place ??= open({ people: PEOPLE, weapons: ['bat', 'knife', 'umbrella'] }).then(prepare); return place; };
 
 /** Below the bone `root` of the skeleton, or that bone itself. */
-const under = (root, b) => { for (let i = b; i >= 0; i = SKELETON[i].parent) if (i === root) return true; return false; };
+const under = (root, b) => { for (let i = b < SKELETON.length ? b : HALVES[b - SKELETON.length]; i >= 0; i = SKELETON[i].parent) if (i === root) return true; return false; };
 /** Somebody plays a scene in Luau; returns the drawn triangles of the size that is shown, by name, and the page's bones. */
 async function act(key, o, more = {}) {
   const at = await main();
@@ -95,11 +97,11 @@ test('packed models keep to what Roblox takes, and no picture of them shows fles
 test('people are read in the measure of the skeleton they hang on', async () => {
   for (const key of PEOPLE) {
     const { p } = await model(key);
-    const mean = SKELETON.map(() => [0, 0, 0, 0]);
+    const mean = [...SKELETON, ...HALVES].map(() => [0, 0, 0, 0]);
     for (let v = 0; v < p.n; v++) if (p.weights[v * 4] > 250) { const m = mean[p.joints[v * 4]]; for (let c = 0; c < 3; c++) m[c] += p.pos[v * 3 + c]; m[3]++; }
     // The one scale that brings what hangs on a bone alone closest to that bone.
     let [up, down] = [0, 0];
-    mean.forEach(([x, y, z, n], b) => { if (n > 5) [x / n, y / n, z / n].forEach((c, k) => { up += c * SKELETON[b].rest[k]; down += c * c; }); });
+    mean.slice(0, SKELETON.length).forEach(([x, y, z, n], b) => { if (n > 5) [x / n, y / n, z / n].forEach((c, k) => { up += c * SKELETON[b].rest[k]; down += c * c; }); });
     assert.ok(Math.abs(up / down - 1) < 0.045, `${key} would have to be ${(up / down).toFixed(3)} times as big`);
   }
 });
@@ -128,6 +130,26 @@ test('in Luau every corner of a person is where the page has it', { skip }, asyn
   }
   if (process.env.SAY) for (const k in worst) console.log('SAY', k, worst[k]);
   assert.deepEqual((await main()).errors(), [[], []]);
+});
+
+test('a broken bone bends in its middle, as in the page, and straightens when it is mended', { skip }, async () => {
+  const hurt = (...list) => {
+    const { feel } = newPerson(1);
+    for (const [h, bend, side] of list) { feel.bend[h] = bend; feel.side.set(side, h * 3); }
+    return feel;
+  };
+  // Forearm and thigh, then the other arm above the elbow and the shin.
+  for (const [key, ...list] of [['hood', [1, 0.6, [1, 0, 0.3]], [6, 0.35, [0, 0, 1]]], ['nan', [2, 0.5, [0, 0.4, 1]], [5, 0.4, [1, 0, 0]]]]) {
+    const o = { weapon: 'fists', move: 'stand', to: 0.3 };
+    const straight = await act(key, o);
+    const bent = await act(key, o, { who: { feel: hurt(...list) } });
+    const r = compare(await model(key), bent);
+    assert.ok(r.body < 0.3, `${key}: a corner is ${r.body.toFixed(2)} mm off`);
+    let most = 0;
+    for (const side in bent.drawn) for (let i = 0; i < bent.drawn[side].length / 8; i++) most = Math.max(most, away(corner(bent.drawn[side], i), corner(straight.drawn[side], i)));
+    assert.ok(most > 30, `${key}: nothing is bent more than ${most.toFixed(0)} mm`);
+    assert.deepEqual(bent.at.errors(), [[], []]);
+  }
 });
 
 test('everybody blinks at their own time, as in the page, and with their lids shut they still have its face', { skip }, async () => {

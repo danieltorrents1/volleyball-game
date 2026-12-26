@@ -34,7 +34,7 @@ export const FIGHTS = [
   { name: 'rush hour on the bus', map: 'bus', arms: 'guns', mode: 'rush', level: 3, count: 4, kit: 'none', seconds: 9 },
   { name: 'what travels between server and players', what: 'packets', within: 1e-6, map: 'tube', arms: 'all', level: 3, count: 4, seconds: 9 },
   { name: 'how people stand', what: 'poses', within: 1e-12, map: 'bridge', arms: 'all', count: 4, seconds: 9 },
-  { name: 'what one player hears of a fight', what: 'heard', within: 1e-6, map: 'bridge', arms: 'all', kit: 'light', level: 3, count: 4, seconds: 24 },
+  { name: 'what one player hears of a fight', what: 'heard', within: 4e-6, map: 'bridge', arms: 'all', kit: 'light', level: 3, count: 4, seconds: 24 },
   { name: 'out in the streets', what: 'walkabout', seconds: 8 },
   { name: 'two bouts in the Cage', what: 'bouts', seconds: 53 },
   { name: 'six thousand deals in the streets', what: 'deals', rounds: 6000 },

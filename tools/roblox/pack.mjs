@@ -21,6 +21,7 @@ import zlib from 'node:zlib';
 import { HATS } from '../../shared/constants.js';
 import { SKELETON } from '../../shared/skeleton.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
+import { HALVES } from '../../client/render/people/halves.js';
 import { SKIN_MID, TONES } from '../../client/render/people/tones.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -42,12 +43,14 @@ const front = ([x, y, z, w]) => [z, w, -x, -y];
 // ---------------------------------------------------------------- where a body comes apart
 
 const at = (name) => SKELETON.findIndex((b) => b.name === name);
+/** All a mesh can hang on: the skeleton, and behind it the lower halves of the long bones. They lie on their bone until it breaks, see halves.js. */
+const BONES = [...SKELETON, ...HALVES.map((b) => ({ ...SKELETON[b], name: `${SKELETON[b].name}_Half`, parent: b, whole: b }))];
 /** part: the number in PART of shared/constants.js, root: the bone that falls, stays: the one it hung on, kind: of the flesh in it. */
 export const CUTS = [['Head', 'neck'], ['RightUpperArm', 'shoulder'], ['RightLowerArm', 'elbow'], ['LeftUpperArm', 'shoulder'], ['LeftLowerArm', 'elbow'], ['RightUpperLeg', 'hip'], ['RightLowerLeg', 'knee'], ['LeftUpperLeg', 'hip'], ['LeftLowerLeg', 'knee']]
   .map(([name, kind]) => ({ name, kind, root: at(name), stays: SKELETON[at(name)].parent, part: SKELETON[at(name)].part }));
 export const KINDS = ['neck', 'shoulder', 'elbow', 'hip', 'knee'];
 /** Per cut and bone: does the bone fall? */
-const FALLS = CUTS.map((c) => SKELETON.map((_, i) => { for (let k = i; k >= 0; k = SKELETON[k].parent) if (k === c.root) return true; return false; }));
+const FALLS = CUTS.map((c) => BONES.map((_, i) => { for (let k = i; k >= 0; k = BONES[k].parent) if (k === c.root) return true; return false; }));
 /** The cuts between a segment and a bone, as bits of their parts. */
 const between = (segment, bone) => CUTS.reduce((m, c, i) => (FALLS[i][segment] !== FALLS[i][bone] ? m | (1 << c.part) : m), 0);
 
@@ -503,7 +506,7 @@ export function packPerson(p, { levels = [0, 1, 2], px = 256 } = {}) {
   /** The joint for a bone as somebody on `segment` sees it. */
   const seen = (bone, segment) => {
     const cuts = between(segment, bone);
-    return cuts ? joint(`${SKELETON[bone].name}_${SKELETON[segment].name}`, { bone: bone + 1, segment: segment + 1, cuts }) : joint(SKELETON[bone].name, { bone: bone + 1 });
+    return cuts ? joint(`${BONES[bone].name}_${SKELETON[segment].name}`, { bone: bone + 1, segment: segment + 1, cuts }) : joint(BONES[bone].name, { bone: bone + 1 });
   };
   const face = faceBones(p);
   const HEAD = at('Head');
@@ -518,8 +521,8 @@ export function packPerson(p, { levels = [0, 1, 2], px = 256 } = {}) {
     if (head && head[1] > 0.9 * list.reduce((n, [, w]) => n + w, 0)) list = [[head[0], 1 - pull.reduce((n, [, w]) => n + w, 0)], ...pull.map(([f, w]) => [joint(`Face${f + 1}`, { face: f + 1 }), w])];
     return corner(v, { joints: fourOf(list) });
   });
-  // From far away nobody sees fingers move: the hand carries them. And nobody comes apart there: who has lost a limb is drawn finer.
-  const carrier = (b) => (/Hand$/.test(SKELETON[SKELETON[b].segment].name) ? SKELETON[b].segment : b);
+  // From far away nobody sees fingers move: the hand carries them. A broken bone looks whole there. And nobody comes apart there: who has lost a limb is drawn finer.
+  const carrier = (b) => BONES[b].whole ?? (/Hand$/.test(SKELETON[SKELETON[b].segment].name) ? SKELETON[b].segment : b);
   const far = (v) => lump.pool.add(`${v} far`, () => corner(v, { joints: fourOf(sum(weightsOf(v).map(([b, w]) => [joint(SKELETON[carrier(b)].name, { bone: carrier(b) + 1 }), w]))) }));
 
   const made = [];
@@ -749,7 +752,8 @@ export async function pack({ people = null, weapons = null, levels = [0, 1, 2], 
   const index = {
     stud: STUD, lighter: LIGHTER,
     // At rest, in studs, measured from the root part, which looks where the person looks: name, bone it hangs on, place, turn.
-    bones: SKELETON.map((b) => [b.name, b.parent + 1, ...placed(b.rest), ...front(b.q)]),
+    // Behind the skeleton come the lower halves of its long bones.
+    bones: BONES.map((b) => [b.name, b.parent + 1, ...placed(b.rest), ...front(b.q)]),
     kinds: KINDS, // the fields of the picture of cuts, and after them the lining
     // What the skin is tinted with, by the number in SKINS.
     tones: TONES.map((t) => t.map((v) => srgb(v / (SKIN_MID * LIGHTER)))),

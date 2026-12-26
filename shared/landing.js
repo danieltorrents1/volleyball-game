@@ -293,13 +293,13 @@ function land(p, f, foe, v, e) {
   // A limb in front of the body: only so much of the weapon gets there that the rest is not in the body behind.
   let back = 0;
   if (part >= ARM_R) for (let i = HEAD; i <= PELVIS; i++) {
-    if (v.off & (1 << i) || airTo(p.touch.p, p.touch.q, p.lo, p.hi, p.thick, POS, held.rot, i) > -0.01) continue;
+    if (foe.off & (1 << i) || airTo(p.touch.p, p.touch.q, p.lo, p.hi, p.thick, POS, held.rot, i) > -0.01) continue;
     back = Math.max(back, p.hi - entryOf(p.touch, held.rot, i, p.thick));
   }
   back = Math.min(back, Math.max(0, p.hi - at - 0.03), 0.32);
   // And not in what is beside it.
   for (let i = 0; i < PART_COUNT; i++) {
-    if (i === part || v.off & (1 << i) || (back > 0 && i <= PELVIS)) continue;
+    if (i === part || foe.off & (1 << i) || (back > 0 && i <= PELVIS)) continue;
     const air = airTo(p.touch.p, p.touch.q, p.lo, p.hi, p.thick, POS, held.rot, i);
     if (air < -0.012) mad(p.touch.p, N, Math.min(-air - 0.008, 0.06), p.touch.p);
   }
