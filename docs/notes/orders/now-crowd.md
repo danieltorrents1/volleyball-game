@@ -1,0 +1,8 @@
+# Task `crowd`: the people of Camlock, the fox and the statue
+Order: `scratchpad/tasks9/crowd.md` (with its news at the end); nothing of it is begun. The town itself is drawn and saved. Before you, `homes:2` was closing the last gaps through which one saw the backs of things; tools for that: `scratchpad/town/homes/bench/{nback,views}.mjs`; the last it found: canal wall east (as if one saw paint through it at x 51.4, z -8.9), row north west (x 47.5, z 17.5 looking west), a yard at (-42.5, 17.5). Mend these three first if it takes less than ten steps, then go on.
+Also from the report before it (`scratchpad/handover/homes-next.md`, "for crowd").
+Order of importance: 1. passers-by and keepers (a town without people is dead); 2. onlookers and Pat at the Cage; 3. the fox and its moment; 4. trainers, statue; 5. sounds of the town.
+Everything that says where somebody is and what they do lives in `shared/crowd.js` and `shared/fox.js` (pure functions of the clock and of the `town` message; into `MODULES`, compared in both languages). On Roblox the same people are drawn by `tools/roblox/place/body.luau`: a pose is 12 numbers a bone, as `figure` gives them.
+Budget: at most 25 draw calls and 40,000 triangles on `high`, 14 and 18,000 on `medium`, 8 and 8,000 on `low`; under 0.6 ms of our own scripts a frame. `node tools/cost.mjs medium,high town,road <folder>` before and after.
+`client/street/town.js` belongs to `eyes`: one line there creates the crowd and one updates it; make them as soon as the crowd works.
+For the owner: two pictures of the High Street and the Cage with people, 1920 x 1080, into `scratchpad/ready/`.

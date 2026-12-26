@@ -1,0 +1,12 @@
+# Task `contact`: does it look real when a knife meets flesh and a bat breaks an arm?
+**The thing the owner asked for more than for anything else.** What the body does is there (saved, in the main folder: `shared/{touch,landing,contact,fall}.js`, `figure.js`; notes `scratchpad/handover/react-next.md`, read "Left" and "Learnt the hard way"). You finish it and do what one sees and hears where steel meets skin.
+Read first: `scratchpad/contact/LEAD.md` (nine faults that must be gone), `scratchpad/contact/BODIES.md` (what really happens; ten rules, "blow by blow"), then the order `scratchpad/tasks10/flesh.md` (points 1 to 7; the folder is now the main one, not the worktree). Bench: `node tools/contact.mjs` (23 scenes; `--check` a second, `--bare` numbers without pictures). Newest strips: `scratchpad/react/m5/s1.jpg`, `s2.jpg`.
+What the lead saw in them just now:
+- Brolly on the wrist, crossbow bolt into the thigh, sawn-off into the belly: hardly an answer of the body. After a load of shot in the belly somebody stands there as before, holding the bat: they should fold, a hand on the belly, face in pain.
+- Railing into the belly: good to 100 ms, then no wound to be seen on the hoodie, no blood that soaks in.
+- Sword across the chest: 11.6 cm deep at 33 ms, gone at 66: no opening that follows the edge, nothing left on the hoodie at 1100 ms.
+- "Somebody beaten is finished": light grey flakes in the air out of a hoodie: feathers only out of puffers and down coats, and falling, not hanging.
+- Eyes of the beaten one wide open and cheerful: pain, then slack.
+Order of work: 1. wounds and blood on cloth and skin that belong to the blow (place, direction, shape, growing with time, staying), the blade bloody as deep as it was in; 2. a break one can see (sleeve bulges, forearm bends, hand hangs), bruises; 3. weak answers of the body as above; 4. sound of contact by weapon and place; 5. all three levels of gore. Then all scenes again at normal speed.
+Everything as data and sums that Luau can do, pictures and meshes that can be baked; nothing that lives in a shader alone; at most 0.3 ms a frame more with four people who bleed (`node tools/cost.mjs`, before and after). Simulation numbers (damage, timing, distances) stay as they are: balance was measured.
+For the owner, into `scratchpad/ready/`: one sheet with the six best moments, close and large (each at least 640 px wide): knife goes into the belly and is held, bat breaks the forearm, sword across the chest, bat on the head, axe takes the arm off, somebody sinks to the ground.

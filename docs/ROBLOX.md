@@ -20,13 +20,15 @@ itself, so write down whatever is different from what is said here.
 1. **Install Studio**, free, for Windows or Mac: https://create.roblox.com/docs/studio/setup, "Download Studio". Open it once, sign in with a Roblox account, close it again.
 2. **Open a command window in the folder of the game** (the one with `README.md` in it; Node.js has to be installed, as for the page). Windows: open the folder, click into the
    address bar at the top, type `cmd`, press Enter. Mac: open Terminal, type `cd` and a space, drag the folder into the window, press Enter.
-3. **Write the place.** Type these two lines, each with Enter; the first is only needed once and wants the internet:
+3. **Write the place.** Type these three lines, each with Enter; the first is only needed once and wants the internet. The last one lays the sounds where Studio finds them (once more after an
+   update of Studio); without it the game is silent:
    ```
    npm install --prefix tools/roblox
    node tools/roblox/place.mjs London.rbxlx
+   node tools/roblox/sounds.mjs --studio
    ```
    If you like, with `--map` (estate, shop, bridge, tube, ben, bus, or `rotate` for a new one every round; `town` works too, but stands there as bare walls so far), `--bots 5`,
-   `--level` (0 Tourist, 1 Local, 2 Roadman, 3 Final Boss), `--arms` (all, blades, guns, fists), `--gore` (off, mild, real) at the end of the second line.
+   `--level` (0 Tourist, 1 Local, 2 Roadman, 3 Final Boss), `--arms` (all, blades, guns, fists), `--gore` (off, mild, real) behind `London.rbxlx`.
 4. **Double click `London.rbxlx`** in that folder. Studio opens and shows an empty world. That is right: streets and people are only put together when the game runs.
 5. **At the top, choose "Test" in the list next to the Play button and press Play** (F5). Shift+F5 stops it again.
 6. **Click into the picture** once "LONDON SIMULATOR" stands there. That joins the fight, and it is also what makes Studio listen to your keys.
@@ -49,6 +51,7 @@ To write to the others press `/`: the chat of Roblox opens at the top left.
 | a Roblox figure on a grey plate | That is a new place of Studio's own, not our file |
 | keys do nothing | Click into the picture |
 | the mouse does not come back | Esc opens the menu of Roblox and sets it free |
+| yellow: "No fight to be heard yet" | The sounds are not in Studio's folder: the third line of step 3 |
 | it jerks | Try `--bots 1`. If that is smooth, say so and say which computer it is: then the drawing has to get cheaper, not the fight |
 
 **Two players on one computer:** choose "Server & Clients" in the same list, two clients, Play. Studio opens one window for the server and one for each player [10].
@@ -88,7 +91,7 @@ The plain parts stay as what one sees while a model is missing. A model plugs in
 | Smoothing between snapshots (`client/net/timeline.js`) | 350 | Translated |
 | People, weapons, scenery (`client/render/`) | 24,000 | Exported as models, see below. What is code is only drawing: shaders become Roblox materials |
 | Screens (`client/ui/`) | 3,200 | Build again with ScreenGuis. The words and numbers in them come from `shared/` |
-| Sounds (`client/audio/`) | 4,000 | Open `tools/audio.html`, "Save all as WAV", upload |
+| Sounds (`client/audio/`) | 4,000 | What one hears of a fight is translated (`ears.js` and its kin); the sounds are recorded into five files by `tools/roblox/sounds.mjs` and played by `place/sounds.luau` |
 
 ## The order of what could go wrong
 1. **Stand the fight up on the server.** Written (`tools/roblox/place/`) and played on the stand-in; Studio comes next. Translated modules into a folder in `ReplicatedStorage` (with [Rojo](https://rojo.space) or by hand). A server script does what
@@ -118,7 +121,7 @@ The plain parts stay as what one sees while a model is missing. A model plugs in
 |---|---|---|
 | the 18 characters | `node tools/people/build.mjs --roblox <folder>` | one skinned model each, about 5,000 triangles, 512 px, light versions for far away; every part of the body is a mesh of its own, so a lost arm is a mesh one hides, and the cut is one that appears |
 | arenas, town, weapons | `node tools/roblox/scenery.mjs <arena, weapon or all> <folder>` | meshes under 20,000 triangles by material, `materials.json` with the Roblox material and tiles per stud for each |
-| sounds | `tools/audio.html` | WAV files |
+| sounds | `node tools/roblox/sounds.mjs` (`tools/audio.html` to listen to each) | five recordings and a table in `tools/roblox/sounds/`. Friends only hear them once they are uploaded: Studio, Asset Manager, Import; the numbers go into `tools/roblox/assets.json` as `"sounds": { "fight": 123, ... }` |
 
 Bones carry the names of Roblox's R15. The pose comes from `shared/figure.js` (translated): set `Bone.Transform` from it every frame. Player colour and skin are parts of the picture that
 are recoloured; wounds are painted by `client/render/blood/paint.js` from a table with the resting place of every pixel, on Roblox either with an `EditableImage` or as decals.

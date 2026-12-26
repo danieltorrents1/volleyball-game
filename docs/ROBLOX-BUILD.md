@@ -67,7 +67,10 @@ the written file: only places made in Studio have them by themselves, and script
 
 **Talk** is Roblox's own chat with bubbles. What keepers say is our text and shown with `DisplayBubble`. Set phrases for players must go through Roblox's Quick Words by May 2027 [15]: no phrase wheel of our own.
 There is room for 4 groups of 3 to 12 phrases, each under 25 characters, in English, about the game only: no greetings, no taunts.
-**Sounds**: many short ones in a few long files, cut out with `PlaybackRegion` [16], because uploads are counted (in 30 days 100 without an ID, 2,000 with one).
+**Sounds**: `tools/roblox/sounds.mjs` records everything our code makes into five files (2.8 MB) with a table of where each take lies, because uploads are counted (in 30 days 100 without an ID, 2,000 with one) [16].
+`place/sounds.luau` plays the pieces (`PlaybackRegion`), with voices made once at the start. A region only counts when it is set after loading and followed by Stop and Play (DF/2805769, DF/3140949); copying a Sound that
+has one makes the others stutter (DF/4757400). Before anything is uploaded, `--studio` lays the files into Studio's own folder (`rbxasset://sounds/london/`), a way other developers use too (DF/2984519). The announcer is Roblox's own
+British voice (`AudioTextToSpeech`, voice 1): the whole experience may ask for 1 + 6 new lines a minute for every player [26], so each player takes at most 5 and what has been said is kept.
 **Saving, matching, bans, reports**: `docs/MMO.md`.
 
 ## Order of work
@@ -81,7 +84,7 @@ Each step ends with something one can see in Studio. "Here" can be done without 
 | 4 | the streets on the server: `Streets` for all `Players`, walking, zones; the town in meshes | here (`district`), then PC | walk from the gym to the Cage without a hitch |
 | 5 | screens, prompts, touch, gamepad | here (`screens`), then PC | buy, wear, mend, call somebody out, with mouse and with thumbs |
 | 6 | wounds, blood, X-ray at the three gore levels | here, then PC | the strips of `tools/contact.mjs` beside pictures from Studio |
-| 7 | sounds | here (files), PC (upload) | every blow, step and shop is heard |
+| 7 | sounds: files and player are done and tried on the stand-in | PC (listen, then upload the five files) | every blow, step and shop is heard |
 | 8 | saving with a lock per life, shutdown, coming back | here (against the stand-in), then a private place | pull the plug in the middle of a fight, come back, nothing doubled, nothing lost |
 | 9 | real assets instead of packed data | PC, one command | the place file is under 5 MB and has no packed models in it |
 | 10 | private test with friends, label questionnaire, then open | owner | `docs/MMO.md`, "Order of building" |
@@ -96,5 +99,6 @@ game suit everybody [19]; decide the questions at the end of `docs/MMO.md`; publ
 8 R/performance-optimization/improve and DF/4147160 · 9 R/art/modeling/surface-appearance · 10 R/luau/native-code-gen · 11 R/reference/engine/classes/EditableImage · 12 R/workspace/streaming ·
 13 DF/3127146 (guide written by developers, published by Roblox) · 14 R/input/input-action-system · 15 R/chat/preset-system-guidelines and R/chat/quick-words · 16 R/reference/engine/classes/Sound and R/audio/assets ·
 17 R/projects/assets · 18 R/cloud/guides/usage-place-publishing · 19 en.help.roblox.com, article 15869919570708 · 20 DF/831011 (posts 1, 182), DF/3731147 · 21 DF/4977713, R/updates/pending · 22 R/reference/engine/classes/RigidConstraint,
-DF/1535644; trouble: DF/3162276 · 23 R/reference/engine/classes/UnreliableRemoteEvent · 24 DF/3866947 · 25 R/performance-optimization/test-on-hardware · Bones: DF/2650723, R/updates (week of 28 September 2026) ·
+DF/1535644; trouble: DF/3162276 · 23 R/reference/engine/classes/UnreliableRemoteEvent · 24 DF/3866947 · 25 R/performance-optimization/test-on-hardware ·
+26 R/reference/engine/classes/AudioTextToSpeech and R/audio/objects · Bones: DF/2650723, R/updates (week of 28 September 2026) ·
 Place files up to 100 MB: R/projects/place-files · Scripts written by a plugin up to 199,999 characters (DF/2337639); longer ones in a written file: not tried

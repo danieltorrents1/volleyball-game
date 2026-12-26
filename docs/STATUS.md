@@ -1,6 +1,6 @@
 # Status: read this after CLAUDE.md
 
-Last worked on 25 December 2026. Branch `claude/amazing-planck-f77q3c`. Everything below is in this repository.
+Last worked on 26 December 2026. Branch `claude/amazing-planck-f77q3c`. Everything below is in this repository.
 
 **Decided on 25 December 2026: the game is hosted on Roblox, which runs the servers and brings people together. The page is a workshop for one person among bots.** The last version of the page that could be played
 together over Wi-Fi is commit `56f0d2a`.
@@ -17,28 +17,29 @@ together over Wi-Fi is commit `56f0d2a`.
 - **Quick to draw**: no reflections on the ground, one look at the texture per point; about a third of the work it was before (`node tools/cost.mjs`, High Street: high 160 ms, medium 113, low 62 on the test machine without a graphics card).
 - **The way to Roblox Studio**: `node tools/roblox/place.mjs London.rbxlx` writes a place that opens with a double click and shows the fight in plain parts (`docs/ROBLOX.md`, "The first evening"). Tried on a stand-in for Roblox, and read without a complaint by the library
   Rojo uses, against the names of Roblox version 0.751; never yet opened in Studio.
+- **Sound on Roblox**: five recordings of everything our code makes, a player for them, echo by place, music and an announcer with a British voice (`tools/roblox/sounds.mjs`, `place/sounds.luau`). After a change in
+  `client/audio/{sounds,tunes}.js` make them anew (`node tools/roblox/sounds.mjs`), or `test/sounds.test.js` says so.
+- **Blows that look real, the basis**: the weapon stays in the wound, stops at the bone or slides off; bones bend where they break; the body gives way where it was hit (`shared/{contact,landing,fall}.js`).
 - **The page for one** with a delay like that of Roblox, to try it (`?line=80,30,2`, or in the options).
 
 ## In the middle of
-What each part is to become, word for word as the helpers got it: `docs/notes/orders/<name>.md` ("scratchpad" there was a temporary folder that no longer exists). A part is finished when `git log` says so.
+What each part is to become, word for word as the helpers got it: `docs/notes/orders/<name>.md` (the older orders of the same name say more) ("scratchpad" there was a temporary folder that no longer exists). A part is finished when `git log` says so.
 
 | part | order | what |
 |---|---|---|
-| **Roblox** | `port-check` | somebody else checks every Roblox name and script of the place file |
-| | `models` | the real people and weapons in that file, posed by `shared/figure.js` (step 3 of `docs/ROBLOX-BUILD.md`, which is the plan for everything after it) |
-| | `save`, then `save-check` | saving lives, things and the town so that nothing is ever lost or doubled |
-| | `district`, `hud` | not begun: the streets of Camlock on Roblox; the fight's signs and bars out of `shared/` |
-| The streets | `eyes` | free camera, controls, signs for safe and road, the way in from the title page |
-| | `panels` | what the screens of the streets say (`shared/boards.js`, `shared/words.js`) and the page's way of drawing them |
-| | `high`, `homes`, `cage-look`, then `crowd` | drawing Camlock and the Cage (`client/render/arenas/town*.js`; pictures: `node tools/town.mjs <folder>`); then passers-by, keepers, fox, onlookers |
-| | `tailor` | the last seams of the clothes, the mirror in the shops |
-| Blows that look real | `react`, `flesh`, `judge` | knife is held by flesh, bat stops at bone, broken limbs bend, the body answers where it was hit |
+| **Roblox** | `now-real` | the real people and weapons in the place file (step 3 of `docs/ROBLOX-BUILD.md`, the plan for everything after it), plain parts wherever Roblox refuses one |
+| | `now-save-check` | saving lives, things and the town so that nothing is ever lost or doubled. **The saving that is in the place now (`place/keep.luau`) can still double things**: attacks are being turned into tests |
+| | `district` | not begun: the streets of Camlock on Roblox; after the two above |
+| The streets | `now-eyes` | free camera, controls, signs for safe and road; then the signs of a fight as data for both, `shared/hud.js` |
+| | `now-panels` | what the screens of the streets say (`shared/boards.js`, `shared/words.js`), drawn by the page, then by Roblox (`place/boards.luau`) |
+| | `now-crowd` | Camlock and the Cage stand (`client/render/arenas/town*.js`; pictures: `node tools/town.mjs <folder>`); now passers-by, keepers, fox, onlookers |
+| Blows that look real | `now-contact`, then `judge` | wounds that open, blood, sound of contact; then somebody else judges every picture harshly and mends |
 
 After that: `play` (somebody plays all of it hard and mends it).
 
 ## Next
-- The whole game on Roblox: real models, the town, screens, sounds, saving, step by step after `docs/ROBLOX-BUILD.md`.
-- Balance again after every change of a weapon: `node tools/balance.mjs` (45 to 55% on average for each; the park railing is weakest now with 43 to 46).
+- The whole game on Roblox: real models, the town, screens, saving, step by step after `docs/ROBLOX-BUILD.md`.
+- Balance again after every change of a weapon: `node tools/balance.mjs` (45 to 55% on average for each. With `--rounds 60` on 26 December: 43 to 57, knife weakest, pistol strongest; one round in thirty is luck of the draw).
 - Sounds for newer events (punches, slip, beg, spare, stoop). First aid by touch and gamepad have not been tried.
 - Speed with eight fighters on an ordinary PC against the budgets in CLAUDE.md. Never tried: a real graphics card, real phones, sound by ear, Roblox Studio.
 - Theme and red lines: `docs/THEME.md`.
