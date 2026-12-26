@@ -111,7 +111,7 @@ The arenas of the fight alone are still plain parts: `tools/roblox/scenery.mjs` 
 | `street.luau` | One player's side. It takes the place of `client.luau`; what it shows and asks for comes from the same modules as in the page (`client/street/outing.js`, `shared/boards.js`, `shared/hud.js`, `shared/news.js`) |
 | `controls`, `hud`, `signs`, `paper`, `boards`, `fightscreen` | Mouse, keys and thumbs; what is written over the streets; the boards of shops, phone and talk; what is written over a fight |
 | `scenery`, `shows`, `homes` | The town (`Workspace.Camlock`), what changes in it, and what people have made of their homes |
-| `passers`, `bronze`, `shade` | Passers-by, keepers, onlookers and the fox; the statue; the dark spot under everybody |
+| `passers`, `bronze`, `shade`, `trainers` | Passers-by, keepers, onlookers and the fox; the statue; the dark spot under everybody; how clean everybody's shoes are |
 
 **The town** is packed by `node tools/roblox/town.mjs` out of what the page draws at its middle quality, into `tools/roblox/town/`; `place.mjs --town` puts it into the file (9 MB). Do that again whenever something in
 `client/render/arenas/town*.js` has changed for good. It has 52 meshes with 130,000 triangles that are always there. Everything that hangs on what people do comes as a piece of its own (293 meshes, 60,000 triangles in all, each

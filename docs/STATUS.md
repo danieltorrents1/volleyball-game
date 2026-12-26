@@ -21,7 +21,7 @@ together over Wi-Fi is commit `56f0d2a`.
   Wounds, blood and bruises of the page are painted on people there too (`place/wounds.luau`), and whoever kept the fox longest stands in bronze by the lock. The server of the streets for sixteen players (`place/camlock.luau`, attacked in `test/camlock.test.js`: lies, floods, pulled plugs), **saving that neither loses nor doubles a thing** (`place/keep.luau`, 68 attacks).
   The whole town as meshes: `tools/roblox/town.mjs` packs what the page draws, `place/scenery.luau` builds it, `place/shows.luau` and `place/homes.luau` change in it what people do: gates, the board of the Cage, crews' walls, the
   plinth, the fronts of the houses, everything one has bought for one's room, with one's own weapons on the rack and clothes on the rail. All boards are drawn (`place/boards.luau`).
-- **The people of Camlock**, in the page and on Roblox: passers-by who step aside, keepers at their counters, onlookers at the Cage, the fox, a dark spot under everybody (`client/street/extras.js`, `place/passers.luau`; `node tools/town.mjs <folder>` takes pictures).
+- **The people of Camlock**, in the page and on Roblox: passers-by who step aside, keepers at their counters, onlookers at the Cage, the fox, trainers that show how clean they are, a dark spot under everybody (`client/street/extras.js`, `place/passers.luau`; `node tools/town.mjs <folder>` takes pictures).
   Clothes one has bought are worn on Roblox as well and seen in the mirror of the shop (`tools/roblox/tailor.mjs`, `place/{tailor,glass}.luau`).
 - **What a screen says is worked out once** for page and Roblox: the fight (`shared/hud.js`), what has just happened (`shared/news.js`), the boards of the streets (`shared/boards.js`).
 - **Sound on Roblox**: five recordings of everything our code makes, a player for them, echo by place, music and an announcer with a British voice (`tools/roblox/sounds.mjs`, `place/sounds.luau`). After a change in
@@ -30,12 +30,11 @@ together over Wi-Fi is commit `56f0d2a`.
 - **The page for one** with a delay like that of Roblox, to try it (`?line=80,30,2`, or in the options).
 
 ## In the middle of
-What each part is to become, word for word as the helpers got it: `docs/notes/orders/<name>.md` (the older orders of the same name say more) ("scratchpad" there was a temporary folder that no longer exists). A part is finished when `git log` says so.
+What each part is to become, word for word as the helpers got it: `docs/notes/orders/<name>.md` (the older orders of the same name say more; what was still open when they stopped: `docs/OPEN.md`) ("scratchpad" there was a temporary folder that no longer exists). A part is finished when `git log` says so.
 
 | part | order | what |
 |---|---|---|
 | **Roblox** | `now-stroll` | the player's side of the streets is there, with a cover until the town stands and choosing who one is on the title; now played through: calling somebody out, crews, the pages of the phone |
-| | `now-passers` | everybody walks, stands and sells; now trainers that show how clean they are, and clothes of their own for passers-by |
 | The streets | `now-eyes` | camera, controls and signs, done; now tried in every corner of the town and mended |
 | | `now-panels` | the screens of the streets, done on both sides; now played through and mended |
 | Blows that look real | `now-contact`, then `judge` | wounds that open, blood, sound of contact; then somebody else judges every picture harshly and mends |
