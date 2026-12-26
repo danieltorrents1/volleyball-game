@@ -46,6 +46,8 @@ const CUTS = {
   rings: 'M8 11a4.500 4.500 0 1 0 .1 0M16 11a4.500 4.500 0 1 0 .1 0M6 9l2-3 2 3M14 9l2-3 2 3', snood: 'M5 8c4 2 10 2 14 0l1 8c-4 4-12 4-16 0zM5 12c4 2 10 2 14 0', bangle: 'M12 6a8 6 0 1 0 .1 0M12 9a5 3 0 1 0 .1 0', bare: 'M12 4a6 7 0 1 0 .1 0', none: 'M6 12h12',
 };
 const SETS = { sign: SIGNS, food: FOOD, body: BODY, thing: { pair: SHOE, fists: GLOVE } };
+/** The names of what is drawn with the pen, for the sheet of pictures that Roblox gets (tools/roblox/place/boardart.mjs). */
+export const SHEET = Object.fromEntries(Object.entries(SETS).map(([kind, set]) => [kind, Object.keys(set)]));
 
 const pen = (d, more = '') => drawing(`<svg class="sketch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"${more}><path d="${d}"/></svg>`);
 export const sign = (key) => pen(SIGNS[key] || BOX);

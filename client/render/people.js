@@ -8,6 +8,7 @@ import { POINTS, Paint } from './blood/paint.js';
 import { THREE } from './kit.js';
 import { HALVES } from './people/halves.js';
 import { REACH, LEVELS, cutsAt, dyes, hold, letGo, loadLook, lookNow, outfitFor } from './people/load.js';
+import { shine } from './shoes.js';
 import { materials } from './people/material.js';
 import { Rig, rigged } from './people/rig.js';
 import { ease } from './people/sleeves.js';
@@ -125,6 +126,7 @@ export class PersonView {
     this.shared = { ...look.attributes, uv: cutsAt(look, this.gore) };
     this.body = rigged(this.rig, this.sphere, share(this.shared, look.index), this.mats.body);
     this.body.geometry.setAttribute('dye', dyes(look, this.wearer, outfitFor(this.who)));
+    this.clean = 2;
     this.body.castShadow = this.body.receiveShadow = true;
     this.group.add(this.body);
     this.solid = 1;
@@ -188,6 +190,7 @@ export class PersonView {
 
   update(f, view, eye = null) {
     if (!this.#dress(f)) return;
+    if (this.clean !== (f.clean ?? 2)) shine(this.body.geometry.attributes.dye, this.look, this.clean = f.clean ?? 2); // their trainers
     figure(f, OUT, this.state, view.dt, view.ground);
     ease(OUT, f.off);
     const m = this.rig.boneMatrices;
@@ -234,7 +237,7 @@ export class PersonView {
       if (!o) {
         o = {
           no: m.no, n: 0, first: 0, born: 0, at: new Float32Array(POINTS * 3), out: new Float32Array(POINTS * 3), along: new Float32Array(POINTS), down: [0, -1, 0],
-          kind: m.kind, wide: 0, rough: 0, strong: 0, own: (m.no * 7.13 + this.id * 3.7) % 40, look: newLook(), wait: 0, held: false,
+          kind: m.kind, wide: 0, rough: 0, strong: 0, own: (m.no * 7.13 + this.id * 3.7) % 40, look: newLook(), was: newLook(), wait: 0, near: null, reach: 0,
         };
         this.cuts.set(m.no, o);
       }
@@ -243,7 +246,12 @@ export class PersonView {
       const more = this.#lay(f, m, o);
       if (!o.n || (o.wait > 0 && !more && m.age > 0.3)) continue;
       o.wait = TICK * (1 + m.age * 0.5);
-      lookOf(m, o.look);
+      const { look, was } = o;
+      lookOf(m, look);
+      // Less than a dot of their picture is not worth painting.
+      const change = Math.abs(look.soak - was.soak) + Math.abs(look.run - was.run) + (Math.abs(look.open - was.open) + Math.abs(look.red - was.red) + Math.abs(look.span - was.span)) * 0.05;
+      if (!more && change < 0.004 && !look.done) continue;
+      Object.assign(was, look);
       o.wide = m.wide;
       o.rough = m.rough;
       o.strong = m.strong;
@@ -278,6 +286,7 @@ export class PersonView {
       return true;
     }
     if (o.n === m.n && !m.going) return false;
+    o.near = null;
     // A line that is still being drawn: what is there stays where it was painted.
     const ahead = m.first - o.first;
     const anew = o.n === 0 || m.born !== o.born;

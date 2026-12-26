@@ -8,7 +8,7 @@ export const lamps = () => [];
 
 export function build(town) {
   const crowd = new Crowd(town.kit, { quality: town.quality, ground: new Ground(town.map) });
-  town.above.add(crowd.group);
+  town.group.add(crowd.group); // not only over the street: the fox goes home with its person
   return {
     crowd,
     ready: crowd.ready,

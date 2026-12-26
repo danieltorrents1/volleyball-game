@@ -33,7 +33,7 @@ const own = (name) => readFileSync(path.join(HERE, `${name}.luau`), 'utf8');
 
 let shared = null;
 /** What the real people need of the rules in Luau, with the sleeves and the painter of cuts on top. No more than that, so that nothing half done elsewhere stops this. */
-const WANTED = ['constants', 'figure', 'grip', 'injury', 'math3', 'skeleton', 'weapons'];
+const WANTED = ['constants', 'figure', 'gear', 'grip', 'injury', 'math3', 'skeleton', 'weapons', 'wear'];
 export function modules() {
   if (!shared) {
     shared = everything(MODULES.filter((m) => WANTED.includes(path.basename(m, '.js'))), ['client/render/people/sleeves.js', 'tools/people/flesh.mjs']);
@@ -56,7 +56,7 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
   const tree = [
     part('ReplicatedStorage', 'ReplicatedStorage', [
       part('Folder', 'Shared', Object.entries(modules()).map(module)),
-      part('Folder', 'Place', ['parts', 'pack', 'arms', 'body', 'armoury'].map((n) => module([n, own(n)]))),
+      part('Folder', 'Place', ['parts', 'pack', 'people', 'arms', 'body', 'armoury'].map((n) => module([n, own(n)]))),
       part('Folder', 'Pack', packed.scripts.filter(([, , side]) => side === 'all').map(module)),
       ...(packed.looks.length ? [part('Folder', 'Looks', packed.looks.map((l) => part('SurfaceAppearance', l.name)))] : []),
     ]),

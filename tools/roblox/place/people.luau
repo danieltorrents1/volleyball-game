@@ -9,6 +9,7 @@ local Constants = require(Shared.constants)
 local Figure = require(Shared.figure)
 local Skeleton = require(Shared.skeleton)
 local JS = require(Shared.runtime)
+local Wear = require(Shared.wear)
 local Parts = require(script.Parent.parts)
 
 local People = {}
@@ -20,12 +21,19 @@ local shade = Parts.shade
 --- Bones by name: { o = where its twelve numbers begin, part = which of the eleven parts of the body it belongs to, long }.
 local BONE = {}
 for i, b in JS.each(Skeleton.SKELETON) do
-	BONE[b.name] = { o = i * 12, part = b.part, long = b.long }
+	BONE[b.name] = { o = i * 12, part = b.part, long = b.long, rest = b.rest }
 end
 
 local OUT = JS.zeros(Skeleton.BONE_COUNT * 12)
 --- The long bones in the order in which figure.js tells of their lower halves.
 local LONG = { "RightUpperArm", "RightLowerArm", "LeftUpperArm", "LeftLowerArm", "RightUpperLeg", "RightLowerLeg", "LeftUpperLeg", "LeftLowerLeg" }
+local NEXT = { "RightLowerArm", "RightHand", "LeftLowerArm", "LeftHand", "RightLowerLeg", "RightFoot", "LeftLowerLeg", "LeftFoot" }
+--- From the joint of each of them to the next one: `long` is that of the flesh, which may reach further.
+local JOINTS = {}
+for i, name in LONG do
+	local a, b = BONE[name].rest, BONE[NEXT[i]].rest
+	JOINTS[i] = math.sqrt((a[0] - b[0]) ^ 2 + (a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2)
+end
 local STAINS = 7 -- marks of blood on one person: beyond that the oldest one moves to the new place
 
 -- ---------------------------------------------------------------- what they wear
@@ -297,7 +305,7 @@ function People.new(f, parent, gore: string)
 	local model = Instance.new("Model")
 	model.Name = if f.name ~= "" then f.name else "Somebody"
 	local self = setmetatable({
-		model = model, parent = parent, here = true, state = Figure.newFigure(), gore = gore, pieces = {}, eyes = {}, bones = {}, off = 0, lids = {}, stains = {}, stained = 0, marked = -1,
+		model = model, parent = parent, here = true, state = Figure.newFigure(), gore = gore, hat = f.hat, pieces = {}, eyes = {}, bones = {}, off = 0, lids = {}, stains = {}, stained = 0, marked = -1,
 	}, Person)
 	local function add(bone, kind, at, size, color, o)
 		local more = o or {}
@@ -350,8 +358,8 @@ function Person:update(f, view)
 	for i, name in if bend then LONG else {} do
 		if bend[i - 1] >= 0.01 then
 			local b, h, o = self.bones[name], self.state.halves, i * 12 - 12
-			local long = -BONE[name].long
-			local y = b.at.Position - Vector3.new(h[o + 9] + h[o + 1] * long, h[o + 10] + h[o + 4] * long, h[o + 11] + h[o + 7] * long) * STUDS
+			local long = JOINTS[i]
+			local y = b.at.Position - Vector3.new(h[o + 9] - h[o + 1] * long, h[o + 10] - h[o + 4] * long, h[o + 11] - h[o + 7] * long) * STUDS
 			local x = y:Cross(b.at.ZVector).Unit
 			b.at = CFrame.fromMatrix(b.at.Position, x, y.Unit, x:Cross(y).Unit)
 		end
@@ -458,9 +466,18 @@ end
 --- Bones on which a stain of blood stays, by part of the body.
 local WHERE = { [0] = "Head", "UpperTorso", "LowerTorso", "RightUpperArm", "RightLowerArm", "LeftUpperArm", "LeftLowerArm", "RightUpperLeg", "RightLowerLeg", "LeftUpperLeg", "LeftLowerLeg" }
 
+--- Is what covers this part of the body worn for faith? Then no blood is ever to be seen on it. A gown reaches from the neck to the ankles.
+local function spared(hat: number, part: number): boolean
+	local outfit = Wear.outfitOf(hat)
+	local function faith(slot: number): boolean
+		return Wear.PIECES[outfit[slot].id].faith == true
+	end
+	return if part == 0 then faith(0) elseif part == 2 or part >= 7 then faith(1) or faith(2) else faith(1)
+end
+
 --- A blow that drew blood: where it went in, a mark stays on the clothes until the round is over. p: place in metres, list from 0.
-function Person:stain(part: number, p)
-	if self.gore == "off" or WHERE[part] == nil then
+function Person:stain(part: number, p, dmg: number?)
+	if self.gore == "off" or WHERE[part] == nil or spared(self.hat, part) then
 		return
 	end
 	local frame = self.bones[WHERE[part]]
@@ -479,15 +496,16 @@ function Person:stain(part: number, p)
 	local piece = self.stains[self.stained]
 	piece.frame = frame
 	piece.body = part
+	piece.dmg = dmg
 	piece.at = place
 end
 
---- Where the blood is: { part, p }, p in metres, a list from 0. For the real body that takes over.
+--- Where the blood is: { part, p, dmg }, p in metres, a list from 0. For the real body that takes over.
 function Person:stained_at()
 	local list = {}
 	for i, piece in self.stains do
 		local p = (piece.frame.at * piece.at).Position / STUDS
-		list[i] = { part = piece.body, p = { [0] = p.X, p.Y, p.Z } }
+		list[i] = { part = piece.body, p = { [0] = p.X, p.Y, p.Z }, dmg = piece.dmg }
 	end
 	return list
 end

@@ -13,12 +13,12 @@ export const REFERENCE = JSON.parse(readFileSync(path.join(HERE, 'reference.json
 const GLOBALS = ['game', 'workspace', 'require', 'Instance', 'Enum', 'CFrame', 'Vector3', 'Vector2', 'Color3', 'UDim', 'UDim2', 'Content', 'NumberRange', 'DateTime', 'typeof', 'task', 'os', 'print', 'warn'];
 export const HEAD = `local ENV, script = ...; local ${GLOBALS.join(', ')} = ${GLOBALS.map((g) => `ENV.${g}`).join(', ')}; `;
 
-/** The stand-in as one text: mock.luau with meshes, pictures and their kin (mock-meshes.luau) sounds (mock-sounds.luau) and stores (mock-keep.luau) in it, before the first world is made. */
+/** The stand-in as one text: mock.luau with meshes, pictures and their kin (mock-meshes.luau) sounds (mock-sounds.luau), stores (mock-keep.luau) and words and lists (mock-boards.luau) in it, before the first world is made. */
 export function stand() {
   const start = 'server = newWorld("server", "server")';
   const text = (name) => readFileSync(path.join(HERE, `${name}.luau`), 'utf8');
   if (text('mock').split(start).length !== 2) throw new Error('mock.luau has changed: where does the server begin?');
-  return text('mock').replace(start, () => `${text('mock-meshes')}\n${text('mock-sounds')}\n${text('mock-keep')}\n${start}`);
+  return text('mock').replace(start, () => `${text('mock-meshes')}\n${text('mock-sounds')}\n${text('mock-keep')}\n${text('mock-boards')}\n${start}`);
 }
 
 /** What Roblox's EncodingService does in the engine is done by Node here: options for the stand-in. */
@@ -85,7 +85,9 @@ export function meshes({ run, lua }, model) {
       const got = run(`local p = MOCK.painted(LIST[${i + 1}]); local x = p and p.${k}; if not x then return nil end; return x[1], x[2], x[3]`);
       return got && { w: got[0], h: got[1], data: Buffer.from(got[2].bytes) };
     };
-    const look = JSON.parse(run(`local p = MOCK.painted(LIST[${i + 1}]); return MOCK.json(p and { tint = p.tint, mode = p.mode } or {})`));
-    return { name, data: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), ...look, color: picture('color'), rough: picture('rough'), metal: picture('metal') };
+    const look = JSON.parse(run(`local p, m = MOCK.painted(LIST[${i + 1}]), LIST[${i + 1}]; return MOCK.json({ tint = p and p.tint or { m.Color.R, m.Color.G, m.Color.B }, mode = p and p.mode or "None", shine = p and p.shine, material = m.Material.Name, both = m.DoubleSided == true, shadow = m.CastShadow ~= false })`));
+    // The colours of the corners, four bytes each in the order of `data`, or null.
+    const corners = run(`return MOCK.tinted(LIST[${i + 1}])`);
+    return { name, data: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), ...look, corners: corners && Buffer.from(corners.bytes), color: picture('color'), rough: picture('rough'), metal: picture('metal'), glow: picture('glow') };
   });
 }

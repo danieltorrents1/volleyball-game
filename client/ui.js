@@ -104,7 +104,7 @@ export class UI {
     if (JSON.stringify(now) !== JSON.stringify(this.setUp)) save('setup', (this.setUp = now));
   }
 
-  hud(h) { this.screens.game.update(h); }
+  hud(h, fps) { this.screens.game.update(h, fps); }
   banner(text, o) { this.screens.game.banner(text, o); }
   feed(o) { this.screens.game.feed(o); }
   countdown(n) { this.screens.game.countdown(n); }

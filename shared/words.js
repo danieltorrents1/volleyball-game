@@ -185,7 +185,7 @@ export const FIRST_SIGNS = [
   '{use} does what is in front of you: eat, buy, knock, pick up. {phone} is your phone, with a map.',
   'What you carry can be taken. What is at home is safe.',
 ];
-export const GARMS_WARNING = 'What you wear can be taken off you. What hangs at home cannot.';
+export const GARMS_WARNING = 'What you paid for can be taken off you. What hangs at home cannot.';
 
 /** Crossing from one kind of street to another: what stands on the sign, and the line under it. */
 export const ZONES = {
@@ -344,3 +344,24 @@ export function obituary(o) {
           : o.wins > 0 ? '{name} was getting good at this.' : '{name} meant well.';
   return fill(line, { name: o.name, spared: o.spared, kills: o.kills, wins: o.wins });
 }
+
+// ------------------------------------------------------------------------------------------------
+// The screen of a fight, see hud.js
+
+export const HUD = { aid: 'Bandaging', hyped: 'Hyped!', bleeds: 'Bleeding', slack: 'Weak grip', toss: 'Throw', feds: 'Feds!', fedsIn: 'Feds in {n}', watching: 'Watching {name}' };
+
+/** What the Grab key would do: [what, what it costs or how]. Throwing stands beside the weapon instead. */
+export const DOES = {
+  spare: ['Spare them', ''],
+  butt: ['Headbutt', 'Goes through a guard. Slow'],
+  take: ['Pick up', ''],
+  stoop: ['Bend down for it', 'Your back is open'],
+  aid: ['Hold: first aid', 'Stand still for it'],
+};
+
+/** Finish or spare, and what whoever is on the floor reads. */
+export const JUDGE = {
+  title: '{name} is beaten', nobody: 'They are beaten', finish: 'Finish', spare: 'Spare', closer: 'Spare: step closer',
+  all: 'Their life is over. You get {things}.', nothing: 'Their life is over. They own nothing you lack.', best: 'They live. You get {thing}.', remember: 'They live. People remember that.',
+  beaten: 'You are beaten', winner: 'The winner', waits: '{name} decides. Leave now and your life is over.', heard: 'They heard you.', tap: 'Tap anything to beg.', press: 'Press anything to beg.',
+};

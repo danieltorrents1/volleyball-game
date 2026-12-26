@@ -7,6 +7,7 @@
 //   rate   sample rate, 24000 if not given; bright sounds need more, dull ones save memory with less
 //
 // Everything with a clear pitch belongs to F minor, the key of the music, so nothing ever sounds sour.
+import { townSounds } from './town-sounds.js';
 import { note } from './synth.js';
 
 // How things ring when struck: [pitch ratio, level, how long it lasts compared to the lowest tone]
@@ -333,14 +334,14 @@ Object.assign(SOUNDS, {
       squelch(s, { at: 0.012, len: 0.13, lo: 260 * k, hi: 900 * k, n: 3, q: 3, g: 0.42, drops: 4 });
     },
   },
-  // And out again: it holds on, then it lets go.
+  // And out again: it lets go at once, because one hears this at the moment when the blade is free.
   'flesh.out': {
     n: 2, len: 0.3, db: -20,
     make(s, v) {
       const k = v ? 0.9 : 1;
-      s.noise({ f: [[0, 480 * k], [0.12, 1150 * k]], q: 3.2, env: [[0, 0.02], [0.09, 0.8], [0.125, 1], [0.14, 0.05], [0.2, 0.003]], g: 0.8 });
-      squelch(s, { at: 0.11, len: 0.12, lo: 420 * k, hi: 1300 * k, n: 3, q: 4, g: 0.5, drops: 5 });
-      s.grains({ at: 0.15, len: 0.13, n: 6, f: [900, 2200], d: [0.006, 0.014], chirp: 1.5, g: 0.22 });
+      s.noise({ f: [[0, 520 * k], [0.03, 1150 * k]], q: 3.2, env: [[0, 0.1], [0.01, 0.8], [0.03, 1], [0.045, 0.06], [0.12, 0.003]], g: 0.8 });
+      squelch(s, { at: 0.02, len: 0.13, lo: 420 * k, hi: 1300 * k, n: 3, q: 4, g: 0.5, drops: 5 });
+      s.grains({ at: 0.08, len: 0.13, n: 6, f: [900, 2200], d: [0.006, 0.014], chirp: 1.5, g: 0.22 });
     },
   },
   // An edge drawn through it.
@@ -685,9 +686,9 @@ Object.assign(SOUNDS, {
     n: 2, len: 0.2, db: -16,
     make(s, v) {
       const k = v ? 0.89 : 1;
-      slap(s, { at: 0.03, type: 'highpass', f: 2000, a: 0.0002, d: 0.007, g: 1 });
-      s.ring(340 * k, WOOD, { at: 0.03, d: 0.035, g: 0.7 });
-      thump(s, { at: 0.03, from: 260 * k, to: 100, fall: 0.02, d: 0.06, g: 0.4 });
+      slap(s, { at: 0.012, type: 'highpass', f: 2000, a: 0.0002, d: 0.007, g: 1 });
+      s.ring(340 * k, WOOD, { at: 0.012, d: 0.035, g: 0.7 });
+      thump(s, { at: 0.012, from: 260 * k, to: 100, fall: 0.02, d: 0.06, g: 0.4 });
     },
   },
   // A bone goes: the crack, its splinters, and what it was holding up.
@@ -2029,3 +2030,5 @@ function cheer(s, { at = 0, len, g, lp = 2600 }) {
   s.noise({ at, f: 1300, q: 0.7, env, g: 0.35, to });
   s.grains({ at: at + 0.25, len: len * 0.7, n: 110, d: [0.004, 0.012], fade: 0.7, g: 0.45, to: s.filter('bandpass', 1500, 0.8, s.bus(g)) });
 }
+
+Object.assign(SOUNDS, townSounds({ murmur, ohh, cheer, footstep, slap, thump, slide808, WOOD, PLATE })); // Camlock, see town-sounds.js

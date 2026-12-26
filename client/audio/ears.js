@@ -10,6 +10,7 @@
 import { PART } from '../../shared/constants.js';
 import { Loops } from './loops.js';
 import { react } from './reactions.js';
+import { soleOf } from './district.js';
 
 const OWN = 1.15; // what you do and what is done to you is louder
 const STREAK = 5; // seconds within which another parry counts as the next in a row
@@ -29,6 +30,11 @@ export class Ears {
   enter(map) {
     this.sole = `step.${map}`;
     this.parries.clear();
+  }
+
+  /** The footstep there: a town has more than one kind of ground. */
+  soleAt(p) {
+    return this.sole === 'step.town' && p ? soleOf(p) : this.sole;
   }
 
   /** Something has happened: `e` is an event of the fight, `view` what the player sees of it. */

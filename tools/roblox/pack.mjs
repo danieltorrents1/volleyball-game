@@ -201,7 +201,7 @@ function pretend() {
 export async function readPerson(who) {
   const { REACH: metres, loadLook, outfitFor } = await import('../../client/render/people/load.js');
   if (!(metres > 0)) throw new Error('client/render/people/load.js no longer says what the whole numbers of the files stand for (REACH)');
-  const { CLOTH } = await import('../../shared/wear.js');
+  const { CLOTH, PIECES } = await import('../../shared/wear.js');
   const back = pretend();
   let look;
   try {
@@ -219,6 +219,7 @@ export async function readPerson(who) {
   return {
     key: HATS[who.hat].key, n: look.segments.length, pos: three(a.position.array, REACH), nor: three(a.normal.array, 1 / 127), uv: Array.from(a.uv.array, (v) => v / 65535),
     joints: a.skinIndex.array, weights: a.skinWeight.array, segment: look.segments, owner: look.owner,
+    faith: [false, false, ...outfitFor(who).map((o) => PIECES[o.id].faith)],
     dyes: [null, null, ...outfitFor(who).map((o) => (CLOTH[o.color].key === 'main' ? null : hex(CLOTH[o.color].hex)))],
     levels: look.ranges.map((r) => Array.from(look.index.array.subarray(r.start, r.start + r.count))),
     lids: [...look.lids].map(([name, corners]) => {
@@ -229,6 +230,65 @@ export async function readPerson(who) {
     hem: look.fit.hem || 0, color: picture(look.color), mask: picture(look.mask),
   };
 }
+/** The bone in the middle of each part of the body (PART in shared/constants.js): blood on their clothes hangs on it. The same list is in body.luau. */
+export const MIDDLES = ['Head', 'UpperTorso', 'LowerTorso', 'RightUpperArm', 'RightLowerArm', 'LeftUpperArm', 'LeftLowerArm', 'RightUpperLeg', 'RightLowerLeg', 'LeftUpperLeg', 'LeftLowerLeg'];
+/** So many heights along a bone, so many directions round it, and what the distances are counted in, in metres. */
+export const ROUND = { high: 8, round: 16, unit: 0.002 };
+/**
+ * How far out somebody's clothes are, so that blood lies on them and neither under nor before them: per part of the body
+ * [from, to: metres along the bone, then for every height and direction the distance from its middle in units].
+ * 0 where the outermost thing is worn for faith: no blood is ever to be seen on that.
+ */
+export function clothes(p) {
+  const list = p.levels[0];
+  return MIDDLES.map((name, part) => {
+    const bone = SKELETON.findIndex((b) => b.name === name);
+    const { q: [x, y, z, w], rest } = SKELETON[bone];
+    const r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+    const local = (v) => { const d = [0, 1, 2].map((i) => p.pos[v * 3 + i] - rest[i]); return [0, 1, 2].map((i) => r[i] * d[0] + r[3 + i] * d[1] + r[6 + i] * d[2]); };
+    const share = (v) => { let s = 0; for (let k = 0; k < 4; k++) { const j = p.joints[v * 4 + k]; if ((j < SKELETON.length ? j : HALVES[j - SKELETON.length]) === bone) s += p.weights[v * 4 + k]; } return s / 255; };
+    const mine = [];
+    let [from, to] = [1, -1];
+    for (let i = 0; i < list.length; i += 3) {
+      const t = list.slice(i, i + 3);
+      const s = t.map(share);
+      const spare = p.faith[p.owner[t[0]]];
+      // A gown hangs loose round the legs and on none of them.
+      if (Math.max(...s) < 0.3 && !(spare && (part === 2 || part >= 7))) continue;
+      const at = t.map(local);
+      at.forEach((c, k) => { if (s[k] > 0.6) [from, to] = [Math.min(from, c[1]), Math.max(to, c[1])]; });
+      mine.push({ at, spare });
+    }
+    const { high, round, unit } = ROUND;
+    const far = new Float64Array(high * round);
+    const clean = new Uint8Array(high * round);
+    for (const { at, spare } of mine) for (let h = 0; h < high; h++) {
+      const y0 = from + ((h + 0.5) / high) * (to - from);
+      // Where the triangle crosses this height there is a line; every direction that meets it is as far out as that.
+      const ends = [];
+      for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+        const [u, v] = [at[a], at[b]];
+        if ((u[1] - y0) * (v[1] - y0) >= 0) continue;
+        const k = (y0 - u[1]) / (v[1] - u[1]);
+        ends.push([u[0] + (v[0] - u[0]) * k, u[2] + (v[2] - u[2]) * k]);
+      }
+      if (ends.length < 2) continue;
+      const [[ax, az], [bx, bz]] = ends;
+      for (let d = 0; d < round; d++) {
+        const [wx, wz] = [Math.sin((d / round) * 2 * Math.PI), Math.cos((d / round) * 2 * Math.PI)];
+        const det = wx * (bz - az) - wz * (bx - ax);
+        if (Math.abs(det) < 1e-9) continue;
+        const t = (ax * (bz - az) - az * (bx - ax)) / det;
+        const s = (ax * wz - az * wx) / det;
+        if (t > far[h * round + d] && t < (part <= 2 || spare ? 0.34 : 0.17) && s >= 0 && s <= 1) { far[h * round + d] = t; clean[h * round + d] = spare ? 1 : 0; }
+      }
+    }
+    // Where nothing was met (an open sleeve, the crown of a head) the neighbours say it.
+    const told = Array.from(far, (v, i) => (v ? v : [1, -1, round, -round].map((o) => far[i + o] || 0).reduce((m, x) => Math.max(m, x), 0) || (part <= 2 ? 0.13 : 0.055)));
+    return [+from.toFixed(3), +to.toFixed(3), ...told.map((v, i) => (clean[i] ? 0 : Math.round(v / unit)))];
+  });
+}
+
 /** As in load.js: what a face can do. */
 const MOODS = ['shutLeft', 'shutRight', 'open', 'angry', 'pain', 'teeth', 'gazeLeft', 'gazeUp'];
 
@@ -578,7 +638,7 @@ export function packPerson(p, { levels = [0, 1, 2], px = 256 } = {}) {
   const pic = pictures(p, px);
   return {
     about: {
-      n: body.n, box: body.box, joints, levels: made, cut: { n: open.n, box: open.box, ...cut }, lids, hem: p.hem,
+      n: body.n, box: body.box, joints, levels: made, cut: { n: open.n, box: open.box, ...cut }, lids, hem: p.hem, clothes: clothes(p),
       // For every bone of the face and every mood three studs, turned like everything at rest.
       face: face.moves.map((m) => p.moods.flatMap((_, k) => turned([m[k * 3] / STUD, m[k * 3 + 1] / STUD, m[k * 3 + 2] / STUD]))), moods: p.moods.map((m) => m.name),
       color: { px: pic.px }, rough: { px: pic.roughPx },
@@ -693,11 +753,17 @@ const short = (v) => (Number.isInteger(v) ? String(v) : String(+v.toFixed(6)));
 const luau = (v) => (v === null || v === undefined ? 'nil' : typeof v === 'number' ? short(v) : typeof v === 'string' || typeof v === 'boolean' ? JSON.stringify(v)
   : Array.isArray(v) ? `{ ${v.map(luau).join(', ')} }` : `{ ${Object.entries(v).filter(([, x]) => x !== null && x !== undefined).map(([k, x]) => `${/^[a-z]\w*$/i.test(k) ? k : `[${JSON.stringify(k)}]`} = ${luau(x)}`).join(', ')} }`);
 
-const module = (what, about) => `-- Written by tools/roblox/pack.mjs: ${what}. pack.luau reads it.\nreturn {\n${Object.entries(about).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `\t${k} = ${luau(v)},`).join('\n')}\n}\n`;
+export const module = (what, about) => `-- Written by tools/roblox/pack.mjs: ${what}. pack.luau reads it.\nreturn {\n${Object.entries(about).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `\t${k} = ${luau(v)},`).join('\n')}\n}\n`;
 
-function squeeze(bytes) {
+export function squeeze(bytes) {
   if (!zlib.zstdCompressSync) throw new Error('This needs Node 22.15 or newer: zstd, which Roblox reads, is not in older ones.');
   return zlib.zstdCompressSync(bytes, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 19 } });
+}
+
+/** Squeezed bytes as scripts that give back text, none of them longer than Studio takes: [[name, source], ...]. */
+export function inPieces(small, name) {
+  const text = small.toString('base64');
+  return Array.from({ length: Math.ceil(text.length / LONGEST) }, (_, i) => [`${name}${i + 1}`, `return "${text.slice(i * LONGEST, (i + 1) * LONGEST)}"\n`]);
 }
 
 /** The numbers that are known, or none. */
@@ -739,15 +805,11 @@ export async function pack({ people = null, weapons = null, levels = [0, 1, 2], 
   const note = { people: {}, arms: null, squeezed: 0, raw: 0, done: [] };
   const put = (name, bytes, side) => {
     const small = squeeze(bytes);
-    const text = small.toString('base64');
-    const pieces = [];
-    for (let i = 0; i < text.length; i += LONGEST) {
-      pieces.push(`${name}${pieces.length + 1}`);
-      scripts.push([pieces.at(-1), `return "${text.slice(i, i + LONGEST)}"\n`, side]);
-    }
+    const pieces = inPieces(small, name);
+    scripts.push(...pieces.map((p) => [...p, side]));
     note.squeezed += small.length;
     note.raw += bytes.length;
-    return { size: bytes.length, pieces };
+    return { size: bytes.length, pieces: pieces.map(([n]) => n) };
   };
   const index = {
     stud: STUD, lighter: LIGHTER,

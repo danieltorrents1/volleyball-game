@@ -226,14 +226,14 @@ function thingItems(see) {
     items.push(row(`thing${t.id}`, t.name, broken ? 'Come apart. Arch 4 can mend it' : `${sortOf(t.id)}. ${CARE[life.care[t.id]].name}`, { icon: thingIcon(t.id), on, tone: broken ? 'bad' : '', buttons: [button(on ? 'Take it off' : 'Put it on', say('wear', { kit, weapon: life.weapon }))] }));
   }
   if (save.pairs > 0) items.push(row('pairs', plural(save.pairs, 'pair of trainers', 'pairs of trainers'), 'To trade with', { icon: icon('thing', 'pair') }));
-  items.push(head('What you wear', 'Can be taken off you'));
+  items.push(head('What you wear'));
   const worn = readOutfit(wornBy(see));
   for (const o of worn) {
     const p = PIECES[o.id];
     if (p.key === 'nothing' || p.key === 'bare') continue;
     const other = waysOf(o.id).filter((id) => id !== o.id);
     const flip = (id) => button(PIECES[id].hood === 'up' ? 'Hood up' : p.hood === 'up' ? 'Hood down' : 'Other way', say('dress', { outfit: packOutfit(putOn(worn, id, o.color)) }));
-    items.push(row(`wear${p.key}`, p.name, p.price > 0 ? money(p.price) : capital(p.how), { icon: wearIcon(p, o.color, ownHex(see)), buttons: other.map(flip) }));
+    items.push(row(`wear${p.key}`, p.name, p.price > 0 ? `${money(p.price)}. Can be taken off you` : capital(p.how), { icon: wearIcon(p, o.color, ownHex(see)), buttons: other.map(flip) }));
   }
   items.push(head('At home', 'Safe'));
   items.push(text('home', see.mine.home > 0 ? `${see.mine.home} Boarded Row. ${atHome(save)}.` : 'You have no place of your own yet. All sixteen are taken.'));

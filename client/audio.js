@@ -31,6 +31,8 @@ const ARENAS = {
   tube: ['step.tube', 'air.tube', 'far.drip', 'cue.chime', 'loop.rumble', 'loop.train', 'hit.train'],
   ben: ['step.ben', 'air.ben', 'far.tick', 'cue.hands', 'cue.bong', 'loop.sweep', 'hit.hand', 'chip.glass', 'spark.glass', 'splash.fall'],
   bus: ['step.bus', 'air.bus', 'far.car', 'far.toot', 'cue.horn1', 'cue.horn2', 'loop.sign', 'hit.sign', 'splash.road'],
+  town: ['step.town', 'step.wood', 'step.wet', 'air.town', 'loop.market', 'loop.canal', 'loop.lock', 'loop.gym', 'loop.studio', 'loop.rail', 'loop.crowd', 'crowd.ohh', 'crowd.cheer', 'town.whistle',
+    'town.gate', 'town.mast', 'town.drum', 'fox.yip', 'fox.whine', 'fox.sniff', 'far.siren', 'far.dog', 'far.moped', 'far.car'],
 };
 const LOCAL = new Set(Object.values(ARENAS).flat());
 const COMMON = Object.keys(SOUNDS).filter((key) => !LOCAL.has(key));

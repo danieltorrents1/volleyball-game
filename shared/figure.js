@@ -1145,7 +1145,7 @@ function face(f, me, dt) {
     LOOKS[7] = 0.6 * (1 - go);
     LOOKS[8] = go;
     LOOKS[9] = 1 - go;
-    shut = 0.62 - 0.27 * go;
+    shut = 0.62 - 0.1 * go;
   } else if (f.stun) {
     LOOKS[4] = 0.4;
     LOOKS[8] = 0.8;
@@ -1162,6 +1162,8 @@ function face(f, me, dt) {
     LOOKS[0] += (0.42 * Math.sin(me.time * 4.1 + f.id) - LOOKS[0]) * dazed;
     LOOKS[1] += (0.22 - LOOKS[1]) * dazed;
     LOOKS[8] = Math.max(LOOKS[8], 0.55 * dazed);
+    LOOKS[6] = Math.max(LOOKS[6], 0.7 * dazed);
+    LOOKS[4] = Math.max(LOOKS[4], 0.4 * dazed);
     shut = Math.max(shut, 0.36 * dazed);
   }
   LOOKS[2] = shut;

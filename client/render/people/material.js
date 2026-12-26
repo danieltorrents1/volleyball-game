@@ -5,14 +5,16 @@ import { THREE } from '../kit.js';
 import { coatOf } from './load.js';
 import { SKIN_MID, TONES } from './tones.js';
 
-const DYE = 'attribute vec3 dye;\nvarying vec3 vDye;\n#include <common>';
-const HEAD = 'uniform sampler2D whose;\nuniform vec3 coat, skinTone;\nuniform float halo;\nvarying vec3 vDye;\n#include <common>';
+const DYE = 'attribute vec4 dye;\nvarying vec4 vDye;\n#include <common>';
+const HEAD = 'uniform sampler2D whose;\nuniform vec3 coat, skinTone;\nuniform float halo;\nvarying vec4 vDye;\n#include <common>';
 // Red of the mask: the colour of this piece shows, and the picture is only the shading on it. Green: skin, and the picture
 // says how much lighter or darker than the rest of it this place is. Blue: how rough it is.
 const PAINT = `
 vec3 mine = texture2D(whose, vMapUv).rgb;
 bare = mine.g;
-diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * skinTone, mine.g), diffuseColor.rgb * vDye, mine.r);
+float light = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * skinTone, mine.g), diffuseColor.rgb * vDye.rgb, mine.r);
+diffuseColor.rgb = mix(diffuseColor.rgb, vDye.rgb * (0.6 + 0.4 * light), vDye.a < 0.5 ? vDye.a * 2.0 : 0.0); // shoes, see ../shoes.js
 #include <color_fragment>`;
 
 /** Hangs where the wounds will be, so that the first drop of blood does not mean another shader in the middle of a fight. */
@@ -26,12 +28,12 @@ export function materials(kit, look) {
   const lesson = body.onBeforeCompile;
   const key = body.customProgramCacheKey();
   body.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', DYE).replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = pow(dye, vec3(2.2));');
+    s.vertexShader = s.vertexShader.replace('#include <common>', DYE).replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = vec4(pow(dye.rgb, vec3(2.2)), dye.a);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', HEAD).replace('#include <color_fragment>', PAINT);
     lesson(s);
     s.fragmentShader = s.fragmentShader
       // Before anything that is wet lies on it.
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mine.b;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mine.b * (vDye.a > 0.47 ? 0.4 : 1.0);')
       // Only skin lets light through, and whoever has just arrived shimmers.
       .replace('vec3(0.10, 0.022, 0.012) * edge', 'vec3(0.10, 0.022, 0.012) * edge * mine.g')
       .replace('#include <opaque_fragment>', 'outgoingLight += halo * coat * (0.15 + pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.0));\n#include <opaque_fragment>');

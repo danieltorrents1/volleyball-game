@@ -767,13 +767,13 @@ class Meter {
     const uv = this.people[1].look.attributes.uv;
     const pic = new Uint8Array(px * py * 4);
     this.stage.renderer.readRenderTargetPixels(paint.target, 0, 0, px, py, pic);
-    let [open, blood, nearest] = [0, 0, 1e9];
+    let [open, blood, blue, dark, nearest] = [0, 0, 0, 0, 1e9];
     for (let i = skin.range[0]; i < skin.range[1]; i += 3) {
       const corner = [0, 1, 2].map((k) => skin.index[i + k]);
       const [a, b, c] = corner.map((v) => skin.restOf(v));
       const area = len(cross(sub(b, a), sub(c, a))) * 5000; // cm²
       const n = Math.max(1, Math.ceil(Math.sqrt(area) / 0.5));
-      let [cut, red] = [0, 0];
+      let [cut, red, sore] = [0, 0, 0];
       for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
         let [u, v] = [(j + 0.5) / n, (k + 0.5) / n];
         if (u + v > 1) [u, v] = [1 - u, 1 - v];
@@ -781,15 +781,20 @@ class Meter {
         const [x, y] = [clamp(Math.floor(mix((o) => uv.getX(o)) * px), 0, px - 1), clamp(Math.floor(mix((o) => uv.getY(o)) * py), 0, py - 1)];
         const o = (y * px + x) * 4;
         if (pic[o] > 77) red++;
+        else if (pic[o + 3] > 60 && pic[o + 2] < 26 && pic[o] > 12) {
+          sore++;
+          dark = Math.max(dark, pic[o] / 69);
+        }
         if (pic[o + 2] < 190) continue;
         cut++;
         if (this.struck) nearest = Math.min(nearest, len(sub([0, 1, 2].map((m) => a[m] * (1 - u - v) + b[m] * u + c[m] * v), this.struck)));
       }
-      if (!cut && !red || skin.under(i)) continue;
+      if (!cut && !red && !sore || skin.under(i)) continue;
+      blue += (area * sore) / (n * n);
       open += (area * cut) / (n * n);
       blood += (area * red) / (n * n);
     }
-    this.left = { ms: Math.round(ms), open: round(open), blood: round(blood), away: open && nearest < 1e8 ? round(nearest * 100) : null };
+    this.left = { ms: Math.round(ms), open: round(open), blood: round(blood), blue: round(blue), dark: round(dark), away: open && nearest < 1e8 ? round(nearest * 100) : null };
   }
 
   /** Everything since the contact, as a table. */
@@ -846,6 +851,7 @@ class Meter {
       ...(this.left ? {
         'the wound that can be seen': this.left.open ? `${this.left.open} cm² of open skin${this.left.away === null ? '' : `, ${this.left.away} cm from where the weapon went in`}` : 'none',
         'blood to be seen on them': `${this.left.blood} cm² after ${this.left.ms} ms`,
+        ...(this.left.blue ? { 'bruises to be seen on them': `${this.left.blue} cm², at the darkest ${this.left.dark} of 1` } : null),
       } : {}),
       'soles slip, attacker': `${total('feetA')} cm`,
       'soles slip, the other': `${total('feetB')} cm`,

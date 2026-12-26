@@ -23,7 +23,7 @@ import {
   nearest, newPlace, onPlace, place, putQ, swell, turnPart, wide,
 } from './touch.js';
 import { WEAPON_LIST } from './weapons.js';
-import { leave, newMarks } from './wounds.js';
+import { BRUISE, leave, newMarks } from './wounds.js';
 
 const DEG = Math.PI / 180;
 const { HEAD, CHEST, PELVIS, ARM_R, FORE_R, ARM_L, FORE_L, THIGH_R, SHIN_R, THIGH_L, SHIN_L } = PART;
@@ -966,7 +966,7 @@ function pinned(state, f) {
 }
 
 /** Everything that hurts, as one number: the worst of it. */
-function painOf(f, ouch) {
+function painOf(f, ouch, marks) {
   const { wounds, mended } = f;
   let most = f.gush ? 0.85 : 0;
   const feel = (bit, k) => {
@@ -977,9 +977,14 @@ function painOf(f, ouch) {
   feel(WOUND.LUNG, 0.8);
   feel(WOUND.RIBS, 0.7);
   feel(15, 0.65); // the four tendons
-  if (f.hurt) for (let i = 0; i < PART_COUNT; i++) if (f.hurt[i] > 0.12) most = Math.max(most, 0.22 + 0.5 * Math.min(1, f.hurt[i]));
+  if (f.hurt) for (let i = 0; i < PART_COUNT; i++) if (f.hurt[i] > 0.05) most = Math.max(most, (i === 0 ? 0.62 : 0.36) + 0.4 * Math.min(1, f.hurt[i]));
   if (f.off) most = Math.max(most, 0.95);
   if (f.blood < 35) most = Math.max(most, 0.45);
+  // And whatever has left a mark on them: a cut for as long as it is there, a bruise for a few seconds.
+  if (marks) for (const m of marks.list) {
+    const k = ((m.part === 0 ? 0.6 : 0.36) + 0.25 * Math.min(1, m.strong)) * (m.kind === BRUISE ? 1 - clamp((m.age - 3) / 8, 0, 1) : 1);
+    most = Math.max(most, k);
+  }
   return Math.max(most, ouch);
 }
 
@@ -1190,7 +1195,7 @@ export function contact(state, fighters, news, dt) {
     }
     steady(p, f, dt);
     const { feel } = p;
-    feel.pain = f.alive ? painOf(f, p.ouch) : 0;
+    feel.pain = f.alive ? painOf(f, p.ouch, feel.marks) : 0;
     if (f.stun) feel.dazed = 1;
     f.feel = feel;
   }

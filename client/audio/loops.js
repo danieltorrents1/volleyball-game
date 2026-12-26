@@ -6,6 +6,7 @@
 // gain, rate)` one that is all around you. Goes to Roblox as it is, like reactions.js.
 import { WEAPONS } from '../../shared/weapons.js';
 import { worldOf } from '../../shared/wounds.js';
+import { District } from './district.js';
 import { MAPS, bridgeAngle, clearZone, pastTape, handAngles, nextTrain, signAt, trainAt } from '../../shared/maps.js';
 
 const TRIMMER = WEAPONS.trimmer.id;
@@ -24,6 +25,7 @@ const FAR = {
   tube: [['far.drip', 1.5, 6, 1]],
   ben: [['far.tick', 2, 2, 1]],
   bus: [['far.car', 3, 8, 1], ['far.toot', 12, 30, 1]],
+  town: [['far.siren', 50, 140, 0.8], ['far.dog', 30, 90, 0.7], ['far.moped', 35, 100, 0.8], ['far.car', 14, 40, 0.5]],
 };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -90,12 +92,14 @@ export class Loops {
     this.birds = new Map(); // pid -> seconds until the next flap or coo
     this.pulled = -1; // when one was last heard coming out
     this.stuck = new Map(); // blades that are still in somebody: who and which wound -> how deep
+    this.district = new District(); // what Camlock sounds like
   }
 
   frame(s, view, dt) {
     this.#air(s, view, dt);
     for (const f of view.fighters) this.#blades(s, f, view);
     HAZARDS[view.map]?.(s, view);
+    if (view.map === 'town') this.district.frame(s, view, dt);
     for (const f of view.fighters) if (f.alive) this.#fighter(s, f, view);
     this.#heart(s, view, dt);
     this.#pigeons(s, view, dt);
@@ -107,12 +111,13 @@ export class Loops {
       this.map = view.map;
       this.waits = far.map(([, a, b]) => between(s, a, b) / 2);
     }
-    s.holdFlat(`air.${view.map}`, 1);
+    const below = view.map === 'town' && s.ear[1] < -5; // home, in a bando: all of that is outside
+    s.holdFlat(`air.${view.map}`, below ? 0.35 : 1);
     far.forEach(([key, a, b, gain], i) => {
       this.waits[i] -= dt;
       if (this.waits[i] > 0) return;
       this.waits[i] = between(s, a, b);
-      s.flat(key, gain, 1, a === b ? 0 : between(s, -0.7, 0.7));
+      s.flat(key, below ? gain * 0.4 : gain, 1, a === b ? 0 : between(s, -0.7, 0.7));
     });
     if (view.t > view.fedsStart) this.#feds(s, view);
   }

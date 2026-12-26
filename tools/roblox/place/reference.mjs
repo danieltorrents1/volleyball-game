@@ -16,13 +16,14 @@ const CLASSES = `DataModel Part MeshPart Folder Model Script LocalScript ModuleS
 StarterGui PlayerGui InputObject UserInputService GuiService ScreenGui SurfaceGui Frame TextLabel TextButton UICorner UIStroke Lighting Atmosphere Sky
 ColorCorrectionEffect PointLight RemoteEvent UnreliableRemoteEvent ReplicatedStorage ServerScriptService AssetService SoundService Highlight TextChatService
 ServerStorage Bone WeldConstraint Humanoid SurfaceAppearance EncodingService HttpService EditableMesh EditableImage
+ScrollingFrame ImageLabel ViewportFrame WorldModel TextService
 Sound SoundGroup EqualizerSoundEffect CompressorSoundEffect Attachment ContentProvider AudioTextToSpeech AudioDeviceOutput Wire
 DataStoreService DataStore DataStoreKeyInfo MessagingService`.split(/\s+/);
 const ENUMS = `PartType MeshType Material BulkMoveMode MouseBehavior CoreGuiType KeyCode UserInputType UserInputState RenderPriority ScreenInsets CameraType SurfaceType NormalId
 ZIndexBehavior TextXAlignment TextYAlignment TextTruncate AutomaticSize Font ApplyStrokeMode LineJoinMode HighlightDepthMode SurfaceGuiSizingMode RunContext SignalBehavior
 LightingStyle Technology DevComputerMovementMode DevTouchMovementMode DevComputerCameraMovementMode DevTouchCameraMovementMode CollisionFidelity RenderFidelity ChatVersion
 AlphaMode MeshAttribute CreateContentResult CompressionAlgorithm ContentSourceType HumanoidDisplayDistanceType HumanoidHealthDisplayType AssetType AssetCreatorType
-RollOffMode ReverbType AssetFetchStatus DataStoreRequestType`.split(/\s+/);
+RollOffMode ReverbType AssetFetchStatus DataStoreRequestType ScrollingDirection ScrollBarInset ElasticBehavior ScaleType PreferredTextSize`.split(/\s+/);
 
 const [folder] = process.argv.slice(2);
 

@@ -32,6 +32,7 @@ export const SPOTS = {
   water: [31.5, -7.55, SOUTH, 'gaze'], lock: [-13.2, 1.45, NORTH, 'gaze'], crate: [31.1, -14.4, WEST, 'phone'], seat: [-35.9, 27.34, SOUTH, 'sit'], seat2: [-35.2, 31.18, NORTH, 'sit'],
   steps: [-19.6, 12.4, WEST, 'phone'], row: [24.7, 18.35, SOUTH, 'phone'],
   // Two and two, talking
+  talkA: [-5.72, 13.45, 0.12, 'chat'], talkB: [-5.68, 14.33, Math.PI + 0.1, 'chat'],
   gateA: [-9.1, -20.15, -1.9, 'chat'], gateB: [-9.95, -20.4, 1.5, 'chat'], flatA: [-15.4, 20.2, 0.3, 'chat'], flatB: [-15.15, 21.05, 0.3 - Math.PI, 'chat'],
 };
 
@@ -46,13 +47,16 @@ const worn = (words) => (words === '' ? null : packOutfit(outfitFrom(words)));
  */
 const passer = (look, skin, color, wears, pace, manner, lane, from, holds, way) => ({ look, hat: lookOf(look), skin, color, wear: worn(wears), pace, walk: manner, lane, from, holds, way });
 
-/** Passers-by, the most important first: a phone shows five of them, an ordinary PC nine, a good one all. */
+/** Passers-by, the most important first: a phone shows five of them, an ordinary PC twelve, a good one all. */
 export const PASSERS = [
   passer('hoops', 4, 7, 'duvet:main leggings:black bubbles:white hoops:gold', 1.36, 1, 0.1, 0, 'bag', 'w1 w2 w3 @norf:16 w4 w5 w6 w7 w8 @wallW:22 w9 w10 w11 w12 e12 e11 e10 e9 e8 e7 e6 e5 @quid:12 e4 e3 e2 e1'),
   passer('kurta', 3, 3, 'kurta:green jeans:navy flats:white', 1.3, 0, 0.3, 60, '', 'm1 m2 m3 @chai:26 m4 @phones:14 m5 @rugs:16 m6 @fruit:12 m7 n6 n5 n4 n3 n2 n1 m2 m1 w11 w10 w9 t1 s1 m2'),
   passer('hijab', 5, 4, '', 1.28, 0, 0.5, 124, 'bag', 'e1! e2 e3 @bus:30 e4 e5 @sari:14 e6 e7 e8 @wallE:18 e9 e10 e11 e12 w12 @vinyl:14 w11 w10 w9 w8 w7 @news:14 w6 w5 w4 w3 w2 w1'),
   passer('trim', 5, 0, 'cap:black tech:grey techs:grey bubbles:black pouch:black', 1, 3, 0, 0, '', '@gateA:240'),
   passer('beanie', 1, 5, 'beanie:black stormUp:orange cargos:black boots:tan', 1, 2, 0, 7, 'cup', '@gateB:240'),
+  passer('trim', 3, 2, 'bucket:cream puffer:black techs:grey bubbles:white', 1.34, 2, 0.5, 124, 'bag', 'w7! w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7! w7! w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7!'),
+  passer('gaffer', 0, 6, 'parka:green jeans:navy boots:tan', 1, 0, 0, 40, 'cup', '@talkA:240'),
+  passer('hijab', 3, 7, 'hijab:sky duvet:cream abayaSkirt:navy bubbles:white', 1, 0, 0, 110, 'bag', '@talkB:240'),
   passer('adeer', 5, 1, '', 1.16, 0, 0.1, 30, '', 'w2 w3 w4 @tools:12 w5 w6 @cafe:20 w7 e7 e6 e5 e4 e3 e2 @bus2:34 e1! w1'),
   passer('auntie', 3, 6, '', 1.18, 0, 0.3, 100, 'bag', 'm6 @plants:16 m5 @coats:14 m4 @records:12 m3 m2 s1 s2 s3 m4 @fox:16 m5 s4 s5 s6 m7'),
   passer('hood', 3, 8, 'ballyRolled:black tracktopUp:black trackies:black bubbles:white', 1.42, 4, 0.3, 170, '', 'w5 a1 a2 a3 a4 a5 a6 a7 a15 a13 a11 a12 a9 a2 a1 w5 e5 r1 r2 r3 r7 r3 r2 r1 e5'),
@@ -66,6 +70,10 @@ export const PASSERS = [
   passer('cap', 3, 1, 'cap:black retro:navy whites:white flats:white chain:gold', 1, 2, 0, 0, '', '@flatB:240'),
   passer('parka', 4, 8, '', 1.34, 2, 0.5, 170, '', 'station e1! e2 e3 e4 e5 @sari:8 e6 e7 w7! w6 w5 w4 w3 @norf:10 w2 @trim:18 w1 e1! station @tube:30'),
   passer('cap', 0, 3, 'cap:black bench:navy joggers:grey slides:white snood:black', 1.44, 3, 0.3, 220, '', 'a2 a3 a4 a5 a6 a7 a10 a8 a9 a2 @steps:16 a2 a9 a12 a11 a10 a15 a7 a6 a5 a4 a3'),
+  // These three never leave the High Street, so that there is always somebody on it.
+  passer('kurta', 2, 4, 'kurta:cream jeans:black flats:white', 1.24, 0, 0.5, 225, '', 'e1! e2 e3 e4 e5 e6 e7 e8! w8! w7 w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7! w7! w6 w5 w4 w3 w2 w1!'),
+  passer('hoops', 5, 8, 'puffer:burgundy jeans:navy bubbles:white hoops:gold', 1.30, 1, 0.1, 133, 'cup', 'w3 w4 w5 w6 w7! e7! e6 e5 e4 e3 e2 e1! w1! w2 w3 w4 w5 w6 w7 w8! e8! e7 e6 e5 e4 e3 e2 e1! w1! w2'),
+  passer('beanie', 4, 0, 'beanie:navy duvet:black joggers:grey bubbles:black', 1.38, 3, 0.5, 35, '', 'w8! w7 w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7 e8! w8! w7 w6 w5 w4 w3 w2 w1! e1! e2 e3 e4 e5 e6 e7 e8!'),
 ];
 
 const keeper = (key, name, look, skin, color, wears, x, z, yaw, manner) => ({ key, name, look, hat: lookOf(look), skin, color, wear: worn(wears), x, z, yaw, manner });
@@ -908,3 +916,19 @@ export function poses(o, out, fine = true) {
 
 /** Is that inside the fence of the Cage? What happens in there frightens nobody outside. */
 export const inCage = (x, z) => x > CAGE.x0 && x < CAGE.x1 && z > CAGE.z0 && z < CAGE.z1;
+
+// ------------------------------------------------------------------------------------------------
+// And the train to Nowhere Central, that goes by the same clock: every other one the other way, on the other track.
+
+/** every, waits: seconds; speed: metres a second; coach: how long each is; end: where it comes out of the ground; high: of the rails. */
+export const TRAIN = { every: 40, waits: 6, speed: 15, coach: 17.4, coaches: 4, end: 62, high: 7.66, tracks: [-30.9, -34.1] };
+
+/** Where it is at that moment, or null: { front, back: x of both its ends, y, z, way: 1 = to the east }. */
+export function trainOver(clock) {
+  const n = Math.floor(clock / TRAIN.every);
+  const way = n % 2 === 0 ? 1 : -1;
+  const gone = (clock - n * TRAIN.every - TRAIN.waits) * TRAIN.speed;
+  const long = TRAIN.coach * TRAIN.coaches;
+  if (gone <= 0 || gone >= TRAIN.end * 2 + long) return null;
+  return { front: (gone - TRAIN.end) * way, back: (gone - TRAIN.end - long) * way, y: TRAIN.high + 1.4, z: TRAIN.tracks[way > 0 ? 0 : 1], way };
+}

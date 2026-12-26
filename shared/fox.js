@@ -40,6 +40,8 @@ export const newFox = () => ({
   gx: 0, gz: 0, route: [], still: 0, // where it wants to be, and how long its person has not moved
   trail: [], gone: 0, // where its person has walked: [x, z], the last one at the end; metres of that which it has behind it
   sit: 0, curl: 0, low: 0, scratch: 0, look: 0, nod: 0.05, tilt: 0, lean: 0, swish: 0, // how it holds itself
+  soft: true, // is there a sofa at home yet?
+  trots: 0, runs: 0, // from a walk to a trot, from a trot to a gallop
 });
 
 const gap = (x, z, ax, az) => Math.sqrt((x - ax) * (x - ax) + (z - az) * (z - az));
@@ -77,6 +79,19 @@ function heads(fox, dt, gx, gz, v, free, stop = 0.05) {
   fox.x += Math.sin(fox.yaw) * fox.v * dt;
   fox.z += Math.cos(fox.yaw) * fox.v * dt;
   return d;
+}
+
+/** Where to walk next to get to gx, gz without treading on somebody who lies or stands there. */
+function round(fox, gx, gz, o, r) {
+  const l = gap(fox.x, fox.z, gx, gz);
+  if (l < 0.1) return [gx, gz];
+  const [ux, uz] = [(gx - fox.x) / l, (gz - fox.z) / l];
+  const [dx, dz] = [o.x - fox.x, o.z - fox.z];
+  const along = dx * ux + dz * uz;
+  const off = dx * uz - dz * ux; // to which side of the straight line they are, and how far
+  if (along < 0 || along > l + r * 0.5 || Math.abs(off) > r) return [gx, gz];
+  const side = off > 0 ? -1 : 1;
+  return [o.x + uz * side * (r + 0.15), o.z - ux * side * (r + 0.15)];
 }
 
 /** Stands still and turns on the spot. */
@@ -234,9 +249,10 @@ export function lives(fox, dt, clock, who, all, floor, free, line) {
   if (flat !== null) {
     // At home, and home is where the sofa is.
     begins(fox, 'sofa');
-    fox.x = flat[0] + ROOM.sofa[0] - 0.12;
-    fox.y = flat[1] + 0.44;
-    fox.z = flat[2] + ROOM.sofa[2] + 0.35;
+    // As long as there is none, it takes the floor in front of the crate.
+    fox.x = flat[0] + ROOM.sofa[0] - (fox.soft ? 0.02 : 0.85);
+    fox.y = flat[1] + (fox.soft ? 0.47 : 0);
+    fox.z = flat[2] + ROOM.sofa[2] + 0.1;
     fox.yaw = -Math.PI / 2;
     fox.v = 0;
     fox.sit = 0;
@@ -332,7 +348,7 @@ export function lives(fox, dt, clock, who, all, floor, free, line) {
       const t = fox.since;
       if (t < 0.9 && d > LIKES.bold + 0.1) heads(fox, dt, me.x, me.z, LIKES.walk, free, LIKES.bold);
       else faces(fox, dt, me.x, me.z);
-      sit = t > 1.3 ? 1 : 0;
+      sit = t > 1.3 || fox.sit > 0.5 ? 1 : 0;
       curl = t > 42 ? 1 : 0;
       const beat = t % 11;
       const turn = Math.floor(t / 11) % 3;
@@ -342,29 +358,18 @@ export function lives(fox, dt, clock, who, all, floor, free, line) {
       swish = 0.05;
     } else {
       begins(fox, 'heel');
-      // Along the trail, a little to the side of it where there is room.
-      const s = Math.min(longOf(fox), fox.gone + 0.45 + fox.v * 0.12);
-      const [tx, tz] = placeOn(fox, s);
-      const [ux, uz] = placeOn(fox, s + 0.3);
+      // Something it runs after moves along the trail, a little to the side of it where there is room, and waits when it gets too far ahead.
+      const want = behind < LIKES.heel - 0.3 ? (d < 1 && speed > 0.4 ? 1.2 : 0) : clamp(speed + (behind - LIKES.heel) * 1.7, 0.5, LIKES.sprint);
+      const [tx, tz] = placeOn(fox, fox.gone);
+      const [ux, uz] = placeOn(fox, fox.gone + 0.3);
       const l = Math.max(0.01, gap(tx, tz, ux, uz));
       const near = d < 1.1 ? 0.75 : 0.4;
       const [px, pz] = [tx + ((uz - tz) / l) * near, tz - ((ux - tx) / l) * near];
-      const beside = free(px, pz) && line(tx, tz, px, pz);
-      const want = behind < LIKES.heel - 0.3 ? (d < 1 && speed > 0.4 ? 1.2 : 0) : clamp(speed + (behind - LIKES.heel) * 1.7, 0.5, LIKES.sprint);
-      if (want > 0) heads(fox, dt, beside ? px : tx, beside ? pz : tz, want, free);
+      const beside = l > 0.1 && free(px, pz) && line(tx, tz, px, pz);
+      const close = gap(fox.x, fox.z, beside ? px : tx, beside ? pz : tz);
+      if (want > 0 && close < 0.45 + want * 0.32) fox.gone = Math.min(longOf(fox), fox.gone + want * dt * 1.15);
+      if (want > 0 || close > 0.5) heads(fox, dt, beside ? px : tx, beside ? pz : tz, Math.max(want * 1.3, 0.8), free, 0.12);
       else faces(fox, dt, me.x, me.z);
-      // How far along it is: the nearest place on the next few metres.
-      let best = fox.gone;
-      let close = 1e9;
-      for (let k = 0; k <= 8; k++) {
-        const at = placeOn(fox, fox.gone + k * 0.15);
-        const e = gap(at[0], at[1], fox.x, fox.z);
-        if (e < close - 0.01) {
-          close = e;
-          best = fox.gone + k * 0.15;
-        }
-      }
-      fox.gone = Math.min(best, longOf(fox));
       if (close > 2.5) begins(fox, 'goes');
       // A sniff at the kerb now and then, when nobody is in a hurry.
       if (fox.v < 1.4 && Math.floor(clock / 7) % 4 === 1) low = 0.8;
@@ -372,9 +377,21 @@ export function lives(fox, dt, clock, who, all, floor, free, line) {
     }
   }
 
+  // Nobody treads on it.
+  for (const o of all) {
+    const e = gap(o.x, o.z, fox.x, fox.z);
+    const room = o.down ? 0.5 : 0.62;
+    if (e >= room || e < 0.01) continue;
+    const k = Math.min(room - e, 3.2 * dt) / e;
+    const [x, z] = [fox.x + (fox.x - o.x) * k, fox.z + (fox.z - o.z) * k];
+    if (free(x, z)) [fox.x, fox.z] = [x, z];
+  }
+
   // How it holds itself.
-  const stride = fox.v < 0.05 ? 0 : (0.75 + 1.15 * Math.sqrt(fox.v)) * dt;
-  fox.step = (fox.step + stride) % 1;
+  fox.step = (fox.step + (fox.v < 0.05 ? 0 : paceOf(fox.v) * dt)) % 1;
+  // Only so much faster, and it changes its step; it does not dither between two.
+  fox.trots = nears(fox.trots, fox.v > (fox.trots > 0.5 ? 1.5 : 1.9) ? 1 : 0, dt * 2.6);
+  fox.runs = nears(fox.runs, fox.v > (fox.runs > 0.5 ? 3.6 : 4.2) ? 1 : 0, dt * 3);
   fox.sit = nears(fox.sit, sit, dt * (sit > fox.sit ? 2.1 : 3.6));
   fox.curl = nears(fox.curl, curl, dt * (curl > fox.curl ? 0.8 : 2.6));
   fox.low = nears(fox.low, low, dt * 2.4);
@@ -396,6 +413,9 @@ export function lives(fox, dt, clock, who, all, floor, free, line) {
   const tilt = looks.on && fox.sit > 0.8 && Math.floor(clock / 2.7) % 4 === 0 ? 0.24 : 0;
   fox.tilt += (tilt - fox.tilt) * quick;
 }
+
+/** Strides per second at v m/s: quick, for short legs. */
+const paceOf = (v) => 1.1 + 1.6 * Math.sqrt(v);
 
 /** In the arches, down in the canal, or up on something: it waits until they come back. */
 const outOfReach = (me) => (me.z < INDOORS && Math.abs(me.x) > 6.5) || me.y < -0.9;
@@ -464,13 +484,17 @@ function decides(fox, dt, was, me, free) {
   } else if (at === 1) {
     // Between the two, and nearer to the one it knows.
     const k = Math.min(0.95, l * 0.42);
-    there = there || heads(fox, dt, was.x + ux * k, was.z + uz * k, LIKES.walk, free, 0.12) < 0.3;
+    const [gx, gz] = [was.x + ux * k, was.z + uz * k];
+    let [nx, nz] = round(fox, gx, gz, was, 0.75);
+    if (nx === gx && nz === gz) [nx, nz] = round(fox, gx, gz, me, 0.7);
+    there = there || (heads(fox, dt, nx, nz, LIKES.walk, free, 0.12) < 0.3 && nx === gx && nz === gz);
     lookAt(was.x, was.z, was.y + 0.25);
   } else if (at === 2 || at === 4) {
-    faces(fox, dt, was.x, was.z);
+    // Across between them, so that only the head has to turn: it has not made up its mind yet.
+    const side = uz * Math.sin(fox.yaw) - ux * Math.cos(fox.yaw) > 0 ? 1 : -1;
+    faces(fox, dt, fox.x + uz * side, fox.z - ux * side);
     lookAt(was.x, was.z, was.y + 0.2);
   } else if (at === 3) {
-    // The head only: it has not made up its mind yet.
     fox.v = nears(fox.v, 0, dt * 8);
     lookAt(me.x, me.z, me.h);
   } else if (at === 5) {
@@ -577,8 +601,8 @@ export function foxPose(fox, out, clock, floor) {
   const curl = smooth(fox.curl);
   const up = (1 - sit) * (1 - curl);
   const go = smooth(v / 0.5) * up;
-  const trots = smooth((v - 1.3) / 0.7);
-  const runs = smooth((v - 3.6) / 1.2);
+  const trots = smooth(fox.trots);
+  const runs = smooth(fox.runs);
   const s = fox.step * Math.PI * 2;
   const breath = Math.sin(clock * 2.3) * 0.004 * (1 - go);
   // The ground under it: does it go up or down?
@@ -588,7 +612,7 @@ export function foxPose(fox, out, clock, floor) {
 
   const bounce = go * ((1 - runs) * (0.004 + 0.011 * trots) * Math.cos(s * 2 + 0.6) + runs * 0.032 * Math.sin(s + 0.4));
   const rock = go * runs * 0.15 * Math.sin(s + 1.7);
-  const high = up * (0.37 - 0.035 * fox.low - 0.02 * runs) + sit * 0.115 + curl * 0.098 + bounce + breath;
+  const high = up * (0.37 - 0.035 * fox.low - 0.022 * go - 0.012 * runs) + sit * 0.115 + curl * 0.098 + bounce + breath;
   const back = up * -0.22 + sit * -0.15 + curl * -0.1;
   turn(out, 0, up * (rock + 0.06 * fox.low) - sit * 0.72 - slope * (1 - sit), curl * -0.75, fox.lean);
   out[9] = curl * -0.06;
@@ -619,7 +643,7 @@ export function foxPose(fox, out, clock, floor) {
     const lands = lerp(lerp(one.walk, one.trot, trots), one.gallop, runs);
     const u = (fox.step + lands) % 1;
     const duty = lerp(lerp(0.62, 0.5, trots), 0.32, runs);
-    const long = v < 0.05 ? 0 : v / (0.75 + 1.15 * Math.sqrt(v)); // metres per stride
+    const long = v < 0.05 ? 0 : v / paceOf(v); // metres per stride
     const stand = u < duty;
     const k = stand ? u / duty : (u - duty) / (1 - duty);
     const reach = long * duty * 0.5;
@@ -627,17 +651,23 @@ export function foxPose(fox, out, clock, floor) {
     Q[0] = one.paw[0] * (1 - 0.35 * go * trots);
     Q[1] = stand ? 0 : Math.sin(k * Math.PI) * (0.035 + 0.03 * trots + 0.05 * runs) * go;
     Q[2] = one.paw[2] + go * (stand ? lerp(reach, -reach, k) : lerp(-reach, reach, swing));
-    // On a slope the paws stand on it.
-    Q[1] += Math.tan(slope) * Q[2] * (1 - curl);
     const seat = one.front ? [side * 0.05, 0, 0.165] : [side * 0.105, 0, 0.055];
-    const bed = one.front ? [side * 0.05 + 0.1, 0.03, 0.14] : [side * 0.045 + 0.1, 0.03, 0.02];
+    const bed = one.front ? [side * 0.03 + 0.17, 0.02, 0.1] : [side * 0.03 + 0.15, 0.02, 0];
     for (let c = 0; c < 3; c++) Q[c] = Q[c] * up + seat[c] * sit + bed[c] * curl;
+    // Every paw stands on what is under it: slopes, kerbs, steps.
+    const under = floor(fox.x + fz * Q[0] + fx * Q[2], fox.z - fx * Q[0] + fz * Q[2], fox.y + 0.5) - fox.y;
+    if (Math.abs(under) < 0.35) Q[1] += under * (1 - curl);
     let [bx, by, bz] = [0, 0, -1];
     if (!one.front) {
-      const w = Math.max(sit, curl);
-      bx = side * 0.45 * w;
-      by = 1.1 * w;
-      bz = -(1 - w) + 0.25 * w;
+      bx = side * 0.45 * sit;
+      by = 1.1 * sit;
+      bz = -(1 - sit) + 0.25 * sit;
+    }
+    if (curl > 0) {
+      // Asleep: they lie flat beside it.
+      bx = lerp(bx, 1, curl);
+      by = lerp(by, 0.1, curl);
+      bz = lerp(bz, one.front ? -0.5 : 0.7, curl);
     }
     if (i === 2 && fox.scratch > 0) {
       // Behind the ear, quickly.

@@ -48,7 +48,7 @@ local MORE = {
 			CreateSurfaceAppearanceAsync = { {}, "SurfaceAppearance" }, CreatePlatformContentAsync = { {}, "Content" },
 		},
 	},
-	props = { MeshPart = { DoubleSided = { "boolean", EDIT }, MeshContent = { "Content", "rs" } }, Model = { PrimaryPart = { "BasePart", EDIT } } },
+	props = { MeshPart = { DoubleSided = { "boolean", EDIT }, MeshContent = { "Content", "rs" }, TextureContent = { "Content", EDIT } }, Model = { PrimaryPart = { "BasePart", EDIT } } },
 	enums = {
 		AlphaMode = { Overlay = 0, Transparency = 1, TintMask = 2, Opaque = 3 },
 		MeshAttribute = { Vertex = 0, Normal = 1, Color = 2, UV = 3, Face = 4 },
@@ -221,6 +221,12 @@ METHODS.EditableMesh = {
 			elseif kind == "Vertex" then
 				finite(v.X, v.Y, v.Z)
 				ids[i] = newId(m, "Vertex", { at = v })
+			elseif kind == "Color" then
+				finite(v.R, v.G, v.B)
+				if more == nil or #more ~= #data or type(more[i]) ~= "number" or more[i] < 0 or more[i] > 1 then
+					error(`BatchAdd Color: as many alphas from 0 to 1 as colours, not {tostring(more and more[i])}`, 2)
+				end
+				ids[i] = newId(m, "Color", { value = v, alpha = more[i] })
 			else
 				finite(v.X, v.Y)
 				ids[i] = newId(m, kind, { value = v })
@@ -375,6 +381,14 @@ ASSETS.CreateEditableImage = function(self, o)
 	DATA[image].values.Size = size
 	return image
 end
+--- The picture in a content, wherever it comes from: { size, pixels }, or nil.
+local function pictureIn(what)
+	if rawget(what, "pixels") then
+		return { size = rawget(what, "size"), pixels = rawget(what, "pixels") }
+	end
+	local d = what.Object and DATA[what.Object]
+	return if d and d.pixels then { size = d.values.Size, pixels = d.pixels } else nil
+end
 ASSETS.CreateDataModelContentAsync = function(_, what, o)
 	wants("Content", "content", what)
 	options("CreateDataModelContentAsync", o, {})
@@ -384,8 +398,14 @@ ASSETS.CreateDataModelContentAsync = function(_, what, o)
 	end
 	local d = DATA[what.Object]
 	local kept = content("Opaque")
-	-- A copy: the mesh it was made of may go.
+	-- A copy: the mesh or picture it was made of may go.
 	kept.mesh, kept.travels = d.mesh, true
+	if d.mesh == nil then
+		if d.pixels == nil then
+			error("a picture nobody painted", 2)
+		end
+		kept.size, kept.pixels = d.values.Size, d.pixels
+	end
 	return Enum.CreateContentResult.Success, kept
 end
 ASSETS.CreateMeshPartAsync = function(self, what, o)
@@ -415,11 +435,8 @@ ASSETS.CreateSurfaceAppearanceAsync = function(self, o)
 	local look = make("SurfaceAppearance", DATA[self].world, "SurfaceAppearance")
 	DATA[look].values.Color = Color3.new(1, 1, 1)
 	for k, c in o do
-		if not c.Object or not DATA[c.Object].class.is.EditableImage then
-			error(`{k}: only a picture made here, unless a beta feature of Studio is on`, 2)
-		end
-		if DATA[c.Object].pixels == nil then
-			error(`{k} is a picture nobody painted`, 2)
+		if pictureIn(c) == nil then
+			error(`{k}: only a picture that was made and painted here`, 2)
 		end
 		DATA[look].values[`{k}Content`] = c
 	end
@@ -499,14 +516,14 @@ METHODS.Instance.Clone = function(self)
 	return copy(self, DATA[self].world, false)
 end
 
---- What the server has put into ReplicatedStorage since the start comes to every player. Mock.pass() sees to it ten times a second.
+--- What the server has put into ReplicatedStorage.Models and Workspace.Camlock since the start comes to every player. Mock.pass() sees to it ten times a second.
 Mock.travelled = 0
 function Mock.travel()
-	local from = METHODS.ServiceProvider.GetService(server.game, "ReplicatedStorage")
+	local find = METHODS.ServiceProvider.GetService
 	for _, w in worlds do
 		if w ~= server then
-			local to = METHODS.ServiceProvider.GetService(w.game, "ReplicatedStorage")
-			for _, name in { "Models" } do
+			for service, name in { ReplicatedStorage = "Models", Workspace = "Camlock" } do
+				local from, to = find(server.game, service), find(w.game, service)
 				local there, here = childOf(DATA[from], name), childOf(DATA[to], name)
 				if there and not here then
 					here = make("Folder", w, name)
@@ -641,25 +658,45 @@ function Mock.drawn(part): buffer
 	return b
 end
 
---- The pictures and the tint of a mesh: { color, rough, metal: { width, height, bytes }, tint: { r, g, b }, mode }.
-function Mock.painted(part)
-	local look = METHODS.Instance.FindFirstChildOfClass(part, "SurfaceAppearance")
-	if look == nil then
+--- The colours of its corners, one byte each for red, green, blue and alpha, in the order of Mock.drawn; nil if nobody gave them any.
+function Mock.tinted(part): buffer?
+	local m = rawget(DATA[part].values.MeshContent, "mesh")
+	if m == nil or #m.Color == 0 then
 		return nil
 	end
-	local v = DATA[look].values
+	local b = buffer.create(#m.Face * 12)
+	for i, f in m.Face do
+		for k = 1, 3 do
+			local c = m.Color[f.Color[k] % 2 ^ 32]
+			for n, x in { c.value.R, c.value.G, c.value.B, c.alpha } do
+				buffer.writeu8(b, (i - 1) * 12 + (k - 1) * 4 + n - 1, math.round(x * 255))
+			end
+		end
+	end
+	return b
+end
+
+--- The pictures and the tint of a mesh: { color, rough, metal, glow: { width, height, bytes }, tint: { r, g, b }, mode, shine }. A picture that hangs on
+--- the part itself, without a SurfaceAppearance, has the mode "Corners": the colours of the corners tint it.
+function Mock.painted(part)
+	local look = METHODS.Instance.FindFirstChildOfClass(part, "SurfaceAppearance")
 	local function picture(c)
 		if c == nil then
 			return nil
 		end
-		if c.Object then
-			local size = DATA[c.Object].values.Size
-			return { size.X, size.Y, DATA[c.Object].pixels }
+		local own = pictureIn(c)
+		if own then
+			return { own.size.X, own.size.Y, own.pixels }
 		end
 		local pixels = assets[string.match(c.Uri, "^[^&]+")].pixels
 		local side = math.sqrt(buffer.len(pixels) / 4)
 		return { side, side, pixels }
 	end
-	return { color = picture(v.ColorMapContent), rough = picture(v.RoughnessMapContent), metal = picture(v.MetalnessMapContent), tint = { v.Color.R, v.Color.G, v.Color.B }, mode = if v.AlphaMode then v.AlphaMode.Name else "Overlay" }
+	if look == nil then
+		local c, hung = DATA[part].values.Color, DATA[part].values.TextureContent
+		return if hung then { color = picture(hung), tint = { c.R, c.G, c.B }, mode = "Corners" } else nil
+	end
+	local v = DATA[look].values
+	return { color = picture(v.ColorMapContent), rough = picture(v.RoughnessMapContent), metal = picture(v.MetalnessMapContent), glow = picture(v.EmissiveMaskContent), shine = v.EmissiveStrength, tint = { v.Color.R, v.Color.G, v.Color.B }, mode = if v.AlphaMode then v.AlphaMode.Name else "Overlay" }
 end
 

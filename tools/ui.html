@@ -26,7 +26,10 @@
 import { Life } from '../client/life.js';
 import { Boards } from '../client/street/boards.js';
 import { UI } from '../client/ui.js';
-import { HATS, SKINS, COLORS, MODES } from '../shared/constants.js';
+import { capOn } from '../client/ui/keys.js';
+import { HATS, SKINS, COLORS, MODES, PHASE } from '../shared/constants.js';
+import { hudOf } from '../shared/hud.js';
+import { WEAPON_LIST } from '../shared/weapons.js';
 import { Bench } from './street-scenes.js';
 
 const q = Object.fromEntries(new URLSearchParams(location.search));
@@ -107,7 +110,6 @@ window.ui = ui;
 let room;
 let meId;
 let now;
-const LIMBS = 11;
 function makeRoom(s) {
   const n = +(s.players || 2);
   const mode = s.mode || 'last';
@@ -125,6 +127,18 @@ function makeRoom(s) {
 
 ui.life ||= new Life();
 ui.harm = { list: [] }; // nobody has been hurt here
+const JUDGED = { // One Life, the moment after: see client/verdict.js
+  won: { lost: false, name: 'Tiny', left: 0.62, near: true, all: 'Kitchen Knife and Cut-Proof Snood', best: 'Cut-Proof Snood', begs: 0 }, far: { lost: false, name: '', left: null, near: false, all: '', best: '', begs: 0 },
+  lost: { lost: true, name: 'Tiny', left: 0.3, near: false, all: '', best: '', begs: 0 }, begs: { lost: true, name: '', left: null, near: false, all: '', best: '', begs: 2 },
+};
+const armed = (key) => WEAPON_LIST.findIndex((w) => w.key === key);
+const WELL = { alive: true, ammo: 0, off: 0, doll: [0, 0, 0, 0, 0, 0, 0], wounds: 0, mended: 0, gush: 0, hype: 0, hyped: 0, aid: 0, slack: false, stun: false, kit: [0, 0, 0, 0], worn: [false, false, false, false] };
+/** What the screen of a fight says about somebody made up. */
+function says(me, o, feds = 999) {
+  const view = { phase: PHASE.FIGHT, t: 43.2, clock: 43.2, fedsStart: 43.2 + feds, fighters: room.players.map((p) => ({ pid: p.id, blood: 100 - p.id * 11, alive: p.alive })) };
+  const keys = { grab: 'E', strike: capOn('mouse', 'strike'), hype: 'C' };
+  ui.hud(hudOf(view, me, { target: null, grab: { act: null, w: 0, p: null }, verdict: null, keys, touch: false, helps: true, brave: false, players: [], streets: false, coat: null, watching: '', before: null, ...o }));
+}
 window.bench = (s) => {
   now = s;
   room = makeRoom(s);
@@ -142,16 +156,12 @@ window.bench = (s) => {
   if (s.tab) ui.screens.setup.pick(s.tab);
   if (s.tray) { ui.wardrobe.open = s.tray; ui.wardrobe.update(); }
   if (s.screen === 'game') {
-    const hurt = new Float32Array(LIMBS);
-    if (s.hurt) hurt.set([0.1, 0.3, 0, 0.9, 0, 0, 0, 0.5, 0.2, 0.7, 0]);
-    ui.hud({
-      clock: 43.2, fedsIn: s.fog ? +s.fog : null, watching: s.out ? NAMES[1] : null,
-      me: s.out ? null : { blood: s.hurt ? 26 : 82, stamina: 55, weapon: s.weapon || 'pistol', ammo: 4, maxAmmo: s.weapon ? 0 : 6, hurt, off: s.hurt ? 1 << 5 : 0, alive: true,
-        doll: s.hurt ? [1, 2, 2, 2, 3, 2, 1] : [0, 0, 0, 0, 0, 0, 0], wounds: s.hurt ? 1 + 16 + 256 + 64 + 8 + 1024 : 0, mended: s.hurt ? 8 : 0, gush: s.hurt ? 4 + 16 : 0,
-        hype: +(s.hype ?? 1.5), hyped: +(s.hyped || 0), aid: +(s.aid || 0), slack: !!s.hurt, kit: ui.look.kit, worn: [false, true, false, false] },
-      players: room.players.map((p) => ({ id: p.id, blood: 100 - p.id * 11, alive: p.alive })),
-      target: { name: NAMES[2], color: 1, blood: 60, stamina: 22, guardless: !!s.hurt, doll: s.hurt ? [2, 0, 1, 0, 1, 2, 0] : [0, 0, 1, 0, 0, 0, 0], gush: s.hurt ? 1 : 0, hype: 2.5, hyped: 0, kit: [1, 0, 0, 2] },
-    });
+    const me = s.out ? null : { ...WELL, blood: s.hurt ? 26 : 82, stamina: 55, w: armed(s.weapon || 'pistol'), ammo: 4, off: s.hurt ? 1 << 5 : 0,
+      doll: s.hurt ? [1, 2, 2, 2, 3, 2, 1] : [0, 0, 0, 0, 0, 0, 0], wounds: s.hurt ? 1 + 16 + 256 + 64 + 8 + 1024 : 0, mended: s.hurt ? 8 : 0, gush: s.hurt ? 4 + 16 : 0,
+      hype: +(s.hype ?? 1.5), hyped: +(s.hyped || 0), aid: +(s.aid || 0), slack: !!s.hurt, kit: ui.look.kit, worn: [false, true, false, false] };
+    const target = { ...WELL, name: NAMES[2], color: 1, blood: 60, stamina: 22, stun: !!s.hurt, doll: s.hurt ? [2, 0, 1, 0, 1, 2, 0] : [0, 0, 1, 0, 0, 0, 0], gush: s.hurt ? 1 : 0, hype: 2.5, kit: [1, 0, 0, 2] };
+    says(me, { target, players: room.players, watching: s.out ? NAMES[1] : '', brave: !!s.spend, verdict: s.judge ? JUDGED[s.judge] : null,
+      grab: { act: s.prompt || null, w: armed('bat'), p: s.prompt === 'stoop' ? [0, 0, 0] : null } }, s.fog ? +s.fog : 999);
     for (let i = 0; i < +(s.feed ?? 3); i++) ui.feed({ killer: i === 1 ? null : { name: NAMES[2 + i], color: 2 + i }, victim: { name: NAMES[4 + i], color: 4 + i }, icon: ['sword', 'fog', 'shotgun', 'thames'][i], head: i === 2, how: ['Bled out: throat', undefined, 'Heart'][i] });
   }
   if (s.banner) ui.banner(...((b) => [b[0], { sub: b[1], ms: 60000, tone: s.small ? 'small' : 'big', color: 2 }])(s.banner.split('|')));
@@ -180,7 +190,7 @@ function street(s) {
   game.chips.node.hidden = true;
   game.node.append(it.boards.node);
   game.vitals.node.append(it.boards.own);
-  ui.hud({ clock: null, fedsIn: null, players: [], me: { blood: 82, stamina: 90, weapon: 'bat', ammo: 0, maxAmmo: 0, hurt: new Float32Array(LIMBS), off: 0, alive: true, doll: [0, 0, 0, 0, 0, 0, 0], wounds: 0, mended: 0, gush: 0, hype: 0, hyped: 0, aid: 0, slack: false, kit: [0, 2, 0, 0], worn: [false, false, false, false] } });
+  says({ ...WELL, blood: 82, stamina: 90, w: armed('bat'), kit: [0, 2, 0, 0] }, { streets: true });
   it.boards.draw(it.see);
   it.show(s.scene || 'doner');
   it.boards.draw(it.see);

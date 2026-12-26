@@ -112,6 +112,8 @@ The plain parts stay as what one sees while a model is missing. A model plugs in
 - **Arrays start at 0** in the translated code: `t[0]` is the first. Use `JS.len(t)` and `JS.each(t)`, not `#t` and `ipairs`.
 - **Packets.** `UnreliableRemoteEvent` drops everything above 1,000 bytes [4] and keeps no order. A fighter is 93 bytes: leave out who is further away than 45 m, and send two
   packets when there are more than ten. The protocol carries numbers and ignores old ones. Events of a fight go through an ordinary `RemoteEvent`.
+- **Saving** (`place/keep.luau`) runs on the server only. Studio gets stores of its own ("Lives in Studio"), and only with "Enable Studio Access to API Services" on; without
+  that everything is forgotten at Stop. After every update restart all servers (`docs/MMO.md`, "Saving").
 - **Never trust a client.** It sends wishes (stick, buttons, strokes, "buy this"), never results. No network ownership of weapons or bodies.
 - **Models.** Studio imports .fbx, .obj and .gltf with skin, bones and PBR textures [5]; it names .glb in passing, so if a .glb is refused, let Blender save it as .gltf.
   At most 20,000 triangles a mesh and 4 bones a corner, no weight on the root bone [6].

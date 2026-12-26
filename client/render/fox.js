@@ -63,7 +63,7 @@ export function foxMesh() {
   ], 8);
   // Neck, with a thick bib in front
   const neck = (y, z, rx, ry, k, up) => ({ at: [0, y, z], rx, ry, up, hold: [B.neck, k < 0 ? B.chest : B.head, Math.abs(k)], paint: (a) => (Math.sin(a) < -0.1 ? WHITE : RED) });
-  tube([neck(0.39, 0.155, 0.098, 0.112, -0.15, -0.5), neck(0.452, 0.24, 0.098, 0.106, -0.8, -0.85), neck(0.53, 0.3, 0.08, 0.074, 0.7, -1.1)], 8, { open: true, shut: true });
+  tube([neck(0.385, 0.16, 0.086, 0.094, -0.15, -0.5), neck(0.452, 0.24, 0.098, 0.106, -0.8, -0.85), neck(0.53, 0.3, 0.08, 0.074, 0.7, -1.1)], 8, { open: true, shut: true });
   // Head: a wedge, wide cheeks, a thin snout. White from the cheeks down.
   const BIG = 1.16;
   const [jy, jz] = [0.55, 0.315];

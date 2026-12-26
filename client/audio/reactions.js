@@ -293,12 +293,12 @@ const REACTIONS = {
   land(s, e, view) {
     const hard = clamp((e.v || 4) / 6, 0.3, 1.3);
     s.play('land', e.p, hard, about(s, 1.12 - 0.16 * hard), 1);
-    s.play(s.sole, e.p, 1.2 + hard, about(s, 0.9), 1);
+    s.play(s.soleAt(e.p), e.p, 1.2 + hard, about(s, 0.9), 1);
   },
   // Your own feet are the least interesting thing in the ends. Somebody else's behind you are not.
   step(s, e, view) {
     const g = clamp(0.35 + (e.v || 3) * 0.13, 0.4, 1.2);
-    s.play(s.sole, e.p, e.f === view.me ? g * 0.55 : g * 1.2, about(s, 1, 0.06), 1);
+    s.play(s.soleAt(e.p), e.p, e.f === view.me ? g * 0.55 : g * 1.2, about(s, 1, 0.06), 1);
   },
   down: (s, e) => s.play('down', e.p, 1, about(s, 1), 1),
   splash: (s, e) => s.play(`splash.${e.kind}`, e.p, 1, about(s, 1, 0.02), 6),

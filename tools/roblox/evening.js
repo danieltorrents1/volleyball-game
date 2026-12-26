@@ -344,7 +344,7 @@ LETTERS.forEach((c, i) => {
   NUMBER[c] = i + 1;
 });
 /** A text as one number: another letter anywhere, and it is another number. */
-function mark(s) {
+export function mark(s) {
   let n = s.length;
   for (const c of s.split('')) n = (n * 97 + (NUMBER[c] ?? 0)) % 1000003;
   return n;

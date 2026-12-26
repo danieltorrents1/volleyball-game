@@ -110,7 +110,7 @@ class Head {
 
   set(i) {
     setText(this.name, i.name);
-    setText(this.note, i.note);
+    setText(this.note, i.text);
   }
 }
 

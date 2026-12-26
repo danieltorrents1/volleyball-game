@@ -15,7 +15,7 @@ worn = texture2D(cutMap, vMapUv);
   bloody = max(smoothstep(0.3, 0.5, worn.r), smoothstep(0.08, 0.5, worn.r) * (1.0 - blue));
   float bruise = smoothstep(0.02, 0.2, worn.r) * (1.0 - bloody) * blue * bare;
   // Red at once, blue after a while.
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.95, 0.42, 0.38), vec3(0.5, 0.27, 0.36), smoothstep(0.12, 0.27, worn.r)), bruise * 0.7);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.95, 0.42, 0.38), vec3(0.5, 0.27, 0.36), smoothstep(0.12, 0.27, worn.r)), bruise * 0.9);
   // Soaked in it is the colour of the cloth, darkened and red; where it lies thick it covers.
   vec3 through = diffuseColor.rgb * vec3(0.36, 0.02, 0.018) + vec3(0.024, 0.001, 0.001);
   vec3 thick = mix(vec3(0.036, 0.007, 0.005), vec3(0.09, 0.0025, 0.0025), worn.g);

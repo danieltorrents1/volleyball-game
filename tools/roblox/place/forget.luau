@@ -6,7 +6,10 @@
 --
 -- That is their UserId, and the names they went by here: a jacket somebody has won off them still has their name in it. It says when it is done, and until then
 -- Studio has to stay open; if it cannot, simply do the same again another time. Old copies of what goes here Roblox throws away by itself thirty days later.
--- For the life alone Roblox can do it by itself: Creator Hub, Data Stores Manager, RTBF Deletion, store "Lives", key "User_{UserId}".
+--
+-- The life itself Roblox deletes without us, once it has been told where it is. Do that once, before strangers play: Creator Dashboard, the game, Configurations,
+-- Data stores manager, tab "RTBF Deletion", Create Template: type Standard Key, data store Lives, key pattern User_{UserId}, scope global. This file is needed all the same: what a town
+-- remembers of somebody, and their face and name in the lives of others, no template finds. A life that is deleted while they play does not come back (keep.luau).
 
 local Keep = require(script.Parent.keep) :: any
 

@@ -209,7 +209,7 @@ export class Blood {
       worldOf(f, m, end, N, true);
       for (let k = 0; k < 3; k++) D[k] = d[k] + N[k] * 0.35 + (k === 1 ? 0.12 : 0);
       this.box.under(P);
-      this.#scatter(P, D, 3 + s * 8, 0.2, 1.4, 4.2, 0.0024);
+      this.#scatter(P, D, 3 + s * 8, 0.42, 0.7, 4.2, 0.0024); // wide enough that they never stand in a row
     }
     // And slowly out of the wound itself.
     worldOf(f, m, m.n >> 1, P);

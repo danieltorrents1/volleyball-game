@@ -60,7 +60,6 @@ const DOLL = [
   '<path d="M20.8 39h6.4l.3 13.5h-5.5z"/>', '<path d="M22 54h5.5L27 69h-4.5z"/>',
   '<path d="M19.2 39h-6.4l-.3 13.5H18z"/>', '<path d="M18 54h-5.5L13 69h4.5z"/>',
 ];
-export const HANGS = [[0], [1], [2], [3, 4], [4], [5, 6], [6], [7, 8], [8], [9, 10], [10]];
 const COLLAR = '<path d="M12.5 13.5h15v3h-15z"/>'; // stands for the neck, the last entry of what armour can cover
 
 // Where the small signs of each region go: a drop, a cut tendon, a broken bone and a bandage. Regions as in REGION.

@@ -1,6 +1,6 @@
 // The people of Camlock whom nobody plays, for check.mjs: do they stand and walk alike in both languages? Written like everything in shared/, and translated like it.
 import { KEEPERS, PASSERS, REFEREE, moves, newFolk, poses } from '../../shared/crowd.js';
-import { CAGE } from '../../shared/town.js';
+import { foxPose, lives, newFox, routeTo } from '../../shared/fox.js';
 import { MAPS, Ground } from '../../shared/maps.js';
 import { gathers, hears, newShow, referees, thrills, watches } from '../../shared/onlookers.js';
 
@@ -44,6 +44,31 @@ export function folk({ seconds }) {
       for (let i = 0; i < 49 * 12; i++) told.push(out[i]);
     }
   }
-  told.push(CAGE.x0);
+  // And the fox: along the High Street behind somebody, a fight, and the moment when it has to choose.
+  const line = (x, z, tx, tz) => ground.clear([x, 0.5, z], [tx, 0.5, tz]);
+  const under = (x, z, y) => {
+    const hit = ground.floor(x, z, y);
+    return hit === null ? 0 : hit.y;
+  };
+  const near = (x, z) => ground.clear([x, 0.55, z], [x + 0.12, 0.3, z]);
+  const fox = newFox();
+  const one = { id: 1, x: 0, y: 0, z: 34, h: 1.6, vx: 0, vz: -3, armed: false, down: false, name: false };
+  const two = { id: 2, x: 0, y: 0, z: 9, h: 1.6, vx: 0, vz: 0, armed: false, down: false, name: false };
+  const both = [one, two];
+  const bones = new Float64Array(14 * 12);
+  for (let k = 0; k < 1500; k++) {
+    const u = k * DT;
+    if (one.z > 12) one.z += one.vz * DT;
+    else one.vz = 0;
+    one.armed = u > 9 && u < 16;
+    two.armed = one.armed;
+    one.down = u >= 16;
+    lives(fox, DT, 100 + u, one.down ? 2 : 1, both, under, near, line);
+    if (k % 25 !== 0) continue;
+    foxPose(fox, bones, 100 + u, under);
+    for (let i = 0; i < 14 * 12; i++) told.push(bones[i]);
+  }
+  const route = routeTo(-40, 18, 30, 24);
+  for (const p of route) told.push(p[0], p[1]);
   return told;
 }

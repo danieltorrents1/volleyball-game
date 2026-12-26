@@ -52,6 +52,15 @@ function moved(p, { face }) {
   return by;
 }
 const away = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * MM;
+/** How far point p is from a triangle, by walking down to it in its own two directions. */
+function apart(p, [a, b, c]) {
+  const [u, v, w] = [b, c, p].map((x) => x.map((y, i) => y - a[i]));
+  const dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  const [uu, uv, vv, wu, wv] = [dot(u, u), dot(u, v), dot(v, v), dot(w, u), dot(w, v)];
+  let [s, t] = [0, 0];
+  for (let i = 0; i < 8; i++) { s = Math.max(0, Math.min(1 - t, (wu - t * uv) / (uu || 1))); t = Math.max(0, Math.min(1 - s, (wv - s * uv) / (vv || 1))); }
+  return Math.hypot(...w.map((x, i) => x - s * u[i] - t * v[i]));
+}
 const corner = (data, i) => [data[i * 8], data[i * 8 + 1], data[i * 8 + 2]];
 /** How far the drawn corners of a size are from the page's, in millimetres. crosses(v): leave this one out. */
 function compare({ p, proof, about }, { drawn, out, state }, size = 0, crosses = () => false) {
@@ -150,6 +159,71 @@ test('a broken bone bends in its middle, as in the page, and straightens when it
     assert.ok(most > 30, `${key}: nothing is bent more than ${most.toFixed(0)} mm`);
     assert.deepEqual(bent.at.errors(), [[], []]);
   }
+});
+
+test('somebody made of plain parts holds a broken limb from joint to joint', { skip }, async () => {
+  const { feel } = newPerson(1);
+  for (const [h, bend, side] of [[1, 0.6, [1, 0, 0.3]], [2, 0.5, [0, 0.4, 1]], [5, 0.4, [1, 0, 0]], [6, 0.35, [0, 0, 1]]]) { feel.bend[h] = bend; feel.side.set(side, h * 3); }
+  const { at } = await act('hood', { weapon: 'fists', move: 'stand', to: 0.3 }, { who: { feel } });
+  const pairs = [['RightLowerArm', 'RightHand'], ['LeftUpperArm', 'LeftLowerArm'], ['RightLowerLeg', 'RightFoot'], ['LeftUpperLeg', 'LeftLowerLeg']];
+  const [bent, straight] = ['MOCK.last', '(function() local f = table.clone(MOCK.last); f.feel = nil; return f end)()'].map((f) => at.get(`
+    local f, t = ${f}, {}
+    local one = WORLD.require(WORLD.game:GetService("ReplicatedStorage").Place.people).new(f, WORLD.workspace, "real")
+    for _ = 1, 30 do one:update(f, { dt = 1 / 60 }) end
+    for _, name in { ${pairs.flat().map((n) => `"${n}"`).join(', ')} } do
+      local c = one.bones[name].at
+      t[name] = { p = { c.X, c.Y, c.Z }, y = { c.YVector.X, c.YVector.Y, c.YVector.Z } }
+    end
+    Parts.flush()
+    one:destroy()
+    return t`));
+  const rest = (n) => SKELETON.find((b) => b.name === n).rest;
+  const gap = (one, bone, next) => 1000 * STUD * Math.hypot(...one[bone].p.map((x, i) => x - (one[bone].y[i] * Math.hypot(...rest(bone).map((v, k) => v - rest(next)[k]))) / STUD - one[next].p[i]));
+  const gaps = pairs.map(([bone, next]) => [bone, gap(bent, bone, next), gap(straight, bone, next)]);
+  if (process.env.SAY) console.log('SAY', gaps.map(([bone, a, b]) => `${bone} ${a.toFixed(1)} mm, whole ${b.toFixed(1)}`).join('; '));
+  // A hand of a broken arm hangs a little on its own (figure.js), the cuff covers that.
+  for (const [bone, a, b] of gaps) assert.ok(a < 13 && b < 1, `${bone}: ${a.toFixed(0)} mm from its end to the next bone, ${b.toFixed(0)} mm when it is whole`);
+  assert.deepEqual(at.errors(), [[], []]);
+});
+
+test('blood lies flat on the clothes, and never on what is worn for faith', { skip }, async () => {
+  for (const key of PEOPLE) {
+    const o = await act(key, { weapon: 'fists', move: 'stand', to: 0.3 });
+    const tris = Object.values(o.drawn).flatMap((d) => Array.from({ length: d.length / 24 }, (_, t) => [0, 1, 2].map((k) => corner(d, t * 3 + k))));
+    const { about } = await model(key);
+    let [worst, sum, n, none] = [0, 0, 0, 0];
+    for (let part = 0; part <= 10; part++) for (let d = 0; d < 8; d++) for (const y of [0.3, 0.7]) {
+      const [from, to] = about.clothes[part];
+      const got = o.at.get(`
+        local one, part = ${o.name}, ${part}
+        local before = #one.stains
+        local bone
+        for i, b in one.body.look.index.bones do if b[1] == "${packer.MIDDLES[part]}" then bone = one.body.at[i] end end
+        local a = ${((d + 0.2) / 8) * 2 * Math.PI}
+        local p = bone * MOCK.Vector3.new(math.sin(a) * 0.05 / ${STUD}, ${(from + (to - from) * y) / STUD}, math.cos(a) * 0.05 / ${STUD})
+        one:_clean()
+        one:stain(part, { [0] = p.X * ${STUD}, p.Y * ${STUD}, p.Z * ${STUD} }, 10)
+        local s = one.stains[1]
+        if s == nil then return {} end
+        local at = bone * s.at
+        return { at.X, at.Y, at.Z }`);
+      if (!Array.isArray(got) || !got.length) { none++; continue; }
+      const off = Math.min(...tris.map((t) => apart(got, t))) * MM;
+      // Her long coat swings over the thighs and hangs on none of them: there blood may be a little under it or before it.
+      if (key === 'nan' && (part === 7 || part === 9)) { assert.ok(off < 50, `${off} mm from the coat`); continue; }
+      [worst, sum, n] = [Math.max(worst, off), sum + off, n + 1];
+      if (process.env.SAY && off > 12) console.log('SAY', key, packer.MIDDLES[part], d, y, off.toFixed(0), 'mm');
+    }
+    if (process.env.SAY) console.log('SAY', key, n, 'stains,', (sum / n).toFixed(1), 'mm from the clothes, the worst', worst.toFixed(1), 'mm;', none, 'places stay clean');
+    assert.ok(worst < 30 && sum / n < 6, `${key}: blood ${worst.toFixed(0)} mm from the clothes, ${(sum / n).toFixed(1)} on average`);
+    assert.equal(none > 0, key === 'thobe', `${key}: ${none} places stay clean`);
+    assert.deepEqual(o.at.errors(), [[], []]);
+  }
+  // A turban, a scarf, a gown: clean all round. The face below is not.
+  const clean = async (key, part) => (await model(key)).about.clothes[part].slice(2).map((v) => v === 0);
+  for (const [key, part] of [['thobe', 7], ['thobe', 8], ['hijab', 0], ['adeer', 8]]) assert.ok((await clean(key, part)).filter(Boolean).length > 40, `${key}, part ${part}`);
+  const turban = await clean('turban', 0);
+  assert.ok(turban.slice(80).every(Boolean) && !turban.slice(0, 32).some(Boolean), 'the turban is clean and the face below it is not');
 });
 
 test('everybody blinks at their own time, as in the page, and with their lids shut they still have its face', { skip }, async () => {

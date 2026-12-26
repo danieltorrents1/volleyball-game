@@ -257,7 +257,18 @@ function Screen:call(text: string, p: any, tone: string?)
 			oldest = w
 		end
 	end
-	oldest.born, oldest.p = self.now, { [0] = p[0], p[1] + 0.25, p[2] }
+	-- Two words in one place cannot be read: the later one goes above the other, which rises by itself.
+	local y = p[1] + 0.25
+	for _ = 1, 3 do
+		for _, w in self.words do
+			local age = self.now - w.born
+			local high = if w.p and age < 1.1 then w.p[1] + age * 0.35 else -9
+			if math.abs(high - y) < 0.12 and math.abs(w.p[0] - p[0]) + math.abs(w.p[2] - p[2]) < 0.8 then
+				y = high + 0.12
+			end
+		end
+	end
+	oldest.born, oldest.p = self.now, { [0] = p[0], y, p[2] }
 	oldest.label.Text = text
 	oldest.label.TextColor3 = if tone == "good" then GOOD elseif tone == "bad" then BAD else WHITE
 end

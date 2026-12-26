@@ -107,7 +107,8 @@ export class Paint {
 
   /**
    * One wound as it is now. o: { n, at, out: places in the rest pose and the way out of the body there, three numbers each, along: how far
-   * along the line each is (0 to 1), down: which way is down for them, kind, wide, rough, strong, own: any number, look: lookOf() }. Paint keeps `o`.
+   * along the line each is (0 to 1), down: which way is down for them, kind, wide, rough, strong, own: any number, look: lookOf(),
+   * near: null whenever its places have changed }. Paint keeps `o`.
    */
   wound(o) {
     if (this.mesh && !this.queue.includes(o)) this.queue.push(o);
@@ -163,8 +164,8 @@ export class Paint {
 
   /** Only the triangles within `reach` of one of these places are drawn. */
   #near(count, x, reach) {
-    const { corners, middles, index } = this;
-    const to = index.array;
+    const { corners, middles } = this;
+    const to = this.index.array;
     let k = 0;
     for (let i = 0, m = 0; i < corners.length; i += 3, m += 4) {
       const r = reach + middles[m + 3];
@@ -179,16 +180,35 @@ export class Paint {
         break;
       }
     }
+    this.#shown(k);
+    return k;
+  }
+
+  /** The same triangles as last time. */
+  #only(list) {
+    this.index.array.set(list);
+    this.#shown(list.length);
+  }
+
+  #shown(k) {
+    const { index } = this;
     index.clearUpdateRanges();
     index.addUpdateRange(0, k);
     index.needsUpdate = true;
     this.mesh.geometry.setDrawRange(0, k);
-    return k;
   }
 
   #open(o) {
     const { look } = o;
-    if (!this.#near(o.n, o.at, Math.min(AROUND, o.wide * 2 + 0.05 + look.soak * 1.5 + look.run * 1.2))) return;
+    // Which triangles those are is asked again only when the wound has outgrown them: that was most of the work.
+    const reach = Math.min(AROUND, o.wide * 2 + 0.05 + look.soak * 1.5 + look.run * 1.2);
+    if (o.near && reach <= o.reach) this.#only(o.near);
+    else {
+      o.reach = Math.min(AROUND, reach + 0.03);
+      const k = this.#near(o.n, o.at, o.reach);
+      if (!k) return;
+      o.near = this.index.array.slice(0, k);
+    }
     this.dirty = true;
     this.damp = 11;
     const u = TOOLS.brush.uniforms;

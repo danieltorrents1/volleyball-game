@@ -23,11 +23,16 @@ at the end. *Suggested* marks what the owner should decide. `CLAUDE.md` rules ov
 - Later: a second district as a place of its own behind the station's gates; agreed fights and football on private servers.
 
 ## Saving
-- One key per player, `User_<id>`, under 4 kB: the save of `docs/STREETS.md`. `UpdateAsync` with a session lock, or things get doubled (F14).
+- One key per player, `User_<id>`, under 4 kB: the save of `docs/STREETS.md`. `UpdateAsync` with a session lock, or things get doubled (F14). It is all in
+  `tools/roblox/place/keep.luau` (its head says what it promises, its end how a server hooks it in), and `test/keep.test.js` tries to lose and to double things.
 - When: hitting the floor, a fight settled, buying, coming home, every 3 minutes, leaving, server closing (30 s for it, F17).
-- First the loser, then the winner, both with the number of the fight: in a crash a thing may get lost, never doubled, nothing is booked twice.
+- First the loser, then the winner, both with the number of the fight, through however many hands it goes: in a crash a thing may get lost, never
+  doubled, nothing is booked twice.
+- A server asks Roblox for 600 requests a minute and 40 more for everybody on it. It gets 60 otherwise, and an empty one that is shut down is not done in time.
+- **After an update restart all servers**: on an old one, whoever owns something that it has never heard of is only a guest.
 - A key that cannot be read: one may walk about, but not carry or lose anything. The last five fights stay in it, for Roblox's copies are one per hour (F15).
-- Delete everything about somebody when asked to (F15). What people type is never stored.
+- Delete everything about somebody when asked to (F15): their life by a template at Roblox, the rest with
+  `forget.luau`, which says how to do both. What people type is never stored.
 
 ## Fair streets
 - **Newcomers** cannot be hurt for three minutes and as long as they carry next to nothing; whoever attacks somebody without a name gets nothing for it.
@@ -36,7 +41,7 @@ at the end. *Suggested* marks what the owner should decide. `CLAUDE.md` rules ov
 - **Crowds**: beaten by several, one can only be let go. Crews of five at most, and none owns more than a wall. Others weaken crowds too (F3, F7).
 - **The same two again and again** bring each other next to nothing (`again` in `shared/grind.js`), and so do people far apart in skill.
 - **Pulled plug**: the server cannot tell it from a bad line (F17), so one rule for both. The body stays for 20 s; come back and go on, or be treated like
-  somebody who was beaten and let go. If our server falls, nobody loses anything (F9).
+  somebody who was beaten and let go. If our server falls, nobody loses anything (F9). An empty server is shut down at once: then they pay without the 20 s.
 - **Revenge is a letter, not a hunt** (later): whoever was finished may ask for one rematch within a week. The other may say no. Nobody is ever tracked.
 - **Cheats**: the client sends buttons, aim and wishes, never positions, hits, prices or things. What is left are programs that parry by themselves: count
   parries quicker than people are, look at the worst by hand, ban together with their other accounts (F18).

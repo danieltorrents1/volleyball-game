@@ -51,11 +51,13 @@ const wedge = new THREE.BufferGeometry();
   wedge.computeVertexNormals();
 }
 const rod = new THREE.CylinderGeometry(.5, .5, 1, 28).rotateZ(Math.PI / 2);
+const ROUGH = { Metal: [.38, .55], CorrodedMetal: [.9, .2], Glass: [.1, .1], SmoothPlastic: [.62, 0], Neon: [1, 0] };
 // Meshes with their pictures, as in a SurfaceAppearance: where the picture is opaque it is multiplied with the colour (AlphaMode.TintMask).
 const linear = (v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
 const srgb = (v) => (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055);
-const texture = async (p, tint) => {
+const texture = async (p, tint, mask) => {
   const b = new Uint8Array(await (await fetch('/bytes/' + p.at)).arrayBuffer());
+  if (mask) { const k = new Uint8Array(await (await fetch('/bytes/' + mask.at)).arrayBuffer()); for (let i = 0; i < b.length; i += 4) { const x = (i / 4) % p.w, y = Math.floor(i / 4 / p.w); const on = k[(Math.floor(y * mask.h / p.h) * mask.w + Math.floor(x * mask.w / p.w)) * 4] / 255; if (on < 1) for (let c = 0; c < 3; c++) b[i + c] = Math.round(255 * srgb(linear(b[i + c] / 255) * on)); } }
   for (let i = 0; i < b.length; i += 4) { const k = tint ? b[i + 3] / 255 : 0; if (k) for (let c = 0; c < 3; c++) b[i + c] = Math.round(255 * srgb(linear(b[i + c] / 255) * (1 - k + k * linear(tint[c])))); b[i + 3] = 255; }
   const t = new THREE.DataTexture(b, p.w, p.h);
   Object.assign(t, { colorSpace: tint === undefined ? THREE.NoColorSpace : THREE.SRGBColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
@@ -66,15 +68,25 @@ for (const m of s.meshes) {
   const g = new THREE.BufferGeometry();
   const buf = new THREE.InterleavedBuffer(all, 8);
   g.setAttribute('position', new THREE.InterleavedBufferAttribute(buf, 3, 0)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(buf, 3, 3)); g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buf, 2, 6));
-  const mat = new THREE.MeshStandardMaterial({ map: await texture(m.color, m.mode === 'TintMask' ? m.tint : null), side: m.name === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: 1 });
+  const mat = new THREE.MeshStandardMaterial({ side: m.name === 'cloth' || m.both ? THREE.DoubleSide : THREE.FrontSide, roughness: 1 });
+  if (m.color) mat.map = await texture(m.color, m.mode === 'TintMask' ? m.tint : null);
+  if (!m.rough) [mat.roughness, mat.metalness] = ROUGH[m.material] || [.95, 0];
+  // Colours of the corners tint a mesh and a picture that hangs on the part itself, but nothing that wears a SurfaceAppearance.
+  if (m.corners !== null && (m.mode === 'None' || m.mode === 'Corners')) {
+    g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(await (await fetch('/bytes/' + m.corners)).arrayBuffer()), (v, i) => i % 4 === 3 ? v / 255 : linear(v / 255)), 4));
+    mat.vertexColors = true;
+    mat.color.setRGB(...m.tint, THREE.SRGBColorSpace);
+  }
+  if (m.mode === 'Transparency') Object.assign(mat, { transparent: true, alphaTest: 0.02, depthWrite: false });
+  if (m.glow) { mat.emissive.setScalar(m.shine); mat.emissiveMap = await texture(m.color, null, m.glow); }
+  if (m.material === 'Neon') Object.assign(mat, { emissive: mat.color, emissiveIntensity: 1, onBeforeCompile: (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb; diffuseColor.rgb *= 0.0;'); } });
   if (m.rough) mat.roughnessMap = await texture(m.rough);
   if (m.metal) { mat.metalnessMap = await texture(m.metal); mat.metalness = 1; }
   const o = new THREE.Mesh(g, mat);
-  o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+  o.castShadow = m.shadow; o.receiveShadow = m.material !== 'Neon'; o.frustumCulled = false;
   scene.add(o);
 }
 const GEO = { Block: new THREE.BoxGeometry(1, 1, 1), Ball: new THREE.SphereGeometry(.5, 28, 18), Cylinder: rod, Sphere: new THREE.SphereGeometry(.5, 28, 18), Wedge: wedge, Brick: new THREE.BoxGeometry(1, 1, 1) };
-const ROUGH = { Metal: [.38, .55], CorrodedMetal: [.9, .2], Glass: [.1, .1], SmoothPlastic: [.62, 0], Neon: [1, 0] };
 for (const p of s.parts) {
   if (p.transparency >= 1 || p.shape === 'MeshPart') continue;
   const [rough, metal] = ROUGH[p.material] || [.95, 0];
@@ -138,7 +150,7 @@ export const sceneOf = (st, world = 'WORLD') => {
     if (!pictures.has(key)) pictures.set(key, { w: p.w, h: p.h, at: lay(p.data) });
     return pictures.get(key);
   };
-  const list = meshes(st, `${world}.workspace`).map((m) => ({ name: m.name, tint: m.tint, mode: m.mode, at: lay(Buffer.from(m.data.buffer)), color: pic(m.color), rough: pic(m.rough), metal: pic(m.metal) }));
+  const list = meshes(st, `${world}.workspace`).map(({ data, corners, ...m }) => ({ ...m, at: lay(Buffer.from(data.buffer)), corners: corners ? lay(corners) : null, color: pic(m.color), rough: pic(m.rough), metal: pic(m.metal), glow: pic(m.glow) }));
   return { ...st.get(`return { parts = MOCK.parts(${world}), look = MOCK.look(${world}), screens = MOCK.screens(${world}) }`), meshes: list, bytes };
 };
 

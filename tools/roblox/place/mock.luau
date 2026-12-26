@@ -1363,6 +1363,10 @@ local function buttonAt(world, x, y)
 				if DATA[up].class.is.GuiObject and not (up :: any).Visible or DATA[up].class.is.ScreenGui and not (up :: any).Enabled then
 					seen = false
 				end
+				local list = if DATA[up].class.is.ScrollingFrame then rectOf(up) else nil
+				if list and (y < list[2] or y > list[2] + list[4]) then
+					seen = false -- it has been scrolled out of its list
+				end
 				up = DATA[up].parent
 			end
 			local r = rectOf(o)
@@ -1650,7 +1654,7 @@ end
 --- Everything visible on a screen, in the order in which it is drawn.
 function Mock.screenOf(gui)
 	local list = {}
-	local function add(o, z)
+	local function add(o, z, clip)
 		local d = DATA[o]
 		if d.class.is.GuiObject then
 			local g = o :: any
@@ -1658,7 +1662,7 @@ function Mock.screenOf(gui)
 				return
 			end
 			local r = rectOf(o)
-			local entry = { rect = r, z = z, color = hex(g.BackgroundColor3), clear = g.BackgroundTransparency, turn = g.Rotation, clip = g.ClipsDescendants, class = d.class.name }
+			local entry = { rect = r, z = z, within = clip, name = g.Name, color = hex(g.BackgroundColor3), clear = g.BackgroundTransparency, turn = g.Rotation, clip = g.ClipsDescendants, class = d.class.name }
 			local corner = METHODS.Instance.FindFirstChildOfClass(o, "UICorner") :: any
 			if corner then
 				entry.round = corner.CornerRadius.Scale * math.min(r[3], r[4]) + corner.CornerRadius.Offset
@@ -1680,7 +1684,11 @@ function Mock.screenOf(gui)
 				entry.edge = if g.TextStrokeTransparency < 1 then hex(g.TextStrokeColor3) else nil
 				entry.edgeClear = g.TextStrokeTransparency
 			end
+			if d.class.props.ImageRectOffset then
+				entry.image = { g.ImageRectOffset.X, g.ImageRectOffset.Y, g.ImageRectSize.X, hex(g.ImageColor3) }
+			end
 			table.insert(list, entry)
+			clip = if g.ClipsDescendants or d.class.is.ScrollingFrame then r else clip
 		end
 		local kids = table.clone(d.kids)
 		table.sort(kids, function(a, b)
@@ -1692,7 +1700,7 @@ function Mock.screenOf(gui)
 		end)
 		for _, k in kids do
 			if DATA[k].class.is.GuiObject then
-				add(k, z + 1)
+				add(k, z + 1, clip)
 			end
 		end
 	end

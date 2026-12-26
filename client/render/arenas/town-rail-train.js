@@ -1,12 +1,13 @@
 // Camlock, what moves on the railway and under it: the train to Nowhere Central, and the sparks of the grinder in Arch 4.
 // Both are pure functions of the town's clock, so that everybody sees the same.
+import { TRAIN } from '../../../shared/crowd.js';
 import { Batch, THREE } from '../kit.js';
 import { coarse, levelOf } from './town-high-levels.js';
 
 const HALF_PI = Math.PI / 2;
 /** Middle of the two tracks. */
-export const TRACKS = [-30.9, -34.1];
-const [EVERY, SPEED, COACH, COACHES, BED] = [40, 15, 17.4, 4, 7.66]; // seconds, metres a second, metres, how many, height of the rails
+export const TRACKS = TRAIN.tracks;
+const { every: EVERY, waits: WAITS, speed: SPEED, coach: COACH, coaches: COACHES, high: BED } = TRAIN; // one hears it by the same numbers
 
 /** One coach round the origin, its wheels on y = 0, along x. */
 function coach(f) {
@@ -40,7 +41,7 @@ export function train(town, atlas, end) {
   return (t) => {
     const n = Math.floor(t / EVERY);
     const way = n % 2 ? -1 : 1;
-    const gone = (t - n * EVERY - 6) * SPEED; // it comes six seconds into every turn
+    const gone = (t - n * EVERY - WAITS) * SPEED;
     mesh.visible = gone > 0 && gone < run + COACH;
     if (!mesh.visible && t > 0) return;
     let k = 0;

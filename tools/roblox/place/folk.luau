@@ -108,7 +108,7 @@ function Folk:_person(one, f, view, seen: boolean): boolean
 		if plain then
 			if one.both == 0 then
 				for _, s in plain:stained_at() do
-					real:stain(s.part, s.p)
+					real:stain(s.part, s.p, s.dmg)
 				end
 			end
 			one.both += 1
@@ -226,7 +226,7 @@ end
 function Folk:event(e, _view)
 	local one = self.people[e.f]
 	if e.k == "hit" and one and e.kind ~= "blunt" and e.w ~= 0 then
-		(one.real or one.plain):stain(e.part, e.p)
+		(one.real or one.plain):stain(e.part, e.p, e.dmg)
 	end
 end
 

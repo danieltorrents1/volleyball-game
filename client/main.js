@@ -3,6 +3,7 @@
 import { PHASE } from '../shared/constants.js';
 import { personOf } from '../shared/cast.js';
 import { Drill, WORDS } from '../shared/drill.js';
+import { hudOf } from '../shared/hud.js';
 import { HYPE } from '../shared/injury.js';
 import { HOME } from '../shared/maps.js';
 import { Room } from '../shared/room.js';
@@ -21,7 +22,7 @@ import { News } from './news.js';
 import { Overlay } from './overlay.js';
 import { Parade } from './parade.js';
 import { pilot } from './pilot.js';
-import { grabDoes, weaponName } from './prompts.js';
+import { grabDoes } from './prompts.js';
 import { portrait } from './render/fighters.js';
 import { Stage } from './render/stage.js';
 import { weaponIcons } from './render/weapons.js';
@@ -502,26 +503,13 @@ class Game {
   }
 
   #hud(view, me, target, room, grab) {
-    const w = WEAPON_LIST[me?.w || 0];
-    const timed = view.fedsStart === Infinity;
-    const { device } = this.controls;
+    const { device, brave } = this.controls;
     const { town } = this;
-    const hints = this.options.help && !touch && view.phase === PHASE.FIGHT && !town?.usable;
-    this.ui.hud({
-      clock: town ? null : view.phase === PHASE.FIGHT ? (timed ? Math.max(0, 360 - view.clock) : view.t) : '',
-      fedsIn: town || timed || view.phase !== PHASE.FIGHT ? null : view.fedsStart - view.t,
-      me: me && { blood: me.blood, stamina: me.stamina, weapon: w.key, ammo: me.ammo, maxAmmo: w.ammo || 0, hurt: me.hurt, off: me.off, alive: me.alive, doll: me.doll, wounds: me.wounds, mended: me.mended, gush: me.gush, hype: me.hype, hyped: me.hyped, aid: me.aid, slack: me.slack, kit: me.kit, worn: me.worn, toss: hints && grab.act === 'throw' && capOn(device, 'grab'), spend: hints && this.controls.brave && capOn(device, 'hype') },
-      device,
-      fps: this.options.fps ? this.governor.fps : 0,
-      prompt: hints && grab.act ? { act: grab.act, name: grab.p ? weaponName(grab.w) : '', cap: capOn(device, 'grab') } : null,
-      verdict: view.phase === PHASE.FIGHT ? this.verdict.now(view, me) : null,
-      players: town ? [] : room.players.map((p) => {
-        const f = view.fighters.find((o) => o.pid === p.id && o.alive);
-        return { id: p.id, blood: f ? f.blood : 0, alive: !!f };
-      }),
-      watching: null,
-      target: target && { name: target.name, color: target.color, blood: target.blood, stamina: target.stamina, guardless: target.stun, off: target.off, doll: target.doll, gush: target.gush, hype: target.hype, hyped: target.hyped, kit: target.kit },
+    this.said = hudOf(view, me, {
+      target: target || null, grab, verdict: this.verdict.now(view, me), keys: { grab: capOn(device, 'grab'), strike: capOn(device, 'strike'), hype: capOn(device, 'hype') }, touch: device === 'touch',
+      helps: this.options.help && !touch && !town?.usable, brave, players: town ? [] : room.players, streets: !!town, coat: this.ui.screens.game.vitals.coat, watching: '', before: this.said,
     });
+    this.ui.hud(this.said, this.options.fps ? this.governor.fps : 0);
   }
 
   /** Draws as many pixels as the player wants and the machine can. */

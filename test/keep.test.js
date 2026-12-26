@@ -817,6 +817,692 @@ if (!isMainThread && workerData?.evenings) {
   const says = (t, said) => said && said.split('\n').forEach((line) => t.diagnostic(line));
   for (const [name, code] of Object.entries(CASES)) test(name, { skip }, async (t) => says(t, await run(code)));
 
+  // ---------------------------------------------------------------- attacks: each of them was made to lose or to double something, and most of them once did
+
+  const ATTACKS = {
+    'their life is on another server, and their body is still about: there is nothing left on it that anybody could take': `
+      local w = lab(1)
+      local a, b = w:server("A"), w:server("B")
+      a:come(1)
+      a:come(2)
+      w.mock:run(2)
+      a:does(1, "earn", 60)
+      a:does(1, "buy")
+      w.mock:run(10)
+      -- The two servers cannot hear each other, and this one cannot reach the stores for a minute: the other one takes the life.
+      a.world.lost = function() end -- the server script kicks them, and that is all: the body stays in the world, as after every pulled plug
+      w.mock.trouble.deaf = 1
+      b:come(1)
+      w.mock:run(40)
+      expect(b.seats[1].guest, false, "the other server has them:")
+      a:does(1, "earn", 10) -- now A finds out
+      w.mock:run(3)
+      expect(a.keep.lives[1], nil, "A knows that they are not theirs any more:")
+      a:beats(2, 1, true)
+      a:go(1)
+      w.mock:run(10)
+      sound(w, true)`,
+
+    'somebody who lives here has had it off one and loses it to another, and the server falls: it is there only once': `
+      local w = lab(1)
+      local a = w:server("A")
+      a:come(1)
+      a:come(2)
+      w.mock:run(2)
+      a:does(1, "earn", 60)
+      a:does(1, "buy")
+      w.mock:run(10)
+      local bot = { save = w.rules.new() }
+      a.seats[-1] = bot
+      -- What the world says about it. The one who lives here is told nothing.
+      local function took(winner, loser)
+        local x, y = a.seats[winner].save, a.seats[loser].save
+        w:change({ x, y }, "beat", true)
+        local post, i = {}, 0
+        if winner > 0 then
+          post[i] = { to = winner, msg = { m = "tell", k = "took", who = "Sharon", cash = 30, got = {}, flogged = {} } }
+          i += 1
+        end
+        if loser > 0 then
+          post[i] = { to = loser, msg = { m = "tell", k = "over", who = "Sharon", lost = 30 } }
+        end
+        a.keep:hear(post, function(seat)
+          return if seat > 0 then seat else nil
+        end)
+      end
+      -- The key of the loser has a bad moment.
+      local update = getmetatable(a.world.lives).__index.UpdateAsync
+      local stores = setmetatable({ UpdateAsync = function(self, key, ...)
+        if key == "User_1" then
+          a.world.wait(1)
+          error("502")
+        end
+        return update(a.world.lives, key, ...)
+      end }, { __index = a.world.lives })
+      a.keep.lives[1].store = stores
+      took(-1, 1)
+      w.mock:run(3)
+      took(2, -1)
+      w.mock:run(3)
+      a:falls()
+      w.mock:run(60)
+      a.seats = {}
+      sound(w, true)`,
+
+    'a guest has had it off one and loses it to another, and the server falls: it is there only once': `
+      local w = lab(1)
+      local a = w:server("A")
+      a:come(1)
+      a:come(2)
+      w.mock:run(2)
+      a:does(1, "earn", 60)
+      a:does(1, "buy")
+      w.mock:run(10)
+      local broken = setmetatable({ UpdateAsync = function()
+        a.world.wait(1)
+        error("502")
+      end }, { __index = a.world.lives })
+      local good = a.world.lives
+      a.world.lives = broken
+      a:come(3)
+      a.world.lives = good
+      a.keep.lives[1].store = broken
+      w.mock:run(2)
+      expect(a.seats[3].guest, true)
+      a:beats(3, 1, true)
+      w.mock:run(1)
+      a:beats(2, 3, true)
+      w.mock:run(3)
+      a:falls()
+      w.mock:run(3)
+      sound(w, true)`,
+
+    'one buys something and finishes somebody in the same breath: nothing is sent before all of it is known': `
+      local w = lab(1)
+      local a = w:server("A")
+      a:come(1)
+      a:come(2)
+      w.mock:run(2)
+      a:does(1, "earn", 60)
+      a:does(1, "buy")
+      w.mock:run(10)
+      local bad = false
+      a.keep.lives[1].store = setmetatable({ UpdateAsync = function()
+        a.world.wait(1)
+        error("502")
+      end }, { __index = a.world.lives })
+      w:change({ a.seats[2].save, a.seats[1].save }, "beat", true)
+      local post = { [0] = { to = 2, msg = { m = "tell", k = "bought" } }, { to = 2, msg = { m = "tell", k = "took", who = "One", cash = 0, got = {}, flogged = {} } }, { to = 1, msg = { m = "tell", k = "over", who = "Two", lost = 0 } } }
+      a.keep:hear(post, function(seat)
+        return seat
+      end)
+      w.mock:run(5)
+      a:falls()
+      w.mock:run(5)
+      sound(w, true)`,
+
+    'the body goes in the same breath in which they are finished, and we are told of that first': `
+      local w = lab(1)
+      local a = w:server("A")
+      a:come(1)
+      a:come(2)
+      w.mock:run(2)
+      a:does(1, "earn", 60)
+      a:does(1, "buy")
+      w.mock:run(10)
+      a.keep.lives[1].store = setmetatable({ UpdateAsync = function()
+        a.world.wait(1)
+        error("502")
+      end }, { __index = a.world.lives })
+      w:change({ a.seats[2].save, a.seats[1].save }, "beat", true)
+      a:go(1)
+      a.keep:hear({ [0] = { to = 2, msg = { m = "tell", k = "took", who = "One", cash = 0, got = {}, flogged = {} } }, { to = 1, msg = { m = "tell", k = "over", who = "Two", lost = 0 } } }, function(seat)
+        return seat
+      end)
+      w.mock:run(5)
+      a:falls()
+      w.mock:run(5)
+      sound(w, true)`,
+
+    'three in one breath, in every order and round in a circle, one key has a bad moment, and the server falls after every single writing': `
+      local orders = {
+        { { 2, 1 }, { 3, 2 } }, { { 3, 2 }, { 2, 1 } }, { { 2, 1 }, { 3, 1 } }, { { 3, 1 }, { 2, 1 } }, { { 3, 1 }, { 3, 2 } },
+        { { 2, 1 }, { 3, 2 }, { 1, 3 } }, { { 1, 3 }, { 3, 2 }, { 2, 1 } }, { { 2, 1 }, { 1, 2 } }, { { 2, 1 }, { 1, 2 }, { 3, 1 } }, { { 2, 1 }, { 3, 2 }, { 2, 3 }, { 1, 2 } },
+      }
+      local runs = 0
+      for o, order in orders do
+        for bad = 0, 3 do
+          for falls = 0, 5 do -- 0: it does not
+            for _, goes in { 0, 1, 2 } do
+              local w = lab(o * 1000 + bad * 100 + falls)
+              local a = w:server("A")
+              for i = 1, 3 do
+                a:come(i)
+              end
+              w.mock:run(2)
+              for i = 1, 3 do
+                a:does(i, "earn", 60)
+                a:does(i, "buy")
+              end
+              w.mock:run(10)
+              local wrote = 0
+              for i = 1, 3 do
+                a.keep.lives[i].store = setmetatable({ UpdateAsync = function(_, ...)
+                  if i == bad and wrote < 2 and w.mock.t < 40 then
+                    a.world.wait(1)
+                    error("502")
+                  end
+                  local value, info = a.world.lives:UpdateAsync(...)
+                  wrote += 1
+                  if wrote == falls and not a.world.dead then
+                    a:falls()
+                  end
+                  return value, info
+                end }, { __index = a.world.lives })
+              end
+              local list = {}
+              for _, one in order do
+                table.insert(list, { one[1], one[2], true })
+              end
+              a:breath(list, if goes > 0 then goes else nil)
+              w.mock:run(1)
+              if not a.world.dead and a.seats[1] and a.seats[3] then
+                a:breath({ { 1, 3, true } })
+              end
+              w.mock:run(20)
+              if falls > 0 and not a.world.dead then
+                a:falls()
+              end
+              w.mock:run(5)
+              sound(w, falls > 0)
+              runs += 1
+            end
+          end
+        end
+      end
+      say(runs .. " ways")`,
+
+    'one who lives here, or a guest, has it off somebody whose life is on another server already: it is taken off them again': `
+      for _, who in { -1, 3 } do
+        local w = lab(1)
+        local a, b = w:server("A"), w:server("B")
+        a:come(1)
+        a:come(2)
+        if who == -1 then
+          a:bot(-1)
+        end
+        w.mock:run(2)
+        a:does(1, "earn", 60)
+        a:does(1, "buy")
+        w.mock:run(10)
+        local good = a.world.lives
+        if who == 3 then -- a guest, whose life cannot be read
+          a.world.lives = setmetatable({ UpdateAsync = function()
+            a.world.wait(1)
+            error("502")
+          end }, { __index = good })
+          a:come(3)
+          a.world.lives = good
+        end
+        w.mock.trouble.deaf = 1
+        local cut = a.keep.lives[1]
+        cut.store = setmetatable({ UpdateAsync = function()
+          a.world.wait(1)
+          error("502")
+        end }, { __index = good })
+        b:come(1)
+        w.mock:run(45)
+        expect(b.seats[1].guest, false, "the other server has them:")
+        a:beats(who, 1, true)
+        w.mock:run(1)
+        cut.store = good
+        cut.next = 0
+        w.mock:run(3)
+        expect(w.bared, 1, "it is taken off them again:")
+        a:beats(2, who, true)
+        a:go(1)
+        w.mock:run(10)
+        a:go(2)
+        w.mock:run(10)
+        sound(w, true)
+        expect(w:life(2).lock, nil)
+      end`,
+
+    'an answer comes late, and a newer writing had got through without a word: that one counts as well': `
+      local w = lab(1)
+      local a, b = w:server("A"), w:server("B")
+      a:come(1)
+      a:come(2)
+      w.mock:run(2)
+      a:does(2, "earn", 60)
+      a:does(2, "buy")
+      w.mock:run(10)
+      local calls = 0
+      a.keep.lives[2].store = setmetatable({ UpdateAsync = function(_, ...)
+        calls += 1
+        if calls == 1 then
+          a.world.wait(20) -- arrives late, when the life has long been somewhere else
+          return a.world.lives:UpdateAsync(...)
+        end
+        a.world.lives:UpdateAsync(...)
+        return coroutine.yield() -- gets through, and nobody is ever told
+      end }, { __index = a.world.lives })
+      a:beats(1, 2, true)
+      w.mock:run(1)
+      a:does(2, "earn", 10)
+      a:beats(1, 2, true)
+      a:go(2)
+      w.mock:run(3)
+      b:come(2)
+      w.mock:run(40)
+      expect(b.seats[2].guest, false)
+      expect(w.undone, 0, "nobody is put back, because all of it was written:")
+      sound(w)`,
+
+    'every answer takes eleven seconds, and the server is shut down: nothing is gone': `
+      local gone, all, late = 0, 0, 0
+      for seed = 1, 5 do
+        local w = lab(seed)
+        local a = w:server("A")
+        for i = 1, 16 do
+          a:come(i)
+        end
+        w.mock:run(5)
+        w.mock.trouble.quick, w.mock.trouble.slow = 5.1, 5.6
+        for i = 1, 16 do
+          a:does(i, "earn", 50)
+          all += 50
+        end
+        a:closes()
+        w.mock:run(31)
+        local ps = w:missing()
+        gone += ps
+        late += if a.closed then 0 else 1
+      end
+      say("five shutdowns: " .. gone .. " of " .. all .. " Ps gone, " .. late .. " not done in time")
+      expect(gone, 0)`,
+
+    'the same in the middle of eight fights, with answers after six to nine seconds': `
+      local worst, gone, late = 0, 0, 0
+      for seed = 1, 10 do
+        local w = lab(seed)
+        local a = w:server("A")
+        for i = 1, 16 do
+          a:come(i)
+        end
+        w.mock:run(5)
+        for i = 1, 16 do
+          a:does(i, "earn", 50)
+        end
+        w.mock:run(20)
+        w.mock.trouble.quick, w.mock.trouble.slow = 3, 4.5
+        for i = 1, 16 do
+          a:does(i, "earn", 70)
+        end
+        for i = 1, 8 do
+          a:beats(i, 17 - i, true)
+        end
+        a:closes()
+        w.mock:run(31)
+        local ps, things = w:missing()
+        gone += ps
+        late += if a.closed then 0 else 1
+      end
+      say("ten shutdowns with slow stores: " .. gone .. " Ps gone, " .. late .. " not done in time")
+      expect(gone, 0)`,
+
+    'no stores for half an hour, and in the second in which they are back everybody goes to another server': `
+      for _, minutes in { 5, 15, 30 } do
+        local w = lab(1)
+        local a, b = w:server("A"), w:server("B")
+        for i = 1, 16 do
+          a:come(i)
+        end
+        w.mock:run(5)
+        w.mock.trouble.down = true
+        for s = 1, minutes * 12 do
+          w.mock:run(5)
+          a:does(1 + s % 16, "earn", 50)
+          a:beats(1 + s % 16, 1 + (s * 5 + 7) % 16 == 1 + s % 16 and 1 + (s + 1) % 16 or 1 + (s * 5 + 7) % 16, true)
+        end
+        local pages, deepest = 0, 0
+        for _, life in a.keep.all do
+          pages += #life.pages
+          deepest = math.max(deepest, #life.pages)
+        end
+        w.mock.trouble.down = false
+        local t0 = w.mock.t
+        for i = 1, 16 do
+          a:go(i)
+          b:come(i)
+        end
+        w.mock:run(400)
+        local worst = 0
+        for i = 17, #w.waits do
+          worst = math.max(worst, w.waits[i])
+        end
+        local ps, things = w:missing()
+        local all = 0
+        for _, n in w.truth do all += n end
+        say(string.format("%d minutes without stores: %d pages waiting, %d for one person; in on the next server after %.0f s at worst, %d of %d Ps gone, put back %d times", minutes, pages, deepest, worst, ps, all, w.undone))
+      end`,
+
+    'no stores for ten minutes, half of the people go home, and in the second in which they are back the server is shut down': `
+      for seed = 1, 5 do
+        local w = lab(seed)
+        local a = w:server("A")
+        for i = 1, 16 do
+          a:come(i)
+        end
+        w.mock:run(8)
+        w.mock.trouble.down = true
+        for s = 1, 60 do
+          w.mock:run(10)
+          a:does(1 + s % 16, "earn", 50)
+          a:beats(1 + s % 16, 1 + (s + 5) % 16, true)
+        end
+        for i = 1, 8 do
+          a:go(i)
+        end
+        w.mock:run(300)
+        w.mock.trouble.down = false
+        a:closes()
+        w.mock:run(31)
+        expect(a.closed ~= nil, true, "in time:")
+        sound(w)
+      end`,
+
+    'nobody is left, so the server may send hardly anything, and it is then that it is shut down': `
+      for _, fails in { 0, 0.4 } do
+        local worst, late, gone = 0, 0, 0
+        for seed = 1, 10 do
+          local w = lab(seed)
+          local a = w:server("A")
+          for i = 1, 16 do
+            a:come(i)
+          end
+          w.mock:run(5)
+          for s = 1, 40 do
+            w.mock:run(1)
+            a:does(1 + s % 16, "earn", 50)
+            a:beats(1 + s % 16, 1 + (s + 7) % 16, true)
+          end
+          w.mock.trouble.fail = fails
+          for i = 1, 16 do
+            a:does(i, "earn", 50)
+          end
+          for i = 1, 8 do
+            a:beats(i, 17 - i, true)
+            a:beats(17 - i, i, true)
+          end
+          a.world.players = 0
+          local t0 = w.mock.t
+          a:closes()
+          w.mock:run(31)
+          late += if a.closed then 0 else 1
+          worst = math.max(worst, (a.closed or 1e9) - t0)
+          gone += (w:missing())
+        end
+        say(string.format("%d requests in 100 fail: shut after %.1f s at worst, %d of 10 not in time, %d Ps gone", fails * 100, worst, late, gone))
+        expect(gone, 0)
+      end`,
+
+    'one save that nobody can copy, a mile deep: all the others are written, soon and when the server is shut down': `
+      local w = lab(1)
+      local a = w:server("A")
+      for i = 1, 6 do
+        a:come(i)
+      end
+      w.mock:run(3)
+      for i = 1, 6 do
+        a:does(i, "earn", 50)
+      end
+      local deep = {}
+      for _ = 1, 30000 do
+        deep = { [0] = deep }
+      end
+      a.keep.lives[1].save.deep = { [0] = deep } -- a mile deep: whoever tries to copy it breaks off
+      w.mock:run(20)
+      local written = 0
+      for i = 2, 6 do
+        if has(w:life(i).save) == "50 Ps, 0 things" then
+          written += 1
+        end
+      end
+      say(written .. " of the other five are written while somebody has something odd")
+      for i = 2, 6 do
+        a:does(i, "earn", 20)
+      end
+      a:closes()
+      w.mock:run(31)
+      local left = 0
+      for i = 2, 6 do
+        if has(w:life(i).save) == "70 Ps, 0 things" then
+          left += 1
+        end
+      end
+      say(left .. " of the other five are written when the server is shut down")
+      expect(written + left, 10)
+      expect(w:life(1).save.deep, nil, "that one could not be:")`,
+
+    'something in the middle of a list that no store takes, and a save that holds itself: the rest is written, and in its place': `
+      local w = lab(1)
+      local a = w:server("A")
+      a:come(1)
+      a:come(2)
+      w.mock:run(3)
+      a:does(1, "earn", 60)
+      a:does(2, "earn", 60)
+      local save = a.seats[1].save
+      save.list = { [0] = 1, print, 3 }
+      save.deep = { [0] = { a = { [0] = print, 0 / 0, 1 / 0, "\\xff\\xfe" } } }
+      w.mock:run(10)
+      expect(has(w:life(1).save), "60 Ps, 0 things")
+      expect(#w:life(1).save.list, 3)
+      local round = a.seats[2].save
+      round.again = { [0] = { [0] = round } }
+      a:does(2, "earn", 10)
+      w.mock:run(10)
+      expect(has(w:life(2).save), "70 Ps, 0 things")
+      a:closes()
+      w.mock:run(10)
+      expect(#w.mock.errors, 0, w.mock.errors[1])
+      sound(w)`,
+
+    'clocks that are an hour apart, and half of what servers say to each other gets lost: nobody waits for long': `
+      for _, ahead in { 600, -600, 3600, -3600 } do
+        local slowest = 0
+        for seed = 1, 12 do
+          local w = lab(seed)
+          local a, b = w:server("A"), w:server("B")
+          local now = b.world.now
+          b.world.now = function()
+            return now() + ahead
+          end
+          w.mock.trouble.deaf = 0.5
+          a:come(1)
+          a:come(2)
+          w.mock:run(5)
+          a:does(1, "earn", 60)
+          a:does(1, "buy")
+          w.mock:run(seed * 5)
+          b:come(1) -- their old server has not heard yet that they have gone
+          w.mock:run(3)
+          a:beats(2, 1, true)
+          w.mock:run(1)
+          a:go(1)
+          w.mock:run(40)
+          expect(b.seats[1].guest, false, ahead .. " s, evening " .. seed .. ": in at last:")
+          slowest = math.max(slowest, w.waits[#w.waits])
+          b:does(1, "earn", 10)
+          b:go(1)
+          a:come(1)
+          w.mock:run(40)
+          expect(a.seats[1].guest, false, ahead .. " s, evening " .. seed .. ": and back again:")
+          sound(w)
+        end
+        say(ahead .. " s ahead: " .. math.ceil(slowest) .. " s at worst")
+      end`,
+
+    'clocks that differ, and the old server is alive although a word gets lost now and then: nobody is taken away from it before two minutes are over': `
+      for i, ahead in { 0, 600, -600, 0, 600, -600 } do
+        local w = lab(i)
+        local a, b = w:server("A"), w:server("B")
+        local now = b.world.now
+        b.world.now = function()
+          return now() + ahead
+        end
+        a:come(1)
+        w.mock:run(20)
+        a:does(1, "earn", 60)
+        w.mock:run(8)
+        w.mock.trouble.deaf = 0.1 -- and now and then a word gets lost
+        local t0 = w.mock.t
+        b:come(1)
+        local took
+        for _ = 1, 150 do
+          w.mock:run(1)
+          if not took and b.seats[1].guest == false then
+            took = w.mock.t - t0
+          end
+        end
+        expect(took ~= nil and took >= Keep.TIME.hold - 5 and took < Keep.TIME.hold + 20, true, ahead .. " s ahead: taken after " .. tostring(took))
+        a:does(1, "earn", 10)
+        w.mock:run(10)
+        sound(w, true)
+      end`,
+
+    'half of the servers run the game of yesterday: what it has never heard of is safe from it': `
+      local w = lab(1)
+      local a, b = w:server("Old"), w:server("New")
+      a.world.edition, b.world.edition = 7, 8
+      local fit = a.world.fit
+      a.world.fit = function(save)
+        save = fit(save)
+        if save then
+          for thing in save.things do
+            if type(thing) == "string" and string.find(thing, "new") then
+              save.things[thing] = nil -- never heard of it
+            end
+          end
+        end
+        return save
+      end
+      b:come(1)
+      b:come(2)
+      w.mock:run(5)
+      b:does(1, "earn", 60)
+      b:does(2, "earn", 60)
+      b:does(1, "buy")
+      b.seats[1].save.things["a new one"] = true
+      w.truth["a new one"], w.made["a new one"] = 1, 1
+      b.keep:wish(1)
+      w.mock:run(10)
+      b:go(1)
+      b:go(2)
+      a:come(1)
+      a:come(2)
+      w.mock:run(20)
+      expect(a.seats[1].guest, true, "the old game must not touch what it does not understand:")
+      expect(a.seats[2].guest, false)
+      a:does(2, "earn", 30)
+      a:does(1, "earn", 10) -- as a guest: it does not count
+      a:beats(2, 1, true)
+      w.mock:run(10)
+      a:go(1)
+      a:go(2)
+      w.mock:run(5)
+      expect(w:life(1).lock, nil, "nobody is locked out:")
+      b:come(1)
+      b:come(2)
+      w.mock:run(10)
+      expect(b.seats[1].save.things["a new one"], true)
+      expect(b.seats[2].guest, false)
+      sound(w, true)`,
+
+    'in and out again before anything could be read, and at that moment the server falls: nobody is locked out': `
+      local slowest = 0
+      for seed = 1, 40 do
+        local w = lab(seed)
+        local a, b = w:server("A"), w:server("B")
+        a:come(1)
+        w.mock:run(5)
+        a:does(1, "earn", 60)
+        a:go(1)
+        w.mock:run(20)
+        a:come(1)
+        w.mock:run(seed / 50)
+        a:go(1)
+        w.mock:run(seed % 5 / 20)
+        a:falls()
+        b:come(1)
+        w.mock:run(60)
+        expect(b.seats[1].guest, false, "evening " .. seed .. ": in at last:")
+        slowest = math.max(slowest, w.waits[#w.waits])
+        expect(has(b.seats[1].save), "60 Ps, 0 things")
+        sound(w)
+      end
+      say("in on the next server after " .. math.ceil(slowest) .. " s at worst")`,
+
+    'requests that arrive a minute late, long after newer ones': `
+      for seed = 1, 30 do
+        local w = lab(seed)
+        local a, b = w:server("A"), w:server("B")
+        for i = 1, 4 do
+          a:come(i)
+        end
+        w.mock:run(5)
+        for i = 1, 4 do
+          a:does(i, "earn", 60)
+          a:does(i, "buy")
+        end
+        w.mock:run(10)
+        w.mock.trouble.snail = 0.5
+        for s = 1, 12 do
+          local x, y = 1 + s % 4, 1 + (s + 1 + seed % 3) % 4
+          if x ~= y and a.seats[x] and a.seats[y] then
+            a:beats(x, y, s % 2 == 0)
+          end
+          w.mock:run(2 + seed % 5)
+          if s % 4 == 0 and a.seats[x] then
+            a:go(x)
+            b:come(x)
+          end
+        end
+        w.mock:run(120)
+        w.mock.trouble.snail = 0
+        sound(w)
+      end`,
+
+    'from one server to the next every few seconds, three of them, for five minutes': `
+      for seed = 1, 20 do
+        local w = lab(seed)
+        local all = { w:server("A"), w:server("B"), w:server("C") }
+        all[1]:come(2)
+        w.mock:run(5)
+        local at = 1
+        all[1]:come(1)
+        for _ = 1, 80 do
+          w.mock:run(1 + 5 * w.mock:dice())
+          local s = all[at]
+          if not s.seats[1].guest then
+            s:does(1, "earn", 10)
+            s:does(1, "buy")
+            if at == 1 and w.mock:dice() < 0.5 then
+              s:beats(2, 1, true)
+            end
+          end
+          s:go(1)
+          at = 1 + (at + if w.mock:dice() < 0.5 then 0 else 1) % 3
+          all[at]:come(1)
+        end
+        w.mock:run(40)
+        expect(all[at].seats[1].guest, false, "in at last:")
+        sound(w)
+      end`,
+  };
+  for (const [name, code] of Object.entries(ATTACKS)) test(name, { skip }, async (t) => says(t, await run(code)));
+
   // ---------------------------------------------------------------- with the real rules
 
   /** The modules of shared/ that know about lives and about the town, in Luau, with everything they need. */
@@ -1264,6 +1950,108 @@ if (!isMainThread && workerData?.evenings) {
   };
   for (const [name, code] of Object.entries(TOWN)) test(name, { skip }, async (t) => says(t, await real(code)));
 
+  test('sixty evenings of nonsense in the store, four kilobytes at a time: nobody is locked out, nobody else notices, and what comes back is a life', { skip }, async (t) => {
+    says(t, await real(`
+      local words = { "v", "n", "by", "save", "lock", "past", "server", "seen", "fights", "life", "cash", "tin", "stash", "wardrobe", "stats", "marks", "crew", "id", "edition", "", "0", "\\0", "User_1", "é" }
+      local begun, guests, tries = 0, 0, 0
+      for seed = 1, 60 do
+        local w = Mock.lab(Keep, seed, rules)
+        local mock = w.mock
+        local size
+        local function odd(deep)
+          size += 8
+          local roll = mock:dice()
+          if roll < 0.35 and deep < 6 and size < 4000 then
+            local t, list = {}, mock:dice() < 0.4
+            for i = 1, math.floor(mock:dice() * 8) do
+              t[if list then i else words[1 + math.floor(mock:dice() * #words)]] = odd(deep + 1)
+            end
+            return t
+          elseif roll < 0.6 then
+            return ({ 0, -1, 0.5, 1e15, -1e300, 2 ^ 53, 1, 2, 7 })[1 + math.floor(mock:dice() * 9)]
+          elseif roll < 0.9 then
+            return if mock:dice() < 0.2 then string.rep(words[1 + math.floor(mock:dice() * #words)], 200) else words[1 + math.floor(mock:dice() * #words)]
+          end
+          return mock:dice() < 0.5
+        end
+        w.check = function() end -- what comes out of nowhere here cannot be counted
+        local function put(change)
+          local cell = mock.values.Lives.User_1
+          mock.values.Lives.User_1 = { value = change(cell.value), version = cell.version + 1 }
+        end
+        local a = w:server("A")
+        a:come(1)
+        a:come(2)
+        mock:run(5)
+        a:does(1, "earn", 30)
+        a:does(1, "buy", 0.1)
+        a:does(2, "earn", 30)
+        a:go(1)
+        mock:run(10)
+        for round = 1, 6 do
+          tries += 1
+          size = 0
+          put(function(value)
+            if round == 1 then
+              return odd(0)
+            elseif round == 2 then
+              return { v = 1, n = 5, by = "x", save = odd(0) }
+            elseif round == 3 then
+              return { v = 1, n = odd(4), by = odd(4), save = value.save, lock = odd(3), past = odd(3), fights = odd(3), edition = odd(5), ids = odd(4) }
+            end
+            -- A real one with a few places in it that make no sense.
+            for _ = 1, 3 do
+              local at = value
+              while true do
+                local keys = {}
+                for k in at do
+                  table.insert(keys, k)
+                end
+                if #keys == 0 then
+                  break
+                end
+                table.sort(keys, function(x, y) return tostring(x) < tostring(y) end)
+                local k = keys[1 + math.floor(mock:dice() * #keys)]
+                if type(at[k]) ~= "table" or mock:dice() < 0.3 then
+                  at[k] = odd(3)
+                  break
+                end
+                at = at[k]
+              end
+            end
+            return value
+          end)
+          a:come(1)
+          mock:run(150)
+          local seat = a.seats[1]
+          if seat.guest then
+            guests += 1 -- a life of a newer game: \`v\` or \`edition\` says so
+          else
+            begun += 1
+            a.keep:wish(1)
+            mock:run(10)
+            expect(type(w:life(1).save.life), "table", "evening " .. seed .. ", round " .. round .. ":")
+          end
+          a:go(1)
+          mock:run(10)
+          expect(a.keep:here(2) ~= nil, true)
+          if seat.guest then
+            mock.values.Lives.User_1 = nil
+            a:come(1)
+            mock:run(10)
+            a:go(1)
+            mock:run(10)
+          end
+        end
+        expect(#mock.errors, 0, mock.errors[1])
+        a:does(2, "earn", 30)
+        a:go(2)
+        mock:run(10)
+        expect(w:life(2).lock, nil)
+      end
+      say(tries .. " times nonsense: " .. begun .. " play on, " .. guests .. " are guests until somebody has had a look")`));
+  });
+
   // ---------------------------------------------------------------- hooked in
 
   /** A value as Luau writes it, with lists from 0 on, as our modules have them. */
@@ -1409,7 +2197,7 @@ if (!isMainThread && workerData?.evenings) {
       expect(#w:finish(), 0, w.problems[1])`));
   });
 
-  /** Enough of Roblox for Keep.start and Keep.door, once for every server. studio: true = no stores at all. version: of the place. */
+  /** Enough of Roblox for Keep.start, once for every server. studio: true = no stores at all. version: of the place. */
   const ROBLOX = `
       local w = Mock.lab(Keep, 1, rules)
       local lines, warned = {}, {}
@@ -1476,10 +2264,11 @@ if (!isMainThread && workerData?.evenings) {
           return { UnixTimestampMillis = server.now() * 1000 }
         end }
         os = setmetatable({ clock = server.clock }, { __index = os })
-        local here = { server = server, saves = {}, kicked = {} }
-        function here.start()
+        local here = { server = server, saves = {} }
+        --- how: as for Keep.start. Without it people are nothing but a table of saves.
+        function here.start(how)
           server.spawn(function()
-            here.keep = Keep.start({
+            here.keep = Keep.start(how or {
               ready = function(id, save)
                 here.saves[id] = save
               end,
@@ -1491,53 +2280,112 @@ if (!isMainThread && workerData?.evenings) {
             })
           end)
         end
-        function here.open()
-          server.spawn(function()
-            here.door = Keep.door(function(id)
-              table.insert(here.kicked, id)
-            end)
-            here.keep = here.door.keep
-          end)
-        end
         here.closes = function(reason)
           server.spawn(closing, reason or Enum.CloseReason.DeveloperUpdate)
         end
         return here
       end`;
-  /** And the real streets in it, hooked in as keep.luau says at its end. */
+  /** And the real streets in it, hooked in to the letter as keep.luau says at its end. */
   const STREETS = `
       local Streets = require("streets").Streets
       local function place(name)
         local here = starts(name, false)
-        here.open()
-        local door = here.door
-        here.server.spawn(function()
-          door:open("Camlock", function(town)
-            return Streets.new({ town = town, crowd = 0, trouble = false })
-          end)
-        end)
-        local function who(id)
-          return { name = "P" .. id, color = 1, hat = 0, skin = 0 }
+        local match, kept = nil, 0
+        local seats, own, dead = {}, {}, {} -- by UserId: the number of the seat, whether it is their own life that they have there, and since when their line is dead
+        local function joins(id, save)
+          match:join({ id = seats[id], save = save, face = id, who = { name = "P" .. id, color = 1, hat = 0, skin = 0 } })
         end
+        local function userOf(seat)
+          for id, own in own do
+            if own and seats[id] == seat then
+              return id
+            end
+          end
+          return nil
+        end
+        local function sweep()
+          for id, seat in table.clone(seats) do
+            if match:seat(seat) == nil then
+              seats[id], own[id], dead[id] = nil, nil, nil
+              here.keep:leave(id)
+            end
+          end
+        end
+        here.start({
+          ready = function(id, save)
+            match:leave(seats[id])
+            own[id] = true
+            if not dead[id] then
+              joins(id, save)
+            end
+          end,
+          lost = function(id)
+            match:leave(seats[id])
+            seats[id], own[id], dead[id] = nil, nil, nil
+            here.kicked = id
+          end,
+          bare = function()
+            local i = 0
+            while match.seats[i] do
+              if userOf(match.seats[i].id) == nil then
+                here.keep.world.strip(match.seats[i].save)
+              end
+              i += 1
+            end
+          end,
+          closing = function(reason)
+            for id, since in dead do
+              if reason == Enum.CloseReason.ServerEmpty or here.server.clock() - since > 2 then
+                match:leave(seats[id])
+              end
+            end
+          end,
+        })
+        here.opens = function()
+          match = Streets.new({ town = here.town, crowd = 0, trouble = false })
+          here.match, kept = match, match.kept
+        end
+        here.server.spawn(function()
+          here.town = Word.fitTown(nil, Jobs.newWalls())
+          here.keep:town("Camlock", here.town, 5)
+          here.opens()
+        end)
         --- PlayerAdded, PlayerRemoving, and one step of the loop.
         here.added = function(id)
           here.server.players += 1
-          return door:comes(id, who(id))
+          dead[id] = nil
+          if seats[id] and match:seat(seats[id]) then
+            match:comes(seats[id])
+          else
+            seats[id] = id % 100
+            joins(id, here.keep:guest())
+          end
+          here.keep:arrive(id)
         end
         here.removing = function(id)
           here.server.players -= 1
-          door:goes(id)
+          dead[id] = here.server.clock()
+          match:goes(seats[id])
+          sweep()
         end
         here.step = function()
-          door.match:step()
-          door:hears()
-          door.match.post = {}
+          match:step()
+          here.keep:hear(match.post, userOf)
+          match.post = {}
+          sweep()
+          if match.kept ~= kept then
+            kept = match.kept
+            here.keep:remember()
+          end
         end
         here.seat = function(id)
-          return if door.seats[id] then door.match:seat(door.seats[id].number) else nil
+          return if seats[id] then match:seat(seats[id]) else nil
         end
         here.save = function(id)
           return here.seat(id).save
+        end
+        here.busy = function()
+          return next(seats) ~= nil
         end
         return here
       end
@@ -1604,7 +2452,7 @@ if (!isMainThread && workerData?.evenings) {
       pass(1, a, b)
       -- The plug is pulled in the middle of a fight, but this one is back in time: nothing has changed for them.
       local other = a.seat(502)
-      other.struck, other.save.out = a.door.match.clock, 1
+      other.struck, other.save.out = a.match.clock, 1
       a.removing(502)
       pass(0.5, a, b)
       a.added(502)
@@ -1613,7 +2461,7 @@ if (!isMainThread && workerData?.evenings) {
       expect(a.keep.lives[502].save, other.save)
       -- That one is not. Their body stays, for a moment here and for twenty seconds out there.
       local seat = a.seat(501)
-      seat.struck, seat.save.out = a.door.match.clock, 1
+      seat.struck, seat.save.out = a.match.clock, 1
       a.removing(501)
       expect(a.seat(501), seat)
       seat.left = 0.2
@@ -1629,6 +2477,139 @@ if (!isMainThread && workerData?.evenings) {
       expect(w:life(502).lock, nil)
       expect(#w.mock.errors, 0, w.mock.errors[1])`, await rules(['trade', 'word', 'jobs', 'streets'])));
   });
+
+  const PLUGS = {
+    'the last one on a server pulls the plug in a fight, and Roblox shuts the empty server down at once: they pay all the same': `
+      local a = place("aaaa")
+      w.mock:run(6)
+      a.added(501)
+      pass(2, a)
+      a.save(501).cash = 300
+      a.keep:wish(501)
+      pass(8, a)
+      local seat = a.seat(501)
+      seat.struck, seat.save.out, seat.dirty = a.match.clock, 1, true
+      pass(0.2, a)
+      a.removing(501)
+      expect(a.seat(501), seat, "the body stays:")
+      expect(a.busy(), true)
+      a.closes("ServerEmpty")
+      w.mock:run(5)
+      local b = place("bbbb")
+      w.mock:run(6)
+      b.added(501)
+      pass(3, b)
+      expect(b.keep:here(501) ~= nil, true)
+      expect(b.save(501).cash, 0, "they were in the middle of a fight and have pulled the plug, so it costs what they had in their pockets:")
+      expect(#w.mock.errors, 0, w.mock.errors[1])`,
+
+    'shut down for an update: whoever had pulled the plug before pays, and whoever is sent away by it does not': `
+      local a = place("aaaa")
+      w.mock:run(6)
+      for id = 501, 503 do a.added(id) end
+      pass(2, a)
+      for id = 501, 503 do
+        a.save(id).cash = 300
+        a.keep:wish(id)
+      end
+      pass(1, a)
+      for id = 501, 503 do
+        a.seat(id).struck, a.save(id).out = a.match.clock, 1
+      end
+      a.removing(501)
+      pass(5, a)
+      a.removing(502)
+      pass(0.3, a)
+      a.closes("DeveloperUpdate")
+      w.mock:run(8)
+      local b = place("bbbb")
+      w.mock:run(6)
+      for id = 501, 503 do b.added(id) end
+      pass(4, b)
+      say(b.save(501).cash, b.save(502).cash, b.save(503).cash)
+      expect(b.save(501).cash, 0, "they have pulled the plug:")
+      expect(b.save(502).cash, 300, "Roblox has sent them away:")
+      expect(b.save(503).cash, 300)
+      expect(#w.mock.errors, 0, w.mock.errors[1])`,
+
+    'a guest pulls the plug while their life is being read: no body stays behind for ever, and nobody is locked out': `
+      local a = place("aaaa")
+      w.mock:run(6)
+      w.mock.trouble.quick, w.mock.trouble.slow = 2, 2.2
+      a.added(501)
+      pass(1, a)
+      local seat = a.seat(501)
+      seat.struck, seat.save.out = a.match.clock, 1
+      a.removing(501)
+      w.mock.trouble.quick, w.mock.trouble.slow = 0.05, 0.3
+      expect(a.seat(501), seat, "the body stays:")
+      pass(10, a)
+      expect(a.seat(501), nil, "and is gone at last:")
+      expect(a.busy(), false)
+      pass(3, a)
+      local life = w:life(501)
+      expect(life == nil or life.lock == nil, true, "nobody is locked out:")
+      expect(#a.keep.all, 0, "nothing is left of them here:")
+      -- And they come back while their body is still there.
+      a.added(501)
+      pass(3, a)
+      a.save(501).cash = 200
+      a.keep:wish(501)
+      pass(1, a)
+      local s2 = a.seat(501)
+      s2.struck, s2.save.out = a.match.clock, 1
+      a.removing(501)
+      pass(1, a)
+      a.added(501)
+      pass(1, a)
+      expect(a.seat(501), s2)
+      expect(a.save(501).cash, 200)
+      expect(s2.left == nil or s2.left == 0 or s2.left == false, true, "their line is alive again: " .. tostring(s2.left))
+      expect(#w.mock.errors, 0, w.mock.errors[1])`,
+
+    'a mistake half way through a robbery, when both of them have it: new streets, and everybody has what was last noted down': `
+      local a = place("aaaa")
+      w.mock:run(6)
+      a.added(501)
+      a.added(502)
+      pass(2, a)
+      a.save(501).cash = 300
+      a.keep:wish(501)
+      pass(8, a) -- noted down
+      a.match.step = function()
+        a.save(502).cash += 300
+        error("a mistake")
+      end
+      expect(pcall(a.step), false)
+      a.opens()
+      a.keep:back()
+      pass(1, a)
+      expect(a.save(501).cash, 300)
+      expect(a.save(502).cash, Trade.START)
+      a.save(502).cash = 77
+      a.keep:wish(502)
+      pass(1, a)
+      a.removing(501)
+      a.removing(502)
+      pass(3, a)
+      expect(w:life(501).save.cash, 300)
+      expect(w:life(502).save.cash, 77)
+      expect(w:life(501).lock, nil)
+      -- One who is a guest at that moment is one afterwards, and gets their life all the same.
+      w.mock.trouble.down = true
+      a.added(501)
+      pass(1, a)
+      a.keep:back()
+      pass(1, a)
+      expect(a.save(501).cash, 0)
+      w.mock.trouble.down = false
+      pass(20, a)
+      expect(a.save(501).cash, 300)
+      expect(#w.mock.errors, 0, w.mock.errors[1])`,
+  };
+  for (const [name, code] of Object.entries(PLUGS)) {
+    test(name, { skip }, async (t) => says(t, await run(`${REAL}\n${ROBLOX}\n${STREETS}\n${code}`, await rules(['trade', 'word', 'jobs', 'streets']))));
+  }
 
   test(`${Object.keys(KINDS).length * EACH} evenings by the dice: nothing is ever there twice, and nothing is gone unless a server fell`, { skip }, async (t) => {
     await played;

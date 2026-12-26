@@ -5,6 +5,7 @@
 // How: everybody's look comes from people/load.js like that of a fighter. The vertices of all of them are copied one after the other into one list, their
 // pictures side by side into one sheet, and every bone of everybody has a place of its own in one table. Whoever is out of sight is left out of the list of
 // corners. On Roblox they are models like the fighters (tools/roblox/place/body.luau), and Roblox sorts out what is cheap by itself.
+import { HOUSE } from '../../shared/trade.js';
 import { KEEPERS, PASSERS, REFEREE, inCage, moves, newFolk, poses } from '../../shared/crowd.js';
 import { gathers, hears, newShow, referees, thrills, watches } from '../../shared/onlookers.js';
 import { FOX_BONES, foxPose, lives, newFox } from '../../shared/fox.js';
@@ -22,10 +23,10 @@ import { lerp } from '../../shared/constants.js';
  * finest size that is kept at all; near: metres up to which each size is used; far: nobody is drawn beyond; shade: metres within which they throw a real shadow.
  */
 const LEVEL = {
-  ultra: { passers: 18, most: 30, triangles: 38000, finest: 0, near: [4.5, 8], far: 45, shade: 11 },
-  high: { passers: 18, most: 26, triangles: 32000, finest: 0, near: [3.6, 8], far: 45, shade: 9 },
-  medium: { passers: 9, most: 15, triangles: 17500, finest: 1, near: [0, 7], far: 42, shade: 0 },
-  low: { passers: 5, most: 9, triangles: 7800, finest: 1, near: [0, 3.2], far: 34, shade: 0 },
+  ultra: { passers: 24, most: 30, triangles: 38000, finest: 0, near: [4.5, 8], far: 45, shade: 11 },
+  high: { passers: 24, most: 26, triangles: 32000, finest: 0, near: [3.6, 8], far: 45, shade: 9 },
+  medium: { passers: 12, most: 15, triangles: 17500, finest: 1, near: [0, 7], far: 42, shade: 0 },
+  low: { passers: 5, most: 9, triangles: 7500, finest: 1, near: [0, 3.2], far: 34, shade: 0 },
 };
 const N = SKELETON.length;
 /** Behind their bones: what is in the right hand: a phone, or whatever they always carry there; and the bag in the left. */
@@ -174,6 +175,7 @@ function paintStop(c, s) {
 // ------------------------------------------------------------------------------------------------
 
 const FIRST = 900; // nobody who is played has a number that high
+const SOFA = HOUSE.findIndex((h) => h.key === 'sofa');
 const HITS = { hurts: 9, hard: 17 }; // from how much damage on the onlookers at the Cage go "ohh", and jump
 
 const MOST_SPOTS = 32;
@@ -274,7 +276,7 @@ export class Crowd {
     this.free = (x, z) => ground.clear([x, 1.1, z], [x + 0.01, 0.55, z]) && [[0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]].every(([dx, dz]) => ground.clear([x, 0.8, z], [x + dx, 0.8, z + dz]));
     this.others = []; // whoever is played
     this.mates = []; // they, and all the folk: whoever has left the timetable has to mind everybody
-    this.slots = this.folk.map((o, i) => ({ o, i, level: -1, seen: false, show: false, d: 0, me: { id: o.id, x: 0, z: 0, h: 0, vx: 0, vz: 0, armed: false, name: false } }));
+    this.slots = this.folk.map((o, i) => ({ o, i, level: -1, down: [true, true], seen: false, show: false, d: 0, me: { id: o.id, x: 0, z: 0, h: 0, vx: 0, vz: 0, armed: false, name: false } }));
     this.order = [...this.slots];
     this.spots = new Spots();
     this.group.add(this.spots.mesh);
@@ -290,6 +292,8 @@ export class Crowd {
     this.view = null;
     this.mesh = null;
     this.names = new Set(); // ids of those whom the street has given a name
+    this.told = { x: 0, z: 0, n: 0, at: 0, show: this.show, shut: false, fox: this.fox, steps: [] }; // for whoever listens, see audio/district.js
+    this.clean = new Map(); // player id -> how clean their trainers are, as shared/word.js counts it
     this.gone = false;
     /** Resolves when everybody has something to wear. */
     this.ready = this.#dress().catch((e) => console.warn('The passers-by have stayed at home:', e.message));
@@ -463,15 +467,21 @@ export class Crowd {
   /** What everybody is up to. view: as the stage gets it. */
   update(view) {
     this.view = view;
+    view.crowd = this.told;
   }
 
   /** state: what the town says, see `town` in shared/streets.js: cage, people. */
   tell(state) {
     if (state.cage) this.cage = state.cage;
     if (state.fox !== undefined) this.whose = state.fox;
+    if (state.room) this.fox.soft = state.room.house[SOFA] > 0;
     if (state.people) {
       this.names.clear();
-      for (const p of state.people) if (p.nick) this.names.add(p.id);
+      this.clean.clear();
+      for (const p of state.people) {
+        if (p.nick) this.names.add(p.id);
+        this.clean.set(p.id, p.clean);
+      }
     }
   }
 
@@ -527,7 +537,39 @@ export class Crowd {
     }
     this.order.sort((a, b) => a.d - b.d);
     this.#fox(dt, clock, ex, ey, ez);
+    this.#says();
     this.#draw();
+  }
+
+  /** What one hears of them: who is near enough to be heard talking, who has come to the Cage, and every foot that comes down close by. */
+  #says() {
+    const { told } = this;
+    told.show = this.show;
+    told.shut = this.cage !== null && !!this.cage.shut;
+    told.steps.length = 0;
+    let [x, z, n, there] = [0, 0, 0, 0];
+    for (const s of this.slots) {
+      const w = s.o.walker;
+      if (s.me.x > 1e5) continue;
+      const watches = s.o.goal !== null && !s.o.goal.home;
+      if (watches && w.v < 0.2) there++;
+      if (!watches && s.d < 17) {
+        x += w.x;
+        z += w.z;
+        n++;
+      }
+      for (let k = 0; k < 2; k++) {
+        const down = w.feet[k].t >= 1;
+        if (down && !s.down[k] && s.d < 9 && w.v > 0.3) told.steps.push(w.feet[k].x, w.feet[k].y, w.feet[k].z);
+        s.down[k] = down;
+      }
+    }
+    told.n = n;
+    told.at = there;
+    if (n > 0) {
+      told.x = x / n;
+      told.z = z / n;
+    }
   }
 
   /** Where the fox is, and whether one sees it. */
@@ -555,6 +597,7 @@ export class Crowd {
     let inside = 0;
     let [x, z, h] = [0, 0, 0];
     for (const f of view.fighters) {
+      f.clean = this.clean.get(f.pid ?? f.id); // for whoever draws their trainers, see render/shoes.js
       if (f.pos[7] < -4 && f.pid !== this.whose) continue;
       const o = (others[n] ||= { id: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, armed: false, down: false, name: false });
       const v = f.vel || ZERO;
@@ -567,7 +610,7 @@ export class Crowd {
       o.vx = v[0];
       o.vz = v[2];
       const cage = inCage(o.x, o.z);
-      o.armed = f.alive && !f.away && !cage;
+      o.armed = f.alive && !f.away && !cage && f.pos[7] > -4;
       o.name = this.names.has(o.id);
       n++;
       if (!cage) continue;

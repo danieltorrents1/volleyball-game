@@ -536,7 +536,27 @@ local SLOW = { { 15, 2 }, { 30, 4 } } -- from so many metres on they move only i
 --- Where a stain of blood hangs, by part of the body.
 local WHERE = { [0] = "Head", "UpperTorso", "LowerTorso", "RightUpperArm", "RightLowerArm", "LeftUpperArm", "LeftLowerArm", "RightUpperLeg", "RightLowerLeg", "LeftUpperLeg", "LeftLowerLeg" }
 local STAINS = 8
-local STAIN = Color3.fromHex("#4a0d0c")
+local STAIN = Color3.fromHex("#6d0f13")
+local HIGH, ROUND, UNIT = 8, 16, 0.002 -- how `clothes` in tools/roblox/pack.mjs counts
+
+--- How far out the clothes are at a height along a bone and in a direction, in studs, between the four nearest places of the table that
+--- came with the model. nil: what is worn there is worn for faith, and no blood is ever to be seen on it.
+local function outside(clothes, x: number, y: number, z: number): number?
+	local h = math.clamp((y / STUDS - clothes[1]) / (clothes[2] - clothes[1]) * HIGH - 0.5, 0, HIGH - 1)
+	local d = math.atan2(x, z) / (2 * math.pi) * ROUND % ROUND
+	local h0, d0 = math.floor(h), math.floor(d)
+	local sum = 0
+	for i = 0, 1 do
+		for k = 0, 1 do
+			local v = clothes[3 + math.min(h0 + i, HIGH - 1) * ROUND + (d0 + k) % ROUND]
+			if v == 0 then
+				return nil
+			end
+			sum += v * (if i == 1 then h - h0 else 1 - h + h0) * (if k == 1 then d - d0 else 1 - d + d0)
+		end
+	end
+	return sum * UNIT * STUDS
+end
 
 --- f: a fighter as the client sees it, gore: "real", "mild" or "off". nil if this look is not ready: then people.luau draws them.
 --- state: what figure.js remembers of them, if somebody has drawn them before. Feet and springs go on from there, and a limb that is off
@@ -668,8 +688,9 @@ function Person:_glow(f)
 	end
 end
 
---- A blow that drew blood leaves a stain on the clothes until the round is over. p: place in metres, a list from 0.
-function Person:stain(part: number, p)
+--- A blow that drew blood leaves a stain on the clothes until the round is over: flat on them, the larger the worse it was, and longer
+--- than wide, because it runs down. p: place in metres, a list from 0, dmg: what it cost.
+function Person:stain(part: number, p, dmg: number?)
 	local index = self.body.look.index
 	local at, bone = nil, nil
 	for i, b in index.bones do
@@ -681,10 +702,18 @@ function Person:stain(part: number, p)
 		return
 	end
 	local hit = at:PointToObjectSpace(Vector3.new(p[0] * STUDS, p[1] * STUDS, p[2] * STUDS))
-	-- Along the middle of the limb as far as it was hit, but out on the clothes: a blow is told where the bone is.
-	local out = Vector3.new(hit.X, 0, hit.Z)
-	local reach = (if part <= 2 then 0.14 else 0.06) * STUDS
-	local way = if out.Magnitude > 0.02 then out.Unit else Vector3.new(0, 0, 1)
+	-- Along the limb as far as it was hit, but out on the clothes: a blow is told where the bone is.
+	local clothes = self.body.look.about.clothes[part + 1]
+	local y = math.clamp(hit.Y / STUDS, clothes[1] + 0.02, clothes[2] - 0.02) * STUDS
+	local flat = Vector3.new(hit.X, 0, hit.Z)
+	local way = if flat.Magnitude > 0.02 then flat.Unit else Vector3.new(0, 0, 1)
+	if part == 0 and way.Z > 0.55 and y > 0.115 * STUDS and y < 0.34 * STUDS then
+		y = 0.115 * STUDS -- never on an eye: the cheek under it
+	end
+	local reach = outside(clothes, way.X, y, way.Z)
+	if reach == nil then
+		return
+	end
 	local s
 	if #self.stains < STAINS then
 		if self.marks == nil then
@@ -693,15 +722,19 @@ function Person:stain(part: number, p)
 			self.marks.Name = "Marks"
 			self.marks.Parent = if self.here then self.model else nil
 		end
-		s = { part = Parts.make("ball", { 0.072, 0.085, 0.072 }, STAIN, { shadow = false, name = "blood" }) }
+		s = { part = Parts.make("ball", { 0.05, 0.07, 0.02 }, STAIN, { shadow = false, name = "blood" }) }
 		s.part.Parent = self.marks
 		table.insert(self.stains, s)
 	else
 		self.stained = self.stained % STAINS + 1
 		s = self.stains[self.stained]
 	end
+	local wide = 0.028 + math.min(dmg or 8, 24) / 24 * 0.04
+	s.part.Size = Vector3.new(wide, wide * 1.45, 0.02) * STUDS
 	s.bone = bone
-	s.at = CFrame.new(way.X * reach, hit.Y, way.Z * reach * (if part <= 2 then 0.85 else 1))
+	local middle = Vector3.new(way.X * reach, y, way.Z * reach)
+	-- Half of it lies in the cloth, so that its edge is not a coin's; and no two lie at the same angle.
+	s.at = CFrame.lookAt(middle - way * 0.004 * STUDS, middle + way) * CFrame.Angles(0, 0, ((hit.X * 3.7 + hit.Y * 9.1) % 1 - 0.5) * 1.1)
 end
 
 function Person:_clean()

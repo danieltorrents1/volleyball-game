@@ -7,6 +7,7 @@
 --   nobody is locked out for good      mayTake: a server that is alive is asked and lets go, a dead one is not waited for for long
 --   no thing exists twice              moved: first the loser is written, then the winner, through however many hands it goes. If the loser cannot be, undo puts the
 --                                      winner back. And nothing is sent off before all that has happened in a step of the world is known: only look sends
+--                                      A mistake in the world itself, half way through a robbery: back
 --   nothing is booked twice            every writing has a number, every fight as well: write sees what had got through although it seemed to fail
 --   never half a trade                 page copies everything about somebody in one go, and it is written as one value
 --   what matters is written soon       hear knows what cannot wait; request tries again, later and later, until it is through, and always with the newest that may go
@@ -15,7 +16,7 @@
 --   a newer game's save is left alone  fetch: they walk about as a guest here, like everybody whose life cannot be read. A guest has and saves nothing
 --   no record of the town gets lost    join: however often two memories meet, and in whatever order, the best of both is left
 --
--- How the server script hooks it in is at the very end: Door. test/keep.test.js plays it against stores that are slow, fail, lie and die.
+-- How a server script hooks it in is at the very end. test/keep.test.js plays all of it against stores that are slow, fail, lie and die.
 
 local Keep = {}
 Keep.__index = Keep
@@ -408,7 +409,8 @@ function Keep.undo(self: Keep, life: Life, i: number)
 	end
 end
 
---- The world has made a mistake in the middle of something, and nobody knows how far it had got: everybody is what they were like when it was last noted down.
+--- The world has made a mistake in the middle of something, and nobody knows how far it had got: one may have it already, and the other one still has it too. So
+--- everybody goes back to what was last noted down, and gets it with `ready`.
 function Keep.back(self: Keep)
 	for _, life in table.clone(self.all) do
 		if self:here(life.id) == life then
@@ -971,135 +973,17 @@ function Keep.start(how: any): Keep
 	return keep
 end
 
---- And all that the server script does with it in the streets. It is here to the letter, so that test/keep.test.js can play just what runs on Roblox:
----   local door = Keep.door(function(id) the player with this UserId: Kick("You are playing on another server.") end)
----   door:open("Camlock", function(town) return Streets.new({ town = town }) end)     waits for what the town remembers, but no longer than five seconds
----   then, and not before: PlayerAdded, and everybody in Players:GetPlayers():     g.id = door:comes(player.UserId, who)     who = { name, color, hat, skin }
----   PlayerRemoving:     door:goes(player.UserId)
----   door.match:step() and right after it, before door.match.post is sent and emptied:     door:hears()
----   as long as door:busy(), even if nobody is watching any more: somebody may have pulled the plug, and their body is still there
----   a step ends in an error (server.luau, `safely`):     door:open again. The town stays, everybody has a seat with the same number, and nobody has anything twice
-local Door = {}
-Door.__index = Door
-type Seat = { number: number, who: any, gone: number? } -- gone: since when has their line been dead?
-type Hall = { keep: Keep, match: any, town: any, kept: number, seats: { [number]: Seat }, ids: { [number]: number } } -- by UserId, and by the number of the seat
-export type Door = typeof(setmetatable({} :: Hall, Door))
-
-function Keep.door(kick: (id: number) -> ()): Door
-	local door: Door = setmetatable({ keep = nil :: any, match = nil :: any, town = nil :: any, kept = 0, seats = {}, ids = {} }, Door)
-	door.keep = Keep.start({
-		ready = function(id: number, save: any)
-			local at = door.seats[id]
-			if at then
-				door.match:leave(at.number)
-				door:sit(id, at, save)
-			end
-		end,
-		lost = function(id: number)
-			local at = door.seats[id]
-			if at then
-				door.match:leave(at.number)
-				door.seats[id], door.ids[at.number] = nil, nil
-				kick(id) -- whoever comes back in a moment has everything again
-			end
-		end,
-		bare = function()
-			local i = 0
-			while door.match.seats[i] do
-				local seat = door.match.seats[i]
-				if door.keep:here(door.ids[seat.id]) == nil then
-					door.keep.world.strip(seat.save)
-				end
-				i += 1
-			end
-		end,
-		-- Whoever was gone before the server is shut down has pulled the plug, and pays as if nobody had made up their mind: all of them if it is shut down because nobody
-		-- is left. Those whom the shutting down itself has sent away a moment ago do not.
-		closing = function(reason: any)
-			for _, at in door.seats do
-				if reason == Enum.CloseReason.ServerEmpty or (at.gone and door.keep.world.clock() - at.gone > 2) then
-					door.match:leave(at.number)
-				end
-			end
-		end,
-	})
-	return door
-end
-
-function Door.open(self: Door, name: string, begin: (town: any) -> any)
-	if self.town == nil then
-		local Shared = game:GetService("ReplicatedStorage").Shared
-		self.town = (require(Shared.word) :: any).fitTown(nil, (require(Shared.jobs) :: any).newWalls())
-		self.keep:town(name, self.town, 5)
-	end
-	self.match = begin(self.town)
-	self.kept = self.match.kept
-	for id, at in self.seats do
-		self:sit(id, at, self.keep:guest())
-	end
-	self.keep:back()
-end
-
-function Door.sit(self: Door, id: number, at: Seat, save: any)
-	self.match:join({ id = at.number, save = save, face = id, who = at.who })
-	if at.gone then
-		self.match:goes(at.number) -- their life has been read, but they are not there any more
-	end
-end
-
---- Returns the number of their seat: `to` in what the streets have to say.
-function Door.comes(self: Door, id: number, who: any): number
-	self:sweep()
-	local before = self.seats[id]
-	if before then
-		-- Their body is still here, and it is theirs again.
-		before.gone, before.who, self.match:seat(before.number).who = nil, who, who
-		self.match:comes(before.number)
-		return before.number
-	end
-	local n = 1
-	while self.match:seat(n) or self.ids[n] do
-		n += 1
-	end
-	local at: Seat = { number = n, who = who, gone = nil }
-	self.seats[id], self.ids[n] = at, id
-	self:sit(id, at, self.keep:guest())
-	self.keep:arrive(id)
-	return n
-end
-
-function Door.goes(self: Door, id: number)
-	local at = self.seats[id]
-	if at then
-		at.gone = at.gone or self.keep.world.clock()
-		self.match:goes(at.number)
-		self:sweep()
-	end
-end
-
-function Door.busy(self: Door): boolean
-	return next(self.seats) ~= nil
-end
-
-function Door.hears(self: Door)
-	self.keep:hear(self.match.post, function(number)
-		return self.ids[number]
-	end)
-	if self.match.kept ~= self.kept then
-		self.kept = self.match.kept
-		self.keep:remember()
-	end
-	self:sweep()
-end
-
---- Whoever has no body in the streets any more has left.
-function Door.sweep(self: Door)
-	for id, at in self.seats do
-		if self.match:seat(at.number) == nil then
-			self.seats[id], self.ids[at.number] = nil, nil
-			self.keep:leave(id)
-		end
-	end
-end
+--- What the server script does with it: camlock.luau, and test/keep.test.js plays the same with the real streets. To the letter:
+---   beginning     Keep.start; then keep:town("Camlock", town, 5), and only then the streets open, with that same table `town`. People may come before that
+---   ready         only between two steps: match:leave(seat) and match:join with this save in its place; but no join if their line is dead by now, or the body stays for ever
+---   lost          match:leave(seat), forget them, and kick them: they are on another server
+---   bare          keep.world.strip(save) for everybody in the streets who does not own what is on them: whoever lives here, and guests
+---   coming        their body is still there: match:comes(seat). If not: match:join with keep:guest(), who can neither hurt nor be hurt, nor earn anything. Then keep:arrive(UserId)
+---   going         match:goes(seat). As long as a body is still there the streets go on, even if nobody is watching any more
+---   every step    match:step(); keep:hear(match.post, UserId of a seat, or nil if they have no life of their own there); then everybody may be told;
+---                 keep:leave(UserId) for whoever has no seat any more; and keep:remember() if match.kept has gone up
+---   closing       match:leave(seat) for whoever has pulled the plug and whose body is still there: then they pay for it. That is everybody whose line had been dead for two
+---                 seconds, and all of them if the reason is ServerEmpty. Those whom the shutting down itself has sent away do not pay
+---   a mistake     in a step: keep:back(), and the streets open again with the saves that `ready` brings
 
 return Keep

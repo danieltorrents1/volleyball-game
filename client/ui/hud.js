@@ -1,36 +1,24 @@
 // What you see while fighting. On a phone everything is small and along the top edge; on a PC our own state is at the lower
-// left, the enemy at the top, and what a key would do right now below the fight. Only written to when it changes.
+// left, the enemy at the top, and what a key would do right now below the fight. What it says is worked out in shared/hud.js;
+// here it is only drawn, and only written to when it changes.
 import { COLORS, MODES, PART_COUNT, TEAMS } from '../../shared/constants.js';
-import { GEAR, SLOTS } from '../../shared/gear.js';
-import { HYPE, FORCE, INJURIES, REGION_COUNT, REGION_OF } from '../../shared/injury.js';
-import { WEAPONS } from '../../shared/weapons.js';
-import { capOn } from './keys.js';
+import { BLANK } from '../../shared/hud.js';
+import { HYPE } from '../../shared/injury.js';
+import { HUD } from '../../shared/words.js';
 import { el, List, replay, setClass, setText, setVar, show } from './dom.js';
-import { bolt, doll, glyph, HANGS } from './glyphs.js';
+import { bolt, doll, glyph } from './glyphs.js';
 
-const LOW = 30; // blood at which the bar starts to throb
-const FEDS_WARNING = 20; // seconds of notice before the feds close in
 const FEW = 5; // with more players than this everything along the top gets a size smaller
 const MAX_CONES = 5; // more than this many cones do not fit under a face
 const ROOMY_ROW = { faces: 3, width: 800 }; // up to here the kill feed fits beside the faces
 const FEED = { rows: 4, ms: 5000 };
 
 const CHART_ROWS = 6;
-const STATES = ['fine', 'hurt', 'ruined'];
 
-const clockText = (s) => (typeof s === 'number' ? `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}` : s ?? '');
-/** Bars move in steps of one percent: finer than anyone can see, and it saves most of the work. */
-const part = (v) => Math.round(Math.max(0, Math.min(100, v || 0))) / 100;
+const PLATES = { '': '', whole: ' plated', dented: ' plated dented' };
+const HEX = Object.fromEntries(COLORS.map((c) => [c.key, c.hex]));
 
 const bar = (cls) => el(`div.bar.${cls}`, null, el('i'));
-
-const NOTHING = [0, 0, 0, 0, 0, 0, 0];
-const BARE = [0, 0, 0, 0];
-const pack = (list, bits) => {
-  let n = 0;
-  for (let i = 0; i < list.length; i++) n = (n << bits) | list[i];
-  return n;
-};
 
 /** The little figure: what is hurt, broken, cut, bleeding or bandaged, and what armour covers. */
 class Body {
@@ -40,65 +28,34 @@ class Body {
     this.plates = [...this.node.querySelector('.plates').children];
     this.signs = {};
     for (const s of this.node.querySelectorAll('.sign')) (this.signs[s.classList[1]] ??= [])[+s.dataset.r] = s;
-    this.seen = [-1, -1, -1, -1, -1];
+    this.seen = null;
   }
 
-  set({ doll: state = NOTHING, off = 0, gush = 0, wounds = 0, mended = 0, kit = BARE, worn = BARE }) {
-    const { seen } = this;
-    const how = pack(state, 2);
-    const wears = pack(kit, 2) * 16 + pack(worn, 1);
-    if (seen[0] === how && seen[1] === off && seen[2] === gush * 4096 + wounds && seen[3] === mended && seen[4] === wears) return;
-    seen[0] = how; seen[1] = off; seen[2] = gush * 4096 + wounds; seen[3] = mended; seen[4] = wears;
-    let gone = 0;
-    for (let i = 0; i < PART_COUNT; i++) {
-      // Without a list of parts a region that is gone is gone altogether; otherwise what is left of it stays.
-      if (off & (1 << i)) for (const j of HANGS[i]) gone |= 1 << j;
-      else if (!off && state[REGION_OF[i]] === 3) gone |= 1 << i;
-    }
+  /** body: from shared/hud.js, the same one again as long as nothing about it changes. */
+  set(body) {
+    if (this.seen === body) return;
+    this.seen = body;
     // Armour is a coloured outline on the parts it covers; the collar is a piece of its own.
-    for (let i = 0; i <= PART_COUNT; i++) {
-      const lost = gone & (1 << (i === PART_COUNT ? 0 : i));
-      const slot = lost ? -1 : SLOTS.findIndex((name, j) => GEAR[name][kit[j]]?.covers.includes(i));
+    body.parts.forEach(({ look, plate }, i) => {
       const node = this.limbs[i] || this.plates[i];
-      const looks = i === PART_COUNT ? 'collar' : lost ? 'gone' : STATES[Math.min(2, state[REGION_OF[i]])];
-      const cls = `${looks}${slot < 0 ? '' : worn[slot] ? ' plated dented' : ' plated'}`;
+      const cls = look + PLATES[plate];
       if (node.getAttribute('class') !== cls) node.setAttribute('class', cls);
-      if (i < PART_COUNT) setClass(this.plates[i], 'on', slot >= 0);
-    }
-    for (let r = 0; r < REGION_COUNT; r++) {
-      let tendon = false;
-      let bone = false;
-      let wrap = false;
-      for (const j of INJURIES) {
-        if (j.region !== r || !(wounds & j.bit)) continue;
-        if (mended & j.bit) wrap = true;
-        else if (j.key === 'tendon') tendon = true;
-        else if (j.force === FORCE.CRUSH) bone = true;
-      }
-      this.sign('tendon', r, tendon);
-      this.sign('bone', r, bone);
-      this.sign('wrap', r, wrap);
-      this.sign('drop', r, gush & (1 << r));
-    }
-  }
-
-  sign(kind, r, on) {
-    const node = this.signs[kind][r];
-    if (node) setClass(node, 'on', on);
+      if (i < PART_COUNT) setClass(this.plates[i], 'on', plate !== '');
+    });
+    for (const [kind, nodes] of Object.entries(this.signs)) nodes.forEach((node, r) => setClass(node, 'on', body.signs.some((o) => o.kind === kind && o.region === r)));
   }
 }
 
-/** Three bolts of Hype. While it is being spent they go out together with the time that is left. */
+/** Three bolts of Hype. */
 class Hype {
   constructor() {
     this.all = Array.from({ length: HYPE.max }, bolt);
     this.node = el('div.bolts', null, this.all);
   }
 
-  set(full = 0, hyped = 0) {
-    const n = hyped > 0 ? Math.ceil(hyped * HYPE.max * 8) / 8 : full;
-    this.all.forEach((b, i) => setVar(b, '--v', Math.max(0, Math.min(1, n - i))));
-    setClass(this.node, 'full', full >= HYPE.max || hyped > 0);
+  set({ bolts, full }) {
+    this.all.forEach((b, i) => setVar(b, '--v', bolts[i]));
+    setClass(this.node, 'full', full);
   }
 }
 
@@ -118,49 +75,48 @@ class Vitals {
     this.coat = null; // out in the streets: the line that says what is in the coat, see linesOf in shared/boards.js
     this.where = el('small.where', { hidden: true });
     this.throwCap = el('kbd');
-    this.toss = el('span.toss', null, this.throwCap, el('span', null, 'Throw'));
+    this.toss = el('span.toss', null, this.throwCap, el('span', null, HUD.toss));
     this.node = el('div.vitals', null,
       el('div.bars', null, this.blood, this.stamina, el('div.hype', null, this.hype.node, this.hypeCap, this.note)),
       this.body.node, el('div.arm', null, this.icon, el('div.what', null, this.name, this.where, this.toss), this.ammo));
   }
 
-  update(me) {
-    show(this.node, !!me && me.alive !== false);
-    if (!me) return;
-    setVar(this.blood, '--v', part(me.blood));
-    setVar(this.stamina, '--v', part(me.stamina));
-    setClass(this.blood, 'low', me.blood < LOW);
-    setClass(this.stamina, 'low', me.stamina < LOW);
-    setClass(this.node, 'brave', me.hyped > 0);
-    this.hype.set(me.hype, me.hyped);
-    show(this.hypeCap, !!me.spend);
-    if (me.spend) setText(this.hypeCap, me.spend);
-    const coat = me.weapon === 'fists' ? this.coat : null;
-    const weapon = coat ? coat.icon.id : me.weapon;
-    show(this.where, coat !== null);
-    if (coat) setText(this.where, coat.note);
-    setClass(this.icon, 'away', coat !== null);
-    if (this.weapon !== weapon) {
-      this.weapon = weapon;
-      this.icon.replaceChildren(this.ui.picture(weapon, 44));
-      this.icon.title = WEAPONS[weapon]?.name || '';
-      setText(this.name, WEAPONS[weapon]?.name || '');
+  /** own: see hudOf in shared/hud.js. */
+  update(own) {
+    show(this.node, own !== null);
+    if (own === null) return;
+    const { weapon, note } = own;
+    setVar(this.blood, '--v', own.blood);
+    setVar(this.stamina, '--v', own.breath);
+    setClass(this.blood, 'low', own.pale);
+    setClass(this.stamina, 'low', own.spent);
+    setClass(this.node, 'brave', own.brave);
+    this.hype.set(own);
+    show(this.hypeCap, own.spend !== '');
+    setText(this.hypeCap, own.spend);
+    show(this.where, weapon.away);
+    setText(this.where, weapon.where);
+    setClass(this.icon, 'away', weapon.away);
+    if (this.weapon !== weapon.key) {
+      this.weapon = weapon.key;
+      this.icon.replaceChildren(this.ui.picture(weapon.key, 44));
+      this.icon.title = weapon.name;
+      setText(this.name, weapon.name);
     }
-    setClass(this.toss, 'on', !!me.toss);
-    if (me.toss) setText(this.throwCap, me.toss);
-    show(this.ammo, me.maxAmmo > 0);
-    setText(this.ammo, me.ammo ?? 0);
-    setClass(this.ammo, 'low', !me.ammo);
-    const aid = me.aid > 0;
-    const hyped = !aid && me.hyped > 0;
-    const bleeds = !aid && !hyped && me.gush > 0;
-    show(this.note, aid || hyped || bleeds || !!me.slack);
-    setText(this.noteText, aid ? 'Bandaging' : hyped ? 'Hyped!' : bleeds ? 'Bleeding' : 'Weak grip');
-    setClass(this.note, 'up', hyped);
-    setClass(this.note, 'aid', aid);
-    setClass(this.note, 'bad', bleeds);
-    setVar(this.note, '--v', aid ? Math.round(me.aid * 20) / 20 : 0);
-    this.body.set(me);
+    setClass(this.toss, 'on', weapon.toss !== '');
+    if (weapon.toss !== '') setText(this.throwCap, weapon.toss);
+    show(this.ammo, weapon.ammo !== '');
+    setText(this.ammo, weapon.ammo);
+    setClass(this.ammo, 'low', weapon.empty);
+    show(this.note, note !== null);
+    if (note !== null) {
+      setText(this.noteText, note.text);
+      setClass(this.note, 'up', note.kind === 'hyped');
+      setClass(this.note, 'aid', note.kind === 'aid');
+      setClass(this.note, 'bad', note.kind === 'bleeds');
+      setVar(this.note, '--v', note.done);
+    }
+    this.body.set(own.body);
   }
 }
 
@@ -204,23 +160,14 @@ class Chips {
   }
 
   life(players) {
-    for (const p of players || []) {
+    for (const p of players) {
       const r = this.list.rows.get(p.id);
       if (!r) continue;
-      setVar(r.blood, '--v', part(p.blood));
-      setClass(r.node, 'dead', !p.alive);
+      setVar(r.blood, '--v', p.blood);
+      setClass(r.node, 'dead', p.dead);
     }
   }
 }
-
-/** What the Grab key would do, in words: [what, what it costs or how]. Throwing stands beside the weapon instead. */
-const DOES = {
-  spare: ['Spare them'],
-  butt: ['Headbutt', 'Goes through a guard. Slow'],
-  take: ['Pick up'],
-  stoop: ['Bend down for it', 'Your back is open'],
-  aid: ['Hold: first aid', 'Stand still for it'],
-};
 
 /** One line below the fight: a key and what it does right now. */
 class Prompt {
@@ -231,15 +178,13 @@ class Prompt {
     this.node = el('div.prompt', { hidden: true }, this.cap, el('div', null, this.what, this.more));
   }
 
-  /** p: { act, name (of the weapon), cap (what stands on the key) } or null. */
   set(p) {
-    const words = p && DOES[p.act];
-    show(this.node, !!words);
-    if (!words) return;
+    show(this.node, p !== null);
+    if (p === null) return;
     setText(this.cap, p.cap);
-    setText(this.what, p.name ? `${words[0]}: ${p.name}` : words[0]);
-    setText(this.more, words[1] || '');
-    setClass(this.node, 'risky', p.act === 'stoop');
+    setText(this.what, p.what);
+    setText(this.more, p.more);
+    setClass(this.node, 'risky', p.risky);
   }
 }
 
@@ -260,28 +205,20 @@ class Judgement {
     this.node = el('div.judge', { role: 'status', hidden: true }, this.title, this.both, this.plea, el('div.fuse', null, this.fuse));
   }
 
-  /** v: from client/verdict.js, or null. told: out in the streets a board says it to whoever is on the floor. */
-  set(v, device) {
-    show(this.node, !!v && !(v.lost && this.told));
+  /** told: out in the streets a board says it to whoever is on the floor. */
+  set(j) {
+    show(this.node, j !== null && !(j.lost && this.told));
     if (this.node.hidden) return;
-    show(this.both, !v.lost);
-    show(this.plea, v.lost);
-    setClass(this.node, 'lost', v.lost);
-    show(this.fuse.parentNode, v.left !== null);
-    if (v.left !== null) setVar(this.fuse, '--v', Math.round(v.left * 100) / 100);
-    if (v.lost) {
-      setText(this.title, 'You are beaten');
-      setText(this.plea, `${v.begs ? 'They heard you.' : device === 'touch' ? 'Tap anything to beg.' : 'Press anything to beg.'} ${v.name || 'The winner'} decides. Leave now and your life is over.`);
-      return;
-    }
-    setText(this.title, v.name ? `${v.name} is beaten` : 'They are beaten');
-    setText(this.finish.cap, capOn(device, 'strike'));
-    setText(this.finish.what, 'Finish');
-    setText(this.finish.brings, v.all ? `Their life is over. You get ${v.all}.` : 'Their life is over. They own nothing you lack.');
-    setText(this.mercy.cap, capOn(device, 'grab'));
-    setText(this.mercy.what, v.near ? 'Spare' : 'Spare: step closer');
-    setText(this.mercy.brings, v.best ? `They live. You get ${v.best}.` : 'They live. People remember that.');
-    setClass(this.mercy.node, 'far', !v.near);
+    show(this.both, !j.lost);
+    show(this.plea, j.lost);
+    setClass(this.node, 'lost', j.lost);
+    show(this.fuse.parentNode, j.left >= 0);
+    if (j.left >= 0) setVar(this.fuse, '--v', j.left);
+    setText(this.title, j.title);
+    setText(this.plea, j.text);
+    if (j.lost) return;
+    for (const [card, words] of [[this.finish, j.finish], [this.mercy, j.mercy]]) for (const k of ['cap', 'what', 'brings']) setText(card[k], words[k]);
+    setClass(this.mercy.node, 'far', j.far);
   }
 }
 
@@ -322,7 +259,7 @@ export class Hud {
       el('div.upper', null, this.bannerNode, this.count),
       desk && this.vitals.node, this.lessonNode, this.prompt.node, this.verdict.node,
       this.chartNode);
-    this.update({});
+    this.update(BLANK);
   }
 
   refresh() {
@@ -336,32 +273,32 @@ export class Hud {
     setClass(this.node, 'duel', room.players.length < 3 && this.ui.w >= ROOMY_ROW.width);
   }
 
-  update(h) {
-    this.vitals.update(h.me);
-    this.verdict.set(h.verdict || null, h.device);
-    this.prompt.set(h.verdict ? null : h.prompt);
-    show(this.fps, h.fps > 0);
-    if (h.fps > 0) setText(this.fps, `${Math.round(h.fps)} fps`);
-    this.chips.life(h.players);
-    setText(this.clock, clockText(h.clock));
-    show(this.clock, h.clock !== null && h.clock !== undefined);
-    const feds = h.fedsIn !== null && h.fedsIn !== undefined && h.fedsIn <= FEDS_WARNING;
-    show(this.feds, feds);
-    if (feds) setText(this.feds, h.fedsIn > 0 ? `Feds in ${Math.ceil(h.fedsIn)}` : 'Feds!');
-    const t = h.target;
-    show(this.foe.node, !!t);
-    if (t) {
-      setText(this.foe.name, t.name);
-      setVar(this.foe.node, '--c', COLORS[t.color]?.hex || '#f4f1e8');
-      setVar(this.foe.blood, '--v', part(t.blood));
-      setVar(this.foe.stamina, '--v', part(t.stamina));
-      setClass(this.foe.node, 'open', t.guardless);
-      setClass(this.foe.node, 'brave', t.hyped > 0);
-      this.foe.hype.set(t.hype, t.hyped);
-      this.foe.body.set(t);
+  /** h: from hudOf in shared/hud.js. fps: pictures a second, 0 if nobody wants to know. */
+  update(h, fps = 0) {
+    this.vitals.update(h.own);
+    this.verdict.set(h.judge);
+    this.prompt.set(h.prompt);
+    show(this.fps, fps > 0);
+    if (fps > 0) setText(this.fps, `${Math.round(fps)} fps`);
+    this.chips.life(h.others);
+    show(this.clock, h.clock !== null);
+    setText(this.clock, h.clock ?? '');
+    show(this.feds, h.feds !== '');
+    if (h.feds !== '') setText(this.feds, h.feds);
+    const { foe } = h;
+    show(this.foe.node, foe !== null);
+    if (foe !== null) {
+      setText(this.foe.name, foe.name);
+      setVar(this.foe.node, '--c', HEX[foe.color]);
+      setVar(this.foe.blood, '--v', foe.blood);
+      setVar(this.foe.stamina, '--v', foe.breath);
+      setClass(this.foe.node, 'open', foe.open);
+      setClass(this.foe.node, 'brave', foe.brave);
+      this.foe.hype.set(foe);
+      this.foe.body.set(foe.body);
     }
-    show(this.watching, !!h.watching);
-    if (h.watching) setText(this.watching, `Watching ${h.watching}`);
+    show(this.watching, h.watching !== '');
+    if (h.watching !== '') setText(this.watching, h.watching);
   }
 
   /** how: a short cause such as 'Heart', for what the picture does not say. */

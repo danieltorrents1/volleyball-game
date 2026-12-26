@@ -249,7 +249,7 @@ function plain(marks, g, f, e) {
     // Bare skin over a bone bursts, and everything else gets blue. Sleeves hide it.
     const burst = part === HEAD && !e.neck && (kind === 'blunt' || e.h) && e.dmg >= 5;
     const m = begin(marks, part, e.neck, burst ? LINE : BRUISE, e.by, e.w, burst ? 0.42 : 0.25);
-    m.wide = burst ? 0.0045 : 0.03 + 0.0016 * Math.min(20, e.dmg);
+    m.wide = burst ? 0.0045 : 0.04 + 0.002 * Math.min(20, e.dmg);
     m.rough = burst ? 0.8 : 0;
     if (burst) {
       qRot(SLANT, UP, Z);
@@ -572,8 +572,8 @@ export function lookOf(m, out) {
   const s = m.strong;
   if (m.kind === BRUISE) {
     out.span = 1;
-    // Red at once, blue after a while.
-    out.open = smooth(m.age / 0.5) * 0.45 + smooth(m.age / 6) * 0.55;
+    // Red at once, so that both of them see it in the same fight; blue after a while.
+    out.open = smooth(m.age / 0.35) * 0.65 + smooth(m.age / 4.5) * 0.35;
     out.red = 0;
     out.soak = 0;
     out.run = 0;
