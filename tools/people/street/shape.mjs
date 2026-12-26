@@ -200,7 +200,7 @@ export function sewn(c, moods = []) {
     const head = bone === 'head' || bone === 'Head';
     pieces.push({
       name: o.name || String(bone), positions, normal, tris, uvTris, uv, weights, drawn, clean: !!o.holy, until: o.until ?? 2,
-      fine: () => (o.fine ?? 1) * (head ? 1.25 : 1), care: () => (o.care ?? 1) * (head ? 2 : 1), morph: (v) => (moves ? from + v : -1),
+      fine: () => (o.fine ?? 1) * (head ? 1.25 : 1), care: (v) => (o.hold && Math.abs(drawn.old[v * 3 + 1] - o.hold) < 1e-4 ? 1000 : (o.care ?? 1) * (head ? 2 : 1)), morph: (v) => (moves ? from + v : -1),
     });
   }
   return { pieces, flats, morphs };

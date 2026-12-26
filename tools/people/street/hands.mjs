@@ -73,23 +73,31 @@ function finger(c, name) {
 
 const clear = (v) => Math.max(0, Math.min(1, v));
 
+/** Here a hand and a bare arm meet: both have the same corners there in every size, see `hold` in cloth.mjs. Inside a sleeve nobody sees it. */
+const WRIST = 0.93;
+const ROUND = [0.0295, 0.0365, 0]; // half as thick, half as wide, how far forward
+const circle = (c, point) => Array.from({ length: c.sides(10) }, (_, i, n = c.sides(10)) => { const a = (i / n) * Math.PI * 2; return point(Math.sin(a), Math.cos(a)); }).flat();
+
+/** The bare arm between the hand and a short sleeve that ends at height `top`, for the right side. */
+export function forearm(c, top) {
+  const keys = [[WRIST, ROUND[0], ROUND[1], ROUND[1], 2.7], [0.972, 0.037, 0.0425, 0.0425, 2.4], [1.05, 0.0465, 0.048, 0.048, 2.2], [1.11, 0.0475, 0.0475, 0.0485, 2.2], [1.14, 0.0465, 0.0465, 0.05, 2.2], [top, 0.05, 0.05, 0.05, 2.2]];
+  c.grid(keys.map(([y, t, f, b, k]) => circle(c, (s, q) => { const m = (Math.abs(s) ** k + Math.abs(q) ** k) ** (-1 / k); return [-0.235 + t * m * s, y, (q > 0 ? f : b) * m * q]; })), 'skin', { closed: true, name: 'arm', care: 2, hold: WRIST });
+}
+
 /** Both hands. skin: their colour, palm and nails: painted on. With gloves on, give the colour of the glove and leave the others null. */
 export function hands(c, { skin = 'skin', palm = 'palm', nails = 'nail', ...o } = {}) {
   c.both((side) => {
     c.on(`hand${side > 0 ? 'R' : 'L'}`, () => {
       // From the wrist to the knuckles. The palm looks to the body (+x on the right), the back is rounder than the inside.
-      const keys = [[0.945, 0.03, 0.036, 0], [0.905, 0.029, 0.037, 0], [0.88, 0.031, 0.045, 0.001], [0.85, 0.032, 0.053, 0], [0.818, 0.029, 0.056, -0.004], [0.796, 0.022, 0.053, -0.006], [0.785, 0.013, 0.046, -0.006]];
-      const n = c.sides(10);
-      const rows = keys.map(([y, t, w, z], r) => Array.from({ length: n }, (_, i) => {
-        const a = (i / n) * Math.PI * 2;
-        const [s, q] = [Math.sin(a), Math.cos(a)];
+      const keys = [[WRIST, ...ROUND], [0.905, 0.029, 0.037, 0], [0.88, 0.031, 0.045, 0.001], [0.85, 0.032, 0.053, 0], [0.818, 0.029, 0.056, -0.004], [0.796, 0.022, 0.053, -0.006], [0.785, 0.013, 0.046, -0.006]];
+      const rows = keys.map(([y, t, w, z], r) => circle(c, (s, q) => {
         const m = (Math.abs(s) ** 2.7 + Math.abs(q) ** 2.7) ** (-1 / 2.7);
         const inside = r < 2 ? t : 0.0165;
         // The little finger's side sits higher than the first.
         const lift = r > 3 ? Math.max(0, -q * m) * 0.016 : 0;
         return [-0.235 + (s > 0 ? inside : t) * m * s, y + lift, z + w * m * q];
-      }).flat());
-      c.grid([...rows].reverse(), skin, { closed: true, base: 'round', top: null, care: 12, name: 'hand', paint: palm ? ({ x }) => { const k = clear((0.236 - Math.abs(x)) / 0.012); return k > 0 ? [palm, k] : null; } : undefined, ...o });
+      }));
+      c.grid([...rows].reverse(), skin, { closed: true, base: 'round', top: null, care: 12, hold: WRIST, name: 'hand', paint: palm ? ({ x }) => { const k = clear((0.236 - Math.abs(x)) / 0.012); return k > 0 ? [palm, k] : null; } : undefined, ...o });
     });
     for (const name of Object.keys(THICK)) {
       const { rows, follow, nail } = finger(c, name);

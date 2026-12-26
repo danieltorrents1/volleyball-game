@@ -20,6 +20,9 @@ export const hanging = (from = 0.98, to = 0.5, k = 0.006, waves = 9) => ({ x, y,
   return t > 0 ? k * t * (Math.sin(a * waves + 1.3) + 0.55 * Math.sin(a * waves * 0.62 + 4 + y * 3)) : 0;
 };
 
+/** Here the two halves of a thobe or an abaya meet: both have the same corners there in every size (`hold`), so nobody sees it. */
+export const WAIST = 0.962;
+
 /**
  * From the neck (or `top`) to the hem.
  *   waves   how deep the cloth swings at the hem      lining   what one sees from below

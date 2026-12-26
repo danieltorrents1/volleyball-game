@@ -27,11 +27,15 @@ export function inside(c, form, hem, color, seg = 20, more = () => 0) {
 export const ribs = ({ u }) => Math.sin(u * 420) * 0.0006;
 const SOFT = folds([1.0, 0.0035, 1.1, 0.4, 0.05], [1.13, 0.003, 0.9, -0.5, 0.06]);
 
-/** A smooth top with folds at the waist. The hem is turned under. high: where it may end, because something else hides the rest. */
-export function top(c, color, { form = TOP, hem = 0.925, high = 0, seg = 20, low = color, fold = SOFT, ...o } = {}) {
-  const rings = form.rings.filter((r) => r[0] > hem + 0.012 && (!high || r[0] < high - 0.01));
+/**
+ * A smooth top with folds at the waist. The hem is turned under. high: where it may end, because something else hides the rest.
+ * tuck: how much narrower it is at the hem, where a band goes over it, see `sleeve`.
+ */
+export function top(c, color, { form = TOP, hem = 0.925, high = 0, tuck = 0, seg = 20, low = color, fold = SOFT, ...o } = {}) {
+  const rings = form.rings.filter((r) => r[0] > hem + (tuck ? 0.036 : 0.012) && (!high || r[0] < high - 0.01));
+  if (tuck) rings.unshift(form.at(hem + 0.027));
   if (high) { const [, w, f, b, n] = form.at(high); rings.push([high, w - 0.025, f - 0.025, b - 0.025, n, 0, 0]); }
-  const [, w, f, b, n] = form.at(hem);
+  const [w, f, b, n] = form.at(hem).slice(1).map((v, i) => (i < 3 ? v - tuck : v));
   c.loft({ rings: [[hem + 0.03, w - 0.03, f - 0.03, b - 0.03, n, 0, 0], [hem, w - 0.006, f - 0.006, b - 0.006, n, 0, 0], [hem + 0.008, w, f, b, n, 0, 0], ...rings] }, low, { to: color, seg, base: null, top: high ? null : 'round', fold, name: 'top', ...o });
   return form;
 }
@@ -130,7 +134,7 @@ export function puffer(c, { form = TOP, yoke = null, yokeHi = yoke, hem = 0.925,
 /** Plain sleeves, with a ribbed cuff or without. */
 export function sleeves(c, color = 'main', { low = 'mainMid', cuff = 'mainLo', deep = 0.042, form = SLEEVE, fold = folds([1.14, 0.0042, 1.1, 0.9, 0.05], [0.985, 0.0034, 1.3, 0.3, 0.035], [1.3, 0.0026, 0.9, -0.8, 0.05]), ...o } = {}) {
   c.both((s) => c.on(side(s, 'arm'), () => {
-    sleeve(c, low, { to: color, form, y0: cuff ? 0.91 : 0.9, fold, name: 'sleeve', ...o });
+    sleeve(c, low, { to: color, form, y0: cuff ? 0.918 : 0.9, tuck: cuff ? 0.015 : 0, fold, name: 'sleeve', ...o });
     if (cuff) armBand(c, 0.897, 0.897 + deep, 0.0065, cuff, { form, name: 'cuff', care: 2.5, fine: 0.7, fold: ribs, sink: 0.02 });
   }));
 }
@@ -138,7 +142,7 @@ export function sleeves(c, color = 'main', { low = 'mainMid', cuff = 'mainLo', d
 /** Tracksuit top: body, ribbed hem, zip, pockets. */
 export function trackTop(c, { form = TOP, hem = 0.925, zipTop = 1.45, zipper = 'silver', cloth = 'main', low = 'mainMid', rib = 'mainLo', pockets = 'mainLine', ...o } = {}) {
   c.on('trunk', () => {
-    top(c, cloth, { form, hem: hem + 0.02, low, ...o });
+    top(c, cloth, { form, hem: hem + 0.02, tuck: rib ? 0.006 : 0, low, ...o });
     if (rib) c.band(form, hem - 0.004, hem + 0.046, 0.0075, rib, { seg: 18, sink: 0.02, name: 'hem', care: 2.2, fold: ribs, fine: 0.7 });
     if (zipper) zip(c, form, hem + 0.004, zipTop, { color: zipper, tape: 'mainLine', wide: 0.017 });
     if (pockets) for (const s of [-1, 1]) c.stroke(form, [[s * 0.137, hem + 0.065], [s * 0.114, hem + 0.137]], 0.009, pockets);

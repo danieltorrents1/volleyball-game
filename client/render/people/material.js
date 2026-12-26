@@ -18,7 +18,7 @@ diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * skinTone, mine.g
 const UNHURT = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 UNHURT.needsUpdate = true;
 
-/** One material per person: { body, tint(wearer), glow(v), hurt(texture) }. */
+/** One material per person: { body, tint(wearer), glow(v), hurt(texture), ghost(k) }. */
 export function materials(kit, look) {
   const uniforms = { whose: { value: look.mask }, coat: { value: new THREE.Color() }, skinTone: { value: new THREE.Vector3() }, halo: { value: 0 }, cutMap: { value: UNHURT } };
   const body = kit.surface({ mat: 'plain', map: look.color, cut: UNHURT, skin: true, colours: false, own: true, use: 'bones' });
@@ -46,6 +46,14 @@ export function materials(kit, look) {
     },
     glow(v) { uniforms.halo.value = v; },
     hurt(texture) { uniforms.cutMap.value = texture; },
+    /** Only so much of them is to be seen, 0 to 1: in small dots, so that nothing has to be sorted. Roblox: LocalTransparencyModifier. */
+    ghost(k) {
+      if (body.alphaHash !== k < 1) {
+        body.alphaHash = k < 1;
+        body.needsUpdate = true;
+      }
+      body.opacity = k;
+    },
     dispose() { body.dispose(); },
   };
 }

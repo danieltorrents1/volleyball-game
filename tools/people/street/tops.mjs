@@ -6,7 +6,8 @@ import { STOUT, TOP, collar, puffer, ribs, side, sleeves, top, trackTop, zip, zi
 import { armStrip, chain, fleece, hoodDown, lapels, openCollar, pocket, reflective, scarf, tee, wool } from './extras.mjs';
 import { grown } from './face.mjs';
 import { COMMON, only } from './folk.mjs';
-import { GOWN, KURTA, gown, hanging, slits } from './gowns.mjs';
+import { GOWN, KURTA, WAIST, gown, hanging, slits } from './gowns.mjs';
+import { forearm } from './hands.mjs';
 import { cords, hood, parka } from './hoods.mjs';
 import { SLEEVE, armBand, armLine, folds, onSleeve, sleeve, smooth } from './limbs.mjs';
 import { label, letters, limbZag, norf, teeth } from './marks.mjs';
@@ -58,16 +59,16 @@ function furDown(c, out = 0) {
 }
 
 const RAIN = folds([1.02, 0.0034, 1.0, 0.4, 0.05], [1.18, 0.0022, 0.8, -0.6, 0.07]);
-/** A shell against wind and rain: smooth, a flap over the zip, straps at the wrists. shoulder: colour of the yoke, or null. */
+/** A shell against wind and rain: smooth, a flap over the zip, straps at the wrists, printed on like the hem. shoulder: colour of the yoke, or null. */
 function storm(c, F, hem, { shoulder = null, seam = 'mainLine' } = {}) {
   const yoke = (y) => (shoulder && y > 1.352 ? shoulder : null);
   c.on('skirt', () => {
-    top(c, 'main', { form: F, hem, low: 'mainMid', fold: RAIN, seg: 20, gloss: 0.18, paint: ({ x, y, z }) => (yoke(y - 0.045 * Math.max(0, 1 - Math.abs(x) / 0.17) * (z > 0 ? 1 : 0.4)) || (Math.abs(y - 1.075) < 0.0035 ? [seam, 0.7] : null)) });
-    c.band(F, hem - 0.004, hem + 0.024, 0.004, 'mainLo', { seg: 18, sink: 0.012, name: 'hem', fine: 0.6 });
+    top(c, 'main', { form: F, hem, hold: hem + 0.008, low: 'mainMid', fold: RAIN, seg: 20, gloss: 0.18, paint: ({ x, y, z }) => (yoke(y - 0.045 * Math.max(0, 1 - Math.abs(x) / 0.17) * (z > 0 ? 1 : 0.4)) || (Math.abs(y - 1.075) < 0.0035 ? [seam, 0.7] : null)) });
+    c.band(F, hem - 0.004, hem + 0.024, 0.004, 'mainLo', { seg: 18, flat: true });
     c.patch(F, [[-0.018, hem + 0.012, 0.024, hem + 0.012], [-0.018, 1.0, 0.024, 1.0], [-0.018, 1.2, 0.024, 1.2], [-0.018, 1.44, 0.024, 1.44]], 'mainMid', { to: 'main', lift: 0.007, thick: 0.01, across: 1, name: 'flap', fine: 0.7, gloss: 0.18 });
   });
   sleeves(c, 'main', { cuff: null, form: SLEEVE.wider(0.006), gloss: 0.18, paint: ({ y }) => (shoulder && y > 1.33 ? shoulder : null), fold: folds([1.14, 0.0036, 1.0, 0.9, 0.05], [0.99, 0.0026, 1.2, 0.3, 0.035]) });
-  c.both((s) => c.on(side(s, 'arm'), () => armBand(c, 0.916, 0.945, 0.011, shoulder || 'mainLo', { name: 'strap', fine: 0.7, sink: 0.004 })));
+  c.both((s) => c.on(side(s, 'arm'), () => armBand(c, 0.916, 0.945, 0.014, shoulder || 'mainLo', { flat: true })));
 }
 
 /** A gown from the waist up, or down to the knee over trousers. */
@@ -127,7 +128,7 @@ export const TOPS = {
     // The one thing everybody knows it by: a zip up the left arm.
     c.on('armL', () => c.group([0, 0, 0], null, () => { armLine(c, -Math.PI / 2, 0.034, 1.2, 1.335, 'mainMid', { lift: 0.0125 }); armLine(c, -Math.PI / 2, 0.009, 1.205, 1.33, 'ink', { lift: 0.014 }); }, [-1, 1, 1]));
     c.on('trunk', () => {
-      top(c, 'main', { form: F, hem: 0.942, low: 'mainMid', fold: null });
+      top(c, 'main', { form: F, hem: 0.942, tuck: 0.006, low: 'mainMid', fold: null });
       c.band(F, 0.916, 0.962, 0.004, 'mainMid', { seg: 18, sink: 0.018, name: 'hem', fine: 0.6 });
       for (const s of [-1, 1]) {
         c.stroke(F, [[s * 0.066, 1.462], [s * 0.118, 1.39], [s * 0.158, 1.28], [s * 0.168, 1.12], [s * 0.16, 0.965]], 0.0075, line);
@@ -293,9 +294,9 @@ export const TOPS = {
       for (const [x, y] of [[0.0105, 1.302], [0.024, 1.352]]) c.button(F, x, y, 0.0062, 'pearl', { lift: 0.01, until: 0, rim: false, fine: 0.8 });
     });
     c.both((s) => c.on(side(s, 'arm'), () => {
-      c.loft([[0.925, 0.0325, 0.0385], [0.97, 0.0385, 0.043], [1.05, 0.0465, 0.048], [1.11, 0.0475, 0.0475], [1.14, 0.0465, 0.0465, 0.05], [1.2, 0.05], [1.26, 0.0535]], 'skin', { x: -0.235, seg: 11, base: null, top: null, name: 'arm', care: 2 });
-      sleeve(c, 'mainMid', { to: 'main', y0: 1.21, form: SLEEVE.wider(-0.001), name: 'sleeve', fold: folds([1.32, 0.003, 0.9, -0.8, 0.05]), rows: [1.26, 1.32, 1.365, 1.405, 1.445] });
-      armBand(c, 1.2, 1.226, 0.0045, 'mainMid', { name: 'cuff', fine: 0.7, fold: ribs, sink: 0.012 });
+      forearm(c, 1.222);
+      sleeve(c, 'mainMid', { to: 'main', y0: 1.214, tuck: 0.012, form: SLEEVE.wider(-0.001), name: 'sleeve', fold: folds([1.32, 0.003, 0.9, -0.8, 0.05]), rows: [1.26, 1.32, 1.365, 1.405, 1.445] });
+      armBand(c, 1.2, 1.232, 0.0055, 'mainMid', { name: 'cuff', care: 2.5, fine: 0.7, fold: ribs, sink: 0.012 });
     }));
     collar(c, 'mainMid', { to: 'main', y0: 1.438, y1: 1.548, lift: 0.021, gap: 0.42, flare: 0.022, lining: 'mainMid', dip: 0.002, paint: (p) => { if (p.nz * p.z + p.nx * p.x < -0.2 * Math.hypot(p.x, p.z)) return 'mainMid'; const d = 1.548 - p.y; return (d > 0.008 && d < 0.0135) || (d > 0.019 && d < 0.0245) ? 'print' : null; } });
     c.on('trunk', () => c.stroke(F, [[0.078, 1.335], [0.1, 1.335]], 0.02, 'print', { lift: 0.007 }));
@@ -332,7 +333,7 @@ export const TOPS = {
     const L = coat([[0.84, 0.212, 0.17, 0.177, 2.6]], 0.017);
     const heavy = folds([1.03, 0.005, 0.9, 0.4, 0.06], [1.2, 0.0035, 0.7, -0.6, 0.07]);
     c.on('trunk', () => {
-      top(c, 'main', { form: L, hem: 0.895, low: 'mainMid', fold: heavy, gloss: 0.5 });
+      top(c, 'main', { form: L, hem: 0.895, tuck: 0.006, low: 'mainMid', fold: heavy, gloss: 0.5 });
       c.band(L, 0.888, 0.925, 0.005, 'mainMid', { seg: 18, sink: 0.012, name: 'hem', fine: 0.7, gloss: 0.5 });
       for (const s of [-1, 1]) {
         c.stroke(L, [[s * 0.198, 1.36], [s * 0.13, 1.372], [s * 0.08, 1.4]], 0.007, 'mainLine');
@@ -344,7 +345,9 @@ export const TOPS = {
     openOver(c, L, 0.895, (y) => 0.05 + 0.06 * smooth(1.0, 1.4, y));
     sleeves(c, 'main', { cuff: 'mainMid', deep: 0.05, form: SLEEVE.wider(0.009), gloss: 0.5, fold: folds([1.14, 0.0062, 1.1, 0.9, 0.055], [0.99, 0.005, 1.3, 0.3, 0.04], [1.29, 0.004, 0.9, -0.8, 0.05]) });
     collar(c, 'mainMid', { to: 'main', y0: 1.442, y1: 1.52, lift: 0.032, gap: 0.92, flare: 0.012, gloss: 0.5, lining: 'mainLo' });
-    [['SMART', 1.312], ['DRESS', 1.232], ['ONLY', 1.152]].forEach(([word, y]) => label(c, L, word, 0, y, 0.054, { back: true, patch: 'mainSoft', lift: 0.0045, color: 'cream', sharp: 2, sheen: 0.5, gloss: 0.4 }));
+    // One piece of cloth for all three words: with one each, the back came through between them.
+    c.patch(L, [1.092, 1.182, 1.272, 1.366].map((y) => [-0.116, y, 0.116, y]), 'mainSoft', { back: true, lift: 0.0105, thick: 0.014, across: 7, bone: 'trunk', fine: 2, even: true, until: 1, gloss: 0.5, name: 'words', care: 3 });
+    [['SMART', 1.312], ['DRESS', 1.232], ['ONLY', 1.152]].forEach(([word, y]) => letters(c, L, word, { x: 0, y, size: 0.054, width: 0.013, gap: 0.2, back: true, lift: 0.0125, color: 'cream', bone: 'trunk', gloss: 0.4 }));
   },
 
   // Sheepskin, one careful owner: buttoned over a polo neck.
@@ -435,7 +438,7 @@ export const TOPS = {
 };
 
 /** The upper half of a gown whose lower half is a piece of its own. */
-const whole = (c) => gown(c, 'main', { hem: 0.962, low: 'mainMid', waves: 0, fold: hanging(0.98, 0.4, 0.008, 8), lining: 'mainLo' });
+const whole = (c) => gown(c, 'main', { hem: WAIST, hold: WAIST, waves: 0, fold: hanging(0.98, 0.4, 0.008, 8), lining: 'mainLo' });
 
 /** A window of tinted plastic in a rubber frame. */
 function pane(c, p, r) {

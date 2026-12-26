@@ -152,6 +152,7 @@ const HORSESHOE = [[0, 1.9], [1.25, 1.9], [1.45, 1.765], [1.75, 1.755], [2.02, 1
 /** The same for whoever wears a hat: only what it leaves free counts. */
 const RIM = [[0, 1.9], [1.22, 1.9], [1.42, 1.768], [1.76, 1.76], [2.05, 1.665], [Math.PI, 1.64]];
 const FULL = { beanie: SHARP, helmet: SHARP, thobe: SHARP, adeer: SHARP, parka: SLEEK, hoops: SLEEK, auntie: SLEEK, bucket: LONG, nan: LONG, gaffer: HORSESHOE };
+const CROPPED = ['bally', 'hood', 'cap', 'pigeon']; // nothing but skin at the sides, unless a hat presses the hair down
 /** Below that hair the skull is a centimetre smaller. bald: the crown is not, because one sees it. */
 function drawnBack(move, line, bald, by = 0.085) {
   const at = (a) => {
@@ -163,7 +164,7 @@ function drawnBack(move, line, bald, by = 0.085) {
   return (p, side) => {
     const q = move(p, side);
     const y = at(Math.abs(Math.atan2(q[0], q[2])));
-    const k = 1 - by * step(y + 0.004, y + 0.03, q[1]) * (bald ? step(1.832, 1.805, q[1]) : 1);
+    const k = 1 - by * step(y + 0.013, y + 0.042, q[1]) * (bald ? step(1.832, 1.805, q[1]) : 1);
     return [q[0] * k, q[1], q[2] * k];
   };
 }
@@ -184,6 +185,9 @@ export function drawFace(c, key, m) {
       only(c, 'face=sides', () => skin(c, P, S, drawnBack(move, RIM, true, 0.05), 'sides'));
       only(c, 'face=face', () => skin(c, P, S, move, 'sides'));
       only(c, 'face=bare', () => skin(c, P, S, drawnBack(move, FULL[key], key === 'gaffer'), 'sides'));
+    } else if (CROPPED.includes(key)) {
+      only(c, 'face=sides', () => skin(c, P, S, drawnBack(move, RIM, true, 0.05), 'sides'));
+      only(c, 'face=bare,face', () => skin(c, P, S, move, 'sides'));
     } else only(c, 'face=bare,sides,face', () => skin(c, P, S, move, 'sides'));
     // Long hair hides them, and what goes over the ears presses them flat.
     if (!H.long) only(c, 'face=bare,sides', () => { for (const s of [-1, 1]) ear(c, s, P.ears || {}); });
