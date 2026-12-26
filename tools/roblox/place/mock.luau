@@ -1068,6 +1068,15 @@ METHODS.Players = {
 		end
 		return list
 	end,
+	GetPlayerByUserId = function(self, id)
+		check("GetPlayerByUserId", "userId", "int64", id)
+		for _, k in DATA[self].kids do
+			if DATA[k].class.is.Player and DATA[k].values.UserId == id then
+				return k
+			end
+		end
+		return nil
+	end,
 }
 METHODS.UserInputService = {
 	GetMouseDelta = function(self)
@@ -1261,7 +1270,8 @@ local function newPlayer(world, name, id, display)
 	return player
 end
 
---- Somebody joins. o = { name, id, display, size = { w, h }, touch, fps }.
+--- Somebody joins and clicks the title away as soon as it is there. o = { name, id, display, size = { w, h }, notch, touch, fps, title = true to
+--- leave the title }.
 function Mock.join(o)
 	o = o or {}
 	lastUser += 1
@@ -1273,6 +1283,7 @@ function Mock.join(o)
 		world.size = v2(o.size[1], o.size[2])
 	end
 	world.notch = o.notch or 0
+	world.eager = not o.title
 	world.fps = o.fps or 60
 	world.due = Mock.time + (o.phase or 0.004)
 	world.last = Mock.time
@@ -1285,12 +1296,14 @@ function Mock.join(o)
 	u.KeyboardEnabled = o.touch ~= true
 	local camera = make("Camera", world, "Camera")
 	setParent(camera, DATA[camera], world.workspace)
-	DATA[camera].values.ViewportSize = world.size
+	-- The picture fills the screen, but this only counts what lies between the notch and the same on the other side.
+	DATA[camera].values.ViewportSize = v2(world.size.X - 2 * world.notch, world.size.Y)
 	DATA[world.workspace].values.CurrentCamera = camera
 	world.camera = camera
 	local me = newPlayer(world, name, id, o.display or name)
 	DATA[world.playersService].values.LocalPlayer = me
 	world.me = me
+	world.others = { [name] = { player = me } }
 	local gui = make("PlayerGui", world, "PlayerGui")
 	setParent(gui, DATA[gui], me)
 	world.gui = gui
@@ -1459,6 +1472,56 @@ local function kept(world)
 	end
 end
 
+local function copy(o, world, parent)
+	local from = DATA[o]
+	local new = make(from.class.name, world, from.values.Name)
+	Mock.made -= 1
+	for k, v in from.values do
+		if typeof(v) ~= "Instance" then
+			DATA[new].values[k] = v
+		end
+	end
+	setParent(new, DATA[new], parent)
+	for _, k in from.kids do
+		local kid = copy(k, world, new)
+		if from.values.PrimaryPart == k then
+			DATA[new].values.PrimaryPart = kid
+		end
+	end
+	return new
+end
+
+--- Players and their characters reach everybody's machine. Nothing else that the server makes while it runs is copied: this place makes nothing else.
+local function mirror(world)
+	for name, there in server.players do
+		local here = world.others[name]
+		if here == nil then
+			here = { player = newPlayer(world, name, there.UserId, there.DisplayName) }
+			world.others[name] = here
+		end
+		local model = DATA[there].values.Character
+		if model and DATA[model].parent == nil then
+			model = nil
+		end
+		if here.from ~= model then
+			if here.model then
+				METHODS.Instance.Destroy(here.model)
+			end
+			here.from, here.model = model, if model then copy(model, world, world.workspace) else nil
+			DATA[here.player].values.Character = here.model
+		end
+	end
+	for name, here in world.others do
+		if server.players[name] == nil then
+			if here.model then
+				METHODS.Instance.Destroy(here.model)
+			end
+			METHODS.Instance.Destroy(here.player)
+			world.others[name] = nil
+		end
+	end
+end
+
 local function frame(world)
 	local dt = Mock.time - world.last
 	world.last = Mock.time
@@ -1468,6 +1531,7 @@ local function frame(world)
 	for _, f in inputs do
 		f()
 	end
+	mirror(world)
 	kept(world)
 	post(world)
 	for _, b in table.clone(world.bound) do
@@ -1477,6 +1541,13 @@ local function frame(world)
 	fire(signalOf(d, "PreRender"), dt)
 	fire(signalOf(d, "Heartbeat"), dt)
 	world.frames = (world.frames or 0) + 1
+	if world.eager then
+		local on = buttonAt(world, world.size.X / 2 - world.notch, world.size.Y / 2 - world.inset)
+		if on and DATA[on].values.Name == "Cover" then
+			world.eager = false
+			fire(signalOf(DATA[on], "Activated"), nil, 1)
+		end
+	end
 end
 
 server.due = 0

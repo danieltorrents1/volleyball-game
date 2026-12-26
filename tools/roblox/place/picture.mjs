@@ -1,7 +1,7 @@
 // Pictures of the place without Studio: plays it on the stand-in for Roblox (stage.mjs) and draws what the client has put together,
 // parts and screen, with three.js. Light and materials are only roughly those of Roblox: judge shapes, places, colours and words by it.
 //
-//   node tools/roblox/place/picture.mjs <out.png> [--map estate] [--bots 3] [--level 1] [--at 8] [--size 1280x720] [--gore mild] [--touch]
+//   node tools/roblox/place/picture.mjs <out.png> [--map estate] [--bots 3] [--level 1] [--at 8] [--size 1280x720] [--gore mild] [--touch] [--title]
 //
 // --at: seconds after joining, several with commas (out.png becomes out-8.png, out-12.png ...). Needs Playwright, like tools/shot.mjs.
 import { createServer } from 'node:http';
@@ -59,7 +59,7 @@ for (const p of s.parts) {
   const m = new THREE.Mesh(GEO[p.shape], mat);
   let [sx, sy, sz] = p.size;
   if (p.shape === 'Ball') sx = sy = sz = Math.min(sx, sy, sz);
-  if (p.shape === 'Cylinder' && !p.mesh) { /* a rod of the engine is round; a flat one comes as a mesh */ }
+  if (p.shape === 'Cylinder') sy = sz = Math.min(sy, sz); // and so are its rods, also when a mesh draws them
   const [x, y, z, a1, b, c, d, e, f, g, i, j] = p.at;
   m.matrixAutoUpdate = false;
   m.matrix.set(a1 * sx, b * sy, c * sz, x, d * sx, e * sy, f * sz, y, g * sx, i * sy, j * sz, z, 0, 0, 0, 1);
@@ -148,16 +148,16 @@ export async function draw(list) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { stage } = await import('./stage.mjs');
   const { tree } = await import('../place.mjs');
-  const o = { out: 'place.png', map: 'estate', bots: '3', level: '1', at: '8', size: '1280x720', gore: 'mild', touch: false };
+  const o = { out: 'place.png', map: 'estate', bots: '3', level: '1', at: '8', size: '1280x720', gore: 'mild', touch: false, title: false };
   const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--touch') o.touch = true;
+    if (args[i] === '--touch' || args[i] === '--title') o[args[i].slice(2)] = true;
     else if (args[i].startsWith('--')) o[args[i].slice(2)] = args[++i];
     else o.out = args[i];
   }
   const st = await stage(tree({ map: o.map, bots: +o.bots, level: +o.level, gore: o.gore }), { net: { delay: 0.03, jitter: 0.01, loss: 0.01 } });
   const [w, h] = o.size.split('x').map(Number);
-  st.run(`WORLD = MOCK.join({ display = "You", size = { ${w}, ${h} }, touch = ${o.touch} })`);
+  st.run(`WORLD = MOCK.join({ display = "You", size = { ${w}, ${h} }, touch = ${o.touch}, title = ${o.title} })`);
   const times = o.at.split(',').map(Number);
   const list = [];
   let now = 0;

@@ -70,9 +70,9 @@ const APART = `
 				local at = f.pos[if j < 3 then 6 + j else j - 3]
 				worst = math.max(worst, math.abs(at - (p[j + 1] + (q[j + 1] - p[j + 1]) * k)))
 			end
-			-- And what is really drawn: the parts of the head are around the head.
+			-- And what is really drawn: the parts of the head are around the head. Whoever stands right in front of the lens is not drawn.
 			local x, y, z, m = 0, 0, 0, 0
-			for _, part in c.people[f.id].model:GetChildren() do
+			for _, part in if c.people[f.id].model.Parent then c.people[f.id].model:GetChildren() else {} do
 				if part.Name == "Head" then
 					x += part.Position.X; y += part.Position.Y; z += part.Position.Z; m += 1
 				end
@@ -133,9 +133,11 @@ test('as a folder for Rojo it holds the same, and nothing of anybody else is wri
   }
 });
 
-test('a wrong order is explained, not guessed', { skip }, () => {
+test('a wrong order is explained, not guessed, and what Roblox could not read is not written', { skip }, async () => {
   assert.equal(place.asked(['London.rbxlx', '--map', 'shop', '--bots=5', '--level', '2']).settings.map, 'shop');
   for (const wrong of [['--map', 'moon'], ['--bots', '99'], ['--bots', 'some'], ['--level', '77'], ['--fly', '1'], ['a.rbxlx', 'b.rbxlx'], ['--map']]) assert.throws(() => place.asked(wrong), wrong.join(' '));
+  const many = Array.from({ length: 201 }, (_, i) => `local n${i} = {}`).join('\n');
+  await assert.rejects(place.readable([{ class: 'Folder', name: 'Shared', props: {}, kids: [{ class: 'ModuleScript', name: 'full', props: { Source: many }, kids: [] }] }]), /Shared\.full.*200/s);
 });
 
 test('twenty seconds with somebody who walks and strikes', { skip }, async () => {
@@ -174,7 +176,7 @@ test('twenty seconds with somebody who walks and strikes', { skip }, async () =>
   const frames = 56 * 0.24 * 60;
   const moved = ((after.w['client BulkMoveTo parts'] || 0) - (before.w['client BulkMoveTo parts'] || 0)) / frames;
   const written = (sum(after.w, 'client ') - sum(before.w, 'client ')) / frames - moved;
-  const people = after.parts.filter((p) => !/\.Fight\.(Drops|estate|shot|pigeon)\b/.test(p.name));
+  const people = after.parts.filter((p) => !/\.Fight\.(Drops|estate|shot|pigeon)\b/.test(p.name) && !(p.transparency >= 1)); // what nobody sees is not drawn
   console.log(`# worst ${worst.toFixed(3)} m; per frame ${moved.toFixed(0)} parts moved, ${written.toFixed(1)} other writes; ${people.length} parts for four people and their weapons; ${JSON.stringify(after.t)}`);
   assert.ok(people.length < 250, `${people.length} parts for four people`);
   assert.ok(written < 60, `${written.toFixed(1)} properties written per frame`);
@@ -213,6 +215,7 @@ test('a match ends, "Play again" starts the next one, and somebody with a phone 
   const at = () => st.get(`${his} return { me and me.pos[6] or 0, me and me.pos[8] or 0, c.hands.stick.x, c.hands.stick.y, me ~= nil }`);
   const [x0, z0, sx, sy] = at();
   st.run(`MOCK.touch(PHONE, 1, "Begin", ${sx}, ${sy}); MOCK.touch(PHONE, 1, "Change", ${sx + 50}, ${sy - 30}); MOCK.pass(0.4)`);
+  assert.deepEqual(st.get('for _, f in MOCK.clients.Sam.hands.fingers do return { f.x0, f.y0 } end'), [sx, sy], 'the thumb is where the screen was touched, notch or not');
   st.run('MOCK.touch(PHONE, 2, "Begin", 560, 150); MOCK.pass(0.05); MOCK.touch(PHONE, 2, "End", 560, 150); MOCK.pass(0.6)');
   const [x1, z1] = at();
   assert.ok(Math.hypot(x1 - x0, z1 - z0) > 0.4, `the stick moves him: ${Math.hypot(x1 - x0, z1 - z0).toFixed(2)} m`);
@@ -221,6 +224,95 @@ test('a match ends, "Play again" starts the next one, and somebody with a phone 
   const names = st.get('local list = {}; local r = MOCK.clients.Ali.room(); for i = 0, #r.players do if r.players[i] then table.insert(list, r.players[i].name) end end; return list');
   assert.ok(names.includes('Ali') && !names.includes('Sam'), names.join());
   assert.deepEqual(st.errors(), []);
+});
+
+test('the title lets one look on first; the ninth waits for a place and gets it; neither a silence nor a mistake stops the game', { skip }, async () => {
+  const server = (s) => `${SERVER(s)}
+RunService.Heartbeat:Connect(function()
+	MOCK.breaks = function() match.step = function() error("on purpose") end end
+	MOCK.alone = function() for _, g in table.clone(guests) do if g.bot then remove(g) end end end
+	MOCK.heard = function(name) for _, g in guests do if g.player and g.player.Name == name then return now() - g.heard end end return -1 end
+end)`;
+  const st = await stage(probed({ bots: 3, level: 1 }, { Server: server, Client: CLIENT }), { net: { delay: 0.03, jitter: 0.01, loss: 0.01 }, seed: 3 });
+  const names = () => st.get('local list = {}; local r = MOCK.clients.Ali.room(); for i = 0, 12 do if r.players[i] then table.insert(list, r.players[i].name) end end; return list');
+  const phase = () => st.get('return MOCK.clients.Ali.timeline.view.phase');
+  const says = (world, words) => st.get(`return MOCK.screens(${world})`).some((s) => words.test(s.text ?? ''));
+  st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali", id = 5, title = true, fps = 20 }); MOCK.pass(5)');
+  assert.ok(says('WORLD', /CLICK TO FIGHT/), 'the title is there');
+  assert.deepEqual([names().length, names().includes('Ali'), phase()], [4, false, 2], 'and behind it four others fight');
+  st.run('WORLD.eager = true; MOCK.pass(1)');
+  assert.deepEqual([names().length, names().includes('Ali'), phase()], [4, true, 1], 'one click, and it begins anew with him in it');
+  assert.equal(says('WORLD', /CLICK TO FIGHT/), false);
+
+  st.run('CROWD = {}; for i = 2, 9 do if i == 9 then MOCK.pass(1) end; CROWD[i] = MOCK.join({ name = "P" .. i, display = "P" .. i, id = 100 + i, fps = 5 }) end; MOCK.pass(2.5)');
+  assert.deepEqual(names().sort(), ['Ali', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'], 'people take the places of the bots');
+  assert.ok(says('CROWD[9]', /All places are taken/), 'the ninth is told to wait');
+  st.run('MOCK.leave(CROWD[2]); MOCK.pass(0.5)');
+  assert.deepEqual(names().sort(), ['Ali', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9'], 'and is in as soon as somebody leaves');
+  // What speech bubbles hang on: everybody who is here has it, nobody else, and it goes where the fighter goes.
+  const [bodies, far] = st.get(`local n = 0
+    for _, m in WORLD.workspace:GetChildren() do if m.ClassName == "Model" and m.PrimaryPart then n += 1 end end
+    local v = MOCK.clients.Ali.timeline.view
+    for i = 0, #v.fighters do local f = v.fighters[i]; if f and f.me then local at = WORLD.me.Character.PrimaryPart.Position; return { n, math.sqrt((at.X * 0.28 - f.pos[6]) ^ 2 + (at.Z * 0.28 - f.pos[8]) ^ 2) } end end`);
+  assert.equal(bodies, 8);
+  assert.ok(far < 0.1, `the character is ${far} m from its fighter`);
+
+  // A window out of sight sends nothing, and in the meantime the 16 bits of its clock go round.
+  st.run('for i = 3, 9 do MOCK.leave(CROWD[i]) end; WORLD.due = MOCK.time + 0.7; WORLD.clock += 40; MOCK.pass(1)');
+  assert.ok(st.get('return MOCK.heard("Ali")') < 200, 'whoever comes back is heard at once');
+  st.run('MOCK.breaks(); MOCK.pass(1)');
+  assert.deepEqual(st.errors(), []);
+  assert.ok(until(st, 'MOCK.clients.Ali.timeline.view.phase == 1', 5), 'after a mistake in the rules there is a new match');
+  const warnings = st.get('return MOCK.warnings');
+  assert.ok(warnings.length === 1 && /on purpose/.test(warnings[0]), warnings.join('\n'));
+  assert.deepEqual(names().includes('Ali') && names().length, 4, 'with bots again');
+  // Whoever is left over and strikes once more strikes at nobody.
+  assert.ok(until(st, 'MOCK.clients.Ali.timeline.view.phase == 2', 5), 'which begins');
+  st.run('MOCK.alone(); MOCK.pass(0.3); MOCK.press(WORLD, "MouseButton1", true); MOCK.pass(0.1); MOCK.press(WORLD, "MouseButton1", false); MOCK.pass(1)');
+  assert.deepEqual(st.get('return MOCK.warnings').slice(1), [], 'a stab with nobody there is no mistake');
+  assert.deepEqual(st.errors(), []);
+});
+
+test('with their back to a wall everybody still sees themselves', { skip }, async () => {
+  // The first thing the line from the camera to one's own chest goes into, and whether the camera is outside.
+  const LINE = (s) => `${s}
+MOCK.line = function()
+	local v, me = timeline.view, nil
+	for i = 0, #v.fighters do if v.fighters[i] and v.fighters[i].id == v.me then me = v.fighters[i] end end
+	if v.phase ~= 2 or me == nil or not me.alive then return nil end
+	local from, to = workspace.CurrentCamera.CFrame.Position, Vector3.new(me.pos[0], me.pos[1] + 0.3, me.pos[2]) * STUDS
+	local out = false
+	for _, side in arena.sides do out = out or not side.shown end
+	for _, part in arena.model:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 0.7 then
+			local a, b = part.CFrame:Inverse() * from, part.CFrame:Inverse() * to
+			local t0, t1 = 0, 1
+			for _, k in { "X", "Y", "Z" } do
+				local h, d = part.Size[k] / 2, if math.abs(b[k] - a[k]) < 1e-6 then 1e-6 else b[k] - a[k]
+				t0, t1 = math.max(t0, math.min((-h - a[k]) / d, (h - a[k]) / d)), math.min(t1, math.max((-h - a[k]) / d, (h - a[k]) / d))
+			end
+			if t0 > 0 and t0 < t1 then return { out = out, by = part.Name } end
+		end
+	end
+	return { out = out }
+end`;
+  for (const map of ['shop', 'tube']) {
+    const st = await stage(probed({ map, bots: 1, level: 0, arms: 'fists' }, { Client: LINE }), { seed: 5 });
+    st.run('WORLD = MOCK.join(); MOCK.pass(6); MOCK.press(WORLD, "S", true)');
+    let out = 0;
+    const seen = [];
+    for (let k = 0; k < 60; k++) {
+      if (k % 12 === 0) st.run(`MOCK.press(WORLD, "A", ${k % 24 === 0}); MOCK.press(WORLD, "D", ${k % 24 !== 0}); MOCK.pass(0.05)`);
+      st.run('MOCK.pass(0.25)');
+      const l = st.get('return MOCK.line()');
+      if (l?.out) out++;
+      if (l?.by) seen.push(l.by);
+    }
+    assert.ok(out > 10, `${map}: the camera was behind a wall for a while (${out})`);
+    assert.deepEqual(seen.filter((x) => /wall|gate|tunnel|Part|machine/.test(x)), [], `${map}: no wall in the way`);
+    assert.ok(seen.length < 6, `${map}: hidden behind ${seen}`);
+    assert.deepEqual(st.errors(), []);
+  }
 });
 
 test('rubbish and floods from one player do no harm to the others', { skip }, async () => {

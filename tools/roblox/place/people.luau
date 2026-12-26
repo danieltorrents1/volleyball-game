@@ -202,7 +202,7 @@ local function body(add, w, skin)
 		add("UpperTorso", "ball", { 0, 0.062, 0 }, { 0.388, 0.4, 0.268 }, top)
 		add("UpperTorso", "rod", { 0, 0.25, 0.004 }, { 0.18, 0.055, 0.176 }, shade(top, -0.12))
 		if coat == "jacket" then
-			add("LowerTorso", "rod", { 0, 0.012, 0 }, { 0.348, 0.13, 0.256 }, shade(top, -0.08))
+			add("LowerTorso", "ball", { 0, 0.024, 0 }, { 0.356, 0.19, 0.268 }, shade(top, -0.08))
 		end
 	end
 	add("LowerTorso", "ball", { 0, -0.02, 0 }, { 0.322, 0.25, 0.236 }, if w.gown then w.cloth else w.legs)

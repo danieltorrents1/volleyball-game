@@ -43,7 +43,7 @@ local PHASE = Constants.PHASE
 local STUDS = Parts.STUDS
 local FORGET = 450 -- ms after which a stroke the server has not confirmed is no longer worth sending
 local EVERY = 15.5 -- ms between two packets
-local TOO_NEAR = 0.45 -- metres: whoever is nearer to the camera than this is not drawn
+local TOO_NEAR = 0.7 -- metres: whoever is nearer to the camera than this is not drawn
 
 local player = Players.LocalPlayer
 local world = Instance.new("Folder")
@@ -135,6 +135,14 @@ screen.again = function()
 	Line.Say:FireServer("again")
 end
 
+local inside = false -- has clicked the title away; until then one watches the others fight behind it
+screen.play = function()
+	if not inside then
+		inside = true
+		Line.Say:FireServer("play")
+	end
+end
+
 -- ---------------------------------------------------------------- people and things
 
 local people, held, loose, birds, shots = {}, {}, {}, {}, {}
@@ -158,6 +166,17 @@ end
 
 local turn = 0
 
+--- Speech bubbles and voices of Roblox come from a player's character. Theirs is one unseen part, see standIn() in server.luau: it goes
+--- along with the fighter or the pigeon we draw for them.
+local function follow(pid: number, x: number, y: number, z: number)
+	local who = timeline.players:get(pid)
+	local there = if who and who.user then Players:GetPlayerByUserId(who.user) else nil
+	local root = if there and there.Character then there.Character.PrimaryPart else nil
+	if root then
+		Parts.move(root, CFrame.new(x * STUDS, y * STUDS, z * STUDS))
+	end
+end
+
 local function draw(view: any, dt: number)
 	turn += 1
 	for _, f in JS.each(view.fighters) do
@@ -171,12 +190,17 @@ local function draw(view: any, dt: number)
 			people[f.id] = v
 		end
 		v.seen = turn
-		v:update(f, view)
 		-- Whoever stands in front of the lens would only hide the fight.
 		local seen = f.me or away(f.pos, 0) > TOO_NEAR and away(f.pos, 6) > TOO_NEAR
 		if v.seen_ ~= seen then
 			v.seen_ = seen
 			v.model.Parent = if seen then world else nil
+		end
+		if seen then
+			v:update(f, view)
+		end
+		if f.alive then
+			follow(f.pid, f.pos[6], f.pos[7], f.pos[8])
 		end
 		local arm = weapon(held, f.id, f.w)
 		arm.seen = turn
@@ -228,6 +252,7 @@ local function draw(view: any, dt: number)
 			birds[b.pid] = v
 		end
 		v.seen = turn
+		follow(b.pid, b.p[0], b.p[1], b.p[2])
 		local flap = if b.air then math.sin(view.time * 22) * 0.12 else 0
 		Parts.carry(v, Parts.at(b.p) * CFrame.new(0, flap, 0) * CFrame.Angles(0, b.yaw, 0))
 	end
@@ -300,6 +325,9 @@ local function look(dt: number)
 		local t, k = os.clock(), shake * shake * 0.012
 		at *= CFrame.Angles(math.sin(t * 71) * k, math.sin(t * 57 + 1) * k, math.sin(t * 83 + 2) * k * 0.6)
 	end
+	if arena then
+		arena:open(p)
+	end
 	cam.CFrame = at
 	cam.Focus = at * CFrame.new(0, 0, -4 * STUDS)
 	if math.abs(cam.FieldOfView - camera.fov) > 0.01 then
@@ -324,12 +352,16 @@ end
 
 local function frame(dt: number)
 	local cam = workspace.CurrentCamera
-	local size = { w = cam.ViewportSize.X, h = cam.ViewportSize.Y }
-	if size.w < 2 or size.h < 2 or room == nil then
+	local whole = screen.gui.AbsoluteSize
+	local size = { w = whole.X, h = whole.Y }
+	if size.w < 2 or size.h < 2 then
 		return
 	end
 	screen:layout(size.w, size.h)
-	hands:layout(size.w, size.h)
+	hands:layout(size.w, size.h, screen.gui.AbsolutePosition)
+	if room == nil then
+		return
+	end
 	local t = now()
 	local view = timeline:frame(t, dt)
 	if arena == nil or arena.key ~= view.map then
@@ -345,7 +377,7 @@ local function frame(dt: number)
 		end
 	end
 	local alive = if me and me.alive then me else nil
-	local playing = view.phase ~= PHASE.MATCH_OVER and not GuiService.MenuIsOpen
+	local playing = inside and view.phase ~= PHASE.MATCH_OVER and not GuiService.MenuIsOpen
 	hands:active(playing)
 	hands.brave = alive ~= nil and alive.hype >= Injury.HYPE.max and alive.hyped <= 0
 	hands.boxing = alive ~= nil and alive.w == 0
@@ -376,7 +408,7 @@ local function frame(dt: number)
 		near = gap <= (if w.kind == "gun" then 12 else w.reach[1])
 	end
 	screen:frame({
-		view = view, me = me, target = target, room = room, meId = meId, mark = mark, near = near, hands = hands, dt = dt, playing = playing,
+		view = view, me = me, target = target, room = room, meId = meId, mark = mark, near = near, hands = hands, dt = dt, playing = playing, cover = not inside,
 		grab = if view.phase == PHASE.FIGHT or view.phase == PHASE.LOBBY then use(alive, view) else nil,
 		onScreen = function(p)
 			return onScreen(p, camera, size)
