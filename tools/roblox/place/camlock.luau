@@ -806,6 +806,10 @@ task.spawn(Tailor.serve, function()
 		for _, s in JS.each(match.seats) do
 			table.insert(worn, { s.who.hat, s.looks })
 		end
+		local bronze = match.town.statue -- whoever stands on the plinth need not be here
+		if bronze then
+			table.insert(worn, { bronze.hat, bronze.outfit })
+		end
 	end
 	return worn
 end)

@@ -16,6 +16,7 @@ local Armoury = require(script.Parent.armoury)
 local Body = require(script.Parent.body)
 local Parts = require(script.Parent.parts)
 local People = require(script.Parent.people)
+local Tailor = script.Parent:FindFirstChild("tailor") and require(script.Parent.tailor)
 
 local STUDS = Parts.STUDS
 local X, Y, Z = -31.94, 1.15, -14.02 -- where they stand, in metres: see `onPlinth` and #cast in client/render/arenas/town-statue.js
@@ -110,7 +111,7 @@ function Bronze:_melt()
 end
 
 function Bronze:tell(said)
-	local key = if said then `{said.name}|{said.w}|{said.hat}|{said.color}|{said.skin}` else nil
+	local key = if said then `{said.name}|{said.w}|{said.hat}|{said.color}|{said.skin}|{if Tailor then Tailor.name(said.hat, said.outfit) else ""}` else nil
 	if key == self.key then
 		return
 	end
@@ -123,9 +124,10 @@ function Bronze:tell(said)
 	end
 	-- Bodies and weapons come from the server one after the other. Until theirs is here the plinth waits, and a plain weapon is changed for the real one.
 	task.spawn(function()
-		local look = Constants.HATS[said.hat].key
+		local look
 		local tries = 0
 		repeat
+			look = if Tailor then Tailor.wants({ hat = said.hat, wear = said.outfit }) else Constants.HATS[said.hat].key -- in their own clothes, see tailor.luau
 			task.wait(if tries == 0 then 0 else 1)
 			tries += 1
 			if self.turn ~= turn then

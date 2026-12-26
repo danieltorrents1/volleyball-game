@@ -2,7 +2,7 @@
 // Everything runs as it would on Roblox, in the real Luau, on the stand-in (mock.luau and mock-meshes.luau): the server makes the meshes
 // out of the packed numbers, a player's machine poses them; what comes out is drawn here with the page's own light.
 //
-//   node tools/roblox/place/beside.mjs <out.png> [scene]     scenes: fight, faces, cuts, far, arms, clothes, shop, gowns
+//   node tools/roblox/place/beside.mjs <out.png> [scene]     scenes: fight, faces, cuts, far, arms, clothes
 //
 // test/pack.test.js uses the same functions to compare every corner. Needs `npm install` in tools/roblox, and Playwright for the picture.
 import { createServer } from 'node:http';
@@ -99,7 +99,7 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
         Tailor.follow(function(pack, key, folder) Body.prepare(pack, key, folder, "${gore}") end)
         KEYS = {}
         for i, who in { ${outfits.map(({ hat, wear }) => `{ hat = ${hat}, wear = ${lit(wear)} }`).join(', ')} } do KEYS[i] = Tailor.wants(who) end
-        for i = 1, 900 do
+        for i = 1, ${player === 'waits not' ? 0 : 900} do
           local all = true
           for _, key in KEYS do all = all and Body.here(key) end
           if all then break end
@@ -267,7 +267,7 @@ async function picture(out, name) {
   await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
   const require = createRequire(import.meta.url);
   let playwright;
-  try { playwright = require('playwright'); } catch { playwright = require('/opt/node22/lib/node_modules/playwright'); }
+  try { playwright = require('playwright'); } catch { playwright = require(`${require('node:child_process').execSync('npm root -g')}`.trim() + '/playwright'); }
   const browser = await playwright.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   try {
     const tab = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 1 });

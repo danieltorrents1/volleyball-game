@@ -65,21 +65,22 @@ test('an outfit is the same person as the one the page sews', { skip, timeout: 3
       const cells = new Map();
       const cell = (m, d = [0, 0, 0]) => m.map((v, k) => Math.round(v * 10) + d[k]).join();
       for (const t of x) cells.set(cell(t.mid), [...(cells.get(cell(t.mid)) || []), t]);
-      let [alone, painted, hung] = [0, 0, 0];
+      let [alone, inside, painted, hung] = [0, 0, 0, 0];
       for (const t of y) {
         let best = null;
         for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const k of [-1, 0, 1]) for (const o of cells.get(cell(t.mid, [i, j, k])) || []) {
           const d = Math.hypot(...o.mid.map((v, c) => v - t.mid[c]));
           if (d < (best?.d ?? 0.03)) best = { d, o };
         }
-        if (!best) { alone++; continue; }
+        if (!best) { if (Math.hypot(t.mid[0], t.mid[2]) < 0.37) inside++; else alone++; continue; }
         if (Math.max(...[0, 1, 2].map((c) => Math.abs(best.o.color[c] - t.color[c]))) > 40) painted++;
         let off = 0;
         for (const [b, w] of t.bones) off += Math.abs(w - (best.o.bones.get(b) || 0));
         if (off > 0.15) hung++;
       }
-      // A handful in the middle of the body, under a long coat, go to the other leg.
-      assert.ok(alone <= 9, `${key}, size ${l + 1}, ${side}: ${alone} triangles are somewhere else`);
+      // A handful in the middle of the body (10 cm round its axis), under a long coat, go to the other leg. Nothing that anybody sees does.
+      assert.equal(alone, 0, `${key}, size ${l + 1}, ${side}: ${alone} triangles are somewhere else`);
+      assert.ok(inside <= 16, `${key}, size ${l + 1}, ${side}: ${inside} triangles are on the other leg`);
       assert.ok(hung <= 12, `${key}, size ${l + 1}, ${side}: ${hung} hang on other bones`);
       // Clothes are half as sharp here, so along a seam a dot may fall on the other side of it.
       assert.ok(painted <= y.length * 0.05, `${key}, size ${l + 1}, ${side}: ${painted} of ${y.length} have another colour`);
@@ -100,6 +101,7 @@ function stands(place, key, first) {
     function LOOKS_LIKE()
       VIEW.time += 1 / 60
       FOLK:update(VIEW, 1 / 60, EYE)
+      FOLK:mark(1, 2) -- as street.luau does it in every frame
       WORLD.require(P.parts).flush()
       MOCK.pass(1 / 60)
       local one, there = FOLK.people[1], {}
@@ -128,6 +130,18 @@ test('what somebody buys is seen on them, and nobody is ever gone while they cha
   assert.equal(after.at(-1), name('hood', new_));
   // What the look comes in needs no tailor.
   assert.equal(runs(60, packOutfit(outfitOf(hat('hood')))).at(-1), 'hood');
+  assert.deepEqual(place.errors(), [[], []]);
+});
+
+test('whoever is new comes in what their look comes in, until their own clothes are ready', { skip, timeout: 300000 }, async () => {
+  const outfit = wear('cap:red puffer:navy trackies:black bubbles:white');
+  const place = await tools.open({ people: ['hood', 'nan'], weapons: [], px: 256, outfits: [{ hat: hat('hood'), wear: outfit }], player: 'waits not' });
+  const runs = stands(place, 'hood', outfit);
+  const alone = (list) => [...new Set(list)].filter((x) => !x.includes('+'));
+  assert.deepEqual(alone(runs(900)), ['plain', 'hood', name('hood', outfit)]);
+  // On the title one becomes somebody else: at once, and never again out of plain parts. (Nobody makes these clothes for her here.)
+  place.run(`F.hat = ${hat('nan')}`);
+  assert.deepEqual(alone(runs(60)), ['nan']);
   assert.deepEqual(place.errors(), [[], []]);
 });
 

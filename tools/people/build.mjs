@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join as path } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SKIN_MID } from '../../client/render/people/tones.js';
+import { PIECES, SLOTS } from '../../shared/wear.js';
 import { blank } from './images.mjs';
 import { PLAIN, cutMaps } from './flesh.mjs';
 import { cuts, join, lighter, outline, seam, section, slice } from './mesh.mjs';
@@ -21,7 +22,8 @@ const roblox = option('roblox');
 const folder = option('out') || fileURLToPath(new URL('../../client/assets/wear', import.meta.url));
 
 const SCALE = 185; // pixels to a metre of cloth
-const SIZES = [1, 0.48, 0.2]; // of a mesh, seen from near, further away and far away
+const SIZES = [1, 0.5, 0.27]; // of a mesh, seen from near, further away and far away
+const HEADS = [1, 0.58, 0.28]; // of a face and what is on it: that is where people look
 const FLESH = 56; // and of a cut in it
 const LINING = [14, 6]; // pixels of the inside of clothes: dark on the left, a little light on the right
 const PATCH = 6; // and of each plain colour that a cut has at the milder levels of blood
@@ -109,7 +111,8 @@ function make(key) {
   const m = slice(join(pieces), CUTS, hoods);
   const care = m.piece.map((k, v) => pieces[k].care(m.from[v]));
   // In a face the outline of an eye or a mouth counts for more than the light on it.
-  const levels = lighter(m, SIZES.map((g) => Math.round(g * goal)), care, m.piece.map((p) => pieces[p].until), key.startsWith('face-') || key === 'hands' ? 0 : 0.012);
+  const sizes = key.startsWith('face-') || PIECES.some((p) => p.key === key && SLOTS[p.slot] === 'head') ? HEADS : SIZES;
+  const levels = lighter(m, sizes.map((g) => Math.round(g * goal)), care, m.piece.map((p) => pieces[p].until), key.startsWith('face-') || key === 'hands' ? 0 : 0.012, m.piece.map((p) => pieces[p].since));
   const skirt = long ? (pos) => { const w = new Float32Array(BONES.length); for (const [b, v] of follow('skirt', ...pos)) w[b] = v; return w; } : null;
   const files = save({ key, rest, m, pieces, levels, part, parts, lids: names.flatMap((w, i) => lids(body, m, pieces, hoods, levels[0], w, (k) => part[k] === i, w ? [] : bleeds)), morphs, alt: skirt, extras, roblox: !!roblox });
   mkdirSync(folder, { recursive: true });

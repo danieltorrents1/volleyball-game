@@ -2,8 +2,9 @@
 -- Makes real models out of what tools/roblox/pack.mjs wrote: meshes with bones, and their pictures. body.luau and armoury.luau use them.
 --
 -- The server makes the meshes, once, a little in every frame, and lays them into ReplicatedStorage.Models, from where they reach the
--- players by themselves. Pictures made by a script do not travel, so every player's machine paints its own. If Roblox refuses anything,
--- that one model is missing and the plain parts of people.luau and arms.luau stay: nothing here ever stops the game.
+-- players by themselves. The pictures are painted on every player's own machine, in the colours of whoever is there: made lasting like
+-- those of the town (scenery.luau) they would travel too, but there are far more mixtures than anybody meets. If Roblox refuses
+-- anything, that one model is missing and the plain parts of people.luau and arms.luau stay: nothing here ever stops the game.
 --
 -- What goes where: ServerStorage.Pack has the numbers of the meshes, ReplicatedStorage.Pack the index and the pictures. Models that have
 -- been published (publish.luau) come by their number instead, and their pictures stand ready in ReplicatedStorage.Looks.

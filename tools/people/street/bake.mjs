@@ -168,6 +168,7 @@ export function bake(pieces, flats, scale, ghosts = []) {
   // ---- shadow in corners, for every fourth pixel (every second of the finished picture)
   const solid = new Rays(0.035);
   for (const p of [...pieces, ...ghosts]) {
+    if (p.since) continue; // it is never there together with what it would throw a shadow on
     const P = p.positions;
     for (let i = 0; i < p.tris.length; i += 3) solid.add(...[0, 1, 2].map((k) => { const v = p.tris[i + k] * 3; return [P[v], P[v + 1], P[v + 2]]; }), p.drawn.o.shade ?? 1);
   }

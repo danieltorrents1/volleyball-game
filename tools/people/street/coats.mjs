@@ -36,7 +36,7 @@ export function top(c, color, { form = TOP, hem = 0.925, high = 0, tuck = 0, seg
   if (tuck) rings.unshift(form.at(hem + 0.027));
   if (high) { const [, w, f, b, n] = form.at(high); rings.push([high, w - 0.025, f - 0.025, b - 0.025, n, 0, 0]); }
   const [w, f, b, n] = form.at(hem).slice(1).map((v, i) => (i < 3 ? v - tuck : v));
-  c.loft({ rings: [[hem + 0.03, w - 0.03, f - 0.03, b - 0.03, n, 0, 0], [hem, w - 0.006, f - 0.006, b - 0.006, n, 0, 0], [hem + 0.008, w, f, b, n, 0, 0], ...rings] }, low, { to: color, seg, base: null, top: high ? null : 'round', fold, name: 'top', ...o });
+  c.loft({ rings: [[hem + 0.03, w - 0.03, f - 0.03, b - 0.03, n, 0, 0], [hem, w - 0.006, f - 0.006, b - 0.006, n, 0, 0], [hem + 0.008, w, f, b, n, 0, 0], ...rings] }, low, { to: color, seg, base: null, top: high ? null : 'round', fold, name: 'top', care: 5, ...o });
   return form;
 }
 
@@ -143,7 +143,7 @@ export function sleeves(c, color = 'main', { low = 'mainMid', cuff = 'mainLo', d
 export function trackTop(c, { form = TOP, hem = 0.925, zipTop = 1.45, zipper = 'silver', cloth = 'main', low = 'mainMid', rib = 'mainLo', pockets = 'mainLine', ...o } = {}) {
   c.on('trunk', () => {
     top(c, cloth, { form, hem: hem + 0.02, tuck: rib ? 0.006 : 0, low, ...o });
-    if (rib) c.band(form, hem - 0.004, hem + 0.046, 0.0075, rib, { seg: 18, sink: 0.02, name: 'hem', care: 2.2, fold: ribs, fine: 0.7 });
+    if (rib) c.band(form, hem - 0.004, hem + 0.046, 0.0075, rib, { seg: 18, sink: 0.02, name: 'hem', care: 12, fold: ribs, fine: 0.7 });
     if (zipper) zip(c, form, hem + 0.004, zipTop, { color: zipper, tape: 'mainLine', wide: 0.017 });
     if (pockets) for (const s of [-1, 1]) c.stroke(form, [[s * 0.137, hem + 0.065], [s * 0.114, hem + 0.137]], 0.009, pockets);
   });

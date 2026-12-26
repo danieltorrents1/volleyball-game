@@ -196,10 +196,10 @@ export function sewn(c, moods = []) {
     }
     const { from } = s;
     let moves = false;
-    moods.forEach(([, m], i) => { for (let j = from * 3; j < s.to * 3; j++) { const d = m.pos[j] - c.pos[j]; if (Math.abs(d) > 1e-5) { morphs[i].d[j] = d; moves = true; } } });
+    if (!o.since) moods.forEach(([, m], i) => { for (let j = from * 3; j < s.to * 3; j++) { const d = m.pos[j] - c.pos[j]; if (Math.abs(d) > 1e-5) { morphs[i].d[j] = d; moves = true; } } });
     const head = bone === 'head' || bone === 'Head';
     pieces.push({
-      name: o.name || String(bone), positions, normal, tris, uvTris, uv, weights, drawn, clean: !!o.holy, until: o.until ?? 2,
+      name: o.name || String(bone), positions, normal, tris, uvTris, uv, weights, drawn, clean: !!o.holy, until: o.until ?? 2, since: o.since ?? 0,
       fine: () => (o.fine ?? 1) * (head ? 1.25 : 1), care: (v) => (o.hold && Math.abs(drawn.old[v * 3 + 1] - o.hold) < 1e-4 ? 1000 : (o.care ?? 1) * (head ? 2 : 1)), morph: (v) => (moves ? from + v : -1),
     });
   }

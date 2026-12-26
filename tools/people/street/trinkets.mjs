@@ -13,7 +13,10 @@ export function glasses(c) {
     c.sweep(Array.from({ length: n + 1 }, (_, i) => {
       const a = ((i % n) / n) * TAU;
       return [s * (0.063 + Math.sin(a) * r), 1.727 + Math.cos(a) * r * 0.92, 0.186 - Math.max(0, Math.sin(a)) ** 2 * 0.026, 0.0088];
-    }), '#8e2436', { to: '#c43a4c', seg: 4, face: [0.7, 0, 0.7], base: null, top: null, name: 'glasses', gloss: 0.6, fine: 0.5, care: 8 });
+    }), '#8e2436', { to: '#c43a4c', seg: 4, face: [0.7, 0, 0.7], base: null, top: null, name: 'glasses', gloss: 0.6, fine: 0.5, care: 40, until: 1 });
+    // From far away: a flat ring.
+    const flat = (k) => Array.from({ length: 9 }, (_, i) => { const a = -((i % 8) / 8) * TAU; return [s * (0.063 + Math.sin(a) * r * k), 1.727 + Math.cos(a) * r * k * 0.92, 0.19 - Math.max(0, Math.sin(a)) ** 2 * 0.026]; }).flat();
+    c.grid(s > 0 ? [flat(1.17), flat(0.86)] : [flat(0.86), flat(1.17)], '#a32c40', { since: 2, name: 'glasses', even: true, gloss: 0.6, fine: 0.4 });
     c.sweep([[s * 0.125, 1.735, 0.158, 0.008], [s * 0.158, 1.74, 0.09, 0.007], [s * 0.178, 1.738, 0.0, 0.006]], '#8e2436', { seg: 4, name: 'glasses', gloss: 0.6, fine: 0.4, care: 4, until: 1 });
     c.sweep([[0.13, 1.726, 0.155], [0.158, 1.67, 0.13], [0.168, 1.61, 0.09], [0.158, 1.555, 0.045], [0.12, 1.518, 0], [0.065, 1.505, -0.045]].map(([x, y, z]) => [s * x, y, z, 0.0042]), 'brass', { seg: 3, name: 'chain', gloss: 0.7, metal: true, fine: 0.4, care: 4, until: 0 });
   }

@@ -46,12 +46,12 @@ export function join(pieces) {
  * Takes away triangles one edge at a time, where it shows least (quadric error), until each of `goals` is reached.
  * Corners only ever move onto a neighbour, so all levels share the vertices. care[v]: how much a vertex matters, from HOLD
  * on it stays in every size: pupils are small, and a face is lost without them.
- * until[v]: the last level that still has the piece it belongs to. If the mesh was cut before (see `slice`), what lies on
+ * until[v]: the last level that still has the piece it belongs to; since[v]: the first one, and such a piece stays as it is. If the mesh was cut before (see `slice`), what lies on
  * the edge of a cut only moves along it. Every result knows which triangles of the full mesh it still has (`kept`).
  * turned: cloth that is lit as if it looked elsewhere is as bad as cloth that lies so many metres off.
  */
 const HOLD = 200;
-export function lighter(m, goals, care, until = null, turned = 0) {
+export function lighter(m, goals, care, until = null, turned = 0, since = null) {
   const ring = m.ring || null;
   const n = m.piece.length;
   const Q = new Float64Array(n * 10);
@@ -78,9 +78,11 @@ export function lighter(m, goals, care, until = null, turned = 0) {
   for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) look[S[v] * 3 + k] += m.normal[v * 3 + k];
   for (let v = 0; v < n; v++) { const l = Math.hypot(look[v * 3], look[v * 3 + 1], look[v * 3 + 2]) || 1; for (let k = 0; k < 3; k++) look[v * 3 + k] /= l; }
   const edges = new Map();
+  const later = []; // what only smaller sizes have
   let left = 0;
   for (let t = 0; t < alive.length; t++) {
     const v = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
+    if (since?.[v[0]]) { later.push(t); alive[t] = 0; continue; }
     if (S[v[0]] === S[v[1]] || S[v[1]] === S[v[2]] || S[v[0]] === S[v[2]]) { alive[t] = 0; continue; }
     left++;
     const c = cross(...v);
@@ -168,7 +170,8 @@ export function lighter(m, goals, care, until = null, turned = 0) {
   const out = [];
   for (const [level, goal] of goals.entries()) {
     if (until) for (let t = 0; t < alive.length; t++) if (alive[t] && until[tris[t * 3]] < level) { alive[t] = 0; left--; }
-    while (left > goal && heap.length) {
+    const come = later.filter((t) => since[tris[t * 3]] <= level && (!until || until[tris[t * 3]] >= level));
+    while (left > goal - come.length && heap.length) {
       const [, u, v, su, sv] = pop();
       if (stamp[u] !== su || stamp[v] !== sv || stamp[u] < 0 || held(u, v)) continue;
       const map = new Map();
@@ -214,6 +217,7 @@ export function lighter(m, goals, care, until = null, turned = 0) {
     }
     const kept = [];
     for (let t = 0; t < alive.length; t++) if (alive[t]) kept.push(t);
+    kept.push(...come);
     out.push(Object.assign(kept.flatMap((t) => [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]]), { kept }));
   }
   return out;

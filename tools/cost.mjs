@@ -15,7 +15,7 @@ let playwright;
 try {
   playwright = require('playwright');
 } catch {
-  playwright = require('/opt/node22/lib/node_modules/playwright');
+  playwright = require(`${require('node:child_process').execSync('npm root -g')}`.trim() + '/playwright');
 }
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIGHT = 'guard:sword,slash:axe,ready:knife,ready:bat';

@@ -44,10 +44,10 @@ let pw;
 try {
   pw = require('playwright');
 } catch {
-  pw = require('/opt/node22/lib/node_modules/playwright');
+  pw = require(`${require('node:child_process').execSync('npm root -g')}`.trim() + '/playwright');
 }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json' };
-const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.join(path.dirname(require('node:url').fileURLToPath(import.meta.url)), '..');
 const server = createServer(async (q, r) => {
   const p = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname));
   try {

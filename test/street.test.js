@@ -85,6 +85,10 @@ test('an evening in the streets: arrive, walk, shop, talk, fight, be floored, go
     st.pass(0.8);
     assert.deepEqual([us().hat, us().skin], [(was.hat + 1) % HATS.length, (was.skin + SKINS.length - 1) % SKINS.length]);
     assert.ok(ali.says(HATS[us().hat].name), said(ali));
+    const name = ali.words().find((q) => q.text === HATS[us().hat].name);
+    ali.tap(name.x, name.y);
+    st.pass(0.1);
+    assert.equal(ali.sees().inside, false, 'a click between the arrows does not step out');
     assert.ok(Math.cos(ali.sees().look - ali.sees().me.yaw) < -0.6, 'face to face');
     ali.press('STEP OUT');
     st.pass(0.5);

@@ -331,6 +331,29 @@ function fight(arms, seed, seconds, see) {
   }
 }
 
+test('what a blow has shifted goes home at the pace of an arm, never from one picture to the next', () => {
+  let n = 0;
+  for (const [arms, seed] of [[['machete', 'trimmer'], 4], [['knife', 'bat'], 5], [['axe', 'sword'], 6]]) {
+    const last = [null, null, null];
+    fight(arms, seed, 15, (view, people) => {
+      for (const f of view.fighters) {
+        const p = people.find((o) => o.id === f.id);
+        const main = f.hand < 0 ? 1 : 0;
+        const was = last[f.id];
+        last[f.id] = { shown: Array.from(f.wp), rules: Array.from(p.now.wp), w: f.w, hand: f.hand, gap: far(f.wp, p.now.wp) };
+        if (!was || was.w !== f.w || was.hand !== f.hand || !f.w || !f.hand || f.strike || p.mode !== 0 || !f.alive || f.down) continue;
+        if ((!p.armed[main] && !p.touched[main]) || last[f.id].gap >= was.gap) continue; // nothing has been shifted, or it is not on its way home
+        n++;
+        // How much further it is seen to move than the rules and one's own step move it.
+        const d = far(f.wp, was.shown) - far(p.now.wp, was.rules) - p.stride;
+        assert.ok(d < (p.busy ? 0.16 : 0.07), `${WEAPON_LIST[f.w].key} leaps ${(d * 100).toFixed(1)} cm home in one picture`);
+      }
+    });
+  }
+  assert.ok(n > 60, `only ${n} pictures looked at`);
+  if (process.env.SAY) console.log('SAY', n, 'pictures of a weapon on its way home');
+});
+
 test('nobody sees a blow later than it comes, and no number is ever broken', () => {
   let seen = 0;
   const calm = [0, 0, 0]; // pictures since they last touched anybody or were touched

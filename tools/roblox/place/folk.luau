@@ -14,12 +14,17 @@ local Parts = require(script.Parent.parts)
 local People = require(script.Parent.people)
 local Wounds = require(script.Parent.wounds)
 local Shade = require(script.Parent.shade)
+--- Shows how clean everybody's shoes are. Not in every small place that tries something out.
+local Trainers = script.Parent:FindFirstChild("trainers") and require(script.Parent.trainers)
 --- Puts together what people have bought.
 local Tailor = script.Parent:FindFirstChild("tailor") and require(script.Parent.tailor)
 
 local STUDS = Parts.STUDS
 local BOTH = 5 -- frames in which the plain body and the real one are drawn together
 local SHADES = 45 -- metres from which on nobody looks for the dark spot under somebody
+local SHOES = 16 -- and from which on nobody looks at their shoes
+
+local RIGHT, LEFT = 27, 49 -- the bones of the feet, counted from 1 as in body.luau
 
 local Folk = {}
 Folk.__index = Folk
@@ -48,18 +53,24 @@ local function twin(v)
 	return copy
 end
 
---- The name of the look somebody is to be drawn in.
-local function lookOf(f): string
-	return if Tailor then Tailor.wants(f) else Constants.HATS[f.hat].key
+--- The name of the look somebody is to be drawn in. now: the one they are drawn in at present, if any. Until the clothes they wear are ready they keep on the old ones;
+--- and whoever is not there yet, or has become somebody else on the title, comes in what that look comes in, which is there from the start.
+local function lookOf(f, now: string?): string
+	local own = Constants.HATS[f.hat].key
+	local key = if Tailor then Tailor.wants(f) else own
+	if key == own or Body.ready(key) or now and string.match(now, "^%S+") == own then
+		return key
+	end
+	return own
 end
 
 --- The real body of a fighter, or nil. state: what figure.js knows of them, if a plain one has been drawn before.
-function Folk:_real(f, state)
-	local key = lookOf(f)
+function Folk:_real(f, state, now: string?)
+	local key = lookOf(f, now)
 	if not Body.ready(key) then
 		return nil
 	end
-	local ok, person = pcall(Body.person, f, self.parent, self.gore, state and twin(state))
+	local ok, person = pcall(Body.person, f, self.parent, self.gore, state and twin(state), key)
 	if not ok then
 		warn(`{key} stays a plain person: {person}`)
 		Body.forget(key)
@@ -70,6 +81,9 @@ end
 
 local function gone(one)
 	one.shade:destroy()
+	if one.trainers then
+		one.trainers:destroy()
+	end
 	if one.plain then
 		one.plain:destroy()
 	end
@@ -95,9 +109,9 @@ function Folk:_who(f)
 		-- One a frame, so that nothing stops when four of them are ready at the same time.
 		one.real = self:_real(f, one.plain.state)
 		self.busy = one.real ~= nil
-	elseif one.real and one.plain == nil and not self.busy and one.real.body.look.key ~= lookOf(f) then
+	elseif one.real and one.plain == nil and not self.busy and one.real.body.look.key ~= lookOf(f, one.real.body.look.key) then
 		-- They have changed. As soon as the new clothes are ready both are drawn for a moment, as with the plain ones above.
-		local new = self:_real(f, one.real.state)
+		local new = self:_real(f, one.real.state, one.real.body.look.key)
 		if new then
 			one.plain, one.real, one.both, self.busy = one.real, new, 0, true
 		end
@@ -155,6 +169,30 @@ function Folk:_person(one, f, view, seen: boolean): boolean
 	return plain.posed
 end
 
+--- How clean their trainers are, see trainers.luau. follows: whether their feet have moved, nil if nobody sees them.
+function Folk:_shoes(one, clean: number?, follows: boolean?)
+	local now = one.trainers
+	if now and now.clean ~= clean then
+		now:destroy() -- before anything of it is moved in this frame
+		now, one.trainers = nil, nil
+	end
+	if now == nil and follows and Trainers.shows(clean) then
+		now = Trainers.new(self.parent, clean)
+		one.trainers = now
+	end
+	if now == nil then
+		return
+	elseif follows == nil then
+		now:hide()
+	elseif follows or not now.here then
+		if one.real and one.real.body.shown then
+			now:on(one.real.body:bone(RIGHT), one.real.body:bone(LEFT))
+		elseif one.plain and one.plain.bone then
+			now:on(one.plain:bone("RightFoot"), one.plain:bone("LeftFoot"))
+		end
+	end
+end
+
 --- The weapon that belongs to `id` in one of the lists, made anew when it has changed or when there is a better one of it by now.
 function Folk:_weapon(list, id: number, w: number)
 	local slot = list[id]
@@ -205,6 +243,9 @@ function Folk:update(view, dt: number, camera)
 			one.shade:under(view.ground, f.pos[6], f.pos[7], f.pos[8], if lies then 0.3 else 1, if lies then f.pos[3] else nil, if lies then f.pos[5] else nil)
 		else
 			one.shade:hide()
+		end
+		if Trainers then
+			self:_shoes(one, f.clean, if solid > 0.95 and away(f.pos, 0) < SHOES then follows else nil)
 		end
 		local arm = self:_weapon(self.held, f.id, f.w)
 		if arm then
@@ -277,7 +318,7 @@ end
 --- Which part of whom one is aiming at: only plain people light up there. id: -1 = nobody.
 function Folk:mark(id: number, part: number)
 	for i, one in self.people do
-		if one.plain then
+		if one.plain and one.plain.mark then -- (while they change clothes the old real body stands there)
 			one.plain:mark(if i == id then part else -1)
 		end
 	end

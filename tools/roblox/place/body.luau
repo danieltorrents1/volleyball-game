@@ -754,8 +754,8 @@ end
 --- f: a fighter as the client sees it, gore: "real", "mild" or "off". nil if this look is not ready: then people.luau draws them.
 --- state: what figure.js remembers of them, if somebody has drawn them before. Feet and springs go on from there, and a limb that is off
 --- already keeps its shape: without it a severed forearm would have its hand halfway to the elbow.
-function Body.person(f, parent, gore: string, state)
-	local key = if Tailor then Tailor.wants(f) else Constants.HATS[f.hat].key
+function Body.person(f, parent, gore: string, state, look: string?)
+	local key = look or if Tailor then Tailor.wants(f) else Constants.HATS[f.hat].key
 	if not Body.ready(key) or LOOKS[key].gore ~= gore then
 		return nil
 	end

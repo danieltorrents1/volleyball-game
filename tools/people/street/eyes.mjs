@@ -28,8 +28,8 @@ export function eyes(c, P, m) {
       c.solid({ pos, nor: out, idx: Array.from({ length: n }, (_, i) => [i, (i + 1) % n, n]).flat() }, color, { even: true, bare: true, ...o });
     };
     // It keeps its own light: only the lid throws a shadow on it.
-    c.grid([ring(1.62, 12, 1), ring(1.02, 12, 1), ring(0.44, 12, 1)], e.ball || 'eye', { name: 'eye', closed: true, gloss: 0.85, fine: 0.7, care: 12, bare: true, even: true, paint: (p) => ['#8f8b9c', 0.6 * step(0.12, 0.5, p.ny) + 0.35 * step(-0.35, -0.8, p.ny)] });
-    disc(e.pupil ?? 0.46, 12, 1.018, 'pupil', { name: 'pupil', gloss: 0.9, fine: 0.5, care: 150 });
+    c.grid([ring(1.62, 12, 1), ring(1.02, 12, 1), ring(0.44, 12, 1)], e.ball || 'eye', { name: 'eye', closed: true, gloss: 0.85, fine: 0.7, care: 24, until: 1, bare: true, even: true, paint: (p) => ['#8f8b9c', 0.6 * step(0.12, 0.5, p.ny) + 0.35 * step(-0.35, -0.8, p.ny)] });
+    disc(e.pupil ?? 0.46, 12, 1.018, 'pupil', { name: 'pupil', gloss: 0.9, fine: 0.5, care: 150, until: 1 });
     disc(0.125, 6, 1.032, 'white', { name: 'light', gloss: 0.4, fine: 0.4, care: 1000, until: 1 }, -0.2, 0.1);
 
     // The lids. w: how far round to the side, out: -1 at the nose, 1 at the temple.
@@ -54,11 +54,24 @@ export function eyes(c, P, m) {
     const lash = e.lash ?? 6;
     const top = [[(w) => upper(w), 0.99], [(w) => upper(w), R], [(w) => upper(w) + lash, R * 1.015], [(w) => upper(w) + lash + (84 - upper(w) - lash) * 0.45, R * 1.012], [() => 86, R]];
     c.grid(top.map(([f, k]) => ws.flatMap((w) => at(w, f(w), k))), e.lid || 'skinLid', {
-      name: 'lid', fine: 1.3, care: 14, gloss: 0.3, bare: true,
+      name: 'lid', fine: 1.3, care: 60, until: 1, gloss: 0.3, bare: true,
       paint: (p) => (p.v < e.r * (0.1 + lash * RAD * 1.12) ? (e.lash ? 'lash' : e.edge || { skin: [0.17, 0.1, 0.1] }) : [e.fold || 'skinMid', step(0.018, 0.035, p.v)]),
     });
     const under = [[() => -86, R * 0.99], [(w) => -86 + (lower(w) + 86) * 0.6, R * 1.0], [(w) => lower(w), R * 0.99], [(w) => lower(w), 0.985]];
-    c.grid(under.map(([f, k]) => ws.flatMap((w) => at(w, f(w), k))), e.lid || 'skinMid', { name: 'bag', fine: 1, care: 8, bare: true, paint: e.bag ? (p) => ['skinLo', 0.7 * soft((p.v - e.r * 0.62) / 1, 0.0045)] : null });
+    c.grid(under.map(([f, k]) => ws.flatMap((w) => at(w, f(w), k))), e.lid || 'skinMid', { name: 'bag', fine: 1, care: 16, until: 1, bare: true, paint: e.bag ? (p) => ['skinLo', 0.7 * soft((p.v - e.r * 0.62) / 1, 0.0045)] : null });
+    // From far away all this would be a handful of triangles that fall over one another. There an eye is three flat shapes: a white, a pupil, and a lid with a dark edge.
+    const far = { since: 2, bare: true, gloss: 0.3 };
+    const fan = (wide, corners, k, color, name) => {
+      const spots = Array.from({ length: corners }, (_, i) => { const w = wide * Math.cos((i / corners) * TAU); return [w, Math.max(lower(w), Math.min(upper(w), (wide / RAD) * Math.sin((i / corners) * TAU)))]; });
+      const pos = [...spots, [0, (upper(0) + lower(0)) / 2]].flatMap(([w, deg], i) => at(w, deg, i < corners ? k : k + 0.02));
+      c.solid({ pos, nor: pos.map((v, i) => v - [s * e.x, e.y, e.z][i % 3]), idx: Array.from({ length: corners }, (_, i) => [i, (i + 1) % corners, corners]).flat() }, color, { ...far, even: true, fine: 0.3, name });
+    };
+    fan(64 * RAD, 10, 1, e.ball || 'eye', 'eye');
+    fan(e.pupil ?? 0.46, 8, 1.04, 'pupil', 'pupil');
+    const over = [-80, -40, 0, 40, 80].map((w) => w * RAD);
+    c.grid([(w) => upper(w) - 1, (w) => upper(w) + 36].map((f) => over.flatMap((w) => at(w, f(w), 1.12))), e.lid || 'skinLid', {
+      ...far, name: 'lid', fine: 1, paint: (p) => (p.v < e.r * 0.17 ? (e.lash === 0 ? e.edge || { skin: [0.17, 0.1, 0.1] } : 'lash') : null),
+    });
     if (e.lashes) {
       // Three points at the outer corner, one triangle to the front and one to the side each.
       for (const [t, size, lift] of [[0.5, 0.012, 0.35], [0.68, 0.016, 0.18], [0.85, 0.018, 0]]) {

@@ -88,14 +88,14 @@ export const LEGGINGS = new Form([[0.092, 0.05, 0.053, 0.055], [0.15, 0.053, 0.0
 /** Straight trousers that fall on to the shoe. */
 export const STRAIGHT = new Form([[0.07, 0.082, 0.092, 0.084], [0.11, 0.079, 0.084, 0.083], [0.2, 0.076, 0.077, 0.084], [0.33, 0.076, 0.075, 0.085], [0.42, 0.074, 0.074, 0.081], [0.46, 0.072, 0.077, 0.076], [0.5, 0.072, 0.08, 0.074], [0.54, 0.074, 0.082, 0.076], [0.62, 0.079, 0.088, 0.082, 2, 0, 0.003], [0.72, 0.085, 0.096, 0.095, 2.1, 0, 0.009], [0.8, 0.088, 0.101, 0.103, 2.2, 0, 0.013]]);
 /** The hips over them. */
-export const HIPS = new Form([[CROTCH, 0.176, 0.11, 0.122, 2.5], [0.9, 0.178, 0.124, 0.136, 2.5], [0.96, 0.172, 0.125, 0.134, 2.5], [1.03, 0.162, 0.119, 0.124, 2.5], [1.1, 0.15, 0.108, 0.112, 2.4]]);
+export const HIPS = new Form([[CROTCH, 0.176, 0.11, 0.122, 2.5], [0.9, 0.177, 0.124, 0.136, 2.5], [0.945, 0.166, 0.117, 0.127, 2.5], [0.985, 0.145, 0.099, 0.107, 2.5], [1.03, 0.126, 0.083, 0.09, 2.4]]);
 
 /**
  * Trousers: two halves that meet in the middle, each a leg that opens into half a pair of hips.
  *   leg   Form of the leg about its own middle (x = 0)      top   how high they go
  *   under the height where a coat or a gown over them ends: then there are no hips, and inside it the legs are thinner
  */
-export function trousers(c, color, { leg = JOGGERS, hips = HIPS, top = 1.06, seg = 13, under = null, ...o } = {}) {
+export function trousers(c, color, { leg = JOGGERS, hips = HIPS, top = 1.03, seg = 13, under = null, ...o } = {}) {
   if (under !== null) {
     // Thinner where nobody sees it, and thinnest at the hip, so that a raised knee does not push it out at the back.
     const thin = (y) => 1 - 0.24 * smooth(under + 0.02, under + 0.13, y) - 0.26 * smooth(0.74, 0.9, y);

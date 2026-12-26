@@ -263,7 +263,7 @@ export async function packWear({ only = null, px = 512 } = {}) {
   const made = [];
   try {
     const sheet = await withPieces(['hands'], ([p]) => p.parts.at(-1));
-    for (const name of names) made.push(await withPieces([name], ([p]) => pack(name, p, sheet, /^(face|hands)/.test(name) ? WIDE / px : 2)));
+    for (const name of names) made.push(await withPieces([name], ([p]) => pack(name, p, sheet, /^(face|hands)/.test(name) ? WIDE / px : Math.max(2, WIDE / px))));
   } finally {
     back();
   }

@@ -10,7 +10,7 @@
 //   paint  (p) => colour, [colour, 0..1] or null: a pattern. p = { u: metres round the shape, v: metres up it, x, y, z }
 //   fine   how many pixels it gets, 1 = as many as cloth           gloss  0 = cloth ... 1 = wet
 //   stiff  does not bend, like a button
-//   care   how much its shape matters when the mesh is made lighter   until  0, 1 or 2: the smallest size that still has it
+//   care   how much its shape matters when the mesh is made lighter   until  0, 1 or 2: the smallest size that still has it   since  the first size that has it
 //   hold   the height of a row that keeps all its corners in every size, because something in another file is sewn to it
 //   holy   worn for faith: no blood on it                          bone   see `on`
 import * as THREE from '../../../client/vendor/three.module.min.js';

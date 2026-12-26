@@ -75,6 +75,8 @@ export const newPerson = (id) => ({
   tall: 1, dt: 0, fold: [0, 0], armed: [false, false], touched: [false, false],
   // What was drawn a picture ago, and how far weapon and hips really went since: see `steady` in contact.js.
   drawn: newPose(), reach: [[0, 0, 0], [0, 0, 0]], holds: -1, pace: 0, spin: 0, stride: 0,
+  // How far the weapon was shown from where the rules had it, and how it was turned against that.
+  gap: { p: [0, 0, 0], q: [0, 0, 0, 1] },
   feel: newFeel(),
   marks: null, // the same as feel.marks: wounds.js makes it
 });

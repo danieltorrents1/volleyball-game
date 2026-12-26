@@ -86,7 +86,7 @@ export function draw(key) {
   const made = sewn(drawing(), moods.map((name) => [name, drawing(name)]));
   // People look at faces: when a mesh is made lighter, a head gives up less than a coat.
   const own = made.pieces.filter((p) => !p.drawn.o.ghost);
-  const drawn = own.reduce((n, p) => n + p.tris.length / 3, 0);
+  const drawn = own.filter((p) => !p.since).reduce((n, p) => n + p.tris.length / 3, 0);
   const share = key.startsWith('face-') ? 0.62 : key === 'hands' || key === 'gloves' ? 0.42 : key === 'three' ? 0.42 : key === 'rollers' ? 0.46 : ['bench', 'deposit'].includes(key) ? 0.44 : { head: 0.8, top: 0.49, legs: 0.64, feet: 0.66, extra: 0.75 }[slot];
   return { body: BODY, ...made, goal: drawn * share, bleeds, long: slot === 'legs', extras: { fit: measure(own), ...(RIDE[key] ? { ride: RIDE[key] } : {}) } };
 }

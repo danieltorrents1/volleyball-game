@@ -111,7 +111,7 @@ export function moustache(c, P, S, move, { wide = 0.05, thick = 0.0135, drop = 0
         const p = S.on(s * wide * t, v);
         return [p[0], p[1], p[2] + r * 0.62 + 0.002, r, r * 0.85];
       };
-      c.sweep([at(0.0, thick * 0.74), at(0.3, thick), at(0.65, thick * 0.86), at(1, thick * 0.3)], color, { seg: 6, name: 'moustache', face: [0, 0, 1], fine: 1.1, care: 4, bare: true, paint: strands(light, { dir: 1, n: 130 }), ...o });
+      c.sweep([at(0.0, thick * 0.74), at(0.3, thick), at(0.65, thick * 0.86), at(1, thick * 0.3)], color, { seg: 6, name: 'moustache', face: [0, 0, 1], fine: 1.1, care: 40, bare: true, paint: strands(light, { dir: 1, n: 130 }), ...o });
     }
   });
 }

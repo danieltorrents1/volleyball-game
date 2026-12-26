@@ -94,7 +94,7 @@ export async function picture(screens, out, across = 1400, sheet = null) {
   try {
     playwright = require('playwright');
   } catch {
-    playwright = require('/opt/node22/lib/node_modules/playwright');
+    playwright = require(`${require('node:child_process').execSync('npm root -g')}`.trim() + '/playwright');
   }
   const browser = await playwright.chromium.launch();
   const page = await browser.newPage({ viewport: { width: across, height: 400 } });

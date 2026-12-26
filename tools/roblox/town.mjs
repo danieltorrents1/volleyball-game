@@ -132,7 +132,7 @@ async function collect(quality) {
 /** Draws the town in a browser and brings back what `collect` has found. */
 export async function draw(quality = 'medium') {
   const require = createRequire(import.meta.url);
-  const playwright = (() => { try { return require('playwright'); } catch { return require('/opt/node22/lib/node_modules/playwright'); } })();
+  const playwright = (() => { try { return require('playwright'); } catch { return require(`${require('node:child_process').execSync('npm root -g')}`.trim() + '/playwright'); } })();
   const types = { '.js': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json' };
   const server = createServer(async (q, r) => {
     const at = decodeURIComponent(new URL(q.url, 'http://x').pathname);

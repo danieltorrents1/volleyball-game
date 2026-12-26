@@ -56,7 +56,7 @@ export function beanie(c) {
   seat(c, () => {
     c.loft({ rings: WOOL.rings.filter((r) => r[0] > 1.8) }, 'mainMid', { to: 'main', seg: 18, base: null, name: 'beanie', fold: rib(30, 0.0045), care: 1.4 });
     c.band(WOOL, 1.753, 1.824, 0.0185, 'mainMid', { to: 'main', seg: 18, mids: 1, edge: 0.011, sink: 0, name: 'turn-up', fold: rib(30, 0.005), care: 1.4 });
-    c.patch(WOOL, [[-0.036, 1.776, 0.036, 1.776], [-0.036, 1.805, 0.036, 1.805]], 'white', { lift: 0.0265, thick: 0.01, across: 2, name: 'label', fine: 2.4, even: true, until: 1 });
+    c.patch(WOOL, [[-0.036, 1.776, 0.036, 1.776], [-0.036, 1.805, 0.036, 1.805]], 'white', { lift: 0.0265, thick: 0.01, across: 2, name: 'label', fine: 2.4, even: true, care: 100, until: 1 });
     for (const y of [1.795, 1.786]) c.stroke(WOOL, [[-0.025, y], [0.025, y]], 0.0042, 'ink', { lift: 0.0285 });
   });
 }
@@ -86,7 +86,7 @@ export function bucket(c) {
     const from = c.pos.length / 3;
     c.grid([ring(0.16, 1.782), ring(0.25, 1.735), ring(0.2565, 1.7425), ring(0.249, 1.7505), ring(0.205, 1.776), ring(0.166, 1.8)], 'mainMid', { to: 'main', closed: true, name: 'brim', care: 1.6, bare: true, fold: (p) => 0.0011 * Math.cos(p.v * 420) * step(0.095, 0.1, p.v), paint: (p) => (p.ny < -0.2 ? ['mainLo', 0.8] : null) });
     relight(c, from, n + 1, { closed: true });
-    c.patch(CROWN, [[-0.032, 1.838, 0.032, 1.838], [-0.032, 1.866, 0.032, 1.866]], 'white', { lift: 0.006, thick: 0.007, across: 2, name: 'label', fine: 2, even: true, until: 1 });
+    c.patch(CROWN, [[-0.032, 1.838, 0.032, 1.838], [-0.032, 1.866, 0.032, 1.866]], 'white', { lift: 0.006, thick: 0.007, across: 2, name: 'label', fine: 2, even: true, care: 100, until: 1 });
     c.stroke(CROWN, [[-0.02, 1.852], [0.02, 1.852]], 0.006, 'ink', { lift: 0.0085 });
   });
 }

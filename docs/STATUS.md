@@ -10,7 +10,7 @@ together over Wi-Fi is commit `56f0d2a`.
   (`docs/HOLDS.md`). Every weapon wins 46 to 55% against all others, every set of armour 44 to 54%; the better player wins; six arenas in which the place hardly ever kills anybody by itself.
 - **One Life**: lose everything or be let go. **Lessons** with Big Kev. **The grind** (`shared/grind.js`): body, knowing a weapon, looking after gear, Graft; its screens come with those of the streets (gym, garage).
 - All of `shared/` plays the same in Luau (`node tools/roblox/check.mjs`).
-- **The characters**: all 18, with cuts, wounds, blood, bandages and armour on the new bodies. **The page**: PC controls, settings, help, X-ray at bad injuries, chart of the body.
+- **The characters**: all 18, with cuts, wounds, blood, bandages and armour on the new bodies, in three sizes for near, further away and far (`tools/people/`; `test/fit.test.js` lays every jacket over every pair of trousers). **The page**: PC controls, settings, help, X-ray at bad injuries, chart of the body.
 - **The streets, as rules** (`shared/{town,streets,trade,jobs,crews,cage,wander,word}.js`, contract `docs/STREETS.md`): sixteen people with a flat each, shops, jobs, crews, safe streets and road, calling people out at the
   Cage, a town that remembers who did what. A step with 16 people stays under 1 ms. Bots live there. **Walking** with the weapon in the coat (`shared/gait.js`): kerbs, steps, corners, posts, one another.
 - **Clothes** (`shared/wear.js`, `docs/CLOTHES.md`): puffers, tracksuits, balaclavas and the noughties, researched; every piece is a file of its own in `client/assets/wear/` and can be mixed (`tools/wear.html` shows all).
@@ -59,4 +59,4 @@ After that: `play` (somebody plays all of it hard and mends it).
 ## Onto your own PC
 1. Install Node 22 and Git. 2. `git clone -b claude/amazing-planck-f77q3c https://github.com/danieltorrents1/volleyball-game`
 3. In the folder: `node server.js`, or double-click `Play on Windows.bat`. 4. Open Claude Code there and say "read CLAUDE.md and docs/STATUS.md and go on".
-5. For Roblox: install Roblox Studio, log in, and let Claude Code into it (three clicks, `docs/ROBLOX-BUILD.md`, first section). From then on Claude can open the game in Studio, play it, take pictures of it and mend it by itself.
+5. For Roblox: `npm install --prefix tools/roblox` (once), install Roblox Studio, log in, and let Claude Code into it (three clicks, `docs/ROBLOX-BUILD.md`, first section). From then on Claude can open the game in Studio, play it, take pictures of it and mend it by itself.

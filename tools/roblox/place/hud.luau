@@ -196,7 +196,9 @@ function Hud.new(parent: any)
 		end
 	end)
 	-- Who one is, to step through. One stands behind it oneself, and changes with it.
-	local who = frame(cover, BACK, 0.2, 6)
+	-- A button that does nothing: a click between the arrows would fall through a frame, and one would step out by accident.
+	local who = make("TextButton", cover, { Name = "Who", BackgroundColor3 = BACK, BackgroundTransparency = 0.2, BorderSizePixel = 0, AutoButtonColor = false, Text = "" })
+	make("UICorner", who, { CornerRadius = UDim.new(0, 6) })
 	self.cover.who, self.cover.choices = who, {}
 	for i, what in { "hat", "color", "skin" } do
 		local row = { what = what, text = label(who, BOLD, WHITE), spot = frame(who, WHITE, 0, 0.5), steps = {} }

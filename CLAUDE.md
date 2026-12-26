@@ -72,8 +72,10 @@ node tools/tourney.mjs             bots fight bots: is it fair, does skill win?
 node tools/balance.mjs             every weapon against every other one
 node tools/cost.mjs                what one frame costs: before and after every change of the drawing (--page: what our scripts cost in a fight)
 node tools/shot.mjs <page> out.png picture of a page or test bench
+node tools/people/build.mjs        makes the people and their clothes anew after a change in tools/people/ (4 minutes; --only puffer,face-nan)
 ```
-Whatever takes pictures needs Playwright (`npm install -g playwright`, then `npx playwright install chromium`); the game itself needs only Node.
+Once on a new computer: `npm install --prefix tools/roblox` for everything in `tools/roblox/`, and Playwright (`npm install -g playwright`, then `npx playwright install chromium`)
+for whatever takes pictures. The game itself needs only Node.
 
 ## Where things are
 

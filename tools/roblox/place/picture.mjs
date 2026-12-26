@@ -168,7 +168,7 @@ export async function draw(list) {
   try {
     playwright = require('playwright');
   } catch {
-    playwright = require('/opt/node22/lib/node_modules/playwright');
+    playwright = require(`${require('node:child_process').execSync('npm root -g')}`.trim() + '/playwright');
   }
   let scene = null;
   const server = createServer(async (req, res) => {

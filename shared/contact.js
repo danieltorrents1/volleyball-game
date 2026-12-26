@@ -1110,14 +1110,43 @@ function bones(p, f, dt) {
  * Whatever happens at once, a second blow while the first one still comes back, say: from one picture to the next nothing that is held, and no hand,
  * goes much further than it really does, or than an arm can throw it.
  */
+/** How much of the way home to go in this frame: far is how far it is, at least `slow` and at most `fast` a second, and easing out. */
+const homeward = (far, slow, fast, dt) => (far <= slow * dt ? 1 : Math.max(slow * dt, Math.min(fast * dt, far * (1 - Math.exp(-dt / 0.035)))) / far);
+
+/**
+ * What a blow has shifted goes home at the pace of an arm. Without this a cut that is over, or a saw that is taken away, would be back where the
+ * rules have it from one frame to the next.
+ */
+function goHome(p, f, dt) {
+  const { now, gap } = p;
+  sub(f.wp, now.wp, S0);
+  qMul(f.wq, qConj(now.wq, R), QW);
+  const { q } = gap;
+  const far = far1(S0, gap.p);
+  const turn = apart(QW, q);
+  const quick = p.busy ? 2.5 : 1; // a new blow of theirs has to be seen at once
+  const k = len(S0) < len(gap.p) ? homeward(far, 0.9, 3.5 * quick, dt) : 1;
+  const a = Math.abs(QW[3]) > Math.abs(q[3]) ? homeward(turn, 3, 10 * quick, dt) : 1;
+  if (k === 1 && a === 1) return;
+  mix(gap.p, S0, k, S0);
+  mad(now.wp, S0, 1, AT.p);
+  qMix(q, QW, a, QW);
+  qMul(QW, now.wq, AT.q);
+  carry(p, f, AT);
+}
+
 function steady(p, f, dt) {
   const { drawn, armed, touched, reach } = p;
   const same = f.alive && f.hand !== 0 && p.holds === f.w * 2 + (f.hand < 0 ? 1 : 0);
   const main = f.hand < 0 ? 1 : 0;
   if (same && f.w > 0 && (armed[main] || touched[main])) {
+    // A blow on its way is seen where it is, always.
+    if (!f.strike && (p.mode === 0 || p.mode === SAW)) goHome(p, f, dt);
     const d = far1(f.wp, drawn.wp);
     const a = apart(f.wq, drawn.wq);
-    const k = Math.min(1, (Math.max(p.pace * 2.2, 12 * dt) + p.stride) / Math.max(d, 1e-6), Math.max(p.spin * 2.2, 28 * dt) / Math.max(a, 1e-6));
+    // Only a blow that lands may throw it about like a whip; what is turned out of somebody's way, or home, is moved by a wrist.
+    const lands = f.strike || (p.mode !== 0 && p.t < 0.06);
+    const k = Math.min(1, (Math.max(p.pace * 2.2, (lands ? 12 : 7) * dt) + p.stride) / Math.max(d, 1e-6), Math.max(p.spin * 2.2, (lands ? 28 : 13) * dt) / Math.max(a, 1e-6));
     if (k < 0.99) {
       mix(drawn.wp, f.wp, k, AT.p);
       qMix(drawn.wq, f.wq, k, AT.q);
@@ -1141,6 +1170,8 @@ function steady(p, f, dt) {
   }
   set(drawn.wp, f.wp[0], f.wp[1], f.wp[2]);
   setQ(drawn.wq, f.wq[0], f.wq[1], f.wq[2], f.wq[3]);
+  sub(f.wp, p.now.wp, p.gap.p);
+  qMul(f.wq, qConj(p.now.wq, R), p.gap.q);
   p.holds = f.alive && f.hand !== 0 ? f.w * 2 + (f.hand < 0 ? 1 : 0) : -1;
 }
 
