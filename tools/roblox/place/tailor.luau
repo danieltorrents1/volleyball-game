@@ -52,6 +52,26 @@ function Tailor.key(hat: number, wear: any): string
 	return key
 end
 
+--- So many passers-by there are in the streets, of PASSERS in Shared.crowd.
+Tailor.WALKERS = 16
+
+--- Which of them need clothes of their own: whoever would otherwise walk about as somebody else's double. { [number in PASSERS] = who }. Everybody else wears what
+-- their look comes in, because every outfit is a mesh and a picture more.
+function Tailor.doubles(): { [number]: any }
+	local taken, own = {}, {}
+	for _, dressed in { false, true } do -- first those who have nothing else
+		for i, who in JS.each(require(Shared.crowd).PASSERS) do
+			if i < Tailor.WALKERS and (who.wear ~= nil) == dressed then
+				if dressed and taken[who.hat] then
+					own[i] = who
+				end
+				taken[who.hat] = true
+			end
+		end
+	end
+	return own
+end
+
 --- Is this the name of an outfit, and not of one of the looks that pack.mjs packed whole?
 local function sewn(key: string): boolean
 	return string.find(key, " ", 1, true) ~= nil

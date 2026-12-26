@@ -62,12 +62,11 @@ Learned:
 - A flat shape is only printed on cloth: in an opening with nothing behind it one looks through the person, so give it `thick`. Two sheets that meet edge to edge leave a slit: let one end inside the other.
 
 ## Screens (`shared/boards.js`; page `client/street/boards.js`, Roblox `place/boards.luau`)
-Open: an evening of twenty minutes in one go was never played, only scene by scene; on the left half of a phone a tap beside an open board does not shut it in the page (it does on Roblox).
+Trial in which nobody has to play: `node tools/trials/boards.mjs [1366x768 | 844x390t | 390x844t] [minutes] [seed]` spends an evening of 20 minutes in 2 and looks at every board that comes up (26 December: some 700 different states on each of the three screens, nothing cut off, nothing over anything else).
 Learned: in the page `window.game` is only there with `?debug`; `game.stage.draw = () => {}` makes a slow machine quick, the boards stay the same. `tools/ui.html` has its own list of imports.
 
 ## Roblox (`tools/roblox/place/`)
 Open:
-- Passers-by wear the clothes of their look, not outfits of their own, so two or three women have the same cream coat: `Tailor.wants({ hat, wear })` as in `bronze.luau`, three or four outfits at most.
 - The bronze is life size (page: 1.14 times). Whoever stands in view when one arrives stays away until one looks aside.
 - `folk` 0.8 ms, `passers` 0.5, `timeline` 0.5, camera 0.3 of a player's frame in plain Luau: `timeline.js` could work out hidden people more simply. Should eight fighters cost too much: `SLOW` in `body.luau` from 8 m on.
 - Played with real hands on the stand-in (`place/street.mjs`, `test/street.test.js`): title, walking, shop, talk, a fight on the road, a life lost, a bout in the Cage, a crew, painting a wall, throwing a weapon and picking it up, letting somebody go, a doner run. Not yet: a bout for keeps, the trolley, one's own bando (their boards are pressed one by one in `test/boards-place.test.js`). "Invert camera" of Roblox's settings is not asked for.

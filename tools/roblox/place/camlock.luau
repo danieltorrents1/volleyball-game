@@ -811,6 +811,9 @@ task.spawn(Tailor.serve, function()
 			table.insert(worn, { bronze.hat, bronze.outfit })
 		end
 	end
+	for _, who in Tailor.doubles() do -- and those whom nobody plays, last of all
+		table.insert(worn, { who.hat, who.wear })
+	end
 	return worn
 end)
 

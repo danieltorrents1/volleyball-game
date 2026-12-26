@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Extras } from '../client/street/extras.js';
-import { KEEPERS } from '../shared/crowd.js';
+import { KEEPERS, PASSERS } from '../shared/crowd.js';
 import { Ground, MAPS } from '../shared/maps.js';
+import { PIECES, seen } from '../shared/wear.js';
 
 let tools = null;
 try {
-  tools = { ...(await import('../tools/roblox/place/stage.mjs')), ...(await import('../tools/roblox/translate.mjs')), ...(await import('../tools/roblox/pack.mjs')) };
+  tools = { ...(await import('../tools/roblox/place/stage.mjs')), ...(await import('../tools/roblox/translate.mjs')), ...(await import('../tools/roblox/pack.mjs')), ...(await import('../tools/roblox/tailor.mjs')) };
 } catch (e) {
   if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; // `npm install` in tools/roblox has not been run
 }
@@ -26,8 +27,12 @@ const CLIENT = `
   local Crowd, Names = require(RS.Shared.crowd), require(RS.Shared.skeleton).SKELETON
   local ground = Maps.Ground.new(Maps.MAPS.town)
   local before = #workspace:GetDescendants()
-  Body.start("off") -- folk.luau does both in the game
+  Body.start("off") -- folk.luau does all this in the game
   require(RS.Place.armoury).start()
+  local tailor = RS.Place:FindFirstChild("tailor")
+  if tailor then
+    require(tailor).follow(function(pack, key, meshes) Body.prepare(pack, key, meshes, "off") end)
+  end
   local passers = require(RS.Place.passers).new(workspace, "off")
   local bronze = require(RS.Place.bronze).new(workspace)
   local view = { map = "town", t = 0, time = 0, dt = 0, clock = 100, ground = ground, fighters = JS.list() }
@@ -117,20 +122,34 @@ const CLIENT = `
   it.left = function() return #workspace:GetDescendants() - before end
   MOCK.it = it`;
 
-async function place({ people = ['hoops', 'nan'], refuse = null } = {}) {
+/** sewn: some of PASSERS, whose clothes are packed piece by piece as well; the server then sews what it sews in the streets (camlock.luau). */
+async function place({ people = ['hoops', 'nan'], refuse = null, sewn = [] } = {}) {
   const own = (name) => readFileSync(new URL(`../tools/roblox/place/${name}.luau`, import.meta.url), 'utf8');
   const thing = (cls, name, props = {}, kids = []) => ({ class: cls, name, props, kids });
   const script = (cls, name, source) => thing(cls, name, { Source: source });
-  const packed = await tools.pack({ people, weapons: ['bat'], px: 64, assets: {}, fox: true });
+  const px = sewn.length ? 256 : 64; // single pieces cannot be packed any coarser
+  const packed = await tools.pack({ people, weapons: ['bat'], px, assets: {}, fox: true });
+  let serve = 'require(game:GetService("ReplicatedStorage").Place.pack).serve()';
+  if (sewn.length) {
+    const on = sewn.flatMap(({ look, wear }) => [`face-${look}`, ...seen([0, 1, 2, 3, 4].map((i) => ({ id: wear[i * 2], color: wear[i * 2 + 1] }))).map((o) => PIECES[PIECES[o.id].way].key)]);
+    packed.scripts.push(...(await tools.packWear({ only: ['hands', ...on], px })).scripts);
+    serve = `local Tailor = require(game:GetService("ReplicatedStorage").Place.tailor)
+      task.spawn(Tailor.serve, function()
+        local worn = {}
+        for _, who in Tailor.doubles() do table.insert(worn, { who.hat, who.wear }) end
+        return worn
+      end)
+      ${serve}`;
+  }
   const side = (who) => packed.scripts.filter(([, , s]) => s === who).map(([n, t]) => script('ModuleScript', n, t));
   const st = await tools.stage([
     thing('Workspace', 'Workspace'), thing('Players', 'Players', { CharacterAutoLoads: false }), thing('Lighting', 'Lighting'),
     thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
       thing('Folder', 'Shared', {}, Object.entries(tools.everything(tools.MODULES, tools.CLIENT)).map(([n, t]) => script('ModuleScript', n, t))),
-      thing('Folder', 'Place', {}, PARTS.map((n) => script('ModuleScript', n, own(n)))), thing('Folder', 'Pack', {}, side('all')),
+      thing('Folder', 'Place', {}, [...PARTS, ...(sewn.length ? ['tailor'] : [])].map((n) => script('ModuleScript', n, own(n)))), thing('Folder', 'Pack', {}, side('all')),
     ]),
     thing('ServerStorage', 'ServerStorage', {}, [thing('Folder', 'Pack', {}, side('server'))]),
-    thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', 'require(game:GetService("ReplicatedStorage").Place.pack).serve()')]),
+    thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', serve)]),
     thing('StarterPlayer', 'StarterPlayer', {}, [thing('StarterPlayerScripts', 'StarterPlayerScripts', {}, [script('LocalScript', 'Client', CLIENT)])]),
   ], refuse ? { refuse } : undefined);
   st.run('MOCK.join({ name = "Ali", display = "Ali", size = { 1280, 720 }, fps = 30 })');
@@ -319,4 +338,30 @@ test('the page and Roblox see the same people at the same moment', { skip }, asy
   let worst = 0;
   mine.forEach((v, i) => { worst = Math.max(worst, Math.abs(v - theirs[i])); });
   assert.ok(worst < 1e-4, `${worst}`); // the stand-in hands numbers over with four digits
+});
+
+test('whoever would be somebody else\'s double has clothes of their own on, and nobody else', { skip, timeout: 200000 }, async () => {
+  // The first with a look wears what it comes in, unless somebody comes along who has nothing else.
+  const own = PASSERS.slice(0, 16).filter((p, i, all) => p.wear && (all.some((o) => !o.wear && o.look === p.look) || all.findIndex((o) => o.look === p.look) < i));
+  assert.ok(own.length >= 3 && own.length <= 5, `${own.length} outfits: each is a mesh and a picture more`);
+  const { get, quiet, pass } = await place({ people: [...new Set(own.map((p) => p.look))], sewn: own });
+  const said = () => get(`local list = {}
+    for i, one in passers.ones do
+      local n = passers.extras.slots[i].o.n
+      if n >= 0 then table.insert(list, { n = n, key = one.key, there = one.body ~= nil }) end
+    end
+    return list`);
+  let all;
+  for (let i = 0; i < 40; i++) {
+    pass(0.5);
+    all = [...said()];
+    if (own.every((p) => all.find((o) => o.n === PASSERS.indexOf(p))?.there)) break;
+  }
+  quiet();
+  for (const o of all) {
+    const p = PASSERS[o.n];
+    if (own.includes(p)) assert.ok(o.there && o.key.startsWith(`${p.look} `), JSON.stringify(o));
+    else assert.equal(o.key, p.look);
+  }
+  assert.equal(new Set(all.filter((o) => own.includes(PASSERS[o.n])).map((o) => o.key)).size, own.length);
 });

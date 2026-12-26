@@ -20,11 +20,12 @@ local Body = require(script.Parent.body)
 local Parts = require(script.Parent.parts)
 local People = require(script.Parent.people)
 local Shade = require(script.Parent.shade)
+local Tailor = script.Parent:FindFirstChild("tailor") and require(script.Parent.tailor)
 
 local STUDS = Parts.STUDS
 local AWAY = CFrame.new(0, 6000, 0)
 
-local WALKERS = 16 -- so many passers-by there are (of PASSERS in Shared.crowd)
+local WALKERS = if Tailor then Tailor.WALKERS else 16 -- so many passers-by there are (of PASSERS in Shared.crowd)
 local MOST = 15 -- so many people are drawn at once, the nearest first
 local FAR = 42 -- metres: nobody is drawn beyond
 local INDOORS = 18 -- and a keeper in a shop not beyond that
@@ -213,12 +214,14 @@ function Passers:_start(view)
 	self.extras = Extras.new(view.ground, { passers = WALKERS, far = FAR, lazy = LAZY })
 	self.extras:tell(self.says)
 	self.ones, self.lent, self.whole = {}, {}, false
+	local doubles = if Tailor then Tailor.doubles() else {}
 	for _, s in JS.each(self.extras.slots) do
 		local who = s.o.who
 		self.ones[s.i] = {
 			key = Constants.HATS[who.hat].key, own = hex(Constants.COLORS[who.color].hex), skin = who.skin, who = who,
 			-- Behind a counter in a house one sees nobody from the other end of the street.
 			reach = if s.o.n < 0 and who.name ~= "" and who.holds ~= "sign" then INDOORS else FAR,
+			sewn = doubles[s.o.n] ~= nil, -- in clothes of their own, see _make
 			body = nil, near = nil, on = nil, plain = nil, shade = nil, things = {}, enters = false, waits = 0, change = 0, poses = 0, owed = false, here = false,
 			x = 0, z = 0, time = -1, vx = 0, vz = 0, way = Vector3.zero, base = nil, hand = nil, other = nil, -- see _glide
 		}
@@ -234,6 +237,9 @@ function Passers:_make()
 	for _, s in JS.each(self.extras.order) do
 		local one = self.ones[s.i]
 		if one.body == nil and one.plain == nil then
+			if one.sewn then
+				one.key = Tailor.wants(one.who) -- until the server has sewn it nobody sees them; if it cannot, they come in what their look comes in
+			end
 			if Body.here(one.key) then
 				one.body = Body.calm(one.key, 3, self.parent)
 				one.body:dress(one.own, one.skin)
