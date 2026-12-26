@@ -192,6 +192,10 @@ test('a wrong order is explained, not guessed, and what Roblox could not read is
   for (const wrong of [['--map', 'moon'], ['--bots', '99'], ['--bots', 'some'], ['--level', '77'], ['--fly', '1'], ['a.rbxlx', 'b.rbxlx'], ['--map']]) assert.throws(() => place.asked(wrong), wrong.join(' '));
   const many = Array.from({ length: 201 }, (_, i) => `local n${i} = {}`).join('\n');
   await assert.rejects(place.readable([{ class: 'Folder', name: 'Shared', props: {}, kids: [{ class: 'ModuleScript', name: 'full', props: { Source: many }, kids: [] }] }]), /Shared\.full.*200/s);
+  // A name that nobody has made, in a branch that never runs: line and name, before Studio has to find it.
+  const slip = 'local a = 1\nif a > 2 then\n\tprint(math.max(a, oh.no))\nend\nb = game.Workspace';
+  await assert.rejects(place.readable([{ class: 'Folder', name: 'Place', props: {}, kids: [{ class: 'ModuleScript', name: 'slip', props: { Source: slip }, kids: [] }] }]), /Place\.slip, line 3: nobody has made "oh"/);
+  await assert.rejects(place.readable([{ class: 'ModuleScript', name: 'slip', props: { Source: slip.replace('oh.no', '0') }, kids: [] }]), /slip, line 5: nobody has made "b"/);
 });
 
 /** Somebody walks and strikes for `turns` quarters of a second: forward most of the time; a stab, a slash, a block and a dodge in turn. */

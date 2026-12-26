@@ -70,8 +70,9 @@ function readClass(text) {
       if (o.deprecated) continue;
       const scripts = (s) => s === 'None';
       const saved = o.serialization?.can_load;
-      // The pages call everything writable, also the size of the screen. What cannot be loaded from a file mostly cannot be set either.
-      c.props[name] = [o.type.replace('Enum.', ''), `${scripts(o.security.read) ? 'r' : ''}${o.access === 'ReadWrite' && scripts(o.security.write) && saved ? 'w' : ''}${saved ? 's' : ''}`];
+      // The pages call everything writable, also the size of the screen. What cannot be loaded from a file mostly cannot be set either; Roblox's own camera scripts do set this one.
+      const sets = saved || name === 'LocalTransparencyModifier';
+      c.props[name] = [o.type.replace('Enum.', ''), `${scripts(o.security.read) ? 'r' : ''}${o.access === 'ReadWrite' && scripts(o.security.write) && sets ? 'w' : ''}${saved ? 's' : ''}`];
     } else if (kind !== 'Callback') {
       const s = (kind === 'Method' ? /\*\*Signature:\*\* `\w+:\w+\((.*)\): (.*)`/ : /\*\*Signature:\*\* `\w+\.\w+\((.*)\)`/).exec(piece);
       if (!s) throw new Error(`no signature: ${title[0]}`);

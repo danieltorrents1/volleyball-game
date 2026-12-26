@@ -624,7 +624,10 @@ function MAKE.mirror(paper, parent)
 	return {
 		node = node,
 		set = function(_, i, wide)
-			if not glass then
+			if not glass or glass.broken then
+				for _, b in turns do
+					b.Visible = false
+				end
 				return 0
 			end
 			local high = (if touch then 138 else 226) * u

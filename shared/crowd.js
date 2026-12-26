@@ -566,6 +566,8 @@ function idles(id, t, holds) {
 const FEAR = 9; // metres from which a weapon is too near
 const NOTICE = 3.6; // and from which one looks at whoever comes
 const ROOM = 0.72; // between the middles of two people who pass each other
+const ASIDE = 0.95; // as far as this they leave their way for somebody
+const FLED = 26; // and as far as this they run from a weapon
 
 /**
  * Somebody whom nobody plays. who: one of PASSERS, KEEPERS or REFEREE, n: the number in PASSERS or -1, id: a number that nobody else has, players included. Then what is to be known about them:
@@ -573,7 +575,7 @@ const ROOM = 0.72; // between the middles of two people who pass each other
  */
 export const newFolk = (who, n, id) => ({
   who, n, id, walker: newWalker(), place: newPlace(), goal: null, // goal: somewhere else to be than the timetable says, see `sends`
-  day: null, gap: 0, v: 0, ax: 0, az: 0, fear: 0, act: '', since: 0, k: 1, look: 0, nod: 0, near: -1, met: -1, greets: 0, hand: '', carry: who.holds === 'bag' ? 'bag' : '',
+  day: null, gap: 0, v: 0, ax: 0, az: 0, halt: false, way: -1, fear: 0, act: '', since: 0, k: 1, look: 0, nod: 0, near: -1, met: -1, greets: 0, hand: '', carry: who.holds === 'bag' ? 'bag' : '',
   from: newStance(), stance: newStance(), feet: new Float64Array(10),
 });
 
@@ -600,69 +602,105 @@ function threat(x, z, others) {
   return best;
 }
 
-/** Whoever is about to walk into them, or stands where they stand: they go aside, in the picture only. free(x, z): can one stand there? */
-function givesWay(o, x, z, vx, vz, others, free, dt) {
-  let wx = 0;
-  let wz = 0;
-  let quick = 0;
+/** Where one can step aside to: nowhere, or into one of eight directions. */
+const STEPS = [0, 0, 0, 1, 0.7071, 0.7071, 1, 0, 0.7071, -0.7071, 0, -1, -0.7071, -0.7071, -1, 0, -0.7071, 0.7071];
+const WORTH = new Float64Array(STEPS.length); // what each of them is worth, first while walking on, then while stopping
+const FORESEES = 1.3; // seconds
+const STEP = 0.6; // metres
+
+/** One step aside for whoever strolls past, a jump for whoever runs. uu: the square of how fast they come. */
+const hurry = (uu) => Math.min(2.3, 0.75 + Math.sqrt(uu) * 0.3);
+
+/**
+ * How near anybody will come to o in the next moment, at most ROOM: standing at (x, z), going on with (vx, vz), and stepping aside with (sx, sz) for the first `until`
+ * seconds of it. What is nearer than a fifth of a second is over before anybody can move, so that does not count.
+ */
+function clearance(o, x, z, vx, vz, sx, sz, until, others) {
+  let least = ROOM * ROOM;
   for (const f of others) {
     if (f.id === o.id) continue;
-    const rx = x + o.ax - f.x;
-    const rz = z + o.az - f.z;
-    const d2 = rx * rx + rz * rz;
-    if (d2 > 36) continue;
-    const ux = vx - f.vx;
-    const uz = vz - f.vz;
-    const uu = ux * ux + uz * uz;
-    // How near will we come to each other within the next second, and when?
-    const t = uu < 0.04 ? 0 : clamp(-(rx * ux + rz * uz) / uu, 0, 1.3);
-    let cx = rx + ux * t;
-    let cz = rz + uz * t;
-    let c = Math.sqrt(cx * cx + cz * cz);
-    if (c >= ROOM) continue;
-    quick = Math.max(quick, uu);
-    if (c < 0.08) {
-      // Straight at each other: to the left of the one who comes.
-      const l = Math.max(0.2, Math.sqrt(uu));
-      cx = -uz / l;
-      cz = ux / l;
-      c = 1;
-      if (uu < 0.04) {
-        cx = 1;
-        cz = 0;
-      }
-    }
-    const push = (ROOM - Math.min(c, ROOM * 0.6)) / c;
-    wx += cx * push;
-    wz += cz * push;
-  }
-  if (wx !== 0 || wz !== 0) {
-    wx += o.ax;
-    wz += o.az;
-    const l = Math.sqrt(wx * wx + wz * wz);
-    const k = l > 0.95 ? 0.95 / l : 1;
-    wx *= k;
-    wz *= k;
-    if (!free(x + wx, z + wz)) {
-      // A wall there: then to the other side, or as far as it goes.
-      if (free(x - wx, z - wz)) {
-        wx = -wx;
-        wz = -wz;
-      } else {
-        wx = o.ax;
-        wz = o.az;
-      }
+    let rx = x - f.x;
+    let rz = z - f.z;
+    if (rx * rx + rz * rz > 49) continue;
+    let ux = vx + sx - f.vx;
+    let uz = vz + sz - f.vz;
+    for (let leg = 0; leg < 2; leg++) {
+      const long = leg === 0 ? until : FORESEES - until;
+      const uu = ux * ux + uz * uz;
+      const t = clamp(uu < 1e-4 ? 0 : -(rx * ux + rz * uz) / uu, leg === 0 ? Math.min(0.2, until) : 0, long);
+      const cx = rx + ux * t;
+      const cz = rz + uz * t;
+      least = Math.min(least, cx * cx + cz * cz);
+      rx += ux * long;
+      rz += uz * long;
+      ux -= sx;
+      uz -= sz;
     }
   }
-  const dx = wx - o.ax;
-  const dz = wz - o.az;
-  const d = Math.sqrt(dx * dx + dz * dz);
-  if (d < 1e-4) return;
-  // One step aside for whoever strolls past, a jump for whoever runs.
-  const most = (wx === 0 && wz === 0 ? 0.55 : Math.min(2.3, 0.75 + Math.sqrt(quick) * 0.3)) * dt;
-  const k = d > most ? most / d : 1;
-  o.ax += dx * k;
-  o.az += dz * k;
+  return Math.sqrt(least);
+}
+
+/**
+ * Whoever is about to walk into them, or stands where they stand: they go aside, in the picture only. free(x, z, fromx, fromz): can one get there and
+ * stand there?
+ * They try out in their head to go on, to stop (o.halt) and to step aside, and do that in which nobody comes near them. o.way: what they are doing already.
+ */
+function givesWay(o, x, z, vx, vz, others, free, dt) {
+  const bx = x + o.ax;
+  const bz = z + o.az;
+  const off = Math.sqrt(o.ax * o.ax + o.az * o.az);
+  // The normal thing: back to where they belong.
+  const back = off > 1e-4 ? 0.55 / off : 0;
+  if (clearance(o, bx, bz, vx, vz, -o.ax * back, -o.az * back, Math.max(0.2, Math.min(FORESEES, off / 0.55)), others) >= ROOM - 0.02) {
+    o.way = -1;
+    if (off === 0) return;
+    const near = Math.min(1, 0.3 / off);
+    // Unless a post is in the way: then a few steps further on.
+    if (!free(bx - o.ax * near, bz - o.az * near, bx, bz) && free(bx, bz, bx, bz)) return;
+    const k = Math.min(1, back * dt);
+    o.ax -= o.ax * k;
+    o.az -= o.az * k;
+    return;
+  }
+  let quick = 0;
+  for (const f of others) {
+    if (f.id === o.id || (f.x - bx) * (f.x - bx) + (f.z - bz) * (f.z - bz) > 36) continue;
+    quick = Math.max(quick, (vx - f.vx) * (vx - f.vx) + (vz - f.vz) * (vz - f.vz));
+  }
+  const fast = hurry(quick);
+  const n = STEPS.length / 2;
+  const goes = vx * vx + vz * vz > 0.02;
+  for (let i = 0; i < 2 * n; i++) {
+    WORTH[i] = -1;
+    const stops = i >= n;
+    if (stops && !goes) continue;
+    const ex = STEPS[(i % n) * 2];
+    const ez = STEPS[(i % n) * 2 + 1];
+    const moves = i % n !== 0;
+    const tx = o.ax + ex * 0.15;
+    const tz = o.az + ez * 0.15;
+    const to = Math.sqrt(tx * tx + tz * tz);
+    if (moves && to > ASIDE && to > off) continue; // too far from their way
+    WORTH[i] = clearance(o, bx, bz, stops ? 0 : vx, stops ? 0 : vz, ex * fast, ez * fast, STEP / fast, others)
+      - (moves ? 0.04 + to * 0.03 : 0) - (stops ? 0.05 : 0) + (i === o.way ? 0.06 : 0);
+  }
+  for (let tries = 0; tries < 5; tries++) {
+    let best = 0;
+    for (let i = 1; i < 2 * n; i++) if (WORTH[i] > WORTH[best]) best = i;
+    const ex = STEPS[(best % n) * 2];
+    const ez = STEPS[(best % n) * 2 + 1];
+    const on = best >= n ? 0 : 0.25; // where their own way takes them meanwhile
+    if (best % n !== 0 && !(free(bx + ex * 0.15 + vx * on, bz + ez * 0.15 + vz * on, bx, bz) && free(bx + ex * 0.35, bz + ez * 0.35, bx, bz))) {
+      WORTH[best] = -1; // a wall there
+      continue;
+    }
+    o.way = best;
+    o.halt = best >= n;
+    o.ax += ex * fast * dt;
+    o.az += ez * fast * dt;
+    return;
+  }
+  o.way = -1;
 }
 
 /**
@@ -775,9 +813,11 @@ export function moves(o, dt, clock, others, sees, floor, free) {
       want = (away > 0 || (away > -1.5 && o.v > 0.5) ? 1 : -1) * 3.3;
       if (!day.closed && (p.s + o.gap >= day.long || p.s + o.gap <= 0)) want = 0;
     } else if (o.gap !== 0) want = p.v - clamp(o.gap * 0.7, -0.75, p.v > 0.4 ? 0.75 : 1.25);
-    if (o.gap !== 0 || danger !== null) {
-      o.v = nears(o.v, want, dt * 3.6);
-      o.gap = clamp(o.gap + (o.v - p.v) * dt, -26, 26);
+    if (o.halt) want = 0; // after you
+    if (o.gap !== 0 || danger !== null || o.halt) {
+      o.v = nears(o.v, want, dt * (o.halt ? 7 : 3.6));
+      o.gap = clamp(o.gap + (o.v - p.v) * dt, -FLED, FLED);
+      if (Math.abs(o.gap) === FLED) o.v = p.v; // no further than that
       if (danger === null && Math.abs(o.gap) < 0.02 && Math.abs(o.v - p.v) < 0.06) o.gap = 0;
     } else o.v = p.v;
     if (o.gap !== 0) {
@@ -788,6 +828,7 @@ export function moves(o, dt, clock, others, sees, floor, free) {
       else if (Math.abs(o.gap) > 0.4) yaw = w.yaw;
       walks = Math.abs(o.v) > 0.12;
     }
+    o.halt = false;
     if (o.ax !== 0 || o.az !== 0 || others.length > 0) {
       const v = walks ? (o.gap !== 0 ? o.v : p.v) : 0;
       const to = o.gap !== 0 ? SPOT.yaw : p.yaw;

@@ -21,6 +21,8 @@ local Sleeves = Shared:FindFirstChild("sleeves") and require(Shared.sleeves)
 local Flesh = Shared:FindFirstChild("flesh") and require(Shared.flesh)
 --- Paints wounds and blood into a picture of one's own.
 local Wounds = script.Parent:FindFirstChild("wounds") and require(script.Parent.wounds)
+--- Knows in which look somebody is to be drawn who wears what they have bought.
+local Tailor = script.Parent:FindFirstChild("tailor") and require(script.Parent.tailor)
 
 local STUDS = Parts.STUDS
 local AWAY = CFrame.new(0, 6000, 0)
@@ -753,7 +755,7 @@ end
 --- state: what figure.js remembers of them, if somebody has drawn them before. Feet and springs go on from there, and a limb that is off
 --- already keeps its shape: without it a severed forearm would have its hand halfway to the elbow.
 function Body.person(f, parent, gore: string, state)
-	local key = Constants.HATS[f.hat].key
+	local key = if Tailor then Tailor.wants(f) else Constants.HATS[f.hat].key
 	if not Body.ready(key) or LOOKS[key].gore ~= gore then
 		return nil
 	end
@@ -863,7 +865,7 @@ end
 
 --- Whoever cannot be hurt, or is on a roll, is seen to be.
 function Person:_glow(f)
-	local want = if f.protect then "safe" elseif f.hyped > 0 then "hyped" else nil
+	local want = if f.protect and not f.away then "safe" elseif f.hyped > 0 then "hyped" else nil
 	if want == self.glows then
 		return
 	end

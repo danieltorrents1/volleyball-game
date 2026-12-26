@@ -30,13 +30,18 @@ MOCK.eyes[player.Name] = function()
 	return { me = mine, inside = inside, look = camera.yaw, walking = not walk.fighting, armed = controls.armed, board = see.at and see.at.key, busy = boards.busy, usable = outing.usable, device = controls.device,
 		x = controls.x, y = controls.y, people = people, signs = signs, zone = see.zone, floored = see.beaten and true or false, over = see.over and true or false }
 end
+MOCK.view = function(name) return MOCK.views[name]() end
+MOCK.views = MOCK.views or {}
+MOCK.views[player.Name] = function() return timeline.view end
 MOCK.looks = MOCK.looks or {}
-MOCK.looks[player.Name] = function(yaw) camera.yaw = yaw end
+MOCK.looks[player.Name] = function(yaw) camera.gaze.yaw = yaw end
 MOCK.scene = MOCK.scene or {}
 MOCK.scene[player.Name] = function(name) -- takes one thing out of the scene, to see what it costs
-	local o = ({ folk = folk, drops = drops, sounds = sounds } :: any)[name]
+	local o = ({ folk = folk, drops = drops, passers = passers, sounds = sounds } :: any)[name]
 	table.remove(scene, table.find(scene, o))
-end`;
+end
+MOCK.folk = MOCK.folk or {}
+MOCK.folk[player.Name] = function() return folk.people end`;
 
 /** The same for the server: who sits where, and a hand that puts people somewhere. */
 const HAND = `
@@ -125,6 +130,11 @@ export class Visitor {
   }
 
   // ---------------------------------------------------------------- help from outside
+
+  /** Takes something out of the picture on this machine: 'passers', 'drops', 'sounds' or 'folk'. For whoever has not much time. */
+  without(what) {
+    this.st.run(`MOCK.scene["${this.name}"]("${what}")`);
+  }
 
   put(x, z, yaw) {
     this.st.run(`MOCK.put("${this.name}", ${x}, ${z}, ${yaw})`);

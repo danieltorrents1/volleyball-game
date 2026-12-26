@@ -378,7 +378,7 @@ const newActor = (f) => ({
   id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, stamina: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1, ammo: 0, fuel: 1,
   alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, wanted: false,
   stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, face: false, sore: false, aiding: false, floor: false, mercy: false, spared: false, stoop: false, aid: 0, hyped: 0, hype: 0, wounds: 0, mended: 0, gush: 0, doll: f.doll, kit: f.kit, worn: f.worn,
-  vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0, away: false, walk: 0, wear: null, seen: 0, feet: [{ p: [0, 0, 0], gone: -1 }, { p: [0, 0, 0], gone: -1 }],
+  vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0, away: false, walk: 0, wear: null, seen: 0, solid: 1, feet: [{ p: [0, 0, 0], gone: -1 }, { p: [0, 0, 0], gone: -1 }],
 });
 
 function mix3(a, b, k, out) {

@@ -20,6 +20,7 @@ local Settings = require(Place.settings)
 local Wire = require(Place.wire)
 local Street = require(Place.streetwire)
 local Pack = require(Place.pack)
+local Tailor = require(Place.tailor)
 local Scenery = require(Place.scenery)
 local Constants = require(Shared.constants)
 local Jobs = require(Shared.jobs)
@@ -796,6 +797,17 @@ task.spawn(Pack.serve, function()
 		end
 	end
 	return keys
+end)
+
+-- What people wear that is not what their look comes in, as soon as they have it on.
+task.spawn(Tailor.serve, function()
+	local worn = {}
+	if match then
+		for _, s in JS.each(match.seats) do
+			table.insert(worn, { s.who.hat, s.looks })
+		end
+	end
+	return worn
 end)
 
 -- And the town as it looks. Until it stands, and for good if Roblox refuses a piece of it, everybody walks among the plain boxes of the map.

@@ -7,7 +7,7 @@ import { elbowPole, limitHold, makeFrame, makeHold } from '../../../shared/pose.
 import { FOREARM, SHIN, THIGH, UPPER_ARM, fk, limb, onPart } from '../../../shared/rig.js';
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 
-const put = (arr, i, v) => arr.set(v, i * v.length);
+const put = (arr, i, v) => { for (let k = 0; k < v.length; k++) arr[i * v.length + k] = v[k]; }; // Luau has no `set`
 
 /**
  * What is done with the weapon. `planted`: its tip on the ground before the feet, both hands on it (at: how far along it from its

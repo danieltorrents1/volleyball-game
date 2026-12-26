@@ -24,7 +24,7 @@ const POSES = {
 export const POSE_NAMES = Object.keys(POSES);
 
 /** Somebody with the weapon in their coat, as the view of a match describes them. who: { hat, skin, color, team, wear, kit }, p: where they stand, yaw: where they look. */
-export function atEase({ id = 0, color = 0, hat = 0, skin = 0, team = -1, wear = null, kit = NO_KIT, off = 0 }, { p = [0, 0, 0], yaw = 0, pose = 'stand', t = 1 } = {}) {
+export function atEase({ id = 0, color = 0, hat = 0, skin = 0, team = -1, wear = null, kit = NO_KIT, off = 0, clean = null }, { p = [0, 0, 0], yaw = 0, pose = 'stand', t = 1 } = {}) {
   const angles = (POSES[pose] || POSES.stand)(t);
   const turn = [];
   const joint = [];
@@ -43,7 +43,7 @@ export function atEase({ id = 0, color = 0, hat = 0, skin = 0, team = -1, wear =
   const rot = new Float32Array(44);
   for (let i = 0; i < 11; i++) { const c = at(i, PARTS[i].pos); pos.set([c[0] + p[0], c[1] - low + p[1], c[2] + p[2]], i * 3); rot.set(turn[i], i * 4); }
   return {
-    id, color, hat, skin, team, wear, kit, worn: NO_KIT, off, pos, rot, yaw, away: true, hyped: 0, wounds: 0, mended: 0, gush: 0, hurt: new Float32Array(11), blood: 100, stamina: 100, charge: 0, w: 0, wp: [0, 1, 0], wq: [0, 0, 0, 1], vel: [0, 0, 0], arms: 3,
+    id, color, hat, skin, team, wear, kit, clean, worn: NO_KIT, off, pos, rot, yaw, away: true, hyped: 0, wounds: 0, mended: 0, gush: 0, hurt: new Float32Array(11), blood: 100, stamina: 100, charge: 0, w: 0, wp: [0, 1, 0], wq: [0, 0, 0, 1], vel: [0, 0, 0], arms: 3,
     alive: true, down: false, stun: false, guard: 0, strike: false, dash: false, protect: false, happy: true, dead: 0, look: [p[0] + Math.sin(yaw) * 4, 1.7, p[2] + Math.cos(yaw) * 4],
   };
 }

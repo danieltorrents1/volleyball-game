@@ -49,7 +49,8 @@ end
 --- What there is to say about a model: a person by the key of their look, or "arms" for all weapons. nil if it is not here.
 function Pack.about(pack, name: string)
 	local s = pack.scripts[`{name}_about`]
-	return s and require(s)
+	-- An outfit somebody has put together: tailor.luau knows it by its name.
+	return if s then require(s) elseif Pack.sew then Pack.sew(pack, name) else nil
 end
 
 --- What lies packed here, on this side of the game.
@@ -69,6 +70,9 @@ end
 
 --- One lump of bytes: lump = { size, pieces } from the index.
 function Pack.read(pack, lump): buffer
+	if lump.make then
+		return lump.make()
+	end
 	local text = {}
 	for i, name in lump.pieces do
 		text[i] = require(pack.scripts[name])

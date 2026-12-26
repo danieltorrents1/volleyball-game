@@ -30,8 +30,8 @@ export class Walk {
     if (me === null || !me.alive || me.away) return town;
     const most = this.fighting ? EYES.far : EYES.near;
     for (const f of view.fighters) {
-      if (!f.alive || f.id === me.id || f.away || Math.abs(f.pos[7] - me.pos[7]) > 5) continue;
-      // Somebody who stands there with empty hands and minds their own business is none.
+      if (!f.alive || f.floor || f.id === me.id || f.away || Math.abs(f.pos[7] - me.pos[7]) > 5) continue;
+      // Somebody who stands there with empty hands and minds their own business is none, and nobody who lies beaten.
       if (f.id !== rival && (f.w > 0 || f.strike || f.windup || f.target === me.pid) && apart(me, f) < most) town.danger.push(f.id);
     }
     return town;
@@ -42,7 +42,7 @@ export class Walk {
     this.since += dt;
     if (me === null || !me.alive) return this.fighting; // as it was until they are up again
     const rival = target !== null && target.id === this.town.only;
-    const foe = target !== null && (rival || (!me.away && (picked || this.town.danger.includes(target.id))));
+    const foe = target !== null && (rival || (!me.away && (picked || target.floor || this.town.danger.includes(target.id))));
     this.quiet = foe ? 0 : this.quiet + dt;
     if (!this.fighting) {
       if (foe && (this.since > EYES.least || target.strike)) this.#turns(true);

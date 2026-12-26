@@ -42,6 +42,8 @@ local SIGNS = {
 } :: any
 local MARKS = { drop = { hex("#ff3b41"), 7, 7 }, bone = { hex("#ffc928"), 8, 4 }, tendon = { hex("#ffffff"), 8, 3 }, wrap = { hex("#ffffff"), 9, 5 } } :: any
 
+local CHOICES = { hat = Constants.HATS, color = Constants.COLORS, skin = Constants.SKINS } :: any
+
 --- What is on which key: about town, and in a fight.
 local HELP = {
 	mouse = {
@@ -49,7 +51,7 @@ local HELP = {
 		{ { "Left click", "stab where you point" }, { "Drag", "slash along the line you draw" }, { "Hold", "wind up for a heavy blow" }, { "Right button", "block; move the mouse to cover one side" }, { "Space", "dodge; hold to jump" }, { "Hold E", "first aid" }, { "C", "hype, when it is full" } },
 	},
 	pad = {
-		{ { "Left stick", "walk" }, { "Right stick", "look round" }, { "X", "what the sign in front of you says" }, { "View", "phone: map, work, crew, your things" }, { "D-pad up", "say something" }, { "Y", "weapon out, or back in the coat" } },
+		{ { "Left stick", "walk" }, { "Right stick", "look round" }, { "X", "what the sign in front of you says" }, { "View", "phone: map, work, crew, your things" }, { "D-pad up", "say something" }, { "Y", "weapon out, or back in the coat" }, { "D-pad", "on this title: who you are" } },
 		{ { "RT", "stab; hold for a heavy blow" }, { "Right stick", "flick it to slash that way" }, { "LT", "block; the right stick covers one side" }, { "A", "dodge; hold to jump" }, { "Hold X", "first aid" }, { "B", "hype, when it is full" } },
 	},
 } :: any
@@ -131,7 +133,7 @@ function Hud.new(parent: any)
 	-- What moves in every frame has a gui of its own: moving the pointer must not make Roblox lay out all of the rest.
 	local quick = make("ScreenGui", parent, { Name = "Pointer", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 7 })
 	local self = setmetatable({
-		gui = top, quick = quick, w = 0, h = 0, u = 1, now = 0, hurt = 0, dark = 0, bannerTill = 0, feed = {}, words = {}, thumbs = {}, helps = {}, said = nil :: any, room = {},
+		gui = top, quick = quick, w = 0, h = 0, side = 0, touch = false, base = 0, u = 1, now = 0, hurt = 0, dark = 0, bannerTill = 0, feed = {}, words = {}, thumbs = {}, helps = {}, said = nil :: any, room = {},
 		play = nil :: any, pressed = nil :: any,
 	}, Hud)
 	self.flash = frame(top, hex("#b3141a"), 1)
@@ -176,7 +178,7 @@ function Hud.new(parent: any)
 	self.night = frame(quick, hex("#000000"), 1)
 	self.night.Size, self.night.Visible = FULL, false
 	-- The title. One click anywhere joins in; in Studio that click is also what gives the window the keyboard.
-	local cover = make("TextButton", top, { Name = "Cover", BackgroundColor3 = BACK, BackgroundTransparency = 0.4, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Size = FULL })
+	local cover = make("TextButton", top, { Name = "Cover", BackgroundColor3 = BACK, BackgroundTransparency = 0.58, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Size = FULL })
 	self.cover = { node = cover, title = label(cover, TITLE, WHITE, nil, true), about = label(cover, BOLD, WHITE, nil, true), go = frame(cover, GOLD, 0, 6), help = { frame(cover, BACK, 0.2, 6), frame(cover, BACK, 0.2, 6) }, rows = {} }
 	self.cover.goes = label(self.cover.go, TITLE, INK)
 	self.cover.goes.Size = FULL
@@ -191,17 +193,36 @@ function Hud.new(parent: any)
 			self.play()
 		end
 	end)
+	-- Who one is, to step through. One stands behind it oneself, and changes with it.
+	local who = frame(cover, BACK, 0.2, 6)
+	self.cover.who, self.cover.choices = who, {}
+	for i, what in { "hat", "color", "skin" } do
+		local row = { what = what, text = label(who, BOLD, WHITE), spot = frame(who, WHITE, 0, 0.5), steps = {} }
+		for side, sign in { "<", ">" } do
+			local b = make("TextButton", who, { BackgroundColor3 = WHITE, BackgroundTransparency = 0.88, BorderSizePixel = 0, AutoButtonColor = true, Font = TITLE, TextColor3 = WHITE, Text = sign, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center })
+			make("UICorner", b, { CornerRadius = UDim.new(0, 4) })
+			b.Activated:Connect(function()
+				if self.choose then
+					self.choose(what, side * 2 - 3)
+				end
+			end)
+			row.steps[side] = b
+		end
+		self.cover.choices[i] = row
+	end
 	return self
 end
 
---- Puts everything in its place for a window of this size. side: pixels to the left and right that belong to a notch.
-function Hud:layout(w: number, h: number, side: number)
-	if w == self.w and h == self.h and side == self.side then
+--- Puts everything in its place for a window of this size. side: pixels to the left and right that belong to a notch. touch: for thumbs one's own plate is on the left
+--- under the purse of boards.luau, because an open board needs the rest of a small screen and thumbs the bottom of it.
+function Hud:layout(w: number, h: number, side: number, touch: boolean)
+	if w == self.w and h == self.h and side == self.side and touch == self.touch then
 		return
 	end
-	self.w, self.h, self.side, self.said = w, h, side, nil
+	self.w, self.h, self.side, self.touch, self.said = w, h, side, touch, nil
 	local u = math.clamp(math.min(w / 1280, h / 720), 0.62, 1.8) -- the same as in boards.luau, which hangs Ps and tasks beside our own plate
 	self.u = u
+	self.base = if touch then h - 12 else h - 88 * u -- what else is written at the bottom is stacked up from here
 	local function bars(p: any, x: number, y: number, W: number, H: number)
 		put(p.node, x - W * u / 2, y, W * u, H * u)
 		local k = (H - 8) / 70 * u
@@ -224,7 +245,11 @@ function Hud:layout(w: number, h: number, side: number)
 		put(p.blood, left, (H - 38) * u, room, 14 * u)
 		put(p.breath, left, (H - 19) * u, room, 9 * u)
 	end
-	bars(self.me, w / 2, h - 88 * u, 360, 70)
+	if touch then
+		bars(self.me, side + 12 + 180 * u, 94, 360, 70)
+	else
+		bars(self.me, w / 2, h - 88 * u, 360, 70)
+	end
 	bars(self.foe, w / 2, 14 * u, 330, 62)
 	put(self.banner, 0, h * 0.2, w, 70 * u)
 	put(self.sub, 0, h * 0.2 + 66 * u, w, 30 * u)
@@ -262,11 +287,22 @@ function Hud:layout(w: number, h: number, side: number)
 		set(r.what, "TextSize", px(17 * u))
 	end
 	c.device = nil
+	-- Thumbs want more room, and there is nothing beside us then.
+	local W, row = if touch then 236 else 300 * u, if touch then 40 else 34 * u
+	put(c.who, if touch then w - side - W - 6 else w * 0.4225 - W / 2, if touch then h - 3 * row - 24 else h - 3 * row - 40 * u, W, 3 * row + 8)
+	for i, r in c.choices do
+		local y = 4 + (i - 1) * row
+		put(r.steps[1], 5, y + 2, row, row - 4)
+		put(r.steps[2], W - row - 5, y + 2, row, row - 4)
+		put(r.text, row + 5, y, W - 2 * row - 10, row)
+		put(r.spot, row + 14, y + row / 2 - 7, 14, 14)
+		set(r.text, "TextSize", px(if touch then 14 else 16 * u))
+	end
 end
 
 --- Where a sign must not hang: so many pixels at the bottom belong to what is written there.
 function Hud:low(touch: boolean): number
-	return if touch then 150 else 128 * self.u
+	return if touch then 90 else 128 * self.u
 end
 
 -- ---------------------------------------------------------------- news: see shared/news.js
@@ -388,7 +424,7 @@ function Hud:_state(said: any, touch: boolean)
 	end
 	local note = own and own.note
 	set(self.pill, "Visible", note ~= nil)
-	local y = self.h - 88 * u -- everything above our own plate, from the bottom up
+	local y = self.base
 	if note then
 		local size = px(16 * u)
 		local text = if note.kind == "aid" then `{note.text} {math.round(note.done * 100)}%` else note.text
@@ -443,10 +479,10 @@ function Hud:_judges(v: any)
 		fill(j.fuse, v.left)
 		y += 14 * u
 	end
-	put(j.node, (self.w - W) / 2, self.h - 110 * u - y, W, y)
+	put(j.node, (self.w - W) / 2, self.base - 22 * u - y, W, y)
 end
 
---- o = { said, mark, near, controls, onScreen: place -> pixels, dt, playing, cover: is the title still up?, known: have we been here before? }
+--- o = { said, mark, near, controls, onScreen: place -> pixels, dt, playing, cover: is the title still up?, look: who we are, { hat, color, skin }, or nil, known: have we been here before? }
 function Hud:frame(o: any)
 	self.now += o.dt
 	local t, u, controls = self.now, self.u, o.controls
@@ -554,7 +590,18 @@ function Hud:_cover(o: any)
 	if not o.cover then
 		return
 	end
-	local device = o.controls.device
+	local device, look = o.controls.device, o.look
+	set(c.who, "Visible", look ~= nil)
+	if look then
+		for _, r in c.choices do
+			local one = CHOICES[r.what][look[r.what]]
+			set(r.text, "Text", if r.what == "skin" then "Skin" else one.name)
+			set(r.spot, "Visible", r.what ~= "hat")
+			if r.what ~= "hat" then
+				set(r.spot, "BackgroundColor3", hex(if r.what == "skin" then one else one.hex))
+			end
+		end
+	end
 	set(c.about, "Text", "Camlock. A town to walk about in: work, trade, fight, find a crew, do up a place of your own.")
 	set(c.goes, "Text", if o.known then "BACK TO TOWN" else "STEP OUT")
 	if device ~= c.device then

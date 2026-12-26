@@ -102,7 +102,6 @@ end
 -- ---------------------------------------------------------------- the fox
 
 local PAWS = JS.zeros(#Fox.FOX_BONES * 12 + 12)
-local STARTS = { 10, 20 } -- metres from which on it moves in every second and every fourth frame
 
 local RED, DEEP, WHITE, SOCK = hex("#d2602a"), hex("#a8451d"), hex("#f3e9da"), hex("#241a17")
 --- Out of plain parts, where Roblox refuses its mesh: which of its bones, what, where on the resting fox, how large.
@@ -187,7 +186,7 @@ function Passers.new(parent, _gore: string?)
 	local folder = Instance.new("Folder")
 	folder.Name = "Passers"
 	folder.Parent = parent
-	return setmetatable({ parent = folder, says = {}, ones = {}, lent = {}, whole = false, den = { wait = 0, turn = 0 } }, Passers)
+	return setmetatable({ parent = folder, says = {}, ones = {}, lent = {}, whole = false, den = { wait = 0 } }, Passers)
 end
 
 --- What has changed in the town: the same as arena:tell() gets, see changes() in client/street/outing.js. It is remembered, so nothing has to be said twice.
@@ -221,6 +220,7 @@ function Passers:_start(view)
 			-- Behind a counter in a house one sees nobody from the other end of the street.
 			reach = if s.o.n < 0 and who.name ~= "" and who.holds ~= "sign" then INDOORS else FAR,
 			body = nil, near = nil, on = nil, plain = nil, shade = nil, things = {}, enters = false, waits = 0, change = 0, poses = 0, owed = false, here = false,
+			x = 0, z = 0, time = -1, vx = 0, vz = 0, way = Vector3.zero, base = nil, hand = nil, other = nil, -- see _glide
 		}
 	end
 end
@@ -356,6 +356,16 @@ function Passers:_pose(one, s)
 		end
 		hand, other = to.at[RIGHT], to.at[LEFT]
 	end
+	-- How fast they went since the last pose, for the frames until the next one.
+	local w, now = o.walker, self.extras.clock
+	local since = now - one.time
+	if one.here and since > 0 and since < 0.5 then
+		one.vx, one.vz = (w.x - one.x) / since, (w.z - one.z) / since
+	else
+		one.vx, one.vz = 0, 0
+	end
+	one.x, one.z, one.time, one.way = w.x, w.z, now, Vector3.zero
+	one.base, one.hand, one.other = one.on and one.on.root.CFrame, hand, other
 	one.here = true
 	local what = o.hand
 	for name in one.things do
@@ -370,10 +380,33 @@ function Passers:_pose(one, s)
 		self:_hold(one, o.carry, other)
 	end
 	if s.d < SHADES then
-		local w = o.walker
 		one.shade:put(w.x, w.y, w.z)
 	else
 		one.shade:hide()
+	end
+end
+
+--- Whoever gets a new pose only now and then still moves on in every frame, all of them in one piece: otherwise they would come down the street in jerks.
+function Passers:_glide(one, s, dt: number)
+	if math.abs(one.vx) + math.abs(one.vz) < 0.08 then
+		return
+	end
+	local way = one.way + Vector3.new(one.vx * dt * STUDS, 0, one.vz * dt * STUDS)
+	one.way = way
+	if one.plain then
+		one.plain:shift(way)
+	else
+		one.on.root.CFrame = one.base + way
+	end
+	local o = s.o
+	if o.hand ~= "" then
+		self:_hold(one, o.hand, one.hand + way)
+	end
+	if o.carry ~= "" then
+		self:_hold(one, o.carry, one.other + way)
+	end
+	if s.d < SHADES then
+		one.shade:put(one.x + way.X / STUDS, o.walker.y, one.z + way.Z / STUDS)
 	end
 end
 
@@ -404,11 +437,6 @@ function Passers:_fox(dt: number)
 		return
 	end
 	local fox = extras.fox
-	local far = math.sqrt((fox.x - eye[0]) ^ 2 + (fox.z - eye[2]) ^ 2)
-	den.turn += 1
-	if den.body.here and den.turn % (if far > STARTS[2] then 4 elseif far > STARTS[1] then 2 else 1) ~= 0 then
-		return
-	end
 	Fox.foxPose(fox, PAWS, extras.clock, extras.under)
 	den.body:pose(PAWS, false)
 	local dx, dz = math.sin(fox.yaw) * 0.2, math.cos(fox.yaw) * 0.2
@@ -446,6 +474,9 @@ function Passers:update(view, dt: number, camera)
 						self:_pose(one, s)
 					end
 				end
+				if one.time ~= extras.clock then
+					self:_glide(one, s, dt)
+				end
 			else
 				self:_hide(one)
 			end
@@ -474,7 +505,7 @@ function Passers:clear()
 		self.den.body:destroy()
 		self.den.shade:destroy()
 	end
-	self.ones, self.lent, self.extras, self.ground, self.whole, self.den = {}, {}, nil, nil, false, { wait = 0, turn = 0 }
+	self.ones, self.lent, self.extras, self.ground, self.whole, self.den = {}, {}, nil, nil, false, { wait = 0 }
 end
 
 return Passers

@@ -74,6 +74,7 @@ for (const m of s.meshes) {
   const mat = new THREE.MeshStandardMaterial({ side: m.name === 'cloth' || m.both ? THREE.DoubleSide : THREE.FrontSide, roughness: 1 });
   if (m.color) mat.map = await texture(m.color, m.mode === 'TintMask' ? m.tint : null, null, m.mode === 'Transparency');
   if (!m.rough) [mat.roughness, mat.metalness] = ROUGH[m.material] || [.95, 0];
+  if (m.mode === 'None') mat.color.setRGB(...m.tint, THREE.SRGBColorSpace); // no picture at all: the colour of the part
   // Colours of the corners tint a mesh and a picture that hangs on the part itself, but nothing that wears a SurfaceAppearance.
   if (m.corners !== null && (m.mode === 'None' || m.mode === 'Corners')) {
     g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(await (await fetch('/bytes/' + m.corners)).arrayBuffer()), (v, i) => i % 4 === 3 ? v / 255 : linear(v / 255)), 4));

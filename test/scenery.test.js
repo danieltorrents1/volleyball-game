@@ -152,7 +152,7 @@ const place = () => [
   thing('Workspace', 'Workspace'), thing('Players', 'Players', { CharacterAutoLoads: false }), thing('Lighting', 'Lighting'),
   thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
     thing('Folder', 'Shared', {}, Object.entries(everything(lists.MODULES, lists.CLIENT)).map(([n, t]) => script('ModuleScript', n, t))),
-    thing('Folder', 'Place', {}, ['parts', 'pack', 'scenery', 'homes', 'shows', 'arms', 'armoury', 'arena'].map((n) => script('ModuleScript', n, own(n)))),
+    thing('Folder', 'Place', {}, ['parts', 'pack', 'people', 'wounds', 'body', 'scenery', 'homes', 'bronze', 'shows', 'arms', 'armoury', 'arena'].map((n) => script('ModuleScript', n, own(n)))),
   ]),
   thing('ServerStorage', 'ServerStorage', {}, [thing('Folder', 'Town', {}, town.packTown().map(([n, t]) => script('ModuleScript', n, t)))]),
   thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', `
@@ -279,7 +279,7 @@ test('it is built on the server, comes to the players in one go and takes the pl
   // The plinth: the fox, until somebody has earned it.
   const plinth = () => st.get('local list = {}; for _, f in WORLD.workspace.town.Shows:GetChildren() do if string.sub(f.Name, 1, 6) == "statue" then table.insert(list, f.Name) end end; return list');
   assert.deepEqual(plinth(), ['statue-fox']);
-  does('statue = { name = "Hodan", color = 3, hat = "none", skin = 4, w = 1, kit = JS.list(0, 0, 0, 0), outfit = JS.list() }');
+  does('statue = { name = "Hodan", color = 3, hat = 0, skin = 4, w = 1, kit = JS.list(0, 0, 0, 0), outfit = JS.list() }');
   assert.deepEqual(plinth(), ['statue-base']);
   assert.ok(st.get('for _, x in WORLD.workspace.town.Shows["statue-base"]:GetDescendants() do if x:IsA("TextLabel") and x.Text == "Hodan" then return true end end return false'));
   does('statue = false');

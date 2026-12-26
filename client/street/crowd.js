@@ -481,7 +481,21 @@ export class Crowd {
     this.foxChanged = this.extras.foxSeen !== this.foxDrawn;
     this.foxDrawn = this.extras.foxSeen;
     if (this.foxChanged) this.turns = 0; // the list of corners has to be written anew
+    this.#shine();
     this.#draw();
+  }
+
+  /** Whoever is played stands under the same lamps, see `lit` in people/material.js. */
+  #shine() {
+    const { cage } = this.extras;
+    const flood = cage !== null && cage.on ? 1 : 0.12; // as in shared/scoreboard.js
+    this.flood += Math.max(-1, Math.min(1, flood - this.flood)) * Math.min(1, this.view.dt * 3);
+    for (const f of this.view.fighters) {
+      const id = f.pid ?? f.id;
+      if (!this.shone.has(id)) this.shone.set(id, new Float32Array(8));
+      f.lit = this.shone.get(id);
+      this.#light(f.lit, 0, f.pos[6], f.pos[7] + 0.25, f.pos[8]);
+    }
   }
 
   #draw() {
@@ -491,15 +505,6 @@ export class Crowd {
     let people = 0;
     let corners = 0;
     let changed = this.foxChanged;
-    const { cage } = this.extras;
-    const flood = cage !== null && cage.on ? 1 : 0.12; // as in shared/scoreboard.js
-    this.flood += Math.max(-1, Math.min(1, flood - this.flood)) * Math.min(1, this.view.dt * 3);
-    for (const f of this.view.fighters) { // whoever is played stands under the same lamps
-      const id = f.pid ?? f.id;
-      if (!this.shone.has(id)) this.shone.set(id, new Float32Array(8));
-      f.lit = this.shone.get(id);
-      this.#light(f.lit, 0, f.pos[6], f.pos[7] + 0.25, f.pos[8]);
-    }
     spots.begin();
     if (this.foxDrawn) {
       const { fox } = this;

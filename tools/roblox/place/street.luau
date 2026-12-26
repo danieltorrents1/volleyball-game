@@ -32,6 +32,7 @@ local Controls = require(Place.controls)
 local Hud = require(Place.hud)
 local Signs = require(Place.signs)
 local Boards = require(Place.boards)
+local Glass = require(Place.glass)
 local Sounds = require(Place.sounds)
 
 local JS = require(Shared.runtime)
@@ -55,6 +56,7 @@ local STUDS = Parts.STUDS
 local FORGET = 450 -- ms after which a stroke the server has not confirmed is no longer worth sending
 local EVERY = 15.5 -- ms between two packets
 local SAYS = 0.09 -- seconds between two looks at what the screen has to say: as on the page
+local LOOKS = 0.35 -- seconds between two changes of who we are
 
 local player = Players.LocalPlayer
 local paper = player:WaitForChild("PlayerGui")
@@ -72,6 +74,8 @@ local none: any = JS.list()
 local room: any = nil
 local meId = -1
 local shake = 0
+local wanted: any = nil -- who we want to be, from a click on the title until the room says so: { hat, color, skin }
+local wantedAt, asked, again = 0, true, 0 -- when we have last said so, whether we have, and how often we have had to say it once more
 local inside = false -- has clicked the title away; until then one sees the town behind it, and nothing is written over it
 
 local function now(): number
@@ -93,6 +97,17 @@ local boards = Boards.new(paper, {
 	sound = function(name)
 		sounds:ui(name)
 	end,
+	-- Oneself in what one tries on.
+	mirror = function(pane)
+		return Glass.new(pane, function()
+			for _, p in JS.each(if room then room.players else {}) do
+				if p.id == meId then
+					return p
+				end
+			end
+			return { hat = 0, skin = 0, color = 0 }
+		end)
+	end,
 })
 outing.paper = {
 	draw = function(see)
@@ -109,14 +124,14 @@ local folk, drops, passers = Folk.new(world, gore), Drops.new(world, gore), Pass
 -- every frame, clear() when the streets have been opened anew.
 local scene: { any } = { folk, drops, passers, sounds }
 
---- The colour our own name has in the list: the bench in our room wears it.
-local function ourColor(): number
+--- Our own entry in the list of everybody who is here, or nil: { id, name, color, hat, skin ... }.
+local function ourselves(): any
 	for _, p in JS.each(if room then room.players else none) do
 		if p.id == meId then
-			return p.color
+			return p
 		end
 	end
-	return 0
+	return nil
 end
 
 local function ground(view: any)
@@ -126,7 +141,8 @@ local function ground(view: any)
 		end
 		arena = Arena.new(view.ground.map, world)
 	end
-	local says = outing:changes(arena ~= told, timeline, ourColor())
+	local us = ourselves()
+	local says = outing:changes(arena ~= told, timeline, if us then us.color else 0) -- the bench in our room wears our colour
 	told = arena
 	if says then
 		arena:tell(says)
@@ -157,6 +173,9 @@ Line.Say.OnClientEvent:Connect(function(message: any)
 			hud:blink()
 		end
 		outing:room(room, meId)
+		if asked then
+			wanted = nil -- what we have asked for is there, or somebody else already wears that colour
+		end
 	elseif m.m == "ev" then
 		timeline:tell(m.n, m.e)
 	else
@@ -209,15 +228,51 @@ local function steer(i: any)
 	Line.Input:FireServer(Protocol.packInput(i))
 end
 
+-- Who one is: chosen on the title, kept by the server with everything else that is ours. What stands there is what the room says; `wanted` is where the next step goes on from.
+local CHOICES = { hat = JS.len(Constants.HATS), color = JS.len(Constants.COLORS), skin = JS.len(Constants.SKINS) }
+hud.choose = function(what: string, step: number)
+	local us = ourselves()
+	if us == nil then
+		return
+	end
+	wanted = wanted or { hat = us.hat, color = us.color, skin = us.skin }
+	wanted[what] = (wanted[what] + step) % CHOICES[what]
+	asked, again = false, 0
+	sounds:ui("tap")
+end
+--- Not more than a few times a second, however fast somebody clicks, and the last word once more if the server has had enough of us for a moment (LOOKS in camlock.luau).
+local function choose()
+	if not asked and os.clock() - wantedAt > LOOKS then
+		asked, wantedAt = true, os.clock()
+		Line.Say:FireServer({ m = "look", hat = wanted.hat, color = wanted.color, skin = wanted.skin })
+	elseif asked and wanted and os.clock() - wantedAt > 2.2 then
+		local us = ourselves()
+		if us and again < 2 and (us.hat ~= wanted.hat or us.color ~= wanted.color or us.skin ~= wanted.skin) then
+			asked, again = false, again + 1
+		else
+			wanted = nil -- from here on it counts what the room says
+		end
+	end
+end
+
 hud.play = function()
 	if not inside then
 		inside = true
 		sounds:ui("tap")
+		camera:cut() -- out of the picture of ourselves, behind our own back
+		hud:blink()
 	end
 end
---- A gamepad has nothing to click with: there every button steps out.
+--- A gamepad has nothing to click with: there the pad at the thumb chooses who one is, and every button steps out.
+local PAD = { DPadLeft = { "hat", -1 }, DPadRight = { "hat", 1 }, DPadUp = { "color", 1 }, DPadDown = { "color", -1 }, ButtonL1 = { "skin", -1 }, ButtonR1 = { "skin", 1 } } :: any
 UserInputService.InputBegan:Connect(function(input)
-	if not inside and string.sub(input.UserInputType.Name, 1, 7) == "Gamepad" and input.KeyCode ~= Enum.KeyCode.ButtonStart then
+	if inside or string.sub(input.UserInputType.Name, 1, 7) ~= "Gamepad" then
+		return
+	end
+	local step = PAD[input.KeyCode.Name]
+	if step then
+		hud.choose(step[1], step[2])
+	elseif string.sub(input.KeyCode.Name, 1, 6) == "Button" and input.KeyCode ~= Enum.KeyCode.ButtonStart then
 		hud.play()
 	end
 end)
@@ -338,7 +393,7 @@ local function frame(dt: number)
 	end
 	-- The boards keep clear of a notch by themselves (ScreenInsets); everything else asks them how far in that is.
 	size.w, size.h, size.side = whole.X, whole.Y, math.max(0, boards.gui.AbsolutePosition.X - hud.gui.AbsolutePosition.X)
-	hud:layout(size.w, size.h, size.side)
+	hud:layout(size.w, size.h, size.side, controls.device == "touch")
 	controls:layout(size.w, size.h, hud.gui.AbsolutePosition, size.side)
 	if room == nil then
 		return
@@ -371,6 +426,9 @@ local function frame(dt: number)
 	end
 	local mark = if playing and not walking and not (me and me.floor) then marks:update(input, input.hover, { me = alive, target = target, now = now() }) else nil
 	steer(input)
+	if not inside and me then
+		camera.gaze.yaw = me.yaw + math.pi - 0.45 -- behind the title one looks into one's own face
+	end
 	outing:films(camera, view, me, target, size, dt)
 	if not walking then
 		controls:carry(camera.slid * size.w / 2)
@@ -415,7 +473,10 @@ local function frame(dt: number)
 		near = math.sqrt((target.pos[6] - alive.pos[6]) ^ 2 + (target.pos[8] - alive.pos[8]) ^ 2) <= (if w.kind == "gun" then 12 else w.reach[1])
 	end
 	local mine = outing.see.mine
-	hud:frame({ said = said, mark = mark, near = near, controls = controls, onScreen = spot, dt = dt, playing = playing, cover = not inside, known = mine ~= nil and mine.save.age > 60 })
+	if wanted then
+		choose()
+	end
+	hud:frame({ said = said, mark = mark, near = near, controls = controls, onScreen = spot, dt = dt, playing = playing, cover = not inside, look = wanted or ourselves(), known = mine ~= nil and mine.save.age > 60 })
 	if signs.gui.Enabled ~= playing then
 		signs.gui.Enabled = playing
 	end

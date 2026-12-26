@@ -24,14 +24,16 @@ Wounds.__index = Wounds
 local STUDS = Parts.STUDS
 local MOST = 8 -- pictures of one's own at a time: each takes a megabyte or two, and a player's machine has little room for pictures that change
 local SPARE = 2 -- so many of them are kept for those who are hurt and have none yet
-local SHARE = 0.0002 -- seconds of a frame for painting, everybody together
-local FRESH = 0.0016 -- the same in the moment after a blow: the opening has to be there at once
+-- Seconds of a frame for painting, everybody together: in the moment after a blow, when the opening has to be there at once; in the two seconds
+-- in which the blood spreads quickly; and afterwards.
+local FRESH, SOON, SHARE = 0.0016, 0.0006, 0.0002
 local DOTS = 120 -- so many dots turn red in one frame at the most, everybody together: a tenth of a millisecond
 local TILE = 32 -- dots: a picture is sent on in squares of that size, and only those that have changed
 local BUCKET = 0.1 -- seconds: dots that turn red within the same tenth lie in the same list
 local ROW = 0.05 -- metres: triangles are sorted by their height
 local SIZE = 80 -- bytes of a triangle: three places, three places in the picture, middle, reach, side
 local SKIN, CLOTH = 1, 2
+local NONE = {}
 local WET = Parts.color("#5e0a0c")
 --- The bone in the middle of each part of the body, as in body.luau.
 local WHERE = { [0] = "Head", "UpperTorso", "LowerTorso", "RightUpperArm", "RightLowerArm", "LeftUpperArm", "LeftLowerArm", "RightUpperLeg", "RightLowerLeg", "LeftUpperLeg", "LeftLowerLeg" }
@@ -140,35 +142,46 @@ local function atlas(look)
 end
 
 --- The triangles within `reach` metres of these places, the nearest first, and how many of them are right beside them. down: and those that
---- lie `far` below them, where blood runs.
-local function around(a, places: { Vector3 }, reach: number, down: Vector3?, far: number?): ({ number }, number)
-	local lo, hi = math.huge, -math.huge
+--- lie `far` below them, where blood runs. from: only out of these, instead of looking through all.
+local function around(a, places: { Vector3 }, reach: number, down: Vector3?, far: number?, from: { number }?): ({ number }, number)
+	local lo, hi, mid = math.huge, -math.huge, Vector3.zero
 	for _, p in places do
 		lo, hi = math.min(lo, p.Y), math.max(hi, p.Y)
+		mid += p / #places
 	end
-	local rings, last = {}, 0
 	local tris = a.tris
 	local most = far or reach
-	for row = (lo - most) // ROW - 1, (hi + most) // ROW + 1 do
-		for _, t in a.rows[row] or {} do
+	-- One look at the distance from the middle spares most triangles the looks at every place.
+	local wide = most
+	for _, p in places do
+		wide = math.max(wide, most + (p - mid).Magnitude)
+	end
+	local mx, my, mz = mid.X, mid.Y, mid.Z
+	local rings, last = {}, 0
+	local top, bottom = if from then 0 else (lo - most) // ROW - 1, if from then 0 else (hi + most) // ROW + 1
+	for row = top, bottom do
+		for _, t in from or a.rows[row] or NONE do
 			local o = t * SIZE
 			local x, y, z, r = buffer.readf32(tris, o + 60), buffer.readf32(tris, o + 64), buffer.readf32(tris, o + 68), buffer.readf32(tris, o + 72)
-			local best, below = math.huge, 0
-			for _, p in places do
-				local dx, dy, dz = x - p.X, y - p.Y, z - p.Z
-				local d = dx * dx + dy * dy + dz * dz
-				if d < best then
-					best, below = d, if down then dx * down.X + dy * down.Y + dz * down.Z else 0
+			local ax, ay, az, can = x - mx, y - my, z - mz, wide + r
+			if ax * ax + ay * ay + az * az < can * can then
+				local best, below = math.huge, 0
+				for _, p in places do
+					local dx, dy, dz = x - p.X, y - p.Y, z - p.Z
+					local d = dx * dx + dy * dy + dz * dz
+					if d < best then
+						best, below = d, if down then dx * down.X + dy * down.Y + dz * down.Z else 0
+					end
 				end
-			end
-			local off = math.sqrt(best) - r
-			if off < reach or off < most and below > 0 and math.sqrt(math.max(0, best - below * below)) - r < 0.045 then
-				local ring = math.max(0, off) // 0.025 + 1
-				if rings[ring] == nil then
-					rings[ring] = {}
+				local off = math.sqrt(best) - r
+				if off < reach or off < most and below > 0 and math.sqrt(math.max(0, best - below * below)) - r < 0.045 then
+					local ring = math.max(0, off) // 0.025 + 1
+					if rings[ring] == nil then
+						rings[ring] = {}
+					end
+					table.insert(rings[ring], t)
+					last = math.max(last, ring)
 				end
-				table.insert(rings[ring], t)
-				last = math.max(last, ring)
 			end
 		end
 	end
@@ -262,6 +275,9 @@ function Wounds:_paper()
 	end
 	self.image, self.atlas = image, a
 	image:WritePixelsBuffer(Vector2.zero, size, a.base)
+	-- Red, open and deep of every dot, and the picture with it: made now, because a blow has no time for that.
+	self.map, self.px = buffer.create(a.wide * a.high * 4), buffer.create(a.wide * a.high * 4)
+	buffer.copy(self.px, 0, a.base)
 	local paint = AssetService:CreateSurfaceAppearanceAsync({ ColorMap = Content.fromObject(image), RoughnessMap = look.skin.RoughnessMapContent })
 	paint.AlphaMode = Enum.AlphaMode.TintMask
 	if self.gone then
@@ -329,8 +345,8 @@ function Wounds:_lay(f, m, w)
 		places[k + 1] = place(Marks.worldOf(f, m, k, OUT))
 		outs[k + 1] = way(Marks.worldOf(f, m, k, OUT, true))
 	end
+	local near = around(a, places, 0.12)
 	if m.kind ~= Marks.STUMP then
-		local near = around(a, places, 0.12)
 		if near[1] == nil then
 			return -- whatever is worn there is worn for faith
 		end
@@ -363,16 +379,28 @@ function Wounds:_lay(f, m, w)
 	local down = way(Marks.turnsWith(f, m, m.down, OUT))
 	line.down[0], line.down[1], line.down[2] = down.X, down.Y, down.Z
 	local brush = Brush.brushOf(line, self.mild)
-	if self.map == nil then
-		self.map = buffer.create(a.wide * a.high * 4)
-		self.px = buffer.create(a.wide * a.high * 4)
-		buffer.copy(self.px, 0, a.base)
-	end
 	self.any = true
 	w.due, w.turn = {}, 0
-	local tris, first = around(a, places, brush.close, down, brush.far)
+	-- What lies further away is only looked for when this is done: this is the frame in which the blow lands, and it has enough to do.
+	local tris, first = around(a, places, 0.12, nil, nil, near)
+	local opens = brush.open > 0 and m.kind ~= Marks.STUMP and m.kind ~= Marks.BRUISE
 	-- The newest first; and of each the opening before the blood.
-	table.insert(self.jobs, 1, { w = w, brush = brush, tris = tris, next = if brush.open > 0 and m.kind ~= Marks.STUMP and m.kind ~= Marks.BRUISE then -first + 1 else 1, first = first, seen = {}, born = os.clock() })
+	table.insert(self.jobs, 1, { w = w, brush = brush, tris = tris, next = if opens then 1 - first else 1, first = first, seen = {}, born = os.clock(), places = places, down = down })
+end
+
+--- The triangles of a job that were too far away for the first look.
+function Wounds:_further(job)
+	local done = {}
+	for _, t in job.tris do
+		done[t] = true
+	end
+	local list = {}
+	for _, t in around(self.atlas, job.places, job.brush.close, job.down, job.brush.far) do
+		if not done[t] then
+			table.insert(list, t)
+		end
+	end
+	job.tris, job.next, job.places = list, 1, nil
 end
 
 --- A dot turns as red as r (0 to 1), or shows an opening.
@@ -538,8 +566,8 @@ function Wounds:_bolts(f, marks)
 				group = Parts.group("bolt", {
 					{ "rod", { 0, 0, 0.185 }, { 0.015, 0.015, 0.37 }, Parts.color("#ffd21f"), { along = "z", shadow = false } },
 					{ "block", { 0, 0.017, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false } },
-					{ "block", { 0.0147, -0.0085, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false, turn = { 0, 0, -0.866, 0.5 } } },
-					{ "block", { -0.0147, -0.0085, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false, turn = { 0, 0, 0.866, 0.5 } } },
+					{ "block", { 0.0147, -0.0085, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false, turn = { 0, 0, -120 } } },
+					{ "block", { -0.0147, -0.0085, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false, turn = { 0, 0, 120 } } },
 				}, self.bolts)
 				self.shafts[n] = group
 			end
@@ -558,6 +586,39 @@ function Wounds:_bolts(f, marks)
 	end
 end
 
+-- How a wedge has to be turned (degrees) to be the lower (-1) or the upper (1) edge of a plate that gets narrower (true) or wider towards the point.
+local WEDGES = { [-1] = { [true] = { 180, 0, 0 }, [false] = { 0, 0, 180 } }, [1] = { [true] = { 0, 180, 0 } } }
+
+--- The parts of a wet plate, a hair thicker than the blade, along its outline from `from` metres to the point. edge: only along the edge.
+local function plate(shape, from: number, edge: boolean)
+	local list = {}
+	local was = nil
+	for _, s in JS.each(shape) do
+		local now = { s[0], s[1], if edge then s[1] + (s[2] - s[1]) * 0.4 else s[2], s[3] }
+		if was and now[1] > from + 0.002 then
+			if was[1] < from then
+				local k = (from - was[1]) / (now[1] - was[1])
+				for i = 1, 4 do
+					was[i] += (now[i] - was[i]) * k
+				end
+			end
+			local mid, long, thick = (was[1] + now[1]) / 2, now[1] - was[1], math.max(was[4], now[4]) * 2
+			local low, high = math.max(was[2], now[2]), math.min(was[3], now[3])
+			if high - low > 0.0005 then
+				table.insert(list, { "block", { 0, (low + high) / 2, mid }, { thick, high - low, long }, WET, { shadow = false, shine = 0.1 } })
+			end
+			for side = -1, 1, 2 do
+				local a, b = was[2.5 + side / 2], now[2.5 + side / 2]
+				if math.abs(a - b) > 0.0005 then
+					table.insert(list, { "wedge", { 0, (a + b) / 2, mid }, { thick, math.abs(a - b), long }, WET, { shadow = false, shine = 0.1, turn = WEDGES[side][(b - a) * side < 0] } })
+				end
+			end
+		end
+		was = now
+	end
+	return list
+end
+
 --- The blade that was in somebody is wet on both of its flats as far as it was in, for a cut only along the edge, until it is put away.
 --- group: the weapon in the hand of f, after it has been put there.
 function Wounds.wet(group, f, gore: string)
@@ -569,28 +630,21 @@ function Wounds.wet(group, f, gore: string)
 		end
 		return
 	end
-	local weapon = Weapons.WEAPON_LIST[f.w]
-	local flat = Brush.FLATS[weapon.key]
+	local flat = Brush.FLATS[Weapons.WEAPON_LIST[f.w].key]
 	if flat == nil then
 		return
 	end
-	local long = math.min(flat.to - flat.from, weapon.tip - wet.from)
 	local film = group.wet
-	if long > 0.005 and (film == nil or long > film.long + 0.02 or film.edge and not wet.edge) then
+	-- Again when it has been in deeper, or on its whole width.
+	if film == nil or wet.from < film.from - 0.02 or film.edge and not wet.edge then
 		if film then
 			film.model:Destroy()
 		end
-		local mid, wide, thin = flat.to - long / 2, if wet.edge then flat.wide * 0.55 else flat.wide, flat.thin or 0
-		local x = if thin > 0 then math.min(flat.x, (weapon.tip - mid) * thin) else flat.x
-		local y = flat.y + flat.lean * (mid - flat.from) - (if wet.edge then flat.wide * 0.22 else 0)
-		-- One thin plate, a hair thicker than the blade: it is seen on both sides.
-		film = Parts.group("wet", { { "block", { 0, y, mid }, { x * 2 + 0.0008, wide, long }, WET, { shadow = false, shine = 0.12, turn = { -math.sin(flat.lean / 2), 0, 0, math.cos(flat.lean / 2) } } } }, group.model)
-		film.long, film.edge = long, wet.edge
+		film = Parts.group("wet", plate(flat.shape, math.max(wet.from, flat.from), wet.edge == true), group.model)
+		film.from, film.edge = wet.from, wet.edge == true
 		group.wet = film
 	end
-	if film then
-		Parts.carry(film, Parts.at(f.wp, f.wq))
-	end
+	Parts.carry(film, Parts.at(f.wp, f.wq))
 end
 
 local frame, spent, left = 0, 0, DOTS
@@ -602,6 +656,7 @@ function Wounds:follow(f, dt: number)
 	end
 	self:_bolts(f, marks)
 	if not self.ready then
+		-- They blink when they get it, but in the moment of a blow nobody sees that.
 		if self.waits and marks.list[0] and living < MOST then
 			self:_ask()
 		end
@@ -633,9 +688,6 @@ function Wounds:follow(f, dt: number)
 			self:_lay(f, m, w)
 		end
 	end
-	if self.map == nil then
-		return
-	end
 	local fresh = false
 	for _, w in self.list do
 		-- Whatever the blood has reached by now, but not everything in the same frame.
@@ -664,8 +716,9 @@ function Wounds:follow(f, dt: number)
 	end
 	while self.jobs[1] do
 		local job = self.jobs[1]
-		fresh = began - job.born < 0.25
-		local most = if fresh then FRESH else SHARE
+		local old = began - job.born
+		fresh = old < 0.25
+		local most = if fresh then FRESH elseif old < 2 then SOON else SHARE
 		local stop = false
 		while job.next <= #job.tris do
 			local quick = job.next < 1
@@ -679,7 +732,14 @@ function Wounds:follow(f, dt: number)
 		if stop then
 			break
 		end
-		table.remove(self.jobs, 1)
+		if job.places then
+			if fresh and spent + os.clock() - began > SOON then
+				break -- in the next frame
+			end
+			self:_further(job)
+		else
+			table.remove(self.jobs, 1)
+		end
 	end
 	self.wait -= dt
 	if self.wait <= 0 and next(self.dirty) then

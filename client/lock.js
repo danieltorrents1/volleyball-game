@@ -5,6 +5,7 @@ import { onScreen } from './input/aim.js';
 const STICKY = 0.62; // somebody else must be this much nearer to take over by themselves
 const LOYAL = 1.2; // seconds before that can happen again
 const CHOSEN = 4; // seconds a choice of the player's own stands, whoever comes near
+const LIES = 4; // metres: in the streets we go on facing whom we have beaten, for they wait for our word, unless a danger is nearer than that
 
 const away = (me, f) => Math.hypot(f.pos[6] - me.pos[6], f.pos[7] - me.pos[7], f.pos[8] - me.pos[8]);
 
@@ -50,10 +51,11 @@ export class Lock {
       }
     }
     // In the streets a choice stands until that person is gone, or somebody else turns out to be a danger.
-    if (town !== null && mine && !this.picked && !town.danger.includes(mine.id)) mine = null;
-    if (!mine || (now > this.until && now - this.since > LOYAL)) {
+    const lies = town !== null && mine !== null && mine.floor;
+    if (town !== null && mine && !this.picked && !lies && !town.danger.includes(mine.id)) mine = null;
+    if (!mine || lies || (now > this.until && now - this.since > LOYAL)) {
       let best = mine;
-      let near = mine ? away(me, mine) * STICKY : Infinity;
+      let near = lies ? LIES : mine ? away(me, mine) * STICKY : Infinity;
       for (const f of foes) {
         if (f === mine || (town !== null && !town.danger.includes(f.id))) continue;
         const d = away(me, f);

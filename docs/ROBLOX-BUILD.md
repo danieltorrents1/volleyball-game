@@ -57,6 +57,9 @@ servers and Android phones only [10]; writing 49 bones adds about 0.1 ms. So: wh
 **Wounds** on whoever is near: an `EditableImage` for each person, made on the player's own machine, painted like `client/render/blood/paint.js` does it, a few brush strokes a blow, one picture refreshed per frame [11]. In a
 `SurfaceAppearance` it works in published games since January 2026, for up to 12 times the memory of a normal picture [24]; one developer was refused after five or six of 1,024 px (DF/3490799). So 512 px, the nearest few only.
 If it is refused, or on low quality: small dark meshes on the bone where the blow went in. Decals are laid on from one side and do not follow our picture (DF/4501956).
+Built (`place/wounds.luau`, `test/brush.test.js`): each dot is reckoned once, with the two moments at which blood reaches it, and then waits in a list for its turn; only squares of 32 dots that have changed are sent.
+Set in it, for everybody together: 1.6 ms a frame for a quarter of a second after a blow, 0.6 ms for two seconds, then 0.3 ms. Six people get their picture before anybody looks, because a skinned model
+blinks when its look changes, two more when they are hurt. Only a real machine can tell what sending the squares costs its graphics card, and whether eight pictures are granted.
 
 **The town** is meshes only to look at (`Anchored`, no collisions, `CanQuery` off): walls and floors that stop anybody are the boxes in `shared/town.js`. `tools/roblox/town.mjs` takes them out of the page as it draws them: 52 meshes, 130,000 triangles, five sheets of
 pictures; on average about 33 draw calls and 82,000 triangles in view, at worst 56 and 131,000. What people change (fronts, rooms) comes on top, `docs/ROBLOX.md`, "Camlock". The lamplight lies in the colours of the corners, which multiply with the colour of the part (DF/3050119) but not under a `SurfaceAppearance` (DF/3981469): there it is in the

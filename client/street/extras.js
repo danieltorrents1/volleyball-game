@@ -10,6 +10,7 @@ const FIRST = 900; // nobody who is played has a number that high
 const SOFA = HOUSE.findIndex((h) => h.key === 'sofa');
 const HITS = { hurts: 9, hard: 17 }; // from how much damage on the onlookers at the Cage go "ohh", and jump
 const OFF = 1e6; // a place where nobody meets anybody
+const LENS = 0.7; // metres: whoever is nearer to the camera than this is not drawn
 const BEYOND = 12; // metres behind the last one who can be seen: from there on they stand still in time
 const UNSEEN = 8; // whoever is not in the picture goes on in every eighth one, if there are pictures to be saved
 const STEPS = 9; // metres within which one hears feet
@@ -59,7 +60,8 @@ export class Extras {
       const hit = ground.floor(x, z, 2.2);
       return hit === null ? 0 : hit.y;
     };
-    this.free = (x, z) => {
+    this.free = (x, z, fromx, fromz) => {
+      if (!ground.clear([fromx, 0.8, fromz], [x, 0.8, z])) return false; // from where they are: inside of something one sees no wall
       if (!ground.clear([x, 1.1, z], [x + 0.01, 0.55, z])) return false;
       for (const r of ROUND) if (!ground.clear([x, 0.8, z], [x + r[0], 0.8, z + r[1]])) return false;
       return true;
@@ -138,7 +140,8 @@ export class Extras {
         continue;
       }
       // With a little slack, so that nobody comes and goes at the edge of the picture.
-      const seen = s.d < far && inside(w.x, w.y + 0.95, w.z, s.seen ? 2.6 : 1.7);
+      const lens = s.d < LENS && Math.abs(w.y + 1.3 - ey) < 0.9; // whoever walks right through the camera
+      const seen = !lens && s.d < far && inside(w.x, w.y + 0.95, w.z, s.seen ? 2.6 : 1.7);
       s.late += dt;
       let every = 1;
       for (const metres of lazy) if (s.d > metres) every *= 2;

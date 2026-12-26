@@ -245,6 +245,74 @@ test('In the streets nobody is an enemy who is not a danger, and whom one has ch
   assert.equal(lock.update(view, { ...me, away: true }, NOTHING, camera(), SIZE, walk.threats(view, { ...me, away: true })), null);
 });
 
+test('Whoever lies beaten at our feet stays in the picture, for they wait for our word, until a danger comes near', () => {
+  const me = { ...stands(1, 0, 0, 0), team: -1, w: 1 };
+  const [lock, walk] = [new Lock(), new Walk()];
+  const goes = (list, time) => {
+    const view = viewOf(list, time);
+    const found = lock.update(view, me, NOTHING, camera(), SIZE, walk.threats(view, me));
+    return walk.decide(me, found, lock.picked, DT) && found !== null ? found.id : -1;
+  };
+  const nan = { ...stands(2, 0, 1.5, Math.PI), team: -1, w: 1 };
+  const paul = (z) => ({ ...stands(3, 1, z, Math.PI), team: -1, w: 1 });
+  assert.equal(goes([me, nan, paul(7)], 0), 2);
+  const beaten = { ...nan, floor: true, w: 0 };
+  for (const time of [10, 300, 600]) assert.equal(goes([me, beaten, paul(7)], time), 2, 'somebody else with a blade is far enough away');
+  assert.equal(goes([me, beaten, paul(3)], 700), 3, 'now they are not');
+  assert.equal(goes([me, { ...beaten, floor: false }, paul(30)], 800), -1, 'nobody any more');
+});
+
+test('Whoever stands before the lens fades, and a danger never does', () => {
+  const cam = camera();
+  const me = stands(1, 0, 0, 0);
+  const foe = { ...stands(2, 0.6, 5, Math.PI), w: 1 };
+  cam.p = [0.3, 1.5, -2.6];
+  const solid = (f, target = null) => {
+    const view = viewOf([me, foe, f]);
+    for (let i = 0; i < 30; i++) cam.fades(view, me, target, DT);
+    return f.solid;
+  };
+  assert.equal(solid(stands(3, 2.5, 0, 0)), 1, 'beside us');
+  assert.ok(solid(stands(3, 0.15, -1.3, 0)) < 0.4, 'between the camera and us');
+  assert.ok(solid(stands(3, 0.35, -2.5, 0)) < 0.02, 'and nobody is seen from inside');
+  assert.ok(solid({ ...stands(3, 0.45, 1.8, 0), w: 0 }, foe) < 0.6, 'somebody harmless before the enemy');
+  assert.equal(solid({ ...stands(3, 0.45, 1.8, 0), w: 1 }, foe), 1, 'but nobody with a blade');
+  assert.equal(solid(foe, foe), 1, 'nor the enemy');
+  assert.equal(me.solid, 1);
+});
+
+test('Walking about in the Cage the camera stays on this side of the wire, once it has come in through the gate', () => {
+  const cam = new Camera();
+  const view = { ground, phase: PHASE.FIGHT, clock: 0, fighters: [] };
+  let before = null;
+  const walks = (x, z, yaw, n = 1, by = [0, 0]) => {
+    for (let i = 0; i < n; i++) {
+      const me = stands(1, x + by[0] * i, z + by[1] * i, yaw);
+      me.vel = [by[0] / DT, 0, by[1] / DT];
+      cam.gaze.yaw += clamp(wrapAngle(yaw - cam.gaze.yaw), -0.05, 0.05);
+      cam.roam(view, { me, quick: 0, size: SIZE, dt: DT });
+      if (before && !before.cut) assert.ok(Math.hypot(cam.p[0] - before.p[0] - by[0], cam.p[2] - before.p[2] - by[1]) < 0.28, `a jump at ${cam.p.map((v) => v.toFixed(1))}`);
+      before = { p: [...cam.p] };
+    }
+  };
+  const caged = () => cam.p[0] > CAGE.x0 && cam.p[0] < CAGE.x1 && cam.p[2] > CAGE.z0 && cam.p[2] < CAGE.z1;
+  // Put into a corner, as before and after a bout, with the wire right behind us.
+  const [x, , z] = CAGE.corners[1];
+  cam.gaze.yaw = -Math.PI / 2;
+  walks(x, z, -Math.PI / 2, 60);
+  assert.ok(caged(), `behind the wire at ${cam.p}`);
+  for (const turn of [0, 1, 2, 3, 4]) walks(x, z, wrapAngle(-Math.PI / 2 + (turn * Math.PI) / 2), 60);
+  assert.ok(caged());
+  // In through the gate: it follows from outside, and nothing jumps when we step over the line.
+  cam.cut();
+  cam.gaze.yaw = 0;
+  before = null;
+  const gate = CAGE.x1 - CAGE.gap / 2;
+  walks(gate, CAGE.z0 - 2, 0, 30);
+  walks(gate, CAGE.z0 - 2, 0, 120, [0, 0.06]);
+  assert.ok(caged(), 'and it has come in as well');
+});
+
 test('It does not flip to and fro between walk and fight', () => {
   const me = stands(1, 0, 0, 0);
   const walk = new Walk();

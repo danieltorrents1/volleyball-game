@@ -2,7 +2,7 @@
 // Everything runs as it would on Roblox, in the real Luau, on the stand-in (mock.luau and mock-meshes.luau): the server makes the meshes
 // out of the packed numbers, a player's machine poses them; what comes out is drawn here with the page's own light.
 //
-//   node tools/roblox/place/beside.mjs <out.png> [scene]     scenes: fight, faces, cuts, far, arms
+//   node tools/roblox/place/beside.mjs <out.png> [scene]     scenes: fight, faces, cuts, far, arms, clothes, shop, gowns
 //
 // test/pack.test.js uses the same functions to compare every corner. Needs `npm install` in tools/roblox, and Playwright for the picture.
 import { createServer } from 'node:http';
@@ -16,10 +16,12 @@ import { HATS, PART } from '../../../shared/constants.js';
 import { BONES, figure, newFigure } from '../../../shared/figure.js';
 import { SKELETON } from '../../../shared/skeleton.js';
 import { WEAPON_LIST } from '../../../shared/weapons.js';
+import { PIECES, outfitFrom, outfitOf, packOutfit, seen as shown } from '../../../shared/wear.js';
 import { HALVES } from '../../../client/render/people/halves.js';
 import { ease } from '../../../client/render/people/sleeves.js';
 import { scene } from '../../figure-scenes.js';
 import { STUD, pack } from '../pack.mjs';
+import { packWear } from '../tailor.mjs';
 import { MODULES, everything } from '../translate.mjs';
 import { HEAD, REFERENCE, decoders, meshes, stand } from './stage.mjs';
 
@@ -44,11 +46,19 @@ export function modules() {
 /**
  * A place with nothing in it but the models. o: as for pack() in pack.mjs, and gore, refuse: names of calls that Roblox refuses,
  * script: what the server runs instead of Pack.serve(), old: what pack() gave before, as ServerStorage.Old, first: the number that the
- * next published asset gets. Returns { lua, run, get, scripts, looks, note }: run(code) runs Luau, in which
+ * next published asset gets, outfits: [{ hat: number, wear: ten numbers }], what people have on that no look comes in (tailor.luau makes it). Returns { lua, run, get, scripts, looks, note }: run(code) runs Luau, in which
  * MOCK is the stand-in and WORLD the only player's machine; get(code) brings back what it returns.
  */
-export async function open({ gore = 'real', refuse = [], script = 'require(game:GetService("ReplicatedStorage").Place.pack).serve()', studio = false, player = true, first, old = null, ...o } = {}) {
+export async function open({ gore = 'real', refuse = [], script = 'require(game:GetService("ReplicatedStorage").Place.pack).serve()', studio = false, player = true, first, old = null, outfits = [], ...o } = {}) {
   const packed = await pack({ assets: {}, ...o });
+  if (outfits.length) {
+    const files = outfits.flatMap(({ hat, wear }) => [`face-${HATS[hat].key}`, ...(wear ? shown([0, 1, 2, 3, 4].map((i) => ({ id: wear[i * 2], color: wear[i * 2 + 1] }))) : outfitOf(hat)).map((p) => PIECES[PIECES[p.id].way].key)]);
+    packed.scripts.push(...(await packWear({ only: ['hands', ...files], px: o.px })).scripts);
+    script = `local P = game:GetService("ReplicatedStorage").Place
+      local L = require(game:GetService("ReplicatedStorage").Shared.runtime).list
+      task.spawn(require(P.tailor).serve, function() return { ${outfits.map(({ hat, wear }) => `{ ${hat}, ${lit(wear)} }`).join(', ')} } end)
+      ${script}`;
+  }
   const lua = await Lua.create();
   const load = (text, name) => { try { return lua.load(text, { name: `=${name}` }); } catch (e) { throw new Error(`${name}: ${e.message}`); } };
   const part = (cls, name, kids = [], source = null) => ({ class: cls, name, props: {}, kids, ...(source === null ? {} : { run: load(HEAD + source, name) }) });
@@ -56,7 +66,7 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
   const tree = [
     part('ReplicatedStorage', 'ReplicatedStorage', [
       part('Folder', 'Shared', Object.entries(modules()).map(module)),
-      part('Folder', 'Place', ['parts', 'pack', 'people', 'arms', 'wounds', 'body', 'armoury'].map((n) => module([n, own(n)]))),
+      part('Folder', 'Place', ['parts', 'pack', 'people', 'arms', 'wounds', 'body', 'armoury', ...(outfits.length ? ['tailor', 'glass', 'shade', 'folk'] : [])].map((n) => module([n, own(n)]))),
       part('Folder', 'Pack', packed.scripts.filter(([, , side]) => side === 'all').map(module)),
       ...(packed.looks.length ? [part('Folder', 'Looks', packed.looks.map((l) => part('SurfaceAppearance', l.name)))] : []),
     ]),
@@ -83,6 +93,19 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
         MOCK.pass(0.1)
         if READY and (Armoury.ready() or ${!packed.note.arms}) then break end
       end`);
+    if (outfits.length) {
+      run(`local Tailor = WORLD.require(WORLD.game:GetService("ReplicatedStorage").Place.tailor)
+        local L = WORLD.require(WORLD.game:GetService("ReplicatedStorage").Shared.runtime).list
+        Tailor.follow(function(pack, key, folder) Body.prepare(pack, key, folder, "${gore}") end)
+        KEYS = {}
+        for i, who in { ${outfits.map(({ hat, wear }) => `{ hat = ${hat}, wear = ${lit(wear)} }`).join(', ')} } do KEYS[i] = Tailor.wants(who) end
+        for i = 1, 900 do
+          local all = true
+          for _, key in KEYS do all = all and Body.here(key) end
+          if all then break end
+          MOCK.pass(0.1)
+        end`);
+    }
   }
   return { lua, run, get, ...packed, errors: () => get('return { MOCK.errors, MOCK.warnings }') };
 }
@@ -199,6 +222,9 @@ const SCENES = {
     { weapon: 'fists', move: 'stand', to: 0.4, who: { hat: 'pigeon', color: 4, skin: 2, off: bits('SHIN_R') } },
   ], [0, 1.6, 4.6, 0, 0.98, 0, 31], { part: true }),
   far: people(['hood', 'nan', 'thobe', 'bucket', 'hijab', 'gaffer'].map((hat, i) => ({ weapon: 'bat', move: 'stand', to: 0.4, who: { hat, color: i, skin: i }, size: 1 + (i % 2) })), [0, 1.25, 5.6, 0, 0.92, 0, 38]),
+  // What people buy: every one of them has a face that comes in other clothes.
+  clothes: people([['hood', 'puffer:navy trackies:black bubbles:white'], ['trim', 'parkaUp:khaki jeans:navy boots:tan'], ['kurta', 'bally:black tech:black techs:black techs:black'], ['hijab', 'hijab:cream duvet:pink shells:sky flats:white'],
+    ['turban', 'turban:navy sheepskin:tan whites:white suedes:tan'], ['gaffer', 'bucket:khaki velour:pink velours:pink fluffies:pink']].map(([hat, words], i) => ({ weapon: 'fists', move: 'stand', to: 0.4, who: { hat, color: i, skin: i, wear: packOutfit(outfitFrom(words)) } })), [0, 1.25, 5.6, 0, 0.92, 0, 38]),
   arms: { arms: WEAPON_LIST.map((w) => w.key).filter((k) => k !== 'fists'), list: [], cam: [0, 0.2, 3.4, 0, 0, 0, 34] },
 };
 
@@ -212,7 +238,7 @@ async function picture(out, name) {
     if (s.part) for (const f of frames) apart(f);
     return frames;
   });
-  const place = prepare(await open({ people: [...new Set(s.list.map((o) => o.who.hat))], weapons: s.arms || [...new Set(s.list.map((o) => o.weapon))].filter((w) => w !== 'fists'), px: 512 }));
+  const place = prepare(await open({ people: [...new Set(s.list.map((o) => o.who.hat))], weapons: s.arms || [...new Set(s.list.map((o) => o.weapon))].filter((w) => w !== 'fists'), px: 512, outfits: s.list.filter((o) => o.who.wear).map((o) => ({ hat: id(HATS, o.who.hat), wear: o.who.wear })) }));
   const drawn = films.flatMap((frames, i) => {
     const w = s.list[i].weapon;
     play(place, `P${i}`, frames, { size: s.list[i].size || 0, arm: w === 'fists' ? null : w });
@@ -293,7 +319,7 @@ const list = ${JSON.stringify(list)};
 const data = await (await fetch('/data')).arrayBuffer();
 const [W, H] = [1100, 450];
 const stage = new Stage(document.getElementById('c'), { quality: 'high', gore: 'real', dpr: 1 });
-await Promise.all(about.films.map((f) => loadLook({ hat: f[0].hat })));
+await Promise.all(about.films.map((f) => loadLook({ hat: f[0].hat, wear: f[0].wear })));
 const view = Object.assign(mockView({ map: 'shop', t: 5, fighters: [] }), { map: 'studio', pads: [], doners: [], items: [], birds: [], ground: null }); // both stand on nothing in particular
 const [x, y, z, lx, ly, lz, fov] = about.cam;
 const cam = { p: [x, y, z], look: [lx, ly, lz], fov };
@@ -302,12 +328,12 @@ stage.setMap('studio');
 const full = (f) => Object.assign({ ...mockFighter }, f);
 const mockFighter = mockView({ map: 'shop', t: 5, fighters: [['ready', { id: 1, w: 'fists' }]] }).fighters[0];
 view.dt = 1 / 60;
-view.fighters = about.films.map((f) => full({ ...f[0], wear: null, kit: [0, 0, 0, 0] }));
+view.fighters = about.films.map((f) => full({ ...f[0], wear: f[0].wear || null, kit: [0, 0, 0, 0] }));
 stage.draw(view, cam);
 const most = Math.max(1, ...about.films.map((f) => f.length));
 for (let i = 1; i < most; i++) {
   view.time += 1 / 60;
-  view.fighters = about.films.map((f) => full({ ...f[Math.min(f.length - 1, Math.max(0, f.length - most + i))], wear: null, kit: [0, 0, 0, 0] }));
+  view.fighters = about.films.map((f) => full({ ...f[Math.min(f.length - 1, Math.max(0, f.length - most + i))], wear: f[0].wear || null, kit: [0, 0, 0, 0] }));
   about.sizes.forEach((s, k) => { const v = stage.views.get(k + 1); if (v) v.far = [[99, 99], [0, 99], [0, 0]][s]; });
   // Weapons only move when the whole scene is drawn, and an umbrella takes a tenth of a second to open.
   if (i >= most - 8) stage.draw(view, cam); else view.fighters.forEach((f) => stage.views.get(f.id)?.update(f, view));

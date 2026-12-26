@@ -68,7 +68,7 @@ local function cast(said, parent, real: boolean, key: string)
 	local ground = JS.assign({}, Pose.FLOOR) -- as flat as they need it; not the plinth, which their legs know nothing of
 	local floor = ground.boxes[0]
 	ground = { boxes = JS.list(JS.assign({}, floor, { c = JS.list(X, Y - 1, Z) })) }
-	local out, state = JS.zeros(Figure.SIZE), Figure.newFigure()
+	local out, state = JS.zeros(Figure.BONES * 12), Figure.newFigure()
 	for _ = 1, 8 do -- until the springs of figure.js are at rest
 		Figure.figure(f, out, state, 0.05, ground)
 	end

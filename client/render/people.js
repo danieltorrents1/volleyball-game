@@ -217,7 +217,7 @@ export class PersonView {
     if (level !== this.level) this.#size(level);
     this.#mood();
     if (f.lit) this.mats.lit(f.lit); // out in the streets
-    this.mats.glow(f.protect && Math.sin(view.time * 14) > -0.2 ? 0.8 : f.hyped > 0 ? 0.22 : 0);
+    this.mats.glow(f.protect && !f.away && Math.sin(view.time * 14) > -0.2 ? 0.8 : f.hyped > 0 ? 0.22 : 0); // on a walk nobody asks who can be hurt
     this.#hurt(f, view.dt);
     this.paint?.run(view.dt);
   }

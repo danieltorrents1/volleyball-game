@@ -167,7 +167,7 @@ class Told {
 function caged(told, ground) {
   const cam = new Camera();
   cam.walls = ground;
-  const body = (id, x, z, yaw, vel) => ({ id, pid: id, alive: true, down: false, air: false, yaw, vel, pos: [x, 1.63, z, x, 1.3, z, x, 0.92, z] });
+  const body = (id, x, z, yaw, vel) => ({ id, pid: id, team: -1, alive: true, down: false, air: false, floor: false, away: false, w: 1, strike: false, windup: false, target: 0, yaw, vel, pos: [x, 1.63, z, x, 1.3, z, x, 0.92, z] });
   let before = null;
   for (let i = 0; i < 360; i++) {
     const t = 11 + i / 60;
@@ -180,7 +180,33 @@ function caged(told, ground) {
     const target = body(2, q[0], q[1], yaw + Math.PI, [0, 0, 0]);
     before = p;
     cam.fight({ phase: 'streets', clock: t, fighters: [me, target], ground }, { me, target, bird: null, winner: -1, size: SIZE, dt: 1 / 60, others: [] });
-    if (i % 6 === 0) told.push(cam.p[0], cam.p[1], cam.p[2], cam.yaw, cam.pitch, cam.arm, cam.stand, cam.spot.side, cam.spot.turn);
+    // Somebody else who goes in and out between the camera and the player.
+    const by = body(3, cam.p[0] + (p[0] - cam.p[0]) * (0.5 + 0.5 * Math.sin(t * 3)) + 0.3 * Math.sin(t * 5), cam.p[2] + (p[1] - cam.p[2]) * (0.5 + 0.5 * Math.sin(t * 3)), 0, [0, 0, 0]);
+    cam.fades({ fighters: [me, target, by] }, me, target, 1 / 60);
+    if (i % 6 === 0) told.push(cam.p[0], cam.p[1], cam.p[2], cam.yaw, cam.pitch, cam.arm, cam.stand, cam.spot.side, cam.spot.turn, by.solid, me.solid);
+  }
+  // And a walk: in through the gate, about in there, and out again. Whoever is beaten is still the one we face until somebody else comes near.
+  const [lock, walk] = [new Lock(), new Walk()];
+  const gate = CAGE.x1 - CAGE.gap / 2;
+  cam.cut();
+  for (let i = 0; i < 360; i++) {
+    const t = i / 60;
+    const z = CAGE.z0 - 2 + 6 * Math.sin(t * 0.52);
+    const me = body(1, gate - Math.max(0, z - CAGE.z0) * 1.6, z, 0, [0, 0, 3 * Math.cos(t * 0.52)]);
+    const view = { phase: 'streets', time: t * 1000, clock: t, fighters: [me], ground };
+    if (i === 0) cam.fresh = true;
+    cam.turn(Math.sin(t * 0.9) * 0.03, 0);
+    cam.roam(view, { me, quick: 0.5, size: SIZE, dt: 1 / 60 });
+    if (i % 6 !== 0) continue;
+    told.push(cam.p[0], cam.p[1], cam.p[2], cam.arm, cam.side, cam.ring ? 1 : 0);
+    const lies = body(2, me.pos[6], z + 1.4, 0, [0, 0, 0]);
+    lies.floor = i > 60 && i < 300;
+    lies.w = lies.floor ? 0 : 1;
+    const comes = body(3, me.pos[6] + 1, z + 9 - t * 1.5, 0, [0, 0, 0]);
+    comes.w = 1;
+    const seen = { ...view, fighters: [me, lies, comes] };
+    const found = lock.update(seen, me, { next: 0, strokes: [], picks: [] }, cam, SIZE, walk.threats(seen, me, -1));
+    told.push(found === null ? -1 : found.id, walk.decide(me, found, lock.picked, 0.1) ? 1 : 0);
   }
 }
 
@@ -226,6 +252,7 @@ export function stroll({ seconds }) {
     if (fighting) camera.fight(view, { me, target, bird: null, winner: -1, size: SIZE, dt: 1 / 60, others: walk.others(view, target) });
     else camera.roam(view, { me, quick: jogs(me), size: SIZE, dt: 1 / 60 });
     camera.near(me, 1 / 60);
+    camera.fades(view, me, target, 1 / 60);
     if (i % 6 !== 0) continue;
     said = hudOf(view, me, { ...PLAIN, target, grab: grabDoes(me, view), brave: me.hype >= 1, before: said });
     noteHud(told, said);
@@ -233,7 +260,7 @@ export function stroll({ seconds }) {
     for (let k = 0; k < 3; k++) told.push(camera.p[k], camera.forward[k], me.pos[k], me.pos[6 + k]);
     for (const f of view.fighters) {
       const p = onScreen([f.pos[0], f.pos[1], f.pos[2]], camera, SIZE);
-      told.push(f.pid, f.away ? 1 : 0, p === null ? -1 : p[0], p === null ? -1 : p[1]);
+      told.push(f.pid, f.away ? 1 : 0, p === null ? -1 : p[0], p === null ? -1 : p[1], f.solid);
     }
   }
   caged(told, timeline.view.ground);

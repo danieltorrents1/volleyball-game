@@ -796,6 +796,9 @@ export function packFox() {
   };
 }
 
+/** What tailor.mjs needs as well: it packs every piece of clothing by itself. */
+export { BONES, FALLS, between, fourOf, placed, pretend, turned };
+
 // ---------------------------------------------------------------- as scripts
 
 const short = (v) => (Number.isInteger(v) ? String(v) : String(+v.toFixed(6)));

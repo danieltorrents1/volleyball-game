@@ -259,11 +259,11 @@ class Glass {
   }
 
   set(i) {
-    const { look } = this.paper.ui;
-    const now = JSON.stringify([i.list, i.value, look.hat, look.skin, look.color]);
+    const { ui: { look }, clean } = this.paper;
+    const now = JSON.stringify([i.list, i.value, look.hat, look.skin, look.color, clean]);
     if (now === this.last) return;
     this.last = now;
-    this.who = { hat: look.hat, skin: look.skin, color: look.color, team: -1, wear: i.list, kit: NO_KIT };
+    this.who = { hat: look.hat, skin: look.skin, color: look.color, team: -1, wear: i.list, kit: NO_KIT, clean };
     this.near = i.value;
     this.wake(AWAKE);
   }
@@ -470,6 +470,7 @@ export class Boards {
   }
 
   draw(see) {
+    this.clean = see.mine?.save?.clean ?? null; // one's own trainers, for the mirror
     const lines = linesOf(see);
     this.open = boardsOf(see);
     this.busy = this.open.some((b) => b.where !== 'low');

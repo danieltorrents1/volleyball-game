@@ -432,6 +432,7 @@ class Game {
     } else {
       const bird = view.birds.find((b) => b.pid === session.id) || null;
       camera.fight(view, { me, target, bird, winner: room.winner?.id, size, dt });
+      camera.fades(view, me, target, dt);
     }
     if (ui.screen === 'results' || ui.screen === 'morning') camera.frame(this.home, size);
     this.life.watch(me);

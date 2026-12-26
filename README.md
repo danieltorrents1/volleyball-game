@@ -11,7 +11,7 @@ person against bots, to try, see and tune everything. Made for a PC with mouse a
 - **One Life**: go out with what you own. Lose, and the winner decides whether you keep your things or your life ends there. Then you start again.
 - **Fight against bots**: last one standing, sides, rush hour and more, in six places in London. You choose the rules, how many they are and how good.
 - **Learn to fight**: Big Kev shows you how to block, parry, dodge, box and take somebody's knife off them, in ten minutes.
-- **The streets** (being built): an open district to walk about in, with shops, work, crews, and a boarded-up house of your own.
+- **The streets**: Camlock, an open district to walk about in, with shops, work, crews, a boarded-up house of your own to do up, and the Cage, where people settle things.
 
 ## Start it
 
@@ -45,7 +45,14 @@ and a step aside at the last moment makes your answer faster. All of it is timin
 
 ## Try it in Roblox Studio
 
-`node tools/roblox/place.mjs London.rbxlx` writes a place file. Double-click it, press Play, and the same fight runs in Roblox. What to look at first: [docs/ROBLOX.md](docs/ROBLOX.md), "The first evening".
+Two lines in a command window in this folder write a place file with the streets in it; the first is only needed once:
+
+```
+npm install --prefix tools/roblox
+node tools/roblox/place.mjs London.rbxlx --town
+```
+
+Double-click `London.rbxlx`, press Play, and Camlock stands in Roblox. Without `--town` it is a fight at once, as in the page. What to look at first: [docs/ROBLOX.md](docs/ROBLOX.md), "The first evening".
 
 ## For developers
 

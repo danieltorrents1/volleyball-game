@@ -269,9 +269,24 @@ export function stain(c, r, g, open, deep, bare) {
   return Math.max(gash, Math.max(lip, Math.max(bloody, bruise)));
 }
 
-/** The flats of each blade: half as thick, the middle of it at `from`, how wide, from where to where along it (metres from the hand), slope. Round and toothed ones have none. */
+/**
+ * The flats of each blade: half as thick, the middle of it at `from`, how wide, from where to where along it (metres from the hand), slope. Round
+ * and toothed ones have none. shape: its outline as it is drawn, for the place, where the wet part is a plate: how far along, from where to where
+ * across (the edge is below), half as thick.
+ */
 export const FLATS = {
-  knife: { x: 0.0092, y: 0, wide: 0.036, from: 0.07, to: 0.335, lean: 0.01 }, machete: { x: 0.0076, y: -0.012, wide: 0.055, from: 0.1, to: 0.535, lean: 0 },
-  sword: { x: 0.0086, y: -0.008, wide: 0.03, from: 0.14, to: 0.95, lean: 0.045 }, axe: { x: 0.017, y: -0.12, wide: 0.11, from: 0.62, to: 0.86, lean: 0 },
-  pike: { x: 0.019, y: 0, wide: 0.02, from: 1.44, to: 1.545, lean: 0, thin: 0.17 },
+  knife: {
+    x: 0.0092, y: 0, wide: 0.036, from: 0.07, to: 0.335, lean: 0.01,
+    shape: [[0.07, -0.05, 0.036, 0.0093], [0.228, -0.035, 0.032, 0.0079], [0.284, -0.016, 0.026, 0.0057], [0.318, 0.002, 0.02, 0.0032], [0.337, 0.0145, 0.0165, 0.0009]],
+  },
+  machete: {
+    x: 0.0076, y: -0.012, wide: 0.055, from: 0.1, to: 0.535, lean: 0,
+    shape: [[0.1, -0.061, 0.04, 0.0083], [0.407, -0.086, 0.043, 0.0077], [0.483, -0.071, 0.034, 0.0077], [0.522, -0.044, 0.038, 0.0076], [0.556, 0.042, 0.046, 0.0076]],
+  },
+  sword: {
+    x: 0.0086, y: -0.008, wide: 0.03, from: 0.14, to: 0.95, lean: 0.045,
+    shape: [[0.14, -0.033, 0.023, 0.0096], [0.482, -0.028, 0.024, 0.0096], [0.687, -0.018, 0.032, 0.0096], [0.823, -0.007, 0.041, 0.0096], [0.892, 0.006, 0.045, 0.009], [0.925, 0.025, 0.047, 0.0052], [0.956, 0.044, 0.048, 0.0012]],
+  },
+  axe: { x: 0.017, y: -0.12, wide: 0.11, from: 0.62, to: 0.86, lean: 0, shape: [[0.625, -0.188, -0.07, 0.0172], [0.7, -0.216, -0.07, 0.0172], [0.76, -0.221, -0.07, 0.0172], [0.84, -0.186, -0.07, 0.0166]] },
+  pike: { x: 0.019, y: 0, wide: 0.02, from: 1.44, to: 1.545, lean: 0, thin: 0.17, shape: [[1.44, -0.024, 0.024, 0.0125], [1.486, -0.014, 0.014, 0.008], [1.523, -0.006, 0.006, 0.0038], [1.547, -0.0005, 0.0005, 0.0009]] },
 };

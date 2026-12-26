@@ -175,7 +175,10 @@ export class Stage {
       o.visible = true;
       o.frustumCulled = false;
     });
+    const pale = [...this.views.values()].find((v) => v.body) ?? null;
+    pale?.ghost(0.5); // one of them half faded: that is a shader of its own
     into(() => renderer.render(scene, camera)); // the next frame is drawn over it before anybody has seen it
+    pale?.ghost(1);
     for (const o of hidden) o.visible = false;
     for (const o of culled) o.frustumCulled = true;
     scene.remove(props);
@@ -214,7 +217,7 @@ export class Stage {
     return slot.obj;
   }
 
-  /** Draws one frame. cam = {p: [x,y,z], look: [x,y,z], fov, roll, shift: [x, y], ghost: how much of the player's own figure there is to see}. */
+  /** Draws one frame. cam = {p: [x,y,z], look: [x,y,z], fov, roll, shift: [x, y]}. */
   draw(view, cam) {
     const { camera, scene } = this;
     if (view.map) this.setMap(view.map);
@@ -253,9 +256,9 @@ export class Stage {
       v.seen = now;
       v.update(f, view, cam.p);
       const obj = this.#weapon(this.held, f.id, f.w);
-      const solid = f.me ? cam.ghost ?? 1 : 1;
-      if (f.me) v.ghost(solid);
-      v.group.visible = f.me ? solid > 0.02 : !near(cam.p, f.pos, 6) && !near(cam.p, f.pos, 0);
+      const solid = f.solid ?? 1; // see `fades` in client/camera.js
+      v.ghost(solid);
+      v.group.visible = solid > 0.02;
       obj.visible = f.w > 0 && f.alive && v.group.visible && solid > 0.6 && v.body !== null; // a weapon waits for its hand to be loaded
       if (obj.visible) {
         obj.position.set(f.wp[0], f.wp[1], f.wp[2]);

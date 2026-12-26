@@ -292,6 +292,7 @@ local function frame(dt: number)
 		end
 	end
 	camera:fight(view, { me = me, target = target, bird = bird, winner = if room.winner then room.winner.id else nil, size = size, dt = dt })
+	camera:fades(view, me, target, dt)
 	sounds:music(if not inside or view.phase == PHASE.MATCH_OVER then "title" elseif view.t > view.fedsStart then "sudden" else "fight")
 	sounds:frame(view, room, meId, camera, dt)
 	happen(view)

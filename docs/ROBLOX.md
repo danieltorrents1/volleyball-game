@@ -39,6 +39,8 @@ begins anew with you in it, seen from behind, against three: "3, 2, 1, FIGHT". A
 many rounds. The mouse belongs to the fight: a ring shows where you point, and next to it stands which part that is. W A S D walk, click stabs, drag slashes along your line, hold winds up, the
 right button blocks, Space dodges, E picks up, C is hype, Q the next enemy. Who is out watches as a pigeon and is back in the next round. After three rounds won there is a button "Play again".
 A wall behind your back is left out of the picture on purpose: the camera stands behind it.
+**With `--town`:** first "Putting the streets up ..." for some seconds, then the title over the station, and a button: step out. You stand in Camlock with 40 Ps and a kitchen knife in your coat. W A S D walk, the mouse looks round, E does
+what the sign in front of you says, M is the phone (map, work, crew, your things), T says something, X takes the weapon out. A green sign means nobody can touch you, a red one that anybody can. Sixteen who live there walk about with you.
 To write to the others press `/`: the chat of Roblox opens at the top left.
 
 | what you see instead | what to do |
@@ -53,6 +55,7 @@ To write to the others press `/`: the chat of Roblox opens at the top left.
 | keys do nothing | Click into the picture |
 | the mouse does not come back | Esc opens the menu of Roblox and sets it free |
 | yellow: "No fight to be heard yet" | The sounds are not in Studio's folder: the third line of step 3 |
+| the town stays made of red and grey boxes | The yellow line "Camlock stays plain" in the Output says which piece Roblox refused; that line, word for word, is what an AI needs. Everything works all the same |
 | people stay made of blocks and balls | A yellow line in the Output says what Roblox refused; that line, word for word, is what an AI needs. The fight itself is the same |
 | it jerks | Try `--bots 1`, then `--people none --weapons none`. If one of them is smooth, say so and say which computer it is: then the drawing has to get cheaper, not the fight |
 
@@ -73,6 +76,7 @@ from the Output window. Change things in `shared/` and `tools/roblox/place/`, ne
 | `hands.luau`, `screen.luau` | Mouse, keys and thumbs; everything that is written over the fight |
 | `folk.luau` | Who and what is to be seen: people, weapons in hands and on the ground, pigeons, shots; it changes the plain ones into the real ones |
 | `body`, `armoury`, `pack` | The real people and weapons: unpacked on the server (`pack`), dressed, posed and cut on every player's machine. `publish.luau`: gives them numbers for good (`docs/ROBLOX-BUILD.md`) |
+| `wounds` | Cuts, blood and bruises, painted dot by dot into a picture of one's own; bolts that stick, wet blades. Same marks as in the page (`shared/wounds.js`), sums in `client/render/blood/brush.js` |
 | `people`, `arms`, `arena`, `drops`, `parts` | The same out of plain parts, posed by `shared/figure.js` like on the page; the arenas, blood and sparks |
 | `mock.luau`, `stage.mjs`, `picture.mjs` | Play the place without Studio and take pictures of it: `node tools/roblox/place/picture.mjs out.png --map shop --at 8`. What the stand-in allows comes from the official reference (`reference.json`, fetched anew by `reference.mjs`) |
 
@@ -89,7 +93,7 @@ the weapons; what Roblox itself needs for it is not known yet), first the weapon
 How it is played: `folk.luau` asks `Body.ready(look)`; the real person takes over the pose, the feet and the blood of the plain one, both are drawn together for five frames, then the plain one goes. Whatever can be seen has the same few functions
 (`update`, `event`, `clear`) and stands in the list `scene` in `client.luau`: that is the one place where something new is hooked in (streets, sounds). Never change `Transparency`, `Size` or the parent of
 a skinned model in play: Roblox then draws it anew and shows nothing for a moment. What is not wanted waits far up in the sky.
-Blood on clothes lies on a table of how far out they are (`clothes` in `pack.mjs`), and what is worn for faith has none.
+Whoever has no picture of their own gets flat stains on a table of how far out the clothes are (`clothes` in `pack.mjs`). What is worn for faith has no blood either way.
 The arenas of the fight alone are still plain parts: `tools/roblox/scenery.mjs` has their meshes. The town is real, see below.
 
 ## Camlock, the open streets (`--town`)
@@ -152,7 +156,7 @@ everything in it is at most 45 meshes and 12,000 triangles, and there is one at 
 | sounds | `node tools/roblox/sounds.mjs` (`tools/audio.html` to listen to each) | five recordings and a table in `tools/roblox/sounds/`. Friends only hear them once they are uploaded: Studio, Asset Manager, Import; the numbers go into `tools/roblox/assets.json` as `"sounds": { "fight": 123, ... }` |
 
 Bones carry the names of Roblox's R15. The pose comes from `shared/figure.js` (translated): set `Bone.Transform` from it every frame. Player colour and skin are parts of the picture that
-are recoloured; wounds are painted by `client/render/blood/paint.js` from a table with the resting place of every pixel, on Roblox either with an `EditableImage` or as decals.
+are recoloured; wounds are painted by `client/render/blood/paint.js` from a table with the resting place of every pixel, on Roblox by `place/wounds.luau` into an `EditableImage`.
 
 ## Blood, limbs and the age label
 Roblox gives every game a label from a questionnaire, and the label decides who may play [7]: unrealistic blood can be "Mild", light realistic blood "Moderate", heavy realistic

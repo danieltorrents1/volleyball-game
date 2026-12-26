@@ -14,9 +14,10 @@ local Parts = require(script.Parent.parts)
 local People = require(script.Parent.people)
 local Wounds = require(script.Parent.wounds)
 local Shade = require(script.Parent.shade)
+--- Puts together what people have bought.
+local Tailor = script.Parent:FindFirstChild("tailor") and require(script.Parent.tailor)
 
 local STUDS = Parts.STUDS
-local TOO_NEAR = 0.7 -- metres: whoever is nearer to the camera than this is not drawn
 local BOTH = 5 -- frames in which the plain body and the real one are drawn together
 local SHADES = 45 -- metres from which on nobody looks for the dark spot under somebody
 
@@ -26,6 +27,11 @@ Folk.__index = Folk
 --- parent: where everything goes, gore: "off", "mild" or "real" (see settings).
 function Folk.new(parent, gore: string)
 	Body.start(gore)
+	if Tailor then
+		Tailor.follow(function(pack, key: string, meshes)
+			Body.prepare(pack, key, meshes, gore)
+		end)
+	end
 	Armoury.start()
 	return setmetatable({ parent = parent, gore = gore, turn = 0, people = {}, held = {}, loose = {}, birds = {}, shots = {} }, Folk)
 end
@@ -42,9 +48,14 @@ local function twin(v)
 	return copy
 end
 
+--- The name of the look somebody is to be drawn in.
+local function lookOf(f): string
+	return if Tailor then Tailor.wants(f) else Constants.HATS[f.hat].key
+end
+
 --- The real body of a fighter, or nil. state: what figure.js knows of them, if a plain one has been drawn before.
 function Folk:_real(f, state)
-	local key = Constants.HATS[f.hat].key
+	local key = lookOf(f)
 	if not Body.ready(key) then
 		return nil
 	end
@@ -84,8 +95,27 @@ function Folk:_who(f)
 		-- One a frame, so that nothing stops when four of them are ready at the same time.
 		one.real = self:_real(f, one.plain.state)
 		self.busy = one.real ~= nil
+	elseif one.real and one.plain == nil and not self.busy and one.real.body.look.key ~= lookOf(f) then
+		-- They have changed. As soon as the new clothes are ready both are drawn for a moment, as with the plain ones above.
+		local new = self:_real(f, one.real.state)
+		if new then
+			one.plain, one.real, one.both, self.busy = one.real, new, 0, true
+		end
 	end
 	return one
+end
+
+--- Only so much of a body is to be seen, 0 to 1: whoever stands right in front of the lens fades, see `fades` in client/camera.js.
+local function fade(body, solid: number)
+	if body == nil or (body.solid or 1) == solid then
+		return
+	end
+	body.solid = solid
+	for _, part in body.model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.LocalTransparencyModifier = 1 - solid
+		end
+	end
 end
 
 --- One frame of somebody. Returns whether their weapon has to follow.
@@ -95,6 +125,8 @@ function Folk:_person(one, f, view, seen: boolean): boolean
 		one.plain, one.both = nil, 0
 	end
 	local plain, real = one.plain, one.real
+	fade(plain, f.solid or 1)
+	fade(real, f.solid or 1)
 	if plain then
 		plain:show(seen)
 		if seen then
@@ -110,7 +142,7 @@ function Folk:_person(one, f, view, seen: boolean): boolean
 	if real then
 		real:update(f, view)
 		if plain then
-			if one.both == 0 then
+			if one.both == 0 and plain.stained_at then
 				for _, s in plain:stained_at() do
 					real:stain(s.part, s.p, s.dmg)
 				end
@@ -164,8 +196,8 @@ function Folk:update(view, dt: number, camera)
 	for _, f in JS.each(view.fighters) do
 		local one = self:_who(f)
 		one.seen = self.turn
-		-- Whoever stands in front of the lens would only hide the fight.
-		local seen = f.me or away(f.pos, 0) > TOO_NEAR and away(f.pos, 6) > TOO_NEAR
+		local solid = f.solid or 1
+		local seen = solid > 0.02
 		local follows = self:_person(one, f, view, seen)
 		if seen and away(f.pos, 6) < SHADES then
 			-- Under the hips; under all of whoever lies there.
@@ -176,7 +208,7 @@ function Folk:update(view, dt: number, camera)
 		end
 		local arm = self:_weapon(self.held, f.id, f.w)
 		if arm then
-			local shown = f.alive and seen and not f.away
+			local shown = f.alive and solid > 0.6 and not f.away
 			Parts.show(arm, shown)
 			if shown and follows then
 				Armoury.put(arm, f.wp, f.wq, f, nil, dt)

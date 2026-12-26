@@ -127,6 +127,7 @@ export class Outing {
     if (this.walk.fighting || !me.alive) camera.fight(view, { me, target, bird: null, winner: -1, size, dt, others: this.walk.others(view, target) });
     else camera.roam(view, { me, quick: jogs(me), size, dt });
     camera.near(me, dt);
+    camera.fades(view, me, target, dt);
   }
 
   /** After the frame: a look round now and then. device: 'mouse', 'touch' or 'pad'. Returns whether we have just gone through a door. */

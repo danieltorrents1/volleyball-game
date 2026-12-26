@@ -183,6 +183,15 @@ The town itself remembers `{ v: 1, records, statue, walls, fox, kept, cage }` (`
 Snapshots carry a new bit `away`; whoever is more than 45 m off is left out of the packet for that player. Without a browser, so that Roblox gets them through the translator: `client/camera.js`, `lock.js`, `pilot.js`, `client/street/walk.js` (free camera with walls, when is it a walk
 and when a fight), `shared/crowd.js` (passers-by and keepers: where they are and what they do follows from the clock), `shared/fox.js`. The page draws: `client/street/`, and the town with `client/render/arenas/town*.js`, `tell(state)` for what changes.
 
+### Who lives there
+Nobody plays them, nothing about them is sent, and nobody can hurt them: where they are follows from the clock and from what the town says anyway, so that everybody sees the same. Pure sums in `shared/`, proven alike in Luau (`folk` in `check.mjs`).
+- `crowd.js`: 24 passers-by (`PASSERS`: look, clothes, way along `WAYS`, places to stop; a day has 240 s), 19 keepers, Pat. Whoever comes close is walked round, looked at and, with a street name, nodded to; from a drawn weapon within 9 m they hurry away.
+- `onlookers.js`: up to ten come to the Cage for a bout, film, jump, look away when it gets nasty, clap for the winner and go home.
+- `fox.js`: always where its person has walked, never through a wall; waits outside shops, runs from a fight and watches, sleeps on the sofa. When its person goes down it looks from one to the other and walks over to the winner: about 14 seconds.
+- `client/street/extras.js`: which of them one player sees and hears, for the page and Roblox. `client/street/crowd.js` draws all of them as one mesh, `tools/roblox/place/passers.luau` as models.
+- Lamps shine on people too (`Lamplight.on` in `town-frame.js`), and so do the floodlights during a bout; on Roblox lights do that. What one hears where: `client/audio/district.js`.
+- Wherever the town stops something must stand: nobody bumps into a wall that cannot be seen.
+
 ## Order of building
 1. Map (done). 2. Put away, walk, camera, controls. 3. Rules: saves, shops, jobs, bando, crews, word. 4. Drawing. 5. Screens and phone. 6. Crowd, fox, statue. 7. Playing it, measuring it, mending it. Each with its way to Roblox (`docs/ROBLOX.md`).
 Later: busking, limited drops of clothes, traffic, a second district, revenge as a letter, weekly statue across all servers.

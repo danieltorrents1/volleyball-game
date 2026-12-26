@@ -14,6 +14,7 @@ local Crews = require(Shared.crews)
 local JS = require(Shared.runtime)
 local Scoreboard = require(Shared.scoreboard)
 local Town = require(Shared.town)
+local Bronze = require(script.Parent.bronze)
 local Homes = require(script.Parent.homes)
 local Parts = require(script.Parent.parts)
 
@@ -265,6 +266,7 @@ function Shows:take(folder: Instance, pieces: Instance)
 	self:_slide()
 	self.pieces = pieces
 	self.homes = Homes.new(self.parent, pieces)
+	self.bronze = Bronze.new(self.parent)
 	self:_statue(false)
 	-- What was told before there was anything to show it with.
 	self:tell(self.late)
@@ -345,6 +347,7 @@ local PLATE = PLINTH * CFrame.new(0, 0.02 * STUDS, 0.78 * STUDS) * CFrame.Angles
 
 --- said: `statue` of the town, or false as long as nobody has earned it: then the fox stands there by itself.
 function Shows:_statue(said)
+	self.bronze:tell(said)
 	local name = if said then "statue-base" else "statue-fox"
 	if self.plinth == nil or self.plinth.Name ~= name then
 		if self.plinth then

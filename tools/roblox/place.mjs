@@ -17,6 +17,7 @@ import { MAPS } from '../../shared/maps.js';
 import { ARMOURY } from '../../shared/weapons.js';
 import { known, pack } from './pack.mjs';
 import { soundtable } from './sounds.mjs';
+import { packWear } from './tailor.mjs';
 import { outOfDate, packTown } from './town.mjs';
 import { CLIENT, MODULES, everything } from './translate.mjs';
 
@@ -26,10 +27,10 @@ const REFERENCE = JSON.parse(readFileSync(path.join(OWN, 'reference.json'), 'utf
 /** Studio takes no script that is longer: https://devforum.roblox.com/t/3928089 */
 const LONGEST = 199999;
 /** Scripts of the place that both sides or the player's side fetch with require(). */
-const PARTS = ['wire', 'parts', 'pack', 'people', 'arms', 'wounds', 'body', 'armoury', 'shade', 'folk', 'scenery', 'homes', 'bronze', 'lamps', 'shows', 'arena', 'drops', 'hands', 'fightscreen', 'screen', 'sounds'];
+const PARTS = ['wire', 'parts', 'pack', 'tailor', 'people', 'arms', 'wounds', 'body', 'armoury', 'shade', 'folk', 'scenery', 'homes', 'bronze', 'shows', 'arena', 'drops', 'hands', 'fightscreen', 'screen', 'sounds'];
 
 /** What the open streets need besides: a part for both sides, and scripts that nobody but the server may ever see. */
-const TOWN = { both: ['streetwire', 'boards', 'boardart', 'paper', 'controls', 'hud', 'signs', 'passers'], server: ['keep', 'forget'], settings: { town: true, crowd: 16 } };
+const TOWN = { both: ['streetwire', 'boards', 'boardart', 'glass', 'paper', 'controls', 'hud', 'signs', 'passers'], server: ['keep', 'forget'], settings: { town: true, crowd: 16 } };
 
 /** Which real models go in: everybody and everything (null), with pictures as wide as the page has them on a weak machine. */
 export const MODELS = { people: null, weapons: null, px: 512 };
@@ -243,6 +244,21 @@ export function toFolder(roots, dir) {
 
 // ---------------------------------------------------------------- the command
 
+/** What a script may use without having made it: Luau's own names, then those Roblox adds. Left out on purpose: wait, spawn, delay, tick, _G. */
+const GIVEN = new Set(`assert bit32 buffer coroutine debug error getmetatable ipairs math next os pairs pcall print rawequal rawget rawlen rawset require select
+  setmetatable string table tonumber tostring type typeof unpack utf8 vector xpcall
+  game script workspace task warn time Enum Instance BrickColor CFrame Color3 ColorSequence ColorSequenceKeypoint Content DateTime Font NumberRange NumberSequence
+  NumberSequenceKeypoint OverlapParams PhysicalProperties Random Ray RaycastParams Rect Region3 TweenInfo UDim UDim2 Vector2 Vector3`.split(/\s+/));
+
+/** Names that `source` uses and nobody has made: [[line, name], ...]. A slip of the pen in a branch that hardly ever runs would only show when it does. */
+export function strangers(lua, source) {
+  const found = [];
+  for (const [, line, how, name] of lua.dump(source, { optimizationLevel: 0 }).matchAll(/^(\d+): (GETGLOBAL|SETGLOBAL|GETIMPORT) .*\['?(\w+)/gm)) {
+    if (how === 'SETGLOBAL' || !GIVEN.has(name)) found.push([+line, name]);
+  }
+  return found;
+}
+
 /**
  * Has Luau itself read every script once. What it does not take, a module with more than 200 names of its own for one, would otherwise
  * only show in the Output window of Studio, over a town in which nothing moves.
@@ -257,6 +273,9 @@ export async function readable(roots) {
       } catch (e) {
         throw new Error(`Roblox could not read ${where}${t.name}, so nothing has been written: ${e.message}`);
       }
+      // Packed models are nothing but numbers.
+      const [lost] = /^(Pack|Town|Looks)\b/.test(where.split('.').at(-2)) ? [] : strangers(lua, t.props.Source);
+      if (lost) throw new Error(`${where}${t.name}, line ${lost[0]}: nobody has made "${lost[1]}", so nothing has been written`);
     }
     t.kids.forEach((k) => go(k, `${where}${t.name}.`));
   };
@@ -314,6 +333,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const real = models.people?.length !== 0 || models.weapons?.length !== 0;
     if (real) console.log('Packing the real people and weapons: about half a minute ...');
     const packed = real ? await pack({ ...models, fox: !!settings.town }) : null;
+    // In the streets people wear what they have bought, and nobody knows beforehand what that will be.
+    if (packed && settings.town) packed.scripts.push(...(await packWear({ px: Math.max(256, models.px) })).scripts);
     if (settings.town && outOfDate()) console.log('The town has been changed in the page since it was packed: node tools/roblox/town.mjs brings the changes along (a minute, needs Playwright).');
     const roots = tree(settings, packed, settings.town ? packTown() : null);
     await readable(roots);

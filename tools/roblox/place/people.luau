@@ -358,6 +358,13 @@ function Person:stand(out)
 	end
 end
 
+--- The same pose once more, but all of it so far away from where stand() put it.
+function Person:shift(way: Vector3)
+	for _, piece in self.pieces do
+		Parts.move(piece.part, piece.frame.at * piece.at + way)
+	end
+end
+
 --- Where a bone is, by its name.
 function Person:bone(name: string): CFrame
 	return self.bones[name].at
@@ -424,7 +431,7 @@ end
 
 --- The coat of light of somebody who has just come back, and of somebody who is hyped.
 function Person:_glow(f)
-	local want = if f.protect then "safe" elseif f.hyped > 0 then "hyped" else nil
+	local want = if f.protect and not f.away then "safe" elseif f.hyped > 0 then "hyped" else nil
 	if want == self.glows then
 		return
 	end

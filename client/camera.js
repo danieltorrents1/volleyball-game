@@ -44,6 +44,8 @@ const RISE = 0.65;
  * is left when it stands between us and the enemy, and there is no better place to look from.
  */
 const GHOST = { near: 0.6, far: 0.72, takes: 0.12, veil: 0.35 };
+/** Everybody else: gone when they are nearer to the lens than `gone`, whole from `whole` metres on. through: how much is left of whoever stands between the lens and the player. */
+const LENS = { gone: 0.75, whole: 1.2, through: 0.35 };
 /**
  * A fight out in the streets: nobody has cleared the place for the camera, so it tries where one sees both best. turns: so many radians round from right behind the player, to either side
  * (0 = as far as in an arena), tips: and so many above their eyes. every: seconds between two such looks round; soon: and so many seconds ahead they count as well.
@@ -185,6 +187,7 @@ export class Camera {
     this.fresh = true;
     // Out in the streets only:
     this.walls = null; // the Ground there, if walls count: the arenas were built so that they need not
+    this.ring = false; // does it keep to this side of the wire, for somebody in the Cage?
     this.gaze = { yaw: 0, tilt: ROAM.rest }; // where the player looks. They turn it, nobody else
     this.free = false; // over the shoulder now, and not in a fight?
     this.arm = 1; // how much of the way to where it wants to be there is room for
@@ -287,6 +290,8 @@ export class Camera {
     const { yaw, tilt } = this.gaze;
     const back = behind(yaw, tilt);
     const eye = [this.at[0], this.at[1] + ROAM.eye, this.at[2]];
+    // It comes in through the gate behind them. From then on, and after a bout, it stays in there until they leave.
+    this.ring = inside(this.at) && (this.ring || this.fresh || inside(this.p));
     const turned = this.fresh || dt <= 0 ? 0 : clamp(wrapAngle(yaw - this.before) / dt, -ARM.spin, ARM.spin);
     this.before = yaw;
     this.turning += (turned - this.turning) * ease(20, dt);
@@ -303,7 +308,7 @@ export class Camera {
     const [x, y] = [lerp(ROAM.side, ROAM.aside, this.squeeze) * side, ROAM.above + ROAM.over * (1 - Math.abs(side))];
     const l = Math.hypot(x, y);
     const d = [(-Math.cos(yaw) * x) / l, y / l, (Math.sin(yaw) * x) / l];
-    const out = sweep(this.walls, eye, d, l, ARM.wide); // not right up to a wall, or there would be no way back along it
+    const out = sweep(this.walls, eye, d, l, ARM.wide, this.ring); // not right up to a wall, or there would be no way back along it
     return [eye[0] + d[0] * out, eye[1] + d[1] * out, eye[2] + d[2] * out];
   }
 
@@ -313,8 +318,8 @@ export class Camera {
     let most = -1;
     for (let i = 0; i < SHOULDER.at.length; i++) {
       const s = SHOULDER.at[i];
-      const now = sweep(this.walls, this.#beside(eye, yaw, s), behind(yaw, tilt), ROAM.back, ARM.feel);
-      const next = sweep(this.walls, this.#beside(then.p, then.yaw, s), behind(then.yaw, tilt), ROAM.back, ARM.feel);
+      const now = sweep(this.walls, this.#beside(eye, yaw, s), behind(yaw, tilt), ROAM.back, ARM.feel, this.ring);
+      const next = sweep(this.walls, this.#beside(then.p, then.yaw, s), behind(then.yaw, tilt), ROAM.back, ARM.feel, this.ring);
       const k = Math.min(now, next) + SHOULDER.like[i] + (s === this.want ? SHOULDER.stay : 0);
       if (k > most) {
         most = k;
@@ -345,7 +350,7 @@ export class Camera {
     let most = ROAM.back;
     for (const t of ARM.soon) {
       const then = this.#ahead(me, eye, yaw, t);
-      most = Math.min(most, sweep(this.walls, this.#beside(then.p, then.yaw, this.side), behind(then.yaw, tilt), ROAM.back, ARM.ball) + ARM.calm * t);
+      most = Math.min(most, sweep(this.walls, this.#beside(then.p, then.yaw, this.side), behind(then.yaw, tilt), ROAM.back, ARM.ball, this.ring) + ARM.calm * t);
     }
     return most;
   }
@@ -380,16 +385,16 @@ export class Camera {
 
   // Goes `far` metres from a point near the player, or as far as there is room. Comes in quickly, goes out slowly, and never stands in a wall.
   // soon: no further than that, for a wall that is about to be there.
-  #reach(from, d, far, dt, soon = far, rise = RISE, feel = ARM.feel, ring = false) {
-    const free = sweep(this.walls, from, d, far, ARM.ball, ring);
+  #reach(from, d, far, dt, soon = far, rise = RISE, feel = ARM.feel) {
+    const free = sweep(this.walls, from, d, far, ARM.ball, this.ring);
     // Feeling a little further round it comes in before it has to.
-    const want = Math.min(free, sweep(this.walls, from, d, far, feel, ring) + feel - ARM.ball) / far;
+    const want = Math.min(free, sweep(this.walls, from, d, far, feel, this.ring) + feel - ARM.ball) / far;
     const was = this.fresh ? free / far : this.arm;
     this.arm = this.fresh ? want : this.arm + (want - this.arm) * ease(want < this.arm ? ARM.close : ARM.open, dt);
     this.arm = Math.min(Math.max(Math.min(this.arm, soon / far), was - (ARM.quick * dt) / far), free / far);
     const l = this.arm * far;
     this.p = [from[0] + d[0] * l, from[1] + d[1] * l, from[2] + d[2] * l];
-    this.p[1] += sweep(this.walls, this.p, [0, 1, 0], (1 - this.arm) * rise, ARM.ball, ring);
+    this.p[1] += sweep(this.walls, this.p, [0, 1, 0], (1 - this.arm) * rise, ARM.ball);
   }
 
   #follow(view, me, target, others, size, dt) {
@@ -456,7 +461,8 @@ export class Camera {
   // Out in the streets: to the spot from where one sees both, round the player and up, and never through a wall.
   #search(me, target, others, dist, size, dt) {
     const eye = this.#clear([this.at[0], this.at[1] + ROAM.eye, this.at[2]]);
-    if (inside(this.at)) for (const [i, from, to] of SIDES) eye[i] = clamp(eye[i], from + KEEP, to - KEEP);
+    this.ring = inside(this.at);
+    if (this.ring) for (const [i, from, to] of SIDES) eye[i] = clamp(eye[i], from + KEEP, to - KEEP);
     // Where the enemy really is from the player, and not a moment ago: how far beside the player's back the camera stands is what decides whether one sees them.
     const near = target === null ? 0 : Math.hypot(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
     if (near > 0.35) this.round = Math.atan2(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
@@ -497,8 +503,8 @@ export class Camera {
       const l = this.arm * back;
       this.p = [eye[0] + way[0] * l, eye[1] + way[1] * l, eye[2] + way[2] * l];
     } else {
-      this.#reach(eye, way, back, dt, this.#closing(me, eye, back, dt > 0 ? step / dt : 0, Math.max(Math.abs(off), Math.abs(short))), 0, ARM.wide, true);
-      this.p[1] += sweep(this.walls, this.p, [0, 1, 0], GOES.climb * clamp(1 - (this.arm * back) / 1.2, 0, 1), ARM.ball, true);
+      this.#reach(eye, way, back, dt, this.#closing(me, eye, back, dt > 0 ? step / dt : 0, Math.max(Math.abs(off), Math.abs(short))), 0, ARM.wide);
+      this.p[1] += sweep(this.walls, this.p, [0, 1, 0], GOES.climb * clamp(1 - (this.arm * back) / 1.2, 0, 1), ARM.ball);
     }
     this.fov += this.#squeezed(back, dt);
     this.#both(size, dt);
@@ -508,7 +514,7 @@ export class Camera {
   // Something has come between the camera and the player. Does it stay where it is for a moment?
   #winks(eye, d, back, target, dt) {
     const long = this.arm * back;
-    this.behind = this.fresh || target === null || sweep(this.walls, eye, d, long, ARM.ball, true) > long - 0.3 ? 0 : this.behind + dt;
+    this.behind = this.fresh || target === null || sweep(this.walls, eye, d, long, ARM.ball, this.ring) > long - 0.3 ? 0 : this.behind + dt;
     if (this.behind === 0 || this.behind > GOES.wink) return false;
     const q = [eye[0] + d[0] * long, eye[1] + d[1] * long, eye[2] + d[2] * long];
     return inside(eye) === inside(q) && this.#free(q) && this.#wall(q, chest(target)) === 0;
@@ -580,8 +586,8 @@ export class Camera {
     const round = turn === 0 ? usual : turn;
     const back = long(turn, dist);
     const d = behind(this.round + side * round, -tip);
-    const free = sweep(this.walls, eye, d, back, ARM.ball, true);
-    const room = Math.min(free, sweep(this.walls, eye, d, back, ARM.wide, true) + ARM.wide - ARM.ball, sweep(this.walls, then, d, back, ARM.ball, true));
+    const free = sweep(this.walls, eye, d, back, ARM.ball, this.ring);
+    const room = Math.min(free, sweep(this.walls, eye, d, back, ARM.wide, this.ring) + ARM.wide - ARM.ball, sweep(this.walls, then, d, back, ARM.ball, this.ring));
     const tight = clamp((SPOTS.room - room) / 1.5, 0, 1);
     let bad = SPOTS.near * tight * (0.4 + 0.6 * tight) + SPOTS.round * Math.abs(round - usual) + SPOTS.up * (tip - SPOTS.tips[0]);
     if (target === null) return bad;
@@ -605,7 +611,7 @@ export class Camera {
     const far = wrapAngle(this.round + side * (turn === 0 ? usual : turn) - this.stand);
     if (Math.abs(far) < 0.5) return SPOTS.way * Math.abs(far);
     let least = back;
-    for (const part of [0.35, 0.7]) least = Math.min(least, sweep(this.walls, eye, behind(this.stand + far * part, -tip), back, ARM.ball, true));
+    for (const part of [0.35, 0.7]) least = Math.min(least, sweep(this.walls, eye, behind(this.stand + far * part, -tip), back, ARM.ball, this.ring));
     return SPOTS.way * Math.abs(far) + SPOTS.past * clamp((1.2 - least) / 0.8, 0, 1);
   }
 
@@ -619,14 +625,14 @@ export class Camera {
   // As #coming, for the way it goes round the player in a fight. spin: how quickly it does, radians per second, and no further than `most`.
   #closing(me, eye, back, spin, most) {
     let room = back;
-    for (const t of ARM.soon) room = Math.min(room, sweep(this.walls, this.#ahead(me, eye, 0, t).p, behind(this.stand + clamp(spin * t, -most, most), -this.tip), back, ARM.ball, true) + ARM.calm * t);
+    for (const t of ARM.soon) room = Math.min(room, sweep(this.walls, this.#ahead(me, eye, 0, t).p, behind(this.stand + clamp(spin * t, -most, most), -this.tip), back, ARM.ball, this.ring) + ARM.calm * t);
     return room;
   }
 
   // Along a wall a hand's breadth further round takes a metre off its room. How much of a step round can it take without having to jump in? 0 to 1.
   #slides(eye, step, back, dt) {
     const least = this.arm * back - ARM.quick * dt;
-    for (const part of [1, 0.5, 0.25]) if (sweep(this.walls, eye, behind(this.stand + step * part, -this.tip), back, ARM.ball, true) >= least) return part;
+    for (const part of [1, 0.5, 0.25]) if (sweep(this.walls, eye, behind(this.stand + step * part, -this.tip), back, ARM.ball, this.ring) >= least) return part;
     return 0;
   }
 
@@ -720,7 +726,7 @@ export class Camera {
     const l = Math.hypot(d[0], d[1], d[2]);
     if (l > 0.05) {
       for (let i = 0; i < 3; i++) d[i] /= l;
-      const free = sweep(this.walls, eye, d, l, ARM.ball); // not through a corner either
+      const free = sweep(this.walls, eye, d, l, ARM.ball, this.ring); // not through a corner either
       this.p = [eye[0] + d[0] * free, eye[1] + d[1] * free, eye[2] + d[2] * free];
     }
     this.fov += off.fov * k;
@@ -735,5 +741,28 @@ export class Camera {
     const most = this.hides ? 0 : this.veil && !this.free ? GHOST.veil : 1;
     const step = dt / GHOST.takes;
     this.ghost += clamp(most - this.ghost, -step, step);
+  }
+
+  /**
+   * How much there is to be seen of everybody, 0 to 1: sets `solid` for whoever draws them. Whoever walks right past the lens fades, and so does whoever stands between it and the
+   * player, or before the enemy, unless they are a danger themselves.
+   */
+  fades(view, me, target, dt) {
+    const step = dt / GHOST.takes;
+    for (const f of view.fighters) {
+      if (me !== null && f.id === me.id) {
+        f.solid = this.ghost;
+        continue;
+      }
+      let near = LENS.whole;
+      for (let i = 0; i < 9; i += 3) near = Math.min(near, Math.hypot(this.p[0] - f.pos[i], this.p[1] - f.pos[i + 1], this.p[2] - f.pos[i + 2]));
+      let most = clamp((near - LENS.gone) / (LENS.whole - LENS.gone), 0, 1);
+      if (me !== null && (target === null || f.id !== target.id)) {
+        let hides = covers(f, this.p, chest(me));
+        if (target !== null && (f.away || f.w === 0)) hides = Math.max(hides, covers(f, this.p, chest(target)));
+        most = Math.min(most, 1 - (1 - LENS.through) * hides);
+      }
+      f.solid = f.solid === undefined ? most : f.solid + clamp(most - f.solid, -step, step);
+    }
   }
 }
