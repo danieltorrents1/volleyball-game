@@ -30,7 +30,7 @@ function makeStudio(kit, renderer) {
 }
 
 /** Somebody standing still in the bind pose. */
-function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT }) {
+function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT, wear = null }) {
   const pos = new Float32Array(PART_COUNT * 3);
   const rot = new Float32Array(PART_COUNT * 4);
   PARTS.forEach((p, i) => {
@@ -38,7 +38,7 @@ function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT }) {
     rot[i * 4 + 3] = 1;
   });
   return {
-    id: 0, color, hat, skin, team, kit, worn: NO_KIT, hyped: 0, wounds: 0, mended: 0, gush: 0, pos, rot, off: 0, hurt: new Float32Array(PART_COUNT), blood: 100, stamina: 100, charge: 0, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1,
+    id: 0, color, hat, skin, team, kit, wear, worn: NO_KIT, hyped: 0, wounds: 0, mended: 0, gush: 0, pos, rot, off: 0, hurt: new Float32Array(PART_COUNT), blood: 100, stamina: 100, charge: 0, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1,
     alive: true, down: false, stun: false, guard: 0, strike: false, dash: false, protect: false, happy: true, dead: 0,
     look: [Math.sin(SITTING.turn) * 3, 1.75, Math.cos(SITTING.turn) * 3],
   };
@@ -46,14 +46,15 @@ function sitter({ color = 0, hat = 0, skin = 0, team = -1, kit = NO_KIT }) {
 
 /**
  * The face of a character on a transparent background, px pixels square.
- * look = { color, hat, skin, team?, kit? } as in the view. The renderer is left as it was. Keep the result: it is
+ * look = { color, hat, skin, team?, kit?, wear? } as in the view. The renderer is left as it was. Keep the result: it is
  * drawn afresh on every call. The first time somebody wears a look its files are still on their way: then the canvas
  * comes back empty and `canvas.pending` is a promise that keeps when the picture is on it.
  */
 export function portrait(kit, renderer, look, px) {
   const out = blank(px);
   const small = kit.level?.plain;
-  if (!lookNow(look.hat ?? 0, small)) out.pending = loadLook(look.hat ?? 0, small).then(() => { shoot(kit, renderer, look, px, out); out.pending = null; });
+  const who = { hat: look.hat ?? 0, wear: look.wear ?? null, kit: look.kit };
+  if (!lookNow(who, small)) out.pending = loadLook(who, small).then(() => { shoot(kit, renderer, look, px, out); out.pending = null; });
   else shoot(kit, renderer, look, px, out);
   return out;
 }

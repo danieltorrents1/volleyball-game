@@ -9,7 +9,7 @@ export const NAME_MAX = 14;
 export const DEFAULTS = {
   master: 0.8, sfx: 1, music: 0.5, voice: 0.8,
   gore: 'real', shake: 1, leftHanded: false, buttons: 1, vibrate: true, quality: 'auto', help: true,
-  xray: true, sharp: 1, fps: false, capture: false, mouse: 1, line: 'off',
+  xray: true, sharp: 1, fps: false, capture: false, mouse: 1, invert: false, line: 'off',
 };
 const GORE_WAS = { red: 'real', confetti: 'mild' }; // what the levels of blood were called before
 

@@ -178,13 +178,13 @@ export class UI {
   }
 
   /** Puts somebody's portrait in a box, unless it already shows them. */
-  setFace(box, { color, hat, skin, kit: owned }, px) {
+  setFace(box, { color, hat, skin, kit: owned, wear = null }, px) {
     const kit = fitKit(owned, this.budget);
-    const key = `${color}/${hat}/${skin}/${kit}/${px}`;
+    const key = `${color}/${hat}/${skin}/${kit}/${wear ?? ''}/${px}`;
     if (box.look === key) return;
     box.look = key;
     let art = this.faces.get(key);
-    if (!art) this.faces.set(key, (art = this.portrait({ color, hat, skin, kit }, px)));
+    if (!art) this.faces.set(key, (art = this.portrait({ color, hat, skin, kit, wear }, px)));
     const hang = () => box.look === key && box.replaceChildren(copyOf(art));
     hang();
     art.pending?.then(hang); // their clothes may still be on the way

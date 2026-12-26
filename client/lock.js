@@ -1,4 +1,5 @@
 // Whom the player is fighting. The nearest enemy by itself; another one when they swipe at them or ask for the next.
+// Out in the streets most people are nobody's enemy: there only those are taken by themselves who are a danger (street/walk.js).
 import { onScreen } from './input/aim.js';
 
 const STICKY = 0.62; // somebody else must be this much nearer to take over by themselves
@@ -14,48 +15,82 @@ export class Lock {
     this.id = -1;
     this.since = 0;
     this.until = 0;
+    this.picked = false; // has the player chosen them, or did it happen by itself?
   }
 
-  /** wish: from the controls. Returns the fighter to face, or null. */
-  update(view, me, wish, cam, size) {
+  /**
+   * wish: from the controls. town: null, or { reach: nobody further away than that, danger: [ids of those who are taken by themselves], only: an id if it can
+   * be nobody else, or -1 }. Returns the fighter to face, or null.
+   */
+  update(view, me, wish, cam, size, town = null) {
     if (!me || !me.alive) {
-      this.id = -1;
+      this.drop();
       return null;
     }
     const now = view.time;
-    const foes = enemiesOf(me, view);
+    let foes = enemiesOf(me, view);
+    if (town !== null) foes = foes.filter((f) => (town.only >= 0 ? f.id === town.only : away(me, f) < town.reach));
     let mine = foes.find((f) => f.id === this.id) || null;
-    if (wish.next && foes.length > 1) {
+    if (wish.next && foes.length > (town === null ? 1 : 0)) {
       // From left to right across the screen, then round again.
       const side = (f) => (f.pos[6] - cam.p[0]) * cam.right[0] + (f.pos[8] - cam.p[2]) * cam.right[2];
       const row = [...foes].sort((a, b) => side(a) - side(b));
-      mine = row[(Math.max(0, row.indexOf(mine)) + wish.next + row.length) % row.length];
+      if (town !== null && mine === null) mine = this.#ahead(foes, cam);
+      else mine = row[(Math.max(0, row.indexOf(mine)) + wish.next + row.length) % row.length];
       this.until = now + CHOSEN;
+      this.picked = true;
     }
-    for (const s of wish.strokes) {
+    for (const s of town === null ? wish.strokes : [...wish.strokes, ...wish.picks]) {
       if (!s.a) continue;
       const hit = this.#swipedAt(s, foes, mine, cam, size);
       if (hit && hit !== mine) {
         mine = hit;
         this.until = now + CHOSEN;
+        this.picked = true;
       }
     }
+    // In the streets a choice stands until that person is gone, or somebody else turns out to be a danger.
+    if (town !== null && mine && !this.picked && !town.danger.includes(mine.id)) mine = null;
     if (!mine || (now > this.until && now - this.since > LOYAL)) {
       let best = mine;
       let near = mine ? away(me, mine) * STICKY : Infinity;
       for (const f of foes) {
-        if (f === mine) continue;
+        if (f === mine || (town !== null && !town.danger.includes(f.id))) continue;
         const d = away(me, f);
         if (d < near) {
           near = d;
           best = f;
         }
       }
+      if (mine !== best) this.picked = false;
       mine = best;
     }
     if (mine && mine.id !== this.id) this.since = now;
     this.id = mine ? mine.id : -1;
+    if (!mine) this.picked = false;
     return mine;
+  }
+
+  /** Nobody any more. */
+  drop() {
+    this.id = -1;
+    this.picked = false;
+  }
+
+  // Whoever stands nearest to the middle of the picture.
+  #ahead(foes, cam) {
+    let best = foes[0];
+    let most = -9;
+    for (const f of foes) {
+      const v = [f.pos[0] - cam.p[0], f.pos[1] - cam.p[1], f.pos[2] - cam.p[2]];
+      const l = Math.hypot(v[0], v[1], v[2]) || 1;
+      const k = (v[0] * cam.forward[0] + v[1] * cam.forward[1] + v[2] * cam.forward[2]) / l;
+      if (k > most) {
+        most = k;
+        best = f;
+      }
+    }
+    return best;
   }
 
   // Somebody else, if the stroke clearly went through them and not through the one we are fighting.

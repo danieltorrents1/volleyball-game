@@ -3,16 +3,15 @@
 // to what the game says is happening and never decides anything about the fight.
 //
 //   bank      makes the sounds in the background and keeps them     studio, synth   how they are made
-//   desk      mixes what is playing                                 reactions       event -> sound
-//   loops     engines, trains, sirens                              jukebox, announcer, commentary
-import { PART } from '../shared/constants.js';
+//   desk      mixes what is playing                                 ears            what one person hears of it all:
+//   jukebox, announcer, commentary                                  reactions       event -> sound
+//                                                                   loops           engines, trains, sirens
 import { Announcer } from './audio/announcer.js';
 import { Bank } from './audio/bank.js';
 import { Commentary } from './audio/commentary.js';
 import { Desk } from './audio/desk.js';
+import { Ears } from './audio/ears.js';
 import { Jukebox } from './audio/jukebox.js';
-import { Loops } from './audio/loops.js';
-import { react } from './audio/reactions.js';
 import { SOUNDS } from './audio/sounds.js';
 
 const VOLUMES = { master: 1, sfx: 1, music: 0.7, voice: 1 };
@@ -42,8 +41,6 @@ const FALL = 0.85; // how fast it fades beyond: 1 = halved with every doubling, 
 const WIDTH = 0.8; // how far to the side the panning goes
 const BRIGHT = 18000; // Hz a sound nearby may reach
 const DULL = 13; // metres over which air and corners take away two thirds of that
-const OWN = 1.15; // what you do and what is done to you is louder
-const STREAK = 5; // seconds within which another parry counts as the next in a row
 const REMARK = 0.35; // seconds the announcer waits before a remark, so that real news can go first
 const STALLED_MS = 700; // an audio clock that stands still for this long after a tap is dead
 
@@ -61,7 +58,7 @@ export class Sound {
     this.volumes = { ...VOLUMES, ...volumes };
     this.bank = new Bank();
     this.jukebox = new Jukebox(this.bank);
-    this.loops = new Loops();
+    this.ears = new Ears(this);
     this.commentary = new Commentary();
     this.remark = { text: '', at: 0, better: false }; // about to be said
     this.announcer = new Announcer((on) => this.desk?.talk(on));
@@ -72,13 +69,8 @@ export class Sound {
     this.checking = 0;
     this.unlocked = false;
     this.map = '';
-    this.step = 'step.shop'; // the footstep of this arena
-    this.ear = [0, 2, 0];
     this.right = [1, 0, 0];
-    this.level = 1; // of the event being handled
     this.place = { gain: 0, pan: 0, cut: 0 };
-    this.chest = [0, 0, 0];
-    this.parries = new Map(); // fighter -> [when the last one was, how many in a row]
   }
 
   // ---------------------------------------------------------------------------------------- on and off
@@ -147,13 +139,12 @@ export class Sound {
     this.bank.want(['tune.fight']);
     if (this.map) this.bank.want(ARENAS[this.map], true);
     this.bank.want(CORE, true);
-    this.bank.want([this.step], true);
+    this.bank.want([this.ears.sole], true);
   }
 
   #enter(map) {
     this.map = map;
-    this.step = `step.${map}`;
-    this.parries.clear();
+    this.ears.enter(map);
     this.commentary.reset();
     this.bank.drop([...LOCAL].filter((key) => !ARENAS[map]?.includes(key)));
     this.desk?.room(map);
@@ -173,23 +164,21 @@ export class Sound {
 
   event(e, view) {
     if (!this.#on || !view) return;
-    this.level = view.me >= 0 && (e.f === view.me || e.by === view.me) ? OWN : 1;
-    react(this, e, view);
-    this.level = 1;
+    this.ears.hear(e, view);
     this.#comment(e);
   }
 
   /** Every frame. `ears` = where the camera is and which way its right hand points; `dt` in real seconds. */
   frame(view, ears, dt) {
     if (ears) {
-      copy(this.ear, ears.p);
+      copy(this.ears.ear, ears.p);
       copy(this.right, ears.right);
     }
     if (view.map !== this.map && ARENAS[view.map]) this.#enter(view.map);
     if (!this.#on) return;
-    this.desk.haste(view.slow ?? 1, this.loops.faint);
+    this.desk.haste(view.slow ?? 1, this.ears.loops.faint);
     this.#speakUp();
-    this.loops.frame(this, view, dt);
+    this.ears.listen(view, dt);
     this.desk.settle();
     this.jukebox.frame();
   }
@@ -200,7 +189,7 @@ export class Sound {
    */
   ui(name) {
     const key = name.startsWith('ui.') ? name : `ui.${name}`;
-    if (this.#on) this.flat(SOUNDS[key] ? key : 'ui.tap', 1);
+    if (this.#on) this.play(SOUNDS[key] ? key : 'ui.tap', null, 1);
   }
 
   /** 'title', 'fight', 'sudden' or null. Harmless to repeat every frame. */
@@ -222,7 +211,8 @@ export class Sound {
 
   #comment(e) {
     if (this.jukebox.track === 'title' || (e.k !== 'parry' && e.k !== 'counter' && e.k !== 'butt' && e.k !== 'die')) return;
-    const { ear, remark } = this;
+    const { remark } = this;
+    const { ear } = this.ears;
     const now = this.ctx.currentTime;
     const text = this.commentary.pick(e, now, Math.hypot(e.p[0] - ear[0], e.p[1] - ear[1], e.p[2] - ear[2]));
     if (!text) return;
@@ -238,81 +228,56 @@ export class Sound {
     else this.say(remark.text);
   }
 
-  // --------------------------------------------------------------------- for reactions.js and loops.js
+  // --------------------------------------------------------------------------- what the ears ask for (ears.js)
 
   /** Works out how something at p is heard. `reach` > 1 carries further. */
   #hear(p, gain, reach) {
-    const { ear, right, place } = this;
+    const { right, place } = this;
+    const { ear } = this.ears;
     const x = p[0] - ear[0];
     const y = p[1] - ear[1];
     const z = p[2] - ear[2];
     const d = Math.sqrt(x * x + y * y + z * z);
     const beyond = Math.max(0, d - NEAR) / reach;
-    place.gain = gain * this.level * (NEAR / (NEAR + beyond)) ** FALL;
+    place.gain = gain * (NEAR / (NEAR + beyond)) ** FALL;
     place.pan = (WIDTH * (x * right[0] + y * right[1] + z * right[2])) / Math.max(d, 1.5);
     place.cut = BRIGHT * Math.exp(-beyond / DULL);
     return place;
   }
 
-  /** Plays a sound at a place. Without a place it comes from right in front of you. */
-  at(key, p, gain, rate = 1, reach = 1) {
-    if (!p) {
-      this.flat(key, gain, rate);
-      return;
-    }
+  /** Plays a sound at a place. Without a place it comes from right in front of you, or `pan` to the side. */
+  play(key, p, gain, rate = 1, reach = 1, pan = 0) {
     const takes = this.bank.get(key);
     if (!takes?.length) return;
+    if (!p) {
+      this.desk.play(key, takes, gain, rate, pan);
+      return;
+    }
     const h = this.#hear(p, gain, reach);
     this.desk.play(key, takes, h.gain, rate, h.pan, h.cut);
   }
 
-  flat(key, gain, rate = 1, pan = 0) {
-    const takes = this.bank.get(key);
-    if (takes?.length) this.desk.play(key, takes, gain, rate, pan);
-  }
-
+  /** Keeps a sound going at a place, or all around you, for as long as it is asked for. */
   hold(key, id, p, gain, rate = 1, reach = 1) {
     const takes = this.bank.get(key);
     if (!takes?.length) return;
+    if (!p) {
+      this.desk.sustain(key, id, takes, gain, rate);
+      return;
+    }
     const h = this.#hear(p, gain, reach);
     this.desk.sustain(key, id, takes, h.gain, rate, h.pan, h.cut);
-  }
-
-  holdFlat(key, gain, rate = 1) {
-    const takes = this.bank.get(key);
-    if (takes?.length) this.desk.sustain(key, 0, takes, gain, rate);
   }
 
   dip(level, seconds) {
     this.desk.dip(level, seconds);
   }
 
-  fighter(view, id) {
-    for (const f of view.fighters) if (f.id === id) return f;
-    return null;
+  now() {
+    return this.ctx.currentTime;
   }
 
-  /** How much an event matters to the player: less when it is about neither them nor their enemy. */
-  weight(e, view) {
-    if (view.me < 0 || e.f === view.me || e.by === view.me) return 1;
-    const me = this.fighter(view, view.me);
-    return me?.target && this.fighter(view, e.f)?.pid === me.target ? 0.85 : 0.5;
-  }
-
-  /** Where a fighter's chest is, or null. The same array every time. */
-  body(view, id) {
-    const f = this.fighter(view, id);
-    if (!f) return null;
-    for (let i = 0; i < 3; i++) this.chest[i] = f.pos[PART.CHEST * 3 + i];
-    return this.chest;
-  }
-
-  /** How many parries this fighter has just made in a row, 0 for the first, up to 4. */
-  streak(id) {
-    const now = this.ctx.currentTime;
-    const last = this.parries.get(id);
-    const n = last && now - last[0] < STREAK ? Math.min(4, last[1] + 1) : 0;
-    this.parries.set(id, [now, n]);
-    return n;
+  luck() {
+    return Math.random();
   }
 }

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Lua } from '@luau-rs/luau';
-import { MODULES, everything } from './translate.mjs';
+import { CLIENT, MODULES, everything } from './translate.mjs';
 
 // Only a sine or cosine may differ in its very last digit, and the length of a vector, for which V8 takes a longer way
 // round. In a fall that digit can decide whether a joint is just at its limit. So here JavaScript borrows Luau's.
@@ -23,7 +23,8 @@ for (const name of ['sin', 'cos', 'tan', 'atan2', 'acos', 'asin', 'exp']) {
 }
 Math.hypot = (x, y, z = 0, w = 0) => Math.sqrt(x * x + y * y + z * z + w * w);
 const streets = await import('./evening.js');
-const play = { ...(await import('./fights.js')), ...streets };
+const own = await import('./heard.js');
+const play = { ...(await import('./fights.js')), ...streets, ...own };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FIGHTS = [
@@ -33,10 +34,12 @@ export const FIGHTS = [
   { name: 'rush hour on the bus', map: 'bus', arms: 'guns', mode: 'rush', level: 3, count: 4, kit: 'none', seconds: 9 },
   { name: 'what travels between server and players', what: 'packets', within: 1e-6, map: 'tube', arms: 'all', level: 3, count: 4, seconds: 9 },
   { name: 'how people stand', what: 'poses', within: 1e-12, map: 'bridge', arms: 'all', count: 4, seconds: 9 },
+  { name: 'what one player hears of a fight', what: 'heard', within: 1e-6, map: 'bridge', arms: 'all', kit: 'light', level: 3, count: 4, seconds: 24 },
   { name: 'out in the streets', what: 'walkabout', seconds: 8 },
   { name: 'two bouts in the Cage', what: 'bouts', seconds: 53 },
   { name: 'six thousand deals in the streets', what: 'deals', rounds: 6000 },
   { name: 'an evening in the streets', what: 'evening', from: 130, seconds: 30 },
+  { name: 'every screen of the streets', what: 'screens', presses: 3 },
   { name: 'a career', what: 'career', matches: 100 },
   { name: 'a night in One Life', what: 'night', wins: 17, level: 3, seconds: 12 },
   { name: 'years of training', what: 'years', nights: 150 },
@@ -84,7 +87,7 @@ async function compare(made, n) {
   const here = play[what](how);
   const t1 = performance.now();
   const text = await inLuau(made, `
-local told = require("${what in streets ? 'evening' : 'fights'}").${what}(${table(how)})
+local told = require("${what in streets ? 'evening' : what in own ? 'heard' : 'fights'}").${what}(${table(how)})
 local out = table.create(20000)
 for i = 0, #told do out[i + 1] = string.format("%.17g", told[i]) end
 return table.concat(out, " ")`);
@@ -109,7 +112,7 @@ if (!isMainThread && workerData?.check) {
   const answer = await compare(workerData.made, workerData.n).catch((e) => ({ same: false, line: `BROKEN: ${FIGHTS[workerData.n].name}: ${e.message}` }));
   parentPort.postMessage(answer);
 } else if (isMainThread && process.argv[1] === MINE) {
-  const made = everything([...MODULES, path.join(HERE, 'fights.js'), path.join(HERE, 'evening.js')]);
+  const made = everything([...MODULES, ...CLIENT, ...['fights', 'evening', 'heard'].map((name) => path.join(HERE, `${name}.js`))]);
   const keep = process.argv.indexOf('--keep');
   if (keep > 0) {
     mkdirSync(process.argv[keep + 1], { recursive: true });

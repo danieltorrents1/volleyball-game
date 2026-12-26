@@ -21,10 +21,10 @@ const ROOT = path.join(HERE, '../..');
 const SHARED = path.join(ROOT, 'shared');
 
 /** What a Roblox game needs. Left out: room.js (the room of the page: Roblox does that), bytes.js (see bytes.luau). */
-export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'wear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'regulars', 'ring', 'cage', 'scoreboard', 'trade', 'wander', 'jobs', 'crews', 'word', 'streets', 'awards', 'match', 'progress', 'skeleton', 'grip', 'figure', 'drill'];
+export const MODULES = ['constants', 'math3', 'rig', 'weapons', 'injury', 'anatomy', 'gear', 'wear', 'cast', 'grind', 'life', 'intent', 'pose', 'gait', 'physics', 'box', 'town', 'maps', 'fighter', 'sim', 'protocol', 'bots', 'regulars', 'ring', 'cage', 'scoreboard', 'trade', 'wander', 'jobs', 'crews', 'word', 'streets', 'blocks', 'words', 'counters', 'indoors', 'phone', 'meet', 'boards', 'awards', 'match', 'progress', 'skeleton', 'grip', 'figure', 'drill'];
 const BY_HAND = ['bytes'];
 /** What else a place needs (place.mjs): the parts of the page that know nothing about browsers. Paths from the top of the project. */
-export const CLIENT = ['client/net/timeline.js', 'client/camera.js', 'client/lock.js', 'client/pilot.js', 'client/input/aim.js', 'client/input/mark.js', 'client/input/strokes.js', 'client/prompts.js'];
+export const CLIENT = ['client/net/timeline.js', 'client/audio/timing.js', 'client/audio/reactions.js', 'client/audio/loops.js', 'client/audio/ears.js', 'client/camera.js', 'client/lock.js', 'client/pilot.js', 'client/input/aim.js', 'client/input/mark.js', 'client/input/strokes.js', 'client/prompts.js', 'client/street/walk.js'];
 
 const RESERVED = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while continue type export math table string bit32 buffer next select error pcall assert require script setmetatable getmetatable rawget print tostring tonumber JS self'.split(' '));
 const KEYWORDS = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while'.split(' '));
@@ -39,6 +39,24 @@ const COMPARES = new Set(['<', '>', '<=', '>=', '===', '!==', '==', '!=']);
 const TYPED = /^(Float32|Float64|Uint8|Uint16|Int16|Int32)Array$/;
 
 class Unsupported extends Error {}
+
+/**
+ * The entries of tables like `const REACTIONS = { step: (s, e) => ... }` that are only ever looked up, as in `REACTIONS[e.k]?.(s, e)`:
+ * nobody calls them by name, so they cannot be mistaken for a method of the same name.
+ */
+function lookedUp(ast) {
+  const tables = new Map();
+  for (const d of ast.body.flatMap((n) => (n.type === 'VariableDeclaration' ? n.declarations : []))) {
+    if (d.id.type === 'Identifier' && d.init?.type === 'ObjectExpression') tables.set(d.id.name, d.init.properties);
+  }
+  walk.ancestor(ast, {
+    Identifier(n, _, up) {
+      const by = up[up.length - 2];
+      if (!(by.type === 'MemberExpression' && by.computed && by.object === n)) tables.delete(n.name);
+    },
+  });
+  return new Set([...tables.values()].flat());
+}
 
 /** Reads all modules and collects what can only be known from all of them together. */
 export function readAll(names = MODULES) {
@@ -71,12 +89,13 @@ export function readAll(names = MODULES) {
     walk.simple(acorn.parse(readFileSync(path.join(SHARED, `${name}.js`), 'utf8'), { ecmaVersion: 2023, sourceType: 'module' }), { MethodDefinition: method });
   }
   for (const { ast } of files) {
+    const looked = lookedUp(ast);
     walk.full(ast, (n) => {
       if (n.type === 'MethodDefinition') method(n);
       if (n.type === 'Property' && !n.computed) {
         const name = nameOf(n.key);
         known.plain.add(name);
-        if (n.value.type === 'ArrowFunctionExpression' || n.value.type === 'FunctionExpression') known.functions.add(name);
+        if (/Function/.test(n.value.type) && !looked.has(n)) known.functions.add(name);
         if (isNumber(n.value) || (n.value.type === 'AssignmentPattern' && isNumber(n.value.right))) known.numeric.add(name);
       } else if (n.type === 'AssignmentExpression') {
         const name = target(n.left);

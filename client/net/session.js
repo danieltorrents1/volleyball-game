@@ -10,11 +10,11 @@ const EVERY = 15.5; // ms between two input packets
 
 export class Session {
   /**
-   * room: a Room, as in shared/room.js. look: name, colour, armour and so on. life: what we own in One Life. how: what the
-   * line is like, see line.js. hooks: room(news, newRound) whenever the room has news of itself, other(msg) for whatever
+   * room: a Room, as in shared/room.js. look: name, colour, armour and so on. life: what we own in One Life, street: and in the
+   * streets, or null. how: what the line is like, see line.js. hooks: room(news, newRound) whenever the room has news of itself, other(msg) for whatever
    * else it says.
    */
-  constructor({ room, look, life, how, hooks }) {
+  constructor({ room, look, life, street = null, how, hooks }) {
     this.hooks = hooks;
     this.timeline = new Timeline();
     this.id = -1;
@@ -25,7 +25,7 @@ export class Session {
     this.sentAt = -Infinity;
     this.last = '';
     this.line = new Line(room, (data, at) => this.#hear(data, at), how);
-    this.say('hello', { protocol: PROTOCOL, look, life });
+    this.say('hello', { protocol: PROTOCOL, look, life, street });
   }
 
   /** Our time in ms. It only runs while somebody plays. */

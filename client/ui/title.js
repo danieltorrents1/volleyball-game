@@ -2,13 +2,16 @@
 // scene, in what they really own.
 import { COLORS, HATS, SKINS } from '../../shared/constants.js';
 import { GEAR, SLOTS } from '../../shared/gear.js';
+import { money, small } from '../../shared/blocks.js';
+import { atHome } from '../../shared/indoors.js';
 import { FIRST, isFresh } from '../../shared/life.js';
+import { fitStreet } from '../../shared/trade.js';
 import { WEAPON_LIST } from '../../shared/weapons.js';
 import { Armour } from './armour.js';
 import { el, setClass, setText, show } from './dom.js';
 import { glyph, nameplate } from './glyphs.js';
 import { knife, plural } from './life-words.js';
-import { cleanName, NAME_MAX, randomLook } from './store.js';
+import { cleanName, load, NAME_MAX, randomLook } from './store.js';
 
 /** Look, colour, skin and armour: tabs beside the character, each opening a tray at their feet. Also used where a fight is set up. */
 export class Wardrobe {
@@ -89,13 +92,19 @@ export class Title {
     this.record = el('p.record');
     this.best = el('small');
     this.things = el('ul.carried');
-    this.go = el('button.btn.main', { onclick: () => { ui.sound('ui.join'); ui.show('ready'); } });
+    this.go = el('button.btn.plain', { onclick: () => { ui.sound('ui.join'); ui.show('ready'); } });
     this.life = el('div.onelife', null, el('header', null, el('h1', null, 'One Life'), this.best), this.record, this.things, this.go);
+    // The first and biggest door of all: the open town.
+    this.have = el('small');
+    this.home = el('p.record');
+    this.out = el('button.btn.main', { onclick: () => { ui.sound('ui.join'); ui.actions.town(); } });
+    this.streets = el('div.onelife.thestreets', null, el('header', null, el('h1', null, 'The Streets'), this.have), this.home, this.out);
     this.node = el('section.screen.life.title', { 'aria-label': 'Title' },
       el('div.panel', null,
         el('div.body', null,
           nameplate(),
-          this.life, // The Streets will hang above it: the first and biggest door of all
+          this.streets,
+          this.life,
           el('div.row', null, door('Fight against bots', () => ui.actions.setup()), door('Learn to fight', () => ui.actions.drill())),
           el('div.foot', null,
             el('div.namefield', null, el('label', null, el('span', null, 'Name'), this.name), ui.rep.badge),
@@ -106,22 +115,33 @@ export class Title {
 
   enter() {
     this.refresh();
-    if (!this.ui.touch) this.go.focus({ preventScroll: true });
+    if (!this.ui.touch) this.out.focus({ preventScroll: true });
   }
 
   update() {
     if (document.activeElement !== this.name) this.name.value = this.ui.look.name;
   }
 
+  // What one has in the streets, in one line: on oneself, and at home.
+  #streets() {
+    const kept = load('street');
+    const save = kept === null ? null : fitStreet(kept);
+    const known = save !== null && (save.age > 1 || save.stats.earned > 0 || save.stats.lives > 0);
+    setText(this.have, known ? `${money(save.cash)} on you` : '');
+    setText(this.home, known ? `At home: ${small(atHome(save))}.` : 'A town to walk about in: work, trade, fight, find a crew, do up a place of your own.');
+    setText(this.out, known ? 'Back to town' : 'Step out of the station');
+  }
+
   /** The life as it stands. */
   refresh() {
     const { ui } = this;
+    this.#streets();
     const { life, best, past } = ui.life;
     const fresh = isFresh(life);
     // Somebody who has never played gets the whole game in one breath.
     setText(this.record, !fresh ? `${plural(life.nights, 'night')}, ${plural(life.wins, 'win')}, ${life.kills} finished, ${life.spared} spared`
       : past.length ? 'A new life. A kitchen knife, and nothing to lose.'
-        : 'You start with a kitchen knife. Win nights and take what they own, but whoever finishes you ends your life and takes the lot.');
+        : 'Night after night against whoever waits out there, until somebody finishes you.');
     setText(this.best, best ? `Best: ${plural(best.wins, 'win')}` : '');
     const carried = [life.weapon === FIRST ? knife : { key: WEAPON_LIST[life.weapon].key, name: WEAPON_LIST[life.weapon].name },
       ...SLOTS.map((slot, i) => life.kit[i] > 0 && GEAR[slot][life.kit[i]]).filter(Boolean)];

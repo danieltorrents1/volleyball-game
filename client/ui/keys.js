@@ -16,12 +16,24 @@ export const ACTIONS = [
   ['next', 'Next enemy', ''],
   ['prev', 'Enemy before', ''],
   ['flop', 'Drop down', 'fall over on purpose'],
+  ['draw', 'Draw', 'in the streets: takes the weapon out of the coat, or puts it away'],
+  ['phone', 'Phone', 'in the streets: map, jobs, crew, your things'],
+  ['talk', 'Say something', 'in the streets'],
+];
+/** These come before the others as long as one walks about in the streets, so the same key can do one thing there and another in a fight. */
+export const WALKING = [
+  ['stroll', 'Stroll', 'held down: no hurry'],
+  ['turnL', 'Look left', 'without the mouse'],
+  ['turnR', 'Look right', ''],
 ];
 const FIRST = {
   up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   strike: ['Mouse0', null], block: ['Mouse2', 'ShiftLeft'], dodge: ['Space', 'Mouse3'], grab: ['KeyE', 'KeyF'], hype: ['KeyC', 'Mouse1'],
-  next: ['KeyQ', 'WheelDown'], prev: ['Tab', 'WheelUp'], flop: ['KeyR', null],
+  next: ['KeyQ', 'WheelDown'], prev: ['Tab', 'WheelUp'], flop: ['KeyR', null], draw: ['KeyX', null], phone: ['KeyM', null], talk: ['KeyT', null],
+  stroll: ['ShiftLeft', null], turnL: ['ArrowLeft', null], turnR: ['ArrowRight', null],
 };
+/** Where something new goes if somebody has long since put something else on its usual key. */
+const SPARE = ['KeyV', 'KeyG', 'KeyB', 'KeyN', 'KeyH', 'KeyJ', 'KeyZ'];
 /** The browser or the system keeps these for itself (Ctrl and W closes the page), and Esc is always the menu. */
 const TAKEN = /^(Escape|Meta.*|OS.*|Control.*|Alt.*|F\d+|ContextMenu|PrintScreen|Unidentified|)$/;
 const CAPS = {
@@ -40,14 +52,7 @@ class Keys {
     this.layout = null; // what is printed on the keys here: a W is a Z in France
     this.heard = new Set();
     const kept = load('keys');
-    if (kept) {
-      const seen = new Set();
-      for (const [what] of ACTIONS) {
-        const two = Array.isArray(kept[what]) ? kept[what].slice(0, 2).map((c) => (typeof c === 'string' && allowed(c) && !seen.has(c) && seen.add(c) ? c : null)) : null;
-        if (two) this.map[what] = [two[0] ?? null, two[1] ?? null];
-      }
-      if (ACTIONS.some(([what]) => !this.map[what].some(Boolean))) this.map = structuredClone(FIRST);
-    }
+    if (kept) for (const group of [ACTIONS, WALKING]) this.#restore(kept, group);
     this.#index();
     globalThis.navigator?.keyboard?.getLayoutMap?.().then((map) => {
       this.layout = map;
@@ -55,9 +60,36 @@ class Keys {
     }).catch(() => {}); // not allowed here: the names of an English keyboard have to do
   }
 
-  /** What this key does, or undefined. */
-  of(code) {
-    return this.index.get(code);
+  // What somebody has chosen, as far as it makes sense. What the game has learned since then gets its usual key, if that is free.
+  #restore(kept, group) {
+    const seen = new Set();
+    const two = (codes) => [0, 1].map((i) => {
+      const c = codes[i];
+      if (typeof c !== 'string' || !allowed(c) || seen.has(c)) return null;
+      seen.add(c);
+      return c;
+    });
+    const chosen = group.filter(([what]) => Array.isArray(kept[what]));
+    for (const [what] of chosen) this.map[what] = two(kept[what]);
+    if (chosen.some(([what]) => !this.map[what].some(Boolean))) {
+      for (const [what] of group) this.map[what] = [...FIRST[what]];
+      return;
+    }
+    for (const [what] of group) {
+      if (chosen.some(([k]) => k === what)) continue;
+      this.map[what] = two(FIRST[what]);
+      if (!this.map[what].some(Boolean)) this.map[what] = two([SPARE.find((c) => !seen.has(c))]);
+    }
+  }
+
+  /** What this key does, or undefined. walking: about in the streets, and not in a fight? */
+  of(code, walking = false) {
+    return (walking && this.walk.get(code)) || this.index.get(code);
+  }
+
+  /** What this key does already, among those that would get in each other's way. */
+  taken(what, code) {
+    return (WALKING.some(([k]) => k === what) ? this.walk : this.index).get(code);
   }
 
   /** Puts a key on an action. If it did something else before, that gets the key which is free now. */
@@ -65,7 +97,7 @@ class Keys {
     if (!allowed(code)) return false;
     const old = this.map[what][slot];
     if (old === code) return true;
-    const other = this.of(code);
+    const other = this.taken(what, code);
     if (other) this.map[other][this.map[other].indexOf(code)] = other === what || !this.map[other].some((c) => c && c !== code) ? old : null;
     this.map[what][slot] = code;
     this.#changed();
@@ -103,7 +135,9 @@ class Keys {
   }
 
   #index() {
-    this.index = new Map(Object.entries(this.map).flatMap(([what, codes]) => codes.filter(Boolean).map((c) => [c, what])));
+    const by = (group) => new Map(group.flatMap(([what]) => this.map[what].filter(Boolean).map((c) => [c, what])));
+    this.index = by(ACTIONS);
+    this.walk = by(WALKING);
   }
 
   #changed() {
@@ -119,7 +153,7 @@ class Keys {
 
 export const keys = new Keys();
 
-/** What the four buttons of the fight are called on each device. */
-export const PAD = { strike: 'RT', block: 'LT', dodge: 'A', grab: 'X', hype: 'B', next: 'RB' };
-const THUMB = { strike: 'Tap', block: 'Block', dodge: 'Dodge', grab: 'Grab', hype: 'Hype', next: '' };
+/** What the buttons are called on each device. */
+export const PAD = { strike: 'RT', block: 'LT', dodge: 'A', grab: 'X', hype: 'B', next: 'RB', draw: 'Y', phone: 'View', talk: 'D-pad up' };
+const THUMB = { strike: 'Tap', block: 'Block', dodge: 'Dodge', grab: 'Grab', hype: 'Hype', next: '', draw: 'Draw', phone: 'Phone', talk: 'Talk' };
 export const capOn = (device, what) => (device === 'pad' ? PAD[what] : device === 'touch' ? THUMB[what] : keys.main(what));

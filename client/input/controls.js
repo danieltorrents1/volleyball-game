@@ -1,5 +1,5 @@
 // Thumbs, mouse, keys and gamepad, all boiled down to the same few wishes: where to walk, which buttons are down,
-// which way to guard, and the strokes of the finger on the fight.
+// which way to guard, and the strokes of the finger on the fight. Out in the streets also: which way to look, and what one asks for.
 import { BTN, clamp } from '../../shared/constants.js';
 import { keys } from '../ui/keys.js';
 import { Strokes } from './strokes.js';
@@ -9,7 +9,14 @@ const GUARD_DRAG = 15; // px from where Block was pressed before it means a side
 const LEASH = 44; // px a mouse may drag its guard away: after that the centre follows, and a flick back changes sides at once
 const HEAD_REST = 240; // ms after which a head that was moved comes back to the middle, so that the same way counts again
 const BUTTONS = [[1, 'Mouse0'], [4, 'Mouse1'], [2, 'Mouse2'], [8, 'Mouse3'], [16, 'Mouse4']]; // bits of e.buttons
-const BIT = { dodge: BTN.LEAP, grab: BTN.GRAB, block: BTN.BLOCK, hype: BTN.HYPE, flop: BTN.FLOP };
+const BIT = { dodge: BTN.LEAP, grab: BTN.GRAB, block: BTN.BLOCK, hype: BTN.HYPE, flop: BTN.FLOP, draw: BTN.DRAW };
+const ASKS = ['phone', 'talk']; // what is not for the fight but for the screens of the streets
+/**
+ * Looking round, in radians: for a pixel of the mouse, for a finger that goes once down the screen, and per second for a stick or a key held down. jump: no hand moves a
+ * mouse further than that between two reports, but some browsers say so now and then. tap: ms and pixels within which a finger only meant to point at somebody.
+ */
+const LOOK = { mouse: 0.0022, finger: 3.2, stick: 3.4, key: 2.3, jump: 260, tap: [260, 12] };
+const STROLL = 0.5; // how far the stick goes with Shift held down
 /** Flicks of a gamepad's right stick, as lines on the enemy (see aim.js), by eighths of a turn from "right" upwards. */
 const FLICKS = [
   [-0.5, 0.3, 0.5, 0.3], [-0.5, 0.56, 0.5, 0.56], [0, -0.4, 0, 0.6], [0.5, 0.56, -0.5, 0.56],
@@ -26,6 +33,13 @@ export class Controls {
     this.on = false;
     this.brave = false; // is the Hype button there? Only when it is full
     this.boxing = false; // bare hands: Block and a direction moves the head
+    this.town = false; // out in the streets: the mouse is caught at the first click, and there are the keys for it
+    this.lent = false; // a board has the mouse
+    this.walking = false; // and no fight: the mouse turns the camera
+    this.armed = false; // with the weapon in hand all the same: whoever strikes steers the stroke as ever
+    this.turned = [0, 0]; // how far the player has looked round since the last picture: left, up
+    this.asks = []; // phone, talk
+    this.picks = []; // somebody a finger has pointed at
     this.device = 'touch';
     this.size = { w: 844, h: 390 };
     this.fingers = new Map(); // pointer id -> what it is doing
@@ -67,16 +81,43 @@ export class Controls {
     const mirror = this.options.leftHanded;
     const side = mirror ? left : right;
     const at = (dx, dy, r) => ({ x: mirror ? side + dx * u : w - side - dx * u, y: h - bottom - dy * u, r: r * u });
-    this.buttons = { block: at(66, 66, 45), dodge: at(160, 50, 35), grab: at(56, 165, 31), hype: at(148, 134, 28) };
+    this.sets = {
+      fight: { block: at(66, 66, 45), dodge: at(160, 50, 35), grab: at(56, 165, 31), hype: at(148, 134, 28) },
+      walk: { grab: at(66, 66, 45), dodge: at(160, 50, 35), draw: at(56, 165, 31), talk: at(134, 134, 25), phone: at(50, 236, 25) },
+    };
+    this.sets.armed = { ...this.sets.fight, draw: at(50, 236, 25) }; // in the streets one can also put it away again
     this.split = mirror ? w * 0.6 : w * 0.4;
     const far = mirror ? w - right - 108 * u : left + 108 * u;
     this.stick = { x: far, y: h - bottom - 96 * u, r: STICK.reach * u };
     this.top = top;
   }
 
+  /** The buttons for thumbs that are there now. */
+  get buttons() {
+    return !this.town ? this.sets.fight : this.walking && !this.armed ? this.sets.walk : this.sets.armed;
+  }
+
   /** Does the fight have the mouse to itself, so that it cannot leave the window? */
   get captured() {
     return document.pointerLockElement === this.node;
+  }
+
+  /** What is going on: `town` out in the streets, `walking` there without a fight, `armed` with the weapon in hand. at: where the mouse is to be when a fight begins. */
+  set({ town, walking, armed, at = null }) {
+    if (this.walking && !walking && at !== null && this.captured) this.hover = at;
+    if (walking !== this.walking) this.turned[0] = this.turned[1] = 0;
+    Object.assign(this, { town, walking, armed });
+  }
+
+  /** A board wants the mouse, or has done with it. */
+  lend(on) {
+    if (on === this.lent) return;
+    this.lent = on;
+    if (on && this.captured) {
+      this.caught = false;
+      document.exitPointerLock();
+    } else if (!on && this.town && this.on && this.device === 'mouse') this.#catch(false);
+    if (on) this.reset();
   }
 
   set active(on) {
@@ -87,7 +128,7 @@ export class Controls {
     if (!on && this.captured) {
       this.caught = false;
       document.exitPointerLock();
-    }
+    } else if (on && this.town && this.device === 'mouse') this.#catch(false); // back from the menu: it was caught before
   }
 
   /** What the mouse is over: 'far', 'near' (in reach) or 'heart'. The style sheet has a cursor for each. */
@@ -103,7 +144,8 @@ export class Controls {
     this.strokes = null;
     this.taps = 0;
     this.next = 0;
-    this.done.length = 0;
+    this.done.length = this.asks.length = this.picks.length = 0;
+    this.turned[0] = this.turned[1] = 0;
   }
 
   // ---------------------------------------------------------------- fingers and mouse
@@ -122,12 +164,13 @@ export class Controls {
     let role = null;
     for (const [name, b] of Object.entries(this.buttons)) if ((name !== 'hype' || this.brave) && Math.hypot(x - b.x, y - b.y) < b.r + 7) role = name;
     const walks = this.options.leftHanded ? x > this.split : x < this.split;
-    role ||= walks && ![...this.fingers.values()].some((f) => f.role === 'move') ? 'move' : 'fight';
+    role ||= walks && ![...this.fingers.values()].some((f) => f.role === 'move') ? 'move' : this.walking && !this.armed ? 'look' : 'fight';
+    if (ASKS.includes(role)) this.asks.push(role);
     this.#press(e.pointerId, role, x, y, e.timeStamp);
   }
 
   #press(id, role, x, y, t) {
-    const f = { role, x, y, x0: x, y0: y, t };
+    const f = { role, x, y, x0: x, y0: y, t, t0: t };
     this.fingers.set(id, f);
     if (BIT[role]) this.taps |= BIT[role];
     if (role === 'fight') {
@@ -155,6 +198,7 @@ export class Controls {
 
   #to(f, x, y, t) {
     if (f.x === x && f.y === y) return;
+    if (f.role === 'look') this.#look(x - f.x, y - f.y, (LOOK.finger / this.size.h) * (this.options.mouse || 1));
     f.x = x;
     f.y = y;
     f.t = t;
@@ -178,33 +222,57 @@ export class Controls {
     const f = this.fingers.get(id);
     if (!f) return;
     this.fingers.delete(id);
+    // A finger that only touches beside an open board shuts it; otherwise it points at somebody.
+    if (f.role === 'look' && !lost && t - f.t0 < LOOK.tap[0] && Math.hypot(f.x - f.x0, f.y - f.y0) < LOOK.tap[1]) {
+      if (this.lent) this.asks.push('shut');
+      else this.picks.push({ kind: 'tap', a: [f.x, f.y] });
+    }
     if (!f.strokes) return;
     if (lost) f.strokes.cancel();
     else f.strokes.end(f.x, f.y, t);
     this.done.push(...f.strokes.take());
   }
 
+  /** So many pixels to the right and down. */
+  #look(x, y, k) {
+    this.turned[0] -= x * k;
+    this.turned[1] -= y * k * (this.options.invert ? -1 : 1);
+  }
+
   // One pointer, several buttons. Whatever strikes or blocks, a button or a key, is steered by the mouse.
   #mouse(e) {
     this.device = 'mouse';
     const parts = this.held.size && e.type === 'pointermove' ? e.getCoalescedEvents?.() || [] : [];
+    // On a walk the mouse turns the view, unless a stroke is being drawn with it.
+    const steers = this.armed && [...this.fingers.values()].some((f) => f.key);
+    const looks = this.walking && !steers;
     for (const c of parts.length ? parts : [e]) {
-      if (this.captured) {
+      if (looks && e.type === 'pointermove' && (this.captured || (e.buttons & 2) !== 0)) {
+        if (Math.abs(c.movementX) < LOOK.jump && Math.abs(c.movementY) < LOOK.jump) this.#look(c.movementX, c.movementY, LOOK.mouse * (this.options.mouse || 1));
+      }
+      if (this.captured && looks) this.hover = [this.size.w / 2, this.size.h / 2];
+      else if (this.captured) {
         const [x, y] = this.hover || [this.size.w / 2, this.size.h / 2];
         const k = this.options.mouse || 1;
         this.hover = [clamp(x + c.movementX * k, 0, this.size.w), clamp(y + c.movementY * k, 0, this.size.h)];
       } else this.hover = this.place(c.clientX, c.clientY);
       for (const f of this.fingers.values()) if (f.key) this.#to(f, ...this.hover, c.timeStamp);
     }
+    if (this.lent) {
+      if (e.type === 'pointerdown' && e.button === 0) this.asks.push('shut');
+      return;
+    }
     for (const [bit, code] of BUTTONS) {
       const down = (e.buttons & bit) !== 0;
       if (down === this.held.has(code)) continue;
       // A button that went down over a menu does not belong to us.
       if (down && e.type !== 'pointerdown' && !(e.type === 'pointermove' && e.button >= 0)) continue;
+      // Nor, in the streets, does the click that catches the mouse: nobody wants to draw a weapon with it.
+      if (down && code === 'Mouse0' && this.town && !this.captured && !this.refused) continue;
       this.#code(code, down, e.timeStamp);
     }
     if (e.type !== 'pointerdown') return;
-    if (this.options.capture && !this.captured) this.#catch();
+    if ((this.town ? e.button === 0 && !this.refused : this.options.capture) && !this.captured) this.#catch();
     try {
       this.node.setPointerCapture(e.pointerId);
     } catch {
@@ -212,12 +280,16 @@ export class Controls {
     }
   }
 
-  async #catch() {
+  /** asked: did the player click for it? Only then does a refusal say anything. */
+  async #catch(asked = true) {
     try {
       await this.node.requestPointerLock();
       this.caught = true;
+      this.failed = 0;
     } catch {
-      // Not in this browser, or not just now: a free mouse does as well.
+      // Not in this browser, or not just now: a free mouse does as well. In the streets the right button turns then.
+      if (asked) this.failed = (this.failed || 0) + 1;
+      this.refused = this.failed > 1;
     }
   }
 
@@ -239,7 +311,7 @@ export class Controls {
       this.#code(e.code, false, e.timeStamp); // always: a key must never hang
       return;
     }
-    if (!keys.of(e.code) || !this.on || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '')) return;
+    if (!keys.of(e.code, this.walking) || !this.on || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '')) return;
     e.preventDefault();
     if (e.repeat) return;
     this.device = 'mouse';
@@ -255,10 +327,11 @@ export class Controls {
       if ((what === 'strike' || what === 'block') && ![...this.held.values()].includes(what)) this.#release(what, t);
       return;
     }
-    const what = keys.of(code);
+    const what = keys.of(code, this.walking);
     if (!what || this.held.has(code)) return;
     this.held.set(code, what);
-    if (what === 'next') this.next = 1;
+    if (ASKS.includes(what)) this.asks.push(what);
+    else if (what === 'next') this.next = 1;
     else if (what === 'prev') this.next = -1;
     else if ((what === 'strike' || what === 'block') && !this.fingers.has(what)) {
       this.#press(what, what === 'strike' ? 'fight' : 'block', ...(this.hover || [this.size.w / 2, this.size.h * 0.4]), t);
@@ -266,7 +339,7 @@ export class Controls {
     } else if (BIT[what]) this.taps |= BIT[what];
   }
 
-  #gamepad(wish) {
+  #gamepad(wish, dt) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const g = [...pads].find((p) => p && p.connected && p.mapping === 'standard');
     if (!g) return;
@@ -277,19 +350,49 @@ export class Controls {
     if (push > 0.2 || flick > 0.4 || g.buttons.some((b) => b.pressed)) this.device = 'pad';
     if (this.device !== 'pad') return;
     if (push > 0.2) wish.move = [lx, -ly];
+    if (this.town) this.#padTown(wish, on);
+    if (this.walking) {
+      // The further it is pushed the quicker it goes, and more than in proportion: small movements are for aiming.
+      if (flick > 0.14) this.#look(rx * flick * dt * LOOK.stick, ry * flick * dt * LOOK.stick * 0.7, this.options.mouse || 1);
+      if (!this.armed) {
+        if (on(0)) wish.buttons |= BTN.LEAP;
+        if (on(2)) wish.buttons |= BTN.GRAB;
+        if (on(7) && !this.pad.trigger) wish.strokes.push({ kind: 'tap', line: [0, 0.3, 0, 0] });
+        this.pad.trigger = on(7);
+        return;
+      }
+    }
     const guarding = on(6) || on(4);
     if (guarding) wish.buttons |= BTN.BLOCK;
     if (on(0)) wish.buttons |= BTN.LEAP;
     if (on(1)) wish.buttons |= BTN.HYPE;
-    if (on(2) || on(3)) wish.buttons |= BTN.GRAB;
+    if (on(2) || (on(3) && !this.town)) wish.buttons |= BTN.GRAB;
     if (on(5) && !this.pad.next) wish.next = 1;
     this.pad.next = on(5);
+    if (this.walking) return this.#trigger(wish, on); // the right stick has the camera to look after
     if (guarding && flick > 0.5) wish.guard = Math.atan2(-ry, rx);
     if (!guarding && flick > 0.75 && !this.pad.flick) {
       this.pad.flick = true;
       this.pad.trigger = false;
       wish.strokes.push({ kind: 'slash', line: FLICKS[((Math.round((Math.atan2(-ry, rx) / Math.PI) * 4) % 8) + 8) % 8] });
     } else if (flick < 0.4) this.pad.flick = false;
+    this.#trigger(wish, on);
+  }
+
+  // Y takes the weapon out or puts it away, View is the phone, up on the cross says something.
+  #padTown(wish, on) {
+    if (on(3)) wish.buttons |= BTN.DRAW;
+    if (on(5) && !this.pad.next) wish.next = 1;
+    if (!this.pad.phone && on(8)) this.asks.push('phone');
+    if (!this.pad.talk && on(12)) this.asks.push('talk');
+    if (!this.pad.shut && on(1) && this.lent) this.asks.push('shut');
+    this.pad.phone = on(8);
+    this.pad.talk = on(12);
+    this.pad.shut = on(1);
+    if (this.walking && !this.armed) this.pad.next = on(5);
+  }
+
+  #trigger(wish, on) {
     if (on(7) && !this.pad.flick) {
       wish.buttons |= BTN.HOLD;
       this.pad.trigger = true;
@@ -303,12 +406,14 @@ export class Controls {
 
   /**
    * What the player wants now: { move: [right, up] up to 1 long, buttons, guard: angle or null (0 = right, a quarter
-   * turn = above), at: [x, y] of the finger or mouse, strokes: [{ kind, a, b } or { kind, line }], next: 1 or -1 to change enemy }
+   * turn = above), at: [x, y] of the finger or mouse, strokes: [{ kind, a, b } or { kind, line }], next: 1 or -1 to change enemy }.
+   * In the streets also { look: [left, up] in radians, picks: people pointed at, like strokes, asks: 'phone', 'talk' or 'shut' (a click beside the open board), drifts: is there no mouse to look round with? }
    */
   poll(now) {
+    const dt = clamp((now - this.polled) / 1000, 0, 0.1);
     this.beat += (clamp(now - this.polled, 4, 200) - this.beat) * 0.1;
     this.polled = now;
-    const wish = { move: [0, 0], buttons: this.taps, guard: null, at: null, strokes: [], next: this.next };
+    const wish = { move: [0, 0], buttons: this.taps, guard: null, at: null, strokes: [], next: this.next, look: [0, 0], picks: this.picks.splice(0), asks: [], drifts: false };
     this.taps = 0;
     this.next = 0;
     if (!this.on) return wish;
@@ -334,8 +439,14 @@ export class Controls {
     for (const k of down) if (BIT[k]) wish.buttons |= BIT[k];
     const x = down.has('right') - down.has('left');
     const y = down.has('up') - down.has('down');
-    if (x || y) wish.move = [x / Math.hypot(x, y), y / Math.hypot(x, y)];
-    this.#gamepad(wish);
+    const pace = down.has('stroll') ? STROLL : 1;
+    if (x || y) wish.move = [(x / Math.hypot(x, y)) * pace, (y / Math.hypot(x, y)) * pace];
+    const turns = down.has('turnR') - down.has('turnL');
+    if (turns && this.walking) this.turned[0] -= turns * LOOK.key * dt;
+    this.#gamepad(wish, dt);
+    if (this.walking) wish.look = this.turned.splice(0, 2, 0, 0);
+    wish.asks = this.asks.splice(0);
+    wish.drifts = this.device !== 'mouse';
     return wish;
   }
 

@@ -1,11 +1,14 @@
 // The streets in both languages: thousands of deals in numbers, and an evening in the town itself, in which four people who
 // follow a plan shop, work, fight, found a crew and paint a wall while those who live there go about their day. check.mjs plays both
 // in JavaScript and in Luau and compares every number that comes out. Plain code only: this file is translated as well.
+import { boardsOf, flip, frame, hear as hears, linesOf, meet, newSee, press, signsOf, use } from '../../shared/boards.js';
 import { BTN, DT } from '../../shared/constants.js';
+import { hasBoard } from '../../shared/counters.js';
 import { found, takeIn, walkOut, whyNotAsk } from '../../shared/crews.js';
 import { HAULS, WALL, cool, isSunk, newBag, newTrolley, newWalls, paint, payFor, shake, strangerAt, wallsOf } from '../../shared/jobs.js';
 import { THINGS, gain, owns } from '../../shared/life.js';
-import { Streets } from '../../shared/streets.js';
+import { RUMOURS, said } from '../../shared/words.js';
+import { Streets, TOLD } from '../../shared/streets.js';
 import { BANDOS, DOORS, PARTS_OF_TOWN, PLACES, ROOM, SUNK, houseOf } from '../../shared/town.js';
 import {
   HOUSE, PAIR, asks, buy, bury, doUp, empty, fitStreet, forget, gives, goodsAt, kitOf, mend, newMarket, newStreet, plugPulled, put, sell, shelved, stageOf, strip, take, tin, trade, workOut,
@@ -329,5 +332,152 @@ export function evening({ from, seconds }) {
   const { room } = BANDOS[0];
   told.push(metresBetween(room[0], room[2] + ROOM.bed[2], 0, 0));
   nonsense(town, told);
+  return told;
+}
+
+// ------------------------------------------------------------------------------------------------
+// What the screens say
+
+const LETTERS = ' abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?%#()-_/+=\'"$&*@<>[]'.split('');
+const NUMBER = {};
+LETTERS.forEach((c, i) => {
+  NUMBER[c] = i + 1;
+});
+/** A text as one number: another letter anywhere, and it is another number. */
+function mark(s) {
+  let n = s.length;
+  for (const c of s.split('')) n = (n * 97 + (NUMBER[c] ?? 0)) % 1000003;
+  return n;
+}
+const yes = (b) => (b ? 1 : 0);
+
+function noteButton(told, b) {
+  told.push(mark(b.text) + mark(b.note) + mark(b.sign) + mark(b.color), mark(b.why), yes(b.main) + yes(b.on) * 2 + yes(b.act === null) * 4);
+}
+function noteBoard(told, b) {
+  told.push(mark(b.key), mark(b.title), mark(b.note), mark(b.says), b.face === null ? -1 : b.face.color, b.items.length);
+  for (const o of b.tabs) noteButton(told, o);
+  for (const i of b.items) {
+    told.push(mark(i.key), mark(i.name) + mark(i.note) + mark(i.text), i.value, i.icon === null ? -1 : mark(`${i.icon.kind}${i.icon.id}`), yes(i.on), i.list.length);
+    if (i.kind === 'curve' || i.kind === 'mirror') for (const n of i.list) told.push(n);
+    else if (i.kind === 'map') for (const m of i.list) told.push(m.x, m.z, mark(m.name));
+    else for (const f of i.list) told.push(mark(f.name) + mark(f.text) + mark(f.than));
+    for (const o of i.buttons) noteButton(told, o);
+  }
+  for (const o of b.foot) noteButton(told, o);
+}
+
+/** Two people at their screens. One goes from counter to counter and home, reads every tab of every board and presses whatever is there; the other one stands about, is called out and asked into a crew. */
+export function screens({ presses }) {
+  const told = [];
+  const town = new Streets({ crowd: 5 });
+  const at = [0, 0.14, 14];
+  const all = [known(2600, ['bat', 'vest']), known(40, ['sword'])].map((save, i) => {
+    save.life.graft = 60;
+    const seat = town.join({ id: i + 1, save, face: 100 + i, who: { name: `P${i}`, color: i + 3, hat: i, skin: 1 }, at: [at[0] + i, at[1], at[2]] });
+    return { seat, see: newSee() };
+  });
+  const look = (o) => {
+    const f = o.seat.body;
+    if (f === null) return;
+    const near = [];
+    for (const s of town.seats) if (s !== o.seat && s.body !== null) near.push({ id: s.id, x: s.body.pelvis.x, y: s.body.ground.y, z: s.body.pelvis.z, away: s.body.away, floor: s.body.floor, alive: s.body.alive });
+    meet(o.see, o.seat.id, town.seats.map((s) => ({ id: s.id, name: s.who.name, color: s.who.color, hat: s.who.hat, skin: s.who.skin, team: s.team })));
+    frame(o.see, { me: { x: f.pelvis.x, y: f.ground.y, z: f.pelvis.z, yaw: f.yaw, away: f.away, floor: f.floor, blood: f.blood, lost: 0, wounds: 0, alive: f.alive }, near, t: town.clock }, 0.1);
+  };
+  const pass = () => {
+    for (let i = 0; i < 6; i++) town.step();
+    for (const { to, msg } of town.post) for (const o of all) if (to < 0 || to === o.seat.id) hears(o.see, msg);
+    town.post.length = 0;
+    for (const o of all) look(o);
+  };
+  const note = (o) => {
+    for (const b of boardsOf(o.see)) noteBoard(told, b);
+    for (const l of linesOf(o.see)) told.push(mark(l.text) + mark(l.note) + mark(l.tone), l.value);
+    for (const s of signsOf(o.see)) told.push(mark(s.kind) + mark(s.text) + mark(s.note) + mark(s.color), s.x, s.y, s.z);
+  };
+  const says = (o, act) => {
+    const msg = press(o.see, act);
+    if (msg !== null) town.ask(o.seat.id, msg);
+  };
+  // Every tab of what is open, and now and then a button.
+  let turn = 0;
+  const reads = (o) => {
+    const [first] = boardsOf(o.see);
+    if (first === undefined) return;
+    for (let t = 0; t < Math.max(1, first.tabs.length); t++) {
+      let [b] = boardsOf(o.see);
+      if (b === undefined) return;
+      if (b.tabs.length > 0) says(o, b.tabs[t].act);
+      [b] = boardsOf(o.see);
+      const rows = b.items.filter((i) => i.act !== null);
+      if (rows.length > 0) says(o, rows[turn % rows.length].act);
+      note(o);
+      for (let n = 0; n < presses; n++) {
+        [b] = boardsOf(o.see);
+        if (b === undefined) return;
+        const list = [];
+        for (const i of b.items) for (const k of i.buttons) if (k.why === '' && k.act !== null && !k.act.close) list.push(k);
+        for (const k of b.foot) if (k.why === '') list.push(k);
+        if (list.length > 0) says(o, list[(turn * 7) % list.length].act);
+        turn++;
+        pass();
+        note(o);
+      }
+    }
+  };
+  const [a, b] = all;
+  const stand = (p) => {
+    a.seat.body.place([p[0], p[1] + 0.14, p[2]], 0);
+    a.seat.job = null;
+    pass();
+  };
+  pass();
+  for (const p of PLACES) {
+    if (!hasBoard(p.kind)) continue;
+    stand(p.p);
+    use(a.see);
+    reads(a);
+    use(a.see);
+  }
+  flip(a.see, 'phone');
+  reads(a);
+  // Indoors: whatever stands there, from the door on.
+  a.see.at = null;
+  const home = BANDOS[houseOf(a.seat.home)];
+  stand(home.door);
+  const msg = use(a.see);
+  if (msg !== null) town.ask(a.seat.id, msg);
+  pass();
+  told.push(a.see.mine.at.length);
+  for (const key of ['tin', 'shelf', 'bench', 'bed', 'weights', 'sofa']) {
+    stand([home.room[0] + ROOM[key][0], home.room[1], home.room[2] + ROOM[key][2]]);
+    use(a.see);
+    reads(a);
+    a.see.at = null;
+  }
+  // Two people beside each other.
+  town.ask(a.seat.id, { m: 'do', a: 'use', place: 'out' });
+  pass();
+  stand([at[0], 0, at[2]]);
+  if (a.see.mine.save.crew === null) town.ask(a.seat.id, { m: 'do', a: 'crew', name: [4, 7], color: 2 });
+  for (let i = 0; i < 6; i++) {
+    use(a.see);
+    note(a);
+    town.ask(a.seat.id, i % 2 === 0 ? { m: 'do', a: 'call', id: 2, kind: 1 } : { m: 'do', a: 'ask', id: 2 });
+    pass();
+    note(b);
+    const [asked] = boardsOf(b.see);
+    if (asked !== undefined) says(b, asked.foot[i > 3 ? 0 : 1].act);
+    a.see.at = null;
+    for (let k = 0; k < 8; k++) pass();
+    note(a);
+    note(b);
+  }
+  // Every sentence there is.
+  const words = { m: 'tell', thing: 3, ps: 1240, what: 'door', why: 'doners', who: 'Priya', id: 2, i: 1, by: 'Kemi', kind: 1, n: 3, name: [1, 2], crew: [1, 2], part: 'flats', pay: 60, door: 2, got: [3, 4], flogged: [1], pairs: 2, garm: null, cash: 9, graft: 4, skill: [{ w: 2, from: 0, to: 1 }], w: 2, nights: 2, wins: 3, kills: 0, spared: 1, lost: 20 };
+  for (const list of [TOLD.no, TOLD.one, TOLD.all]) for (const k of list) told.push(mark(said({ ...words, k, what: k === 'trained' ? 'legs' : 'door' }).text));
+  for (const r of RUMOURS) told.push(mark(r));
+  noteSave(told, a.seat.save);
   return told;
 }

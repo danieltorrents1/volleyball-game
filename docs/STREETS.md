@@ -166,12 +166,16 @@ Of `people` only those are in a message of whom there is something new, and `gon
 The town itself remembers `{ v: 1, records, statue, walls, fox, kept, cage }` (`newTown`, `fitTown` in `shared/word.js`; in the page `new Room({ keep: { load, save } })`, on Roblox a DataStore).
 
 ### Screens: worked out once, drawn twice
-`shared/boards.js` works out what a screen says, as plain data. `client/street/boards.js` draws it with HTML, `tools/roblox/place/boards.luau` with ScreenGuis. The drawers know no words, prices or conditions.
-- `boardOf(see, at)`: a board or null. `see = { mine, town, me: { x, y, z, away }, news, t }`: what this player's side knows. `at = { key, tab, pick }`: what they have opened; only buttons change it.
-- Board `{ key, where: 'side' | 'low' | 'middle' | 'top', title, note, face: null or { hat, color, skin }, tabs: [Button], items: [Item], foot: [Button] }`.
-- Item `{ kind, name, note, icon, value, list, buttons: [Button] }`; kind `head`, `text`, `row`, `bar` (value 0 to 1), `curve` (list of 0 to 1), `mirror` (list = outfit), `map` (list of `{ x, z, sign, name }`). Nothing is ever missing: '' or null or [] instead.
-- Button `{ text, sign, key, main, why, act }`: a `why` that is not '' greys it out and is shown. `act`: `{ say: message }` to the rules, `{ open: at }`, or `{ close: true }`. Icon `{ kind: 'thing' | 'body' | 'wear' | 'food' | 'sign' | 'face', id, color }`.
-- `signsOf(see, view)`: what stands in the world, `[{ x, y, z, sign, key, text, far }]`: a name over a head, "E Eat", the way to a job. `linesOf(...)`: the one line at the top. All words are in `shared/words.js`.
+`shared/boards.js` works out what a screen says, as plain data. The page draws it with HTML (`client/street/`), Roblox with ScreenGuis (`tools/roblox/place/`). The drawers know no words, prices or conditions.
+- What one side knows: `see = newSee()`, then `meet(see, id, players)` (the room's list), `hear(see, msg)` (every `mine`, `town`, `tell`, `talk`), `frame(see, { me, near, t }, dt)` ten times a second (clocks run on between messages, a blow or a step away closes a board).
+  `me = { x, y, z, yaw, away, floor, blood, lost, wounds, alive }`, `near` = the others in sight `[{ id, x, y, z, away, floor, alive }]`, x, y, z = the middle of the hips.
+- What to draw: `boardsOf(see)` (none to two, never two in the same place), `linesOf(see)` (`{ key, where: 'corner' | 'task' | 'bout' | 'top', text, note, tone, value, icon }`), `signsOf(see)` (what stands in the world: `{ kind: 'name' | 'bubble' | 'use' | 'goal', key, x, y, z, text, note, color, tone, far }`).
+- What is pressed: `press(see, act)`, `use(see)` (E), `flip(see, 'phone' | 'talk')`: each returns the message for the rules, or null.
+- Board `{ key, where: 'side' | 'low' | 'middle', title, note, color, face: null or { hat, color, skin }, says, tabs: [Button], items: [Item], foot: [Button] }`.
+- Item `{ kind, key, name, note, text, icon, value, list, tone, on, act, buttons }`; kind `head`, `text`, `row` (`list` = facts `{ name, text, than }`; `act` = pressing the row itself), `bar`, `curve` (list of 0 to 1, value = what one paid), `mirror` (list = outfit, value = how near), `map`
+  (list of marks `{ x, z, sign, name, tone, yaw }` over the boxes of `PLAN`, `shared/phone.js`), `grid` (a heading and buttons side by side). Nothing is ever missing: '' or null or [] or -1 instead.
+- Button `{ text, note, sign, key, color, main, on, why, act }`: a `why` that is not '' greys it out and is shown. `act`: `{ say: message }`, `{ open: { key, tab, pick } }`, `{ close: true }`, `{ go: place }` (the arrow points there), `{ look: { color } }`.
+- Icon `{ kind: 'thing' | 'body' | 'wear' | 'food' | 'sign' | 'face', id, color, skin, wear }`. Who made what: `blocks.js` the pieces, `words.js` every sentence, `counters.js` shops, `indoors.js` the bando, `phone.js`, `meet.js` other people.
 
 ### Seen by one player
 Snapshots carry a new bit `away`; whoever is more than 45 m off is left out of the packet for that player. Without a browser, so that Roblox gets them through the translator: `client/camera.js`, `lock.js`, `pilot.js`, `client/street/walk.js` (free camera with walls, when is it a walk

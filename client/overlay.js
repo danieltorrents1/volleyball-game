@@ -9,6 +9,7 @@ import { WEAPON_LIST } from '../shared/weapons.js';
 import { onScreen } from './input/aim.js';
 import { capsuleOf } from './input/mark.js';
 import { weaponName } from './prompts.js';
+import { Paint } from './street/paint.js';
 
 const INK = '#15131d';
 const HALO = 'rgba(10,10,14,.72)'; // behind words and thin lines, so that they can be read on any ground
@@ -29,6 +30,9 @@ const PATHS = {
   throw: 'M-.7 .7 L.32 -.32 M.62 -.62 L.1 -.52 L.52 -.1 Z M-.86 .3 L-.56 .56 M-.3 .86 L-.56 .56 M-.1 .66 C.3 .7 .7 .5 .84 .16',
   aid: 'M-.3 -.8 L.3 -.8 L.3 -.3 L.8 -.3 L.8 .3 L.3 .3 L.3 .8 L-.3 .8 L-.3 .3 L-.8 .3 L-.8 -.3 L-.3 -.3 Z',
   hype: 'M.1 -.95 L-.5 .1 L-.1 .1 L-.32 .95 L.5 -.22 L.08 -.22 L.34 -.95 Z',
+  draw: 'M-.78 .78 L-.3 .3 M-.5 -.06 L.06 .5 M-.36 .1 L.3 -.62 Q.52 -.84 .88 -.88 Q.84 -.52 .62 -.3 L-.1 .36',
+  phone: 'M-.4 -.9 L.4 -.9 Q.54 -.9 .54 -.76 L.54 .76 Q.54 .9 .4 .9 L-.4 .9 Q-.54 .9 -.54 .76 L-.54 -.76 Q-.54 -.9 -.4 -.9 Z M-.54 -.6 L.54 -.6 M-.54 .5 L.54 .5 M-.1 .7 L.1 .7',
+  talk: 'M-.84 -.7 L.84 -.7 L.84 .34 L-.06 .34 L-.5 .84 L-.44 .34 L-.84 .34 Z M-.44 -.34 L.44 -.34 M-.44 0 L.16 0',
   grab: 'M-.42 .1 L-.42 -.42 M-.14 0 L-.14 -.66 M.14 0 L.14 -.62 M.42 .12 L.42 -.4 M-.42 .1 C-.44 .66 -.2 .82 .06 .82 C.4 .82 .44 .5 .42 .12 M-.42 .3 C-.7 .1 -.78 .02 -.7 -.12',
 };
 
@@ -42,6 +46,8 @@ export class Overlay {
     this.trail = [];
     this.calls = [];
     this.pulse = 0;
+    this.paint = new Paint(); // what stands in the world out in the streets
+    this.dip = 0; // how dark it is: through a door it goes black for a moment
   }
 
   /** A word or two at a place in the arena, rising and gone within a second. tone: 'good', 'bad' or 'plain'. */
@@ -73,7 +79,8 @@ export class Overlay {
 
   /**
    * o = { view, cam, me, target, controls, wish, help, inReach, mark (what the finger is on, see input/mark.js), grab (what
-   * Grab would do, see prompts.js), now, dt }
+   * Grab would do, see prompts.js), now, dt, town }
+   * town: null, or in the streets { walking, danger: [bodies that are one], signs, lines: see shared/boards.js, cap: the key for Use, edges, vitals }
    */
   draw(o) {
     const { g } = this;
@@ -81,7 +88,8 @@ export class Overlay {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.lineJoin = g.lineCap = 'round';
     this.pulse = o.now / 1000;
-    this.#people(o);
+    if (o.town) this.#town(o);
+    else this.#people(o);
     if (o.grab.p && o.controls.on) this.#thing(o);
     if (o.mark) this.#mark(o);
     if (o.help && o.me?.alive) this.#threats(o);
@@ -92,9 +100,35 @@ export class Overlay {
       if (o.controls.device === 'touch') this.#thumbs(o);
       else {
         if (o.wish.guard !== null) this.#side(o);
-        if (o.controls.captured && o.wish.at) this.#aim(o);
+        // On a walk the middle of the picture is where one looks: a point there only when that means something.
+        if (o.controls.captured && o.wish.at && (!o.town?.walking || !o.me?.away)) this.#aim(o);
       }
     }
+    if (this.dip > 0) {
+      g.globalAlpha = Math.min(1, this.dip);
+      g.fillStyle = '#0b0a10';
+      g.fillRect(0, 0, this.size.w, this.size.h);
+      g.globalAlpha = 1;
+      this.dip = Math.max(0, this.dip - o.dt / 0.3);
+    }
+  }
+
+  // ---------------------------------------------------------------- the streets
+
+  // Most people out there are nobody's enemy: marked are only the one we are locked on to, and those who are a danger behind our back.
+  #town(o) {
+    const { cam, target, town, view, inReach, controls } = o;
+    const { g, size, paint } = this;
+    paint.begin({ g, size, cam, me: o.me, big: this.big, edges: town.edges, vitals: town.vitals, touch: controls.device === 'touch', fight: !town.walking });
+    paint.signs(town.signs, controls.device === 'touch' ? '' : town.cap, this.pulse);
+    for (const f of view.fighters) {
+      if (f !== target && !town.danger.includes(f.id)) continue;
+      const at = f.alive && onScreen([f.pos[0], f.pos[1] + 0.36, f.pos[2]], cam, size);
+      if (!f.alive) continue;
+      if (!at || at[0] < 6 || at[0] > size.w - 6) this.#arrow(f, cam, COLORS[f.color].hex);
+      else if (f === target) this.#lock(at[0], Math.max(at[1], 84) - (town.walking && o.me?.away ? 28 : 7), inReach);
+    }
+    paint.lines(town.lines);
   }
 
   // ---------------------------------------------------------------- people
@@ -423,8 +457,8 @@ export class Overlay {
     for (const [name, b] of Object.entries(buttons)) {
       if (bird ? name !== 'dodge' : name === 'hype' && !controls.brave) continue;
       const down = pressed.has(name);
-      const ready = name === 'dodge' ? bird || me.stamina >= 10 : name !== 'grab' || hands !== null;
-      const calls = name === wanted || name === 'hype' || (name === 'grab' && hands !== null && hands !== 'throw');
+      const ready = name === 'dodge' ? bird || me.stamina >= 10 : name !== 'grab' || hands !== null || o.town?.use;
+      const calls = name === wanted || name === 'hype' || (name === 'grab' && ((hands !== null && hands !== 'throw') || o.town?.use));
       g.globalAlpha = down ? 0.95 : ready ? (calls ? 0.92 : 0.62) : 0.28;
       const beat = name === 'hype' || name === wanted ? 1 + Math.sin(this.pulse * 7) * 0.05 : 1;
       this.#disc(b.x, b.y, b.r * (down ? 0.94 : beat), down || calls ? BRASS : ENAMEL, INK, 3);
