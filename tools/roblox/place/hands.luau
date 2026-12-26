@@ -3,9 +3,8 @@
 -- are down, which way to guard, and the strokes over the fight. What a stroke means is worked out by the translated modules.
 --
 -- With a mouse the fight has it to itself: it cannot leave the window, and screen.luau draws the pointer. All places are pixels of
--- the whole window from its top left corner, as in Camera.ViewportSize.
+-- the whole screen from its top left corner. (Camera.ViewportSize leaves out what lies beside a phone's notch, though the picture goes there.)
 local UserInputService = game:GetService("UserInputService")
-local GuiService = game:GetService("GuiService")
 
 local Shared = script.Parent.Parent.Shared
 local Constants = require(Shared.constants)
@@ -40,6 +39,7 @@ function Hands.new()
 		boxing = false, -- bare hands: Block and a direction moves the head
 		touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled,
 		w = 1280, h = 720,
+		corner = Vector2.zero, -- where the whole screen begins in the places the engine gives: AbsolutePosition of a gui that fills it
 		fingers = {} :: { [any]: any }, -- finger or "strike" / "block" -> what it is doing
 		held = {} :: { [string]: string }, -- key or mouse button that is down -> what it does
 		x = 640, y = 360, -- the pointer
@@ -60,12 +60,13 @@ function Hands.new()
 	UserInputService.WindowFocusReleased:Connect(function()
 		self:reset()
 	end)
-	self:layout(1280, 720)
+	self:layout(1280, 720, Vector2.zero)
 	return self
 end
 
 --- Where the buttons for thumbs are, for a window of this size.
-function Hands:layout(w: number, h: number)
+function Hands:layout(w: number, h: number, corner: Vector2)
+	self.corner = corner
 	if w == self.w and h == self.h and self.buttons.block then
 		return
 	end
@@ -115,10 +116,9 @@ local function nameOf(input: InputObject): string?
 	return nil
 end
 
---- A place that the engine gives below its own top bar, as a place in the whole window.
-local function whole(input: InputObject): (number, number)
-	local corner = GuiService:GetGuiInset()
-	return input.Position.X + corner.X, input.Position.Y + corner.Y
+--- A place as the engine gives it, below its own top bar and beside the notch, as a place on the whole screen.
+function Hands:_whole(input: InputObject): (number, number)
+	return input.Position.X - self.corner.X, input.Position.Y - self.corner.Y
 end
 
 function Hands:_began(input: InputObject, taken: boolean)
@@ -148,7 +148,7 @@ function Hands:_changed(input: InputObject)
 			self.x = math.clamp(self.x + input.Delta.X, 0, self.w)
 			self.y = math.clamp(self.y + input.Delta.Y, 0, self.h)
 		else
-			self.x, self.y = whole(input)
+			self.x, self.y = self:_whole(input)
 		end
 		for _, f in self.fingers do
 			if f.key then
@@ -164,7 +164,7 @@ function Hands:_changed(input: InputObject)
 	elseif kind == Enum.UserInputType.Touch then
 		local f = self.fingers[input]
 		if f then
-			self:_to(f, whole(input))
+			self:_to(f, self:_whole(input))
 		end
 	end
 end
@@ -182,7 +182,7 @@ end
 
 --- A new finger: what it is for depends on where it comes down.
 function Hands:_finger(input: InputObject)
-	local x, y = whole(input)
+	local x, y = self:_whole(input)
 	local role: string? = nil
 	for name, b in self.buttons do
 		if (name ~= "hype" or self.brave) and math.sqrt((x - b.x) ^ 2 + (y - b.y) ^ 2) < b.r + 7 then

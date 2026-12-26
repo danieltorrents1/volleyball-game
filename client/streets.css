@@ -1,0 +1,146 @@
+/* The boards of the streets: shops, the bando, the phone, other people (client/street/boards.js). One side of the screen is theirs and the town goes on beside them.
+   Frame rate comes first: no blur, no big shadows, and whatever changes stays inside its own box. */
+.streets { position: absolute; inset: 0; pointer-events: none; contain: layout style; }
+.streets b, .own b, .streets h2 { text-shadow: none; }
+.placard { --paint: #1f2633; position: absolute; display: flex; flex-direction: column; min-height: 0; pointer-events: auto; overflow: hidden; border-radius: 5px; background: #0f1118; color: var(--sign); box-shadow: 0 0 0 2px #0f1118, 0 0 0 3px rgba(244, 241, 232, .22); font-family: var(--text); contain: layout paint style; }
+.placard small, .own small, .bout small { font-size: max(12px, .64rem); line-height: 1.25; }
+.at-side { top: calc(var(--st) + 14px); right: calc(var(--sr) + 14px); width: clamp(330px, 20.5rem, 47%); max-height: calc(100% - var(--st) - var(--sb) - 28px); }
+.at-low { left: 50%; bottom: calc(var(--sb) + 14px); width: min(33rem, 94%); max-height: 70%; transform: translateX(-50%); }
+.at-middle { left: 50%; top: 50%; width: min(28rem, 94%); max-height: 92%; transform: translate(-50%, -50%); }
+.port .at-side { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 60%; padding-bottom: var(--sb); border-radius: 8px 8px 0 0; }
+.touch.land:not(.roomy) .at-side { top: calc(var(--st) + 6px); right: calc(var(--sr) + 6px); max-height: calc(100% - var(--st) - var(--sb) - 12px); }
+
+/* The fascia: painted in the colour of the shop, with a line round it as on enamel */
+.placard > header { flex: none; display: flex; align-items: center; gap: .55rem; margin: 0; padding: .42rem .7rem; background: var(--paint); box-shadow: inset 0 0 0 3px var(--paint), inset 0 0 0 4.5px rgba(244, 241, 232, .5); }
+.placard h2 { flex: 1; min-width: 0; font: 700 1.28rem/1.05 var(--plate); letter-spacing: .015em; text-transform: uppercase; overflow-wrap: anywhere; }
+.placard > header .sum { flex: none; font: 700 1.08rem/1 var(--plate); }
+.placard > header .portrait { --p: 2.3rem; border-color: rgba(244, 241, 232, .85); }
+.placard .shut { flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; min-width: 34px; min-height: 34px; margin: -.15rem -.35rem -.15rem 0; }
+.placard .shut svg { width: 1.15rem; height: 1.15rem; }
+.placard .says { flex: none; padding: .42rem .8rem; background: var(--sign); color: var(--ink); font: 600 max(13px, .8rem)/1.25 var(--text); }
+.placard .says::before { content: open-quote; } .placard .says::after { content: close-quote; }
+.placard .says { quotes: '\201C' '\201D'; }
+.placard .items { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: .25rem .55rem .45rem; scrollbar-width: thin; scrollbar-color: rgba(244, 241, 232, .35) transparent; }
+.placard > footer { flex: none; display: flex; flex-wrap: wrap; gap: .4rem; padding: .5rem .55rem; border-top: 1px solid rgba(244, 241, 232, .16); }
+.placard > footer .plate { flex: 1 1 auto; min-height: 2.5rem; }
+.placard > footer[hidden], .placard > nav[hidden], .placard [hidden] { display: none; }
+
+/* Buttons are small enamel plates */
+.plate { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: .05rem; min-width: 2.6rem; min-height: 2.15rem; padding: .22rem .6rem !important; border-radius: 3px !important; background: rgba(244, 241, 232, .13) !important; color: var(--sign); line-height: 1.05; text-align: center; }
+.plate b { font: 700 .92rem/1.05 var(--plate); white-space: nowrap; }
+.plate small { font-weight: 600; opacity: .8; white-space: nowrap; }
+.plate.main { background: var(--sign) !important; color: var(--ink) !important; }
+footer .plate.main { background: var(--red) !important; color: #fff !important; }
+.plate.on { box-shadow: inset 0 0 0 2px var(--vis); }
+.plate.off { background: rgba(244, 241, 232, .05) !important; color: rgba(244, 241, 232, .5) !important; cursor: default; }
+.plate.off small { opacity: 1; color: #f0a08d; }
+.plate:active:not(.off) { transform: translateY(1px); }
+.plate .mini svg { display: block; width: 1.25rem; height: 1.25rem; }
+.plate kbd { min-width: 1.25rem; padding: .05rem .25rem; border-radius: 3px; background: var(--sign); color: var(--ink); font: 700 .78rem/1.2 var(--plate); }
+.plate.main kbd { background: var(--ink); color: var(--sign); }
+.plate.dot { flex: none; min-width: 0; width: 2.05rem; height: 2.05rem; min-height: 0; padding: 0 !important; border-radius: 50% !important; background: var(--c) !important; box-shadow: inset 0 0 0 2px rgba(244, 241, 232, .45); }
+.plate.dot.on { box-shadow: 0 0 0 2px #0f1118, 0 0 0 4px var(--vis); }
+.touch .plate { min-height: 40px; } .touch .plate.dot { width: 36px; height: 36px; }
+@media (hover: hover) {
+  .plate:hover:not(.off):not(.dot) { background: rgba(244, 241, 232, .26) !important; }
+  .plate.main:hover:not(.off) { background: #fff !important; } footer .plate.main:hover:not(.off) { background: #ef3038 !important; }
+  .entry.go:hover { background: rgba(244, 241, 232, .07); }
+}
+
+/* Tabs */
+.placard > nav { flex: none; display: flex; background: #1a1d27; }
+.placard > nav .plate { flex: 1 1 auto; min-width: 0; min-height: 2.15rem; padding: .2rem .25rem !important; border-radius: 0 !important; background: none !important; color: rgba(244, 241, 232, .72); box-shadow: none; }
+.placard > nav .plate.on { color: var(--vis) !important; box-shadow: inset 0 -3px 0 var(--vis); }
+
+/* What stands on it */
+.placard .head { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; padding: .7rem .1rem .22rem; }
+.placard .head:first-child { padding-top: .3rem; }
+.placard .head b { font: 700 .95rem/1.1 var(--plate); letter-spacing: .05em; text-transform: uppercase; color: var(--hype); }
+.placard .head small { opacity: .65; }
+.placard .words { padding: .4rem .1rem; font: 500 max(13px, .78rem)/1.32 var(--text); }
+.placard .entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 .6rem; padding: .38rem .15rem; border-top: 1px solid rgba(244, 241, 232, .1); border-radius: 2px; }
+.placard .entry:first-child, .placard .head + .entry { border-top: 0; }
+.placard .entry.go { cursor: pointer; }
+.placard .entry.on { background: rgba(228, 242, 34, .09); box-shadow: inset 3px 0 0 var(--vis); padding-left: .45rem; }
+.placard .entry > div { display: flex; flex-direction: column; gap: .08rem; min-width: 0; grid-column: 2; }
+.placard .entry > div > b { font: 700 max(14px, .9rem)/1.15 var(--text); }
+.placard .entry > div > small { opacity: .74; }
+.placard .entry .pic { grid-column: 1; }
+.placard .entry .right { grid-column: 3; display: flex; flex-direction: column; align-items: flex-end; gap: .22rem; }
+.placard .entry .said { max-width: 9rem; font: 700 max(13px, .86rem)/1.1 var(--plate); text-align: right; }
+.placard .pic { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; }
+.placard .pic > svg { width: 1.8rem; height: 1.8rem; }
+.placard .pic > canvas { width: 100% !important; height: 100% !important; object-fit: contain; }
+.placard .pic > .portrait { --p: 2.2rem; }
+.placard .entry dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .1rem .9rem; margin: .4rem 0 .1rem; }
+.placard dl div { display: flex; align-items: baseline; gap: .35rem; border-bottom: 1px dotted rgba(244, 241, 232, .2); }
+.placard dt { flex: 1; font-size: max(12px, .66rem); opacity: .72; } .placard dd { margin: 0; }
+.placard dd b { font: 700 max(13px, .8rem) var(--plate); } .placard dd small { margin-left: .35rem; opacity: .55; }
+.keys { display: flex; gap: .3rem; }
+.placard .grid { padding: .35rem .1rem; } .placard .grid > small { display: block; margin-bottom: .25rem; opacity: .72; font-weight: 600; }
+.placard .grid .keys { flex-wrap: wrap; }
+.placard .grid .plate:not(.dot) { flex: 1 1 auto; }
+.placard .grid[data-what='places'] .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr)); gap: .25rem; }
+.placard .grid[data-what='places'] .plate { flex-direction: row; justify-content: flex-start; gap: .4rem; min-height: 1.8rem; }
+.placard .grid[data-what='places'] .plate small { order: -1; min-width: 1.25rem; padding: .05rem .15rem; border-radius: 2px; background: var(--sign); color: var(--ink); opacity: 1; font: 700 .72rem/1.2 var(--plate); }
+.placard .grid[data-what='places'] .plate .mini { order: -1; } .placard .grid[data-what='places'] .mini svg { width: 1.1rem; height: 1.1rem; }
+.placard .grid[data-what='lines'] .keys { display: grid; grid-template-columns: repeat(5, 1fr); }
+.placard .grid[data-what='lines'] .plate { flex-direction: row; gap: .4rem; min-height: 2.4rem; }
+.port .placard .grid[data-what='lines'] .keys { grid-template-columns: repeat(2, 1fr); }
+.placard .grid[data-what='first'] .plate, .placard .grid[data-what='second'] .plate { min-height: 1.75rem; padding: .1rem .45rem !important; }
+.placard .gauge { display: grid; grid-template-columns: 1fr auto; gap: .22rem .6rem; padding: .45rem .1rem; }
+.placard .gauge > b { font: 700 max(13px, .82rem) var(--text); } .placard .gauge .said { font: 700 max(13px, .86rem) var(--plate); }
+.placard .gauge .meter, .placard .gauge > small { grid-column: 1 / -1; } .placard .gauge > small { opacity: .7; }
+.meter { display: block; height: 6px; overflow: hidden; border-radius: 2px; background: rgba(244, 241, 232, .18); }
+.meter i { display: block; height: 100%; background: var(--sign); transform: scaleX(var(--v, 0)); transform-origin: 0 50%; transition: transform .18s linear; }
+.placard .entry .meter { height: 4px; margin-top: .16rem; }
+.is-good .meter i { background: #48d27c; } .is-bad .meter i { background: #ff6f58; } .is-gold .meter i { background: var(--hype); }
+.words.is-dim { opacity: .66; } .words.is-bad, .entry.is-bad .said { color: #ff9a87; } .words.is-gold, .entry.is-gold > div > b { color: var(--hype); } .words.is-good, .entry.is-good .pic { color: #6fe39b; } .entry.is-bad .pic { color: #ff9a87; }
+
+/* A price over the last minutes */
+.placard .curve { padding: .4rem .1rem .3rem; } .placard .curve header { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; } .placard .curve header small { opacity: .72; } .placard .curve header b { font: 700 1.15rem var(--plate); }
+.placard .curve svg { display: block; width: 100%; height: 4.6rem; margin: .2rem 0; border-bottom: 1px solid rgba(244, 241, 232, .3); }
+.curve .rise { fill: none; stroke: var(--sign); stroke-width: 2; vector-effect: non-scaling-stroke; } .curve .ground { fill: rgba(244, 241, 232, .1); } .curve path.paid { stroke: var(--hype); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; } .placard .curve small.paid { color: var(--hype); }
+
+/* Oneself in the mirror */
+.placard .glass { position: relative; display: flex; justify-content: center; margin: .3rem 0 .4rem; border-radius: 4px; background: linear-gradient(#66707d, #3a424e 78%, #262c36); box-shadow: inset 0 0 0 3px rgba(244, 241, 232, .3); }
+.glass canvas { display: block; height: 14.5rem; width: auto; cursor: grab; touch-action: pan-y; } .land:not(.roomy) .glass canvas, .port .glass canvas { height: 11rem; }
+.glass .turn { position: absolute; top: 50%; width: 2.4rem; height: 2.4rem; margin-top: -1.2rem; display: grid; place-items: center; } .glass .turn:nth-of-type(1) { left: .3rem; } .glass .turn:nth-of-type(2) { right: .3rem; }
+.glass .turn svg { width: 1.5rem; height: 1.5rem; } .glass .stand { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; } .glass .stand .portrait { --p: 7rem; }
+
+/* The map: green is safe, dark is road, gold is the Cage */
+.placard .map { margin: .3rem 0 .1rem; } .map svg { display: block; width: 100%; height: auto; border-radius: 4px; background: #2b303b; }
+.map .road { fill: #2f3542; } .map .safe { fill: #1e6a47; } .map .water { fill: #27597c; } .map .bridge { fill: #59606d; } .map .cage { fill: #c4962c; } .map .house { fill: #10131a; stroke: #3a4150; stroke-width: .3; }
+.map .mark path, .map .mark circle { fill: none; stroke: var(--sign); stroke-width: .7; stroke-linejoin: round; } .map .place .plate { fill: var(--sign); stroke: #10131a; stroke-width: .5; } .map .place.gold .plate { fill: var(--hype); }
+.map text { font: 700 3.7px var(--plate); text-anchor: middle; fill: var(--ink); } .map .wall path { fill: #6b7382; stroke: #10131a; stroke-width: .45; } .map .home path { fill: var(--hype); stroke: #10131a; stroke-width: .5; }
+.map .part text { font: 700 3.1px var(--plate); letter-spacing: .12px; text-transform: uppercase; fill: rgba(244, 241, 232, .62); } .map .trolley path { stroke: #d9ecf7; } .map .mate circle { stroke: #10131a; } .map .goal circle { stroke: var(--hype); stroke-width: 1; } .map .goal .dot { fill: var(--hype); } .map .me path { fill: #fff; stroke: #10131a; stroke-width: .6; }
+
+/* Beside one's own health: Ps, and what one is in the middle of */
+.own { pointer-events: none; display: flex; gap: 6px; }
+.hud:not(.desk) .vitals { position: relative; }
+.desk .own { position: absolute; left: 0; bottom: calc(100% + 8px); flex-direction: column-reverse; }
+.hud:not(.desk) .own { position: absolute; left: 0; top: calc(100% + 6px); flex-direction: column; }
+.own .purse { display: flex; align-items: center; gap: .3rem; min-height: 1.6rem; margin-left: 2.25rem; padding: 0 .5rem 0 .3rem; border-radius: 3px; background: rgba(15, 17, 24, .78); width: max-content; }
+.hud:not(.desk) .own .purse { margin-left: 32px; } .own .purse svg { width: 1.15rem; height: 1.15rem; color: var(--hype); } .own .purse b { font: 700 max(15px, 1rem)/1 var(--plate); } .own .purse small { font: 700 max(13px, .86rem)/1 var(--plate); } .purse .is-good { color: #6fe39b; } .purse .is-bad { color: #ff9a87; }
+.own ul { display: flex; flex-direction: column; gap: 5px; }
+.own li { width: max-content; min-width: 10rem; max-width: min(19rem, 60vw); padding: .28rem .6rem .34rem; border-left: 4px solid var(--sign); border-radius: 3px; background: rgba(15, 17, 24, .84); }
+.own li b { display: block; font: 700 max(14px, .92rem)/1.15 var(--text); } .own li small { display: block; opacity: .85; } .own li .meter { margin-top: .25rem; }
+.own li.is-good { border-color: #48d27c; } .own li.is-bad { border-color: #ff6f58; } .own li.is-gold { border-color: var(--hype); }
+.bout { position: absolute; top: calc(var(--st) + 10px); left: 50%; padding: .25rem 1rem .3rem; border-radius: 4px; background: #15171d; box-shadow: inset 0 0 0 1.5px var(--hype); text-align: center; transform: translateX(-50%); white-space: nowrap; }
+.bout b { display: block; font: 700 max(15px, 1.05rem)/1.1 var(--plate); } .bout small { color: var(--hype); font-weight: 600; } .touch .bout { top: calc(var(--st) + 52px); }
+
+.vitals .where { display: block; font-size: max(11.5px, .62rem); line-height: 1.1; opacity: .8; } .vitals .weapon.away { opacity: .62; }
+
+/* In the hand of a phone everything is one step closer together */
+.land:not(.roomy) .placard > header { padding: .28rem .6rem; } .land:not(.roomy) .placard .says { padding: .25rem .7rem; } .land:not(.roomy) .placard h2 { font-size: 1.1rem; }
+
+/* The first and biggest door on the title page */
+.thestreets { border-left-color: var(--hype); background: rgba(255, 200, 61, .1); }
+.thestreets h1 { font-size: 2.6rem; } .thestreets header small { font: 700 1.05rem var(--plate); color: var(--hype); }
+.thestreets + .onelife { gap: .4rem; padding-block: .55rem .65rem; } .thestreets + .onelife h1 { font-size: 1.45rem; }
+.thestreets + .onelife .btn { min-height: 2.35rem; font-size: 1.05rem !important; }
+.land:not(.roomy) .thestreets h1 { font-size: 1.9rem; }
+
+/* What one is told stands on the open board, where one is looking anyway */
+.placard .heard { flex: none; padding: .45rem .8rem; background: #2a2e3a; font: 700 max(13px, .8rem)/1.25 var(--text); }
+.placard .heard.is-good { background: #17633f; } .placard .heard.is-bad { background: #a51f27; } .placard .heard.is-gold { background: var(--hype); color: var(--ink); }

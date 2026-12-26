@@ -20,7 +20,7 @@ local M = Enum.Material
 function Arena.weather(indoor: boolean)
 	Lighting.ClockTime = 17.35
 	Lighting.GeographicLatitude = 51.5
-	Lighting.Brightness = if indoor then 0.6 else 2.2
+	Lighting.Brightness = if indoor then 0 else 2.2 -- no sun indoors: it would come in as soon as a wall is not drawn, see Arena:open()
 	Lighting.GlobalShadows = true
 	Lighting.Ambient = if indoor then hex("#a39a90") else hex("#5b5a68")
 	Lighting.OutdoorAmbient = if indoor then hex("#a39a90") else hex("#8f8b9c")
@@ -97,9 +97,9 @@ end
 --- A street lamp: its light falls on the fight, and its head glows.
 function Arena:lamp(x: number, z: number, high: number, reach: number, inward: number?)
 	local way = inward or 0
-	self:put("rod", x, high / 2, z, { 0.12, high, 0.12 }, hex("#3b3f45"), { material = M.Metal })
-	self:put("block", x, high, z + way * 0.6, { 0.1, 0.08, 1.3 }, hex("#3b3f45"), { material = M.Metal })
-	local head = self:put("block", x, high - 0.06, z + way * 1.05, { 0.24, 0.07, 0.6 }, hex("#ffd9a0"), { material = M.Neon, shadow = false })
+	self:put("rod", x, high / 2, z, { 0.12, high, 0.12 }, hex("#3b3f45"), { material = M.Metal, name = "lamp" })
+	self:put("block", x, high, z + way * 0.6, { 0.1, 0.08, 1.3 }, hex("#3b3f45"), { material = M.Metal, name = "lamp" })
+	local head = self:put("block", x, high - 0.06, z + way * 1.05, { 0.24, 0.07, 0.6 }, hex("#ffd9a0"), { material = M.Neon, shadow = false, name = "lamp" })
 	local light = Instance.new("PointLight")
 	light.Color = hex("#ffb870")
 	light.Range = math.min(reach * STUDS, 60)
@@ -371,6 +371,85 @@ end
 
 -- ---------------------------------------------------------------- the arena
 
+-- ---------------------------------------------------------------- walls in the way
+
+local function isWall(tag: string): boolean
+	return string.sub(tag, 1, 4) == "wall" or string.sub(tag, 1, 4) == "gate" or string.sub(tag, 1, 6) == "tunnel"
+end
+
+--- The sides the camera gets behind when somebody has their back to them, and what goes with each: the wall and whatever hangs on it or stands
+--- just behind it. A side is { x, z = the way out, far = metres to where it begins, glass = what turns to glass, and what Parts.show() needs }.
+function Arena:_sides()
+	local sides = {}
+	for _, b in JS.each(self.map.boxes) do
+		if isWall(b.tag) then
+			local x, z = math.abs(b.c[0]) - b.h[0], math.abs(b.c[2]) - b.h[2]
+			local wx, wz = if x > z then math.sign(b.c[0]) else 0, if x > z then 0 else math.sign(b.c[2])
+			local side = nil
+			for _, s in sides do
+				if s.x == wx and s.z == wz then
+					side = s
+				end
+			end
+			if side == nil then
+				side = { x = wx, z = wz, far = math.huge, glass = {}, model = Instance.new("Folder"), shown = true, parent = self.model }
+				side.model.Name = "Side"
+				table.insert(sides, side)
+			end
+			side.far = math.min(side.far, math.max(x, z))
+		end
+	end
+	for _, side in sides do
+		local out = Vector3.new(side.x, 0, side.z)
+		--- Metres from the middle of the arena to where this part begins, and to its top.
+		local function reach(part: BasePart): (number, number)
+			local at, half = part.CFrame, part.Size / 2
+			local function along(way: Vector3): number
+				return math.abs(at.RightVector:Dot(way)) * half.X + math.abs(at.UpVector:Dot(way)) * half.Y + math.abs(at.LookVector:Dot(way)) * half.Z
+			end
+			return (at.Position:Dot(out) - along(out)) / STUDS, (at.Position.Y + along(Vector3.yAxis)) / STUDS
+		end
+		-- Of the boxes of the map only walls. Whatever else one can bump into is always there to be seen, but if it is tall and stands at the wall
+		-- it turns to glass.
+		for _, part in self.model:GetChildren() do
+			if part:IsA("BasePart") then
+				local begins, top = reach(part)
+				if isWall(part.Name) then
+					if begins > side.far - 0.1 and begins < side.far + 4 then
+						part.Parent = side.model
+					end
+				elseif begins > side.far - 1.2 and begins < side.far and top > 1.2 then
+					table.insert(side.glass, part)
+				end
+			end
+		end
+		for _, part in self.scenery:GetChildren() do
+			-- Lamps stay, or the light would change whenever somebody backs into a corner. So does what lies flat on the ground.
+			if part:IsA("BasePart") and part.Name ~= "lamp" then
+				local begins, top = reach(part)
+				if begins > side.far - 1 and begins < side.far + 4 and top > 0.3 then
+					part.Parent = side.model
+				end
+			end
+		end
+		side.model.Parent = self.model
+	end
+	self.sides = sides
+end
+
+--- As on the page, nothing is drawn that stands between the camera and the fight. p = where the camera is, in metres.
+function Arena:open(p)
+	for _, side in self.sides do
+		local closed = p[0] * side.x + p[2] * side.z < side.far
+		if closed ~= side.shown then
+			for _, part in side.glass do
+				part.Transparency = if closed then 0 else 0.75
+			end
+		end
+		Parts.show(side, closed)
+	end
+end
+
 --- map: an entry of MAPS, as view.ground.map has it.
 function Arena.new(map, parent)
 	local model = Instance.new("Model")
@@ -395,6 +474,7 @@ function Arena.new(map, parent)
 	if DRESS[map.key] then
 		DRESS[map.key](self)
 	end
+	self:_sides()
 	Arena.weather(map.indoor == true)
 	return self
 end
@@ -482,6 +562,9 @@ function Arena:_doner(i: number, v, view)
 end
 
 function Arena:destroy()
+	for _, side in self.sides do
+		side.model:Destroy() -- a wall that is not drawn just now does not belong to the model
+	end
 	self.model:Destroy()
 end
 

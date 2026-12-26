@@ -11,6 +11,7 @@
 //   fine   how many pixels it gets, 1 = as many as cloth           gloss  0 = cloth ... 1 = wet
 //   stiff  does not bend, like a button
 //   care   how much its shape matters when the mesh is made lighter   until  0, 1 or 2: the smallest size that still has it
+//   hold   the height of a row that keeps all its corners in every size, because something in another file is sewn to it
 //   holy   worn for faith: no blood on it                          bone   see `on`
 import * as THREE from '../../../client/vendor/three.module.min.js';
 
@@ -542,23 +543,33 @@ export class Cloth {
       path.push(keys[keys.length - 1]);
     }
     const n = this.sides(o.seg || 6);
+    // Bent into a ring it has no ends: they lean the same way and do not part.
+    const last = path.length - 1;
+    const loop = last > 2 && far(path[0], path[last]) < 1e-5;
     let side = null;
-    const rows = path.map((p, i) => {
-      const T = unit(minus(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])) || [0, 1, 0];
+    const frames = path.map((p, i) => {
+      const [on, back] = loop && (i === 0 || i === last) ? [1, last - 1] : [Math.min(last, i + 1), Math.max(0, i - 1)];
+      const T = unit(minus(path[on], path[back])) || [0, 1, 0];
       const f = o.face || side || (Math.abs(T[2]) < 0.8 ? [0, 0, 1] : [0, 1, 0]);
       const k = f[0] * T[0] + f[1] * T[1] + f[2] * T[2];
       side = unit([f[0] - T[0] * k, f[1] - T[1] * k, f[2] - T[2] * k]) || side || [1, 0, 0];
-      const B = cross(T, side);
+      return { T, side, B: cross(T, side) };
+    });
+    // Whatever it has twisted by on the way round is shared out.
+    const [s0, e] = [frames[0].side, frames[last]];
+    const twist = loop ? Math.atan2(s0[0] * e.B[0] + s0[1] * e.B[1] + s0[2] * e.B[2], s0[0] * e.side[0] + s0[1] * e.side[1] + s0[2] * e.side[2]) : 0;
+    const rows = path.map((p, i) => {
+      const { side: S, B } = frames[i];
       const row = [];
       for (let c = 0; c < n; c++) {
-        const w = (c / n) * TAU;
+        const w = (c / n) * TAU + (twist * i) / last;
         const s = Math.sin(w) * Math.max(0.0005, p[3]);
         const q = Math.cos(w) * Math.max(0.0005, p[4]);
-        for (let j = 0; j < 3; j++) row.push(p[j] + side[j] * q + B[j] * s);
+        for (let j = 0; j < 3; j++) row.push(p[j] + S[j] * q + B[j] * s);
       }
       return row;
     });
-    return this.grid(rows, color, { base: 'round', top: 'round', ...o, closed: true });
+    return this.grid(rows, color, { base: loop ? null : 'round', top: loop ? null : 'round', ...o, closed: true });
   }
 
   /** An egg at p with radii r. `lat` cuts it: [-1, 1] is whole, [0, 1] is the upper half. */

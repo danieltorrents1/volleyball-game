@@ -1,0 +1,660 @@
+-- The rest of mock.luau: meshes with bones, pictures, sleeping Humanoids. beside.mjs puts its text into mock.luau, right before the server's
+-- world is made (its scripts start there), so it sees everything in there. As strict as Roblox's own pages (EditableMesh, EditableImage, AssetService, Content, EncodingService): what
+-- they do not know is an error, and so are a wrong type, an id of another kind, more than four bones on a corner, weights without bones,
+-- too many triangles, a picture that is too big or has the wrong number of bytes, an asset made in a running game.
+--
+-- What it can do on top: Mock.skinned(part) says where every corner of a mesh is, as the engine works it out from the bones, and
+-- Mock.travel() brings what the server made to the players, except for what does not travel.
+
+-- Only what the place uses. A class that reference.json has too comes from there.
+local EDIT = "rws"
+local ID, IDS, NONE = "int64", "Array", "()"
+local MORE = {
+	classes = {
+		Bone = { up = "Instance", make = true, props = { CFrame = { "CFrame", EDIT }, Transform = { "CFrame", "rw" } }, methods = {}, events = {} },
+		WeldConstraint = { up = "Instance", make = true, props = { Part0 = { "BasePart", "rw" }, Part1 = { "BasePart", "rw" }, Enabled = { "boolean", "rw" } }, methods = {}, events = {} },
+		Humanoid = {
+			up = "Instance", make = true, methods = {}, events = {},
+			props = {
+				EvaluateStateMachine = { "boolean", EDIT }, RequiresNeck = { "boolean", EDIT }, BreakJointsOnDeath = { "boolean", EDIT }, AutomaticScalingEnabled = { "boolean", EDIT },
+				DisplayDistanceType = { "HumanoidDisplayDistanceType", EDIT }, HealthDisplayType = { "HumanoidHealthDisplayType", EDIT },
+			},
+		},
+		-- The maps can only be written by plugins: a script has to make a new one.
+		SurfaceAppearance = {
+			up = "Instance", make = true, methods = {}, events = {},
+			props = { AlphaMode = { "AlphaMode", EDIT }, Color = { "Color3", EDIT }, ColorMapContent = { "Content", "rs" }, MetalnessMapContent = { "Content", "rs" }, NormalMapContent = { "Content", "rs" }, RoughnessMapContent = { "Content", "rs" } },
+		},
+		ServerStorage = { up = "Instance", make = false, service = true, props = {}, methods = {}, events = {} },
+		EncodingService = {
+			up = "Instance", make = false, service = true, props = {}, events = {},
+			methods = { Base64Decode = { { { "input", "buffer" } }, "buffer" }, DecompressBuffer = { { { "input", "buffer" }, { "algorithm", "Enum.CompressionAlgorithm" } }, "buffer" } },
+		},
+		HttpService = { up = "Instance", make = false, service = true, props = {}, events = {}, methods = { JSONEncode = { { { "input", "Variant" } }, "string" } } },
+		EditableMesh = {
+			up = "Object", make = false, props = {}, events = {},
+			methods = {
+				AddBone = { {}, ID }, BatchAdd = { {}, IDS }, BatchSetFaceAttributes = { {}, NONE }, SetVertexBones = { {}, NONE }, SetVertexBoneWeights = { {}, NONE },
+				Destroy = { {}, NONE }, GetSize = { {}, "Vector3" }, GetCenter = { {}, "Vector3" },
+			},
+		},
+		EditableImage = { up = "Object", make = false, props = { Size = { "Vector2", "r" } }, events = {}, methods = { WritePixelsBuffer = { {}, NONE }, Destroy = { {}, NONE } } },
+	},
+	-- Methods of classes that are there already.
+	methods = {
+		Instance = { Clone = { {}, "Instance" } },
+		AssetService = {
+			CreateEditableMesh = { {}, "EditableMesh" }, CreateEditableImage = { {}, "EditableImage" }, CreateDataModelContentAsync = { {}, "Tuple" }, CreateMeshPartAsync = { {}, "MeshPart" },
+			CreateSurfaceAppearanceAsync = { {}, "SurfaceAppearance" }, CreatePlatformContentAsync = { {}, "Content" },
+		},
+	},
+	props = { MeshPart = { DoubleSided = { "boolean", EDIT }, MeshContent = { "Content", "rs" } }, Model = { PrimaryPart = { "BasePart", EDIT } } },
+	enums = {
+		AlphaMode = { Overlay = 0, Transparency = 1, TintMask = 2, Opaque = 3 },
+		MeshAttribute = { Vertex = 0, Normal = 1, Color = 2, UV = 3, Face = 4 },
+		CreateContentResult = { Success = 1, PermissionDenied = 2, UploadFailed = 3, StorageLimitExceeded = 4, Unknown = 5 },
+		CompressionAlgorithm = { Zstd = 0 },
+		ContentSourceType = { None = 0, Uri = 1, Object = 2, Opaque = 3 },
+		HumanoidDisplayDistanceType = { Viewer = 0, Subject = 1, None = 2 },
+		HumanoidHealthDisplayType = { DisplayWhenDamaged = 0, AlwaysOn = 1, AlwaysOff = 2 },
+		AssetType = { Image = 1, Mesh = 4, Model = 10 },
+		AssetCreatorType = { User = 0, Group = 1 },
+		CollisionFidelity = { Default = 0, Hull = 1, Box = 2, PreciseConvexDecomposition = 3 },
+		RenderFidelity = { Automatic = 0, Precise = 1, Performance = 2 },
+	},
+}
+for name, c in MORE.classes do
+	REFERENCE.classes[name] = REFERENCE.classes[name] or c
+end
+for _, what in { "methods", "props" } do
+	for class, list in MORE[what] do
+		for name, v in list do
+			REFERENCE.classes[class][what][name] = REFERENCE.classes[class][what][name] or v
+		end
+	end
+end
+for name, list in MORE.enums do
+	if REFERENCE.enums[name] == nil then
+		REFERENCE.enums[name] = list
+		local e = { name }
+		for item, value in list do
+			e[item] = setmetatable({ Name = item, Value = value, EnumType = name }, ITEM)
+		end
+		Enum[name] = setmetatable(e, ENUM)
+	end
+end
+table.clear(CLASS)
+function CFM.VectorToWorldSpace(c, v)
+	return CF.__index(c, "Rotation") * v
+end
+function CFM.VectorToObjectSpace(c, v)
+	return CFM.Inverse(CF.__index(c, "Rotation")) * v
+end
+
+-- ---------------------------------------------------------------- content
+
+local CONTENT = {}
+CONTENT.__index = function(_, k)
+	return unknown("Content", k)
+end
+TAG[CONTENT] = "Content"
+local function content(kind: string, value)
+	return setmetatable({ SourceType = Enum.ContentSourceType[kind], Uri = if kind == "Uri" then value else false, Object = if kind == "Object" then value else false }, CONTENT)
+end
+local Content = {
+	none = content("None"),
+	fromUri = function(uri)
+		check("Content.fromUri", "uri", "string", uri)
+		return content("Uri", uri)
+	end,
+	fromAssetId = function(id)
+		check("Content.fromAssetId", "assetId", "int64", id)
+		return content("Uri", `rbxassetid://{id}`)
+	end,
+	fromObject = function(o)
+		if typeof(o) ~= "Instance" or not (DATA[o].class.is.EditableMesh or DATA[o].class.is.EditableImage) then
+			error(`Content.fromObject takes an EditableMesh or an EditableImage, not {typeof(o)}`, 2)
+		end
+		if DATA[o].dead then
+			error("this object has been destroyed", 2)
+		end
+		return content("Object", o)
+	end,
+}
+VALUES.Content = CONTENT
+Mock.Content = Content
+
+local function wants(what: string, name: string, v)
+	local got = typeof(v)
+	if got ~= what then
+		error(`{name} has to be a {what}, not {got}`, 3)
+	end
+end
+--- Only these keys, of these types; a name with ? may be missing.
+local function options(where: string, o, allowed)
+	if o == nil then
+		return
+	end
+	wants("table", `the options of {where}`, o)
+	for k, v in o do
+		local kind = allowed[k]
+		if kind == nil then
+			error(`{where} knows no option {tostring(k)}`, 3)
+		end
+		if typeof(v) ~= kind and not (typeof(v) == "EnumItem" and v.EnumType == kind) then
+			error(`{where}: {k} has to be a {kind}, not {typeof(v)}`, 3)
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- meshes
+
+local KINDS = { Vertex = 1, Normal = 2, Color = 3, UV = 4, Face = 5, Bone = 6 }
+local TYPE = { Vertex = "Vector3", Normal = "Vector3", Color = "Color3", UV = "Vector2", Face = "table" }
+--- An id says what it belongs to, as in Roblox: a number of a corner is not taken for one of a normal.
+local function newId(m, kind: string, value): number
+	local list = m[kind]
+	table.insert(list, value)
+	return KINDS[kind] * 2 ^ 32 + #list
+end
+local function byId(m, kind: string, id)
+	if type(id) ~= "number" or id // 2 ^ 32 ~= KINDS[kind] or m[kind][id % 2 ^ 32] == nil then
+		error(`{tostring(id)} is no id of a {kind} in this mesh`, 3)
+	end
+	return m[kind][id % 2 ^ 32]
+end
+local function meshOf(self)
+	local d = DATA[self]
+	if d.dead then
+		error("this EditableMesh has been destroyed", 3)
+	end
+	return d.mesh
+end
+local function boxOf(m)
+	local a, b = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+	for _, v in m.Vertex do
+		for k, x in { v.at.X, v.at.Y, v.at.Z } do
+			a[k], b[k] = math.min(a[k], x), math.max(b[k], x)
+		end
+	end
+	return a, b
+end
+
+METHODS.EditableMesh = {
+	AddBone = function(self, o)
+		local m = meshOf(self)
+		options("AddBone", o, { Name = "string", ParentId = "number", CFrame = "CFrame", Virtual = "boolean" })
+		if o.Name == nil or o.CFrame == nil or #o.Name > 100 then
+			error("a bone needs a Name of at most 100 characters and a CFrame", 2)
+		end
+		check("AddBone", "CFrame", "CFrame", o.CFrame)
+		for _, b in m.Bone do
+			if b.name == o.Name then
+				error(`there is a bone called {o.Name} already`, 2)
+			end
+		end
+		if o.ParentId then
+			byId(m, "Bone", o.ParentId)
+		end
+		return newId(m, "Bone", { name = o.Name, at = o.CFrame })
+	end,
+	BatchAdd = function(self, attribute, data, more)
+		local m = meshOf(self)
+		check("BatchAdd", "attr", "MeshAttribute", attribute)
+		local kind = attribute.Name
+		if more ~= nil and kind ~= "Color" then
+			error("only colours take alphas", 2)
+		end
+		local ids = table.create(#data)
+		for i, v in data do
+			if typeof(v) ~= TYPE[kind] then
+				error(`BatchAdd {kind}: number {i} is a {typeof(v)}`, 2)
+			end
+			if kind == "Face" then
+				if #v ~= 3 or v[1] == v[2] or v[2] == v[3] or v[1] == v[3] then
+					error(`BatchAdd Face: number {i} is no triangle`, 2)
+				end
+				for _, id in v do
+					byId(m, "Vertex", id)
+				end
+				ids[i] = newId(m, "Face", { corners = { v[1], v[2], v[3] } })
+			elseif kind == "Vertex" then
+				finite(v.X, v.Y, v.Z)
+				ids[i] = newId(m, "Vertex", { at = v })
+			else
+				finite(v.X, v.Y)
+				ids[i] = newId(m, kind, { value = v })
+			end
+		end
+		if #m.Vertex > 60000 or #m.Face > 20000 then
+			error(`{#m.Vertex} corners and {#m.Face} triangles: at most 60,000 and 20,000`, 2)
+		end
+		return ids
+	end,
+	BatchSetFaceAttributes = function(self, faces, lists)
+		local m = meshOf(self)
+		if #faces ~= #lists then
+			error("as many lists as faces", 2)
+		end
+		for i, id in faces do
+			local f = byId(m, "Face", id)
+			local kind = nil
+			for name, k in KINDS do
+				if type(lists[i][1]) == "number" and lists[i][1] // 2 ^ 32 == k then
+					kind = name
+				end
+			end
+			if #lists[i] ~= 3 or kind == nil or kind == "Face" or kind == "Bone" then
+				error(`face {i}: three ids of one kind`, 2)
+			end
+			for _, a in lists[i] do
+				byId(m, kind, a)
+			end
+			f[kind] = { lists[i][1], lists[i][2], lists[i][3] }
+		end
+	end,
+	SetVertexBones = function(self, id, bones)
+		local m = meshOf(self)
+		local v = byId(m, "Vertex", id)
+		if #bones > 4 then
+			error(`{#bones} bones on one corner: at most 4`, 2)
+		end
+		local seen = {}
+		for _, b in bones do
+			byId(m, "Bone", b)
+			if seen[b] then
+				error("a bone twice on one corner", 2)
+			end
+			seen[b] = true
+		end
+		v.bones, v.weights = table.clone(bones), nil
+	end,
+	SetVertexBoneWeights = function(self, id, weights)
+		local v = byId(meshOf(self), "Vertex", id)
+		if v.bones == nil or #weights ~= #v.bones then
+			error("SetVertexBones comes first, with as many bones as weights", 2)
+		end
+		local sum = 0
+		for _, w in weights do
+			finite(w)
+			if w < 0 then
+				error("a weight below 0", 2)
+			end
+			sum += w
+		end
+		if math.abs(sum - 1) > 1e-3 then
+			error(`weights that add up to {sum}`, 2)
+		end
+		v.weights = table.clone(weights)
+	end,
+	GetSize = function(self)
+		local a, b = boxOf(meshOf(self))
+		return v3(b[1] - a[1], b[2] - a[2], b[3] - a[3])
+	end,
+	GetCenter = function(self)
+		local a, b = boxOf(meshOf(self))
+		return v3((a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2)
+	end,
+	Destroy = function(self)
+		DATA[self].dead = true
+	end,
+}
+
+-- ---------------------------------------------------------------- pictures
+
+METHODS.EditableImage = {
+	WritePixelsBuffer = function(self, at, size, bytes)
+		wants("Vector2", "position", at)
+		wants("Vector2", "size", size)
+		wants("buffer", "buffer", bytes)
+		local d = DATA[self]
+		if at.X ~= 0 or at.Y ~= 0 or size ~= d.values.Size then
+			error("the stand-in only takes whole pictures", 2)
+		end
+		if buffer.len(bytes) ~= size.X * size.Y * 4 then
+			error(`{buffer.len(bytes)} bytes for {size.X} x {size.Y} pixels of four bytes`, 2)
+		end
+		d.pixels = bytes
+	end,
+	Destroy = function(self)
+		DATA[self].dead = true
+	end,
+}
+
+METHODS.EncodingService = {
+	Base64Decode = function(_, bytes)
+		wants("buffer", "input", bytes)
+		return OPTIONS.decode64(bytes)
+	end,
+	DecompressBuffer = function(_, bytes, algorithm)
+		wants("buffer", "input", bytes)
+		check("DecompressBuffer", "algorithm", "CompressionAlgorithm", algorithm)
+		return OPTIONS.unzstd(bytes)
+	end,
+}
+METHODS.HttpService = {
+	JSONEncode = function(_, v)
+		return Mock.json(v)
+	end,
+}
+
+-- ---------------------------------------------------------------- AssetService
+
+--- What yields in Roblox yields here, or a caller that cannot bear it would only be found out in Studio.
+local function yields()
+	task.wait(0.02)
+end
+--- Tests make Roblox refuse things: Mock.refuse.CreateEditableMesh = true.
+Mock.refuse = OPTIONS.refuse or {}
+Mock.studio = OPTIONS.studio == true
+Mock.CFrame, Mock.Vector3, Mock.Enum = CFrame, Vector3, Enum
+local assets = {}
+local nextAsset = OPTIONS.first or 100000000000000 -- real numbers have that many digits by now
+
+local MAPS = { ColorMap = "Content", MetalnessMap = "Content", NormalMap = "Content", RoughnessMap = "Content", EmissiveMask = "Content" }
+local ASSETS = METHODS.AssetService
+ASSETS.CreateEditableMesh = function(self, o)
+	options("CreateEditableMesh", o, { FixedSize = "boolean" })
+	if Mock.refuse.CreateEditableMesh then
+		return nil
+	end
+	local mesh = make("EditableMesh", DATA[self].world, "EditableMesh")
+	DATA[mesh].mesh = { Vertex = {}, Normal = {}, Color = {}, UV = {}, Face = {}, Bone = {} }
+	return mesh
+end
+ASSETS.CreateEditableImage = function(self, o)
+	options("CreateEditableImage", o, { Size = "Vector2" })
+	local size = if o and o.Size then o.Size else v2(512, 512)
+	if size.X < 1 or size.Y < 1 or size.X > 1024 or size.Y > 1024 or size.X % 1 ~= 0 or size.Y % 1 ~= 0 then
+		error(`a picture of {size.X} x {size.Y}: whole numbers from 1 to 1024`, 2)
+	end
+	if Mock.refuse.CreateEditableImage then
+		return nil
+	end
+	local image = make("EditableImage", DATA[self].world, "EditableImage")
+	DATA[image].values.Size = size
+	return image
+end
+ASSETS.CreateDataModelContentAsync = function(_, what, o)
+	wants("Content", "content", what)
+	options("CreateDataModelContentAsync", o, {})
+	yields()
+	if Mock.refuse.CreateDataModelContentAsync then
+		return Enum.CreateContentResult.StorageLimitExceeded, nil
+	end
+	local d = DATA[what.Object]
+	local kept = content("Opaque")
+	-- A copy: the mesh it was made of may go.
+	kept.mesh, kept.travels = d.mesh, true
+	return Enum.CreateContentResult.Success, kept
+end
+ASSETS.CreateMeshPartAsync = function(self, what, o)
+	wants("Content", "meshContent", what)
+	options("CreateMeshPartAsync", o, { CollisionFidelity = "CollisionFidelity", RenderFidelity = "RenderFidelity", FluidFidelity = "FluidFidelity" })
+	yields()
+	local m = rawget(what, "mesh") or what.Object and DATA[what.Object].mesh or what.Uri and assets[what.Uri]
+	if m == nil or m.Vertex == nil then
+		error(`no mesh in this content ({tostring(what.Uri)})`, 2)
+	end
+	if #m.Face == 0 then
+		error("a mesh without triangles", 2)
+	end
+	local part = make("MeshPart", DATA[self].world, "MeshPart")
+	local a, b = boxOf(m)
+	local values = DATA[part].values
+	values.Size = v3(b[1] - a[1], b[2] - a[2], b[3] - a[3])
+	values.CFrame = CFrame.new()
+	values.MeshContent = what
+	-- The engine puts the origin of a part into the middle of its box. Whoever builds a mesh round another point is told here.
+	DATA[part].off = math.max(math.abs(a[1] + b[1]), math.abs(a[2] + b[2]), math.abs(a[3] + b[3])) / 2
+	return part
+end
+ASSETS.CreateSurfaceAppearanceAsync = function(self, o)
+	options("CreateSurfaceAppearanceAsync", o, MAPS)
+	yields()
+	local look = make("SurfaceAppearance", DATA[self].world, "SurfaceAppearance")
+	DATA[look].values.Color = Color3.new(1, 1, 1)
+	for k, c in o do
+		if not c.Object or not DATA[c.Object].class.is.EditableImage then
+			error(`{k}: only a picture made here, unless a beta feature of Studio is on`, 2)
+		end
+		if DATA[c.Object].pixels == nil then
+			error(`{k} is a picture nobody painted`, 2)
+		end
+		DATA[look].values[`{k}Content`] = c
+	end
+	return look
+end
+ASSETS.CreatePlatformContentAsync = function(_, object, kind, o)
+	check("CreatePlatformContentAsync", "assetType", "AssetType", kind)
+	options("CreatePlatformContentAsync", o, { Name = "string", Description = "string", CreatorId = "number", CreatorType = "AssetCreatorType", IsPackage = "boolean", UpdateTarget = "Content" })
+	yields()
+	if not Mock.studio then
+		error({ Code = "UnsupportedContext", Message = "never in a running game" })
+	end
+	local d = DATA[object]
+	if not (kind.Name == "Mesh" and d.mesh or kind.Name == "Image" and d.pixels) or o == nil or o.Name == nil or o.UpdateTarget then
+		error({ Code = "InvalidArgument", Message = "a mesh, or a picture, and a name", Argument = "object" })
+	end
+	local trouble = Mock.refuse.CreatePlatformContentAsync and Mock.refuse.CreatePlatformContentAsync(o.Name)
+	if trouble then
+		error(trouble)
+	end
+	nextAsset += 1
+	local uri = `rbxassetid://{nextAsset}`
+	assets[uri] = d.mesh or { pixels = d.pixels }
+	table.insert(Mock.published, o.Name)
+	return content("Uri", `{uri}&version=1`)
+end
+Mock.published = {}
+--- As if this mesh or picture had been published before, with this number.
+function Mock.asset(id, object)
+	assets[`rbxassetid://{id}`] = DATA[object].mesh or { pixels = DATA[object].pixels }
+end
+--- Puts the numbers of published pictures into a SurfaceAppearance, as the place file does.
+function Mock.stand(look, maps)
+	for k, id in maps do
+		DATA[look].values[`{k}Content`] = Content.fromAssetId(id)
+		assert(assets[`rbxassetid://{id}`].pixels, `{k}: {id} is no picture`)
+	end
+end
+
+-- ---------------------------------------------------------------- copies, and what travels
+
+--- A copy of a thing and all below it. What pointed at something among them points at its copy.
+local function copy(self, world, travels: boolean)
+	local twins = {}
+	local function one(o)
+		local d = DATA[o]
+		local n = make(d.class.name, world, d.values.Name)
+		local e = DATA[n]
+		for k, v in d.values do
+			if travels and (k == "Transform" or typeof(v) == "Content" and v.Object) then
+				error(`{d.class.name}.{k} does not travel from the server to the players`, 0)
+			end
+			-- An animated offset is not saved, so nobody should count on a copy having it.
+			if k ~= "Transform" then
+				e.values[k] = v
+			end
+		end
+		e.attributes = table.clone(d.attributes)
+		e.off = d.off
+		twins[o] = n
+		for _, k in d.kids do
+			setParent(one(k), DATA[twins[k]], n)
+		end
+		return n
+	end
+	local n = one(self)
+	for _, t in twins do
+		for k, v in DATA[t].values do
+			if twins[v] then
+				DATA[t].values[k] = twins[v]
+			end
+		end
+	end
+	return n
+end
+METHODS.Instance.Clone = function(self)
+	return copy(self, DATA[self].world, false)
+end
+
+--- What the server has put into ReplicatedStorage since the start comes to every player.
+function Mock.travel()
+	local from = METHODS.ServiceProvider.GetService(server.game, "ReplicatedStorage")
+	for _, w in worlds do
+		if w ~= server then
+			local to = METHODS.ServiceProvider.GetService(w.game, "ReplicatedStorage")
+			for _, name in { "Models" } do
+				local there, here = childOf(DATA[from], name), childOf(DATA[to], name)
+				if there and not here then
+					here = make("Folder", w, name)
+					setParent(here, DATA[here], to)
+				end
+				for _, k in if there then DATA[there].kids else {} do
+					if childOf(DATA[here], DATA[k].values.Name) == nil then
+						local n = copy(k, w, true)
+						setParent(n, DATA[n], here)
+					end
+				end
+			end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- what one would see
+
+--- The world of a bone as the engine has it: what it hangs on, then its CFrame, then its Transform.
+local function boneAt(b)
+	local d = DATA[b]
+	local up = DATA[d.parent]
+	local on = if up.class.is.Bone then boneAt(d.parent) else up.values.CFrame
+	return on * (d.values.CFrame or CFrame.new()) * (d.values.Transform or CFrame.new())
+end
+
+--- All parts that hang together with this one by welds inside the same model: a skeleton in one of them moves them all.
+local function island(part)
+	local model = DATA[part].parent
+	local on = { [part] = true }
+	local grew = true
+	while grew do
+		grew = false
+		for _, w in METHODS.Instance.GetDescendants(model) do
+			local v = DATA[w].values
+			if DATA[w].class.name == "WeldConstraint" and v.Enabled ~= false and v.Part0 and v.Part1 and (on[v.Part0] ~= nil) ~= (on[v.Part1] ~= nil) then
+				on[v.Part0], on[v.Part1] = true, true
+				grew = true
+			end
+		end
+	end
+	return on
+end
+
+--- Where the corners of a mesh are now: { at, normal, uv: numbers in a row for each corner of each triangle, tint, look }.
+function Mock.skinned(part)
+	local d = DATA[part]
+	local m = rawget(d.values.MeshContent, "mesh") or d.values.MeshContent.Object and DATA[d.values.MeshContent.Object].mesh or assets[string.match(d.values.MeshContent.Uri, "^[^&]+")]
+	assert(d.off < 2e-3, `{d.values.Name}: the mesh is {d.off} beside the middle of its box`)
+	local bones = {}
+	if #m.Bone > 0 then
+		local found = {}
+		for p in island(part) do
+			assert(childOf(DATA[p], DATA[p].values.Name) == nil)
+			for _, b in METHODS.Instance.GetDescendants(p) do
+				if DATA[b].class.name == "Bone" then
+					found[DATA[b].values.Name] = b
+				end
+			end
+		end
+		for i, b in m.Bone do
+			assert(found[b.name], `{d.values.Name}: there is no bone called {b.name} in this model`)
+			bones[i] = boneAt(found[b.name]) * b.at:Inverse()
+		end
+	end
+	local size = d.values.Size
+	local a, z = boxOf(m)
+	local stretch = v3(size.X / math.max(1e-9, z[1] - a[1]), size.Y / math.max(1e-9, z[2] - a[2]), size.Z / math.max(1e-9, z[3] - a[3]))
+	local places = table.create(#m.Vertex)
+	for i, v in m.Vertex do
+		if #m.Bone > 0 then
+			assert(v.weights, `{d.values.Name}: corner {i} hangs on nothing`)
+			local x, y, w = 0, 0, 0
+			for k, id in v.bones do
+				local p = bones[id % 2 ^ 32]:PointToWorldSpace(v.at)
+				local s = v.weights[k]
+				x, y, w = x + p.X * s, y + p.Y * s, w + p.Z * s
+			end
+			places[i] = { x, y, w }
+		else
+			local p = d.values.CFrame:PointToWorldSpace(v3(v.at.X * stretch.X, v.at.Y * stretch.Y, v.at.Z * stretch.Z))
+			places[i] = { p.X, p.Y, p.Z }
+		end
+	end
+	local out = { places = places, at = {}, normal = {}, uv = {}, name = d.values.Name }
+	for _, f in m.Face do
+		assert(f.Normal and f.UV, "a triangle without normals or places in the picture")
+		for k = 1, 3 do
+			local vi = f.corners[k] % 2 ^ 32
+			local n = m.Normal[f.Normal[k] % 2 ^ 32].value
+			local uv = m.UV[f.UV[k] % 2 ^ 32].value
+			local world = Vector3.zero
+			if #m.Bone > 0 then
+				local v = m.Vertex[vi]
+				for q, id in v.bones do
+					world += (bones[id % 2 ^ 32].Rotation:PointToWorldSpace(n)) * v.weights[q]
+				end
+			else
+				world = d.values.CFrame.Rotation:PointToWorldSpace(n)
+			end
+			local p = places[vi]
+			table.insert(out.at, vi)
+			for _, x in { world.X, world.Y, world.Z } do
+				table.insert(out.normal, x)
+			end
+			table.insert(out.uv, uv.X)
+			table.insert(out.uv, uv.Y)
+			assert(p)
+		end
+	end
+	return out
+end
+
+--- The same as bytes: per corner of each triangle eight floats (place, normal, picture), for tests and pictures.
+function Mock.drawn(part): buffer
+	local s = Mock.skinned(part)
+	local b = buffer.create(#s.at * 32)
+	for i, v in s.at do
+		local o = (i - 1) * 32
+		local p = s.places[v]
+		for k = 1, 3 do
+			buffer.writef32(b, o + (k - 1) * 4, p[k])
+			buffer.writef32(b, o + (k + 2) * 4, s.normal[(i - 1) * 3 + k])
+		end
+		buffer.writef32(b, o + 24, s.uv[i * 2 - 1])
+		buffer.writef32(b, o + 28, s.uv[i * 2])
+	end
+	return b
+end
+
+--- The pictures and the tint of a mesh: { color, rough, metal: { width, height, bytes }, tint: { r, g, b }, mode }.
+function Mock.painted(part)
+	local look = METHODS.Instance.FindFirstChildOfClass(part, "SurfaceAppearance")
+	if look == nil then
+		return nil
+	end
+	local v = DATA[look].values
+	local function picture(c)
+		if c == nil then
+			return nil
+		end
+		if c.Object then
+			local size = DATA[c.Object].values.Size
+			return { size.X, size.Y, DATA[c.Object].pixels }
+		end
+		local pixels = assets[string.match(c.Uri, "^[^&]+")].pixels
+		local side = math.sqrt(buffer.len(pixels) / 4)
+		return { side, side, pixels }
+	end
+	return { color = picture(v.ColorMapContent), rough = picture(v.RoughnessMapContent), metal = picture(v.MetalnessMapContent), tint = { v.Color.R, v.Color.G, v.Color.B }, mode = if v.AlphaMode then v.AlphaMode.Name else "Overlay" }
+end
+

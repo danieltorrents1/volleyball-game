@@ -29,6 +29,7 @@ export function container(f, [x0, x1, z0, z1], y, color, name, door = 1) {
       for (const h of [0.06, TALL - 0.07]) f.box(B - 0.28, 0.13, 0.1, dark, { mat: 'metal', p: [0, h, L / 2 - 0.05], bevel: 0 });
     });
     f.box(L - 0.1, 0.02, B - 0.1, shade(color, 0.8), { mat: 'metal', p: [0, TALL - 0.06, 0], bevel: 0, wet: 0.5 });
+    if (y) f.card(L - 0.1, B - 0.1, dark, { mat: 'metal', p: [0, 0.02, 0], r: [HALF_PI, 0, 0] }); // stacked a little askew: one sees its floor from below
   });
 }
 
@@ -237,6 +238,7 @@ function rack(f, H) {
     const [a, b] = [hull[i], hull[i + 1]];
     const p = [[s * a[1] - 0.4, H + 0.14, a[0] - 1.6], [s * b[1] - 0.4, H + 0.14, b[0] - 1.6], [-0.4, H + 0.14 + b[2], b[0] - 1.6], [-0.4, H + 0.14 + a[2], a[0] - 1.6]];
     facets(f, p, [s > 0 ? [3, 2, 1, 0] : [0, 1, 2, 3]], '#ff7a2c', { mat: 'plastic' });
+    if (s > 0) facets(f, [-1, 1].flatMap((t) => [a, b].map((q) => [t * q[1] - 0.4, H + 0.16, q[0] - 1.6])), [[0, 2, 3, 1]], '#5a2c14', { mat: 'plastic' }); // the dark inside, from below
   }
   f.group([0.45, H + 0.62, -0.1], [-0.08, 0, 0.03], () => {
     f.box(1.36, 0.86, 0.03, '#8a6844', { mat: 'wood', p: [0, 0, -0.02], bevel: 0 });

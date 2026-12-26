@@ -94,7 +94,7 @@ function vertices(glb, list, small, morphs = null) {
     weights.set(w, i * 4);
   });
   if (small && list.some((v) => v.alt)) {
-    // How it goes with a long coat over it, see `beneath` in client/render/people/compose.js.
+    // How it goes with a long coat over it, see `under` in client/render/people/load.js.
     const [j, w] = [new Uint8Array(n * 4), new Uint8Array(n * 4)];
     list.forEach((v, i) => { const [b, k] = four(v.alt || v.w); j.set(b, i * 4); w.set(k, i * 4); });
     list.under = { JOINTS_1: glb.array(j, 'VEC4', { pool: 'joints' }), WEIGHTS_1: glb.array(w, 'VEC4', { normalized: true, pool: 'weights' }) };

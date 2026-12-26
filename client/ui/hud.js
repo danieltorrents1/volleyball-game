@@ -115,11 +115,13 @@ class Vitals {
     this.icon = el('span.weapon');
     this.ammo = el('b.ammo');
     this.name = el('b.name');
+    this.coat = null; // out in the streets: the line that says what is in the coat, see linesOf in shared/boards.js
+    this.where = el('small.where', { hidden: true });
     this.throwCap = el('kbd');
     this.toss = el('span.toss', null, this.throwCap, el('span', null, 'Throw'));
     this.node = el('div.vitals', null,
       el('div.bars', null, this.blood, this.stamina, el('div.hype', null, this.hype.node, this.hypeCap, this.note)),
-      this.body.node, el('div.arm', null, this.icon, el('div.what', null, this.name, this.toss), this.ammo));
+      this.body.node, el('div.arm', null, this.icon, el('div.what', null, this.name, this.where, this.toss), this.ammo));
   }
 
   update(me) {
@@ -133,11 +135,16 @@ class Vitals {
     this.hype.set(me.hype, me.hyped);
     show(this.hypeCap, !!me.spend);
     if (me.spend) setText(this.hypeCap, me.spend);
-    if (this.weapon !== me.weapon) {
-      this.weapon = me.weapon;
-      this.icon.replaceChildren(this.ui.picture(me.weapon, 44));
-      this.icon.title = WEAPONS[me.weapon]?.name || '';
-      setText(this.name, WEAPONS[me.weapon]?.name || '');
+    const coat = me.weapon === 'fists' ? this.coat : null;
+    const weapon = coat ? coat.icon.id : me.weapon;
+    show(this.where, coat !== null);
+    if (coat) setText(this.where, coat.note);
+    setClass(this.icon, 'away', coat !== null);
+    if (this.weapon !== weapon) {
+      this.weapon = weapon;
+      this.icon.replaceChildren(this.ui.picture(weapon, 44));
+      this.icon.title = WEAPONS[weapon]?.name || '';
+      setText(this.name, WEAPONS[weapon]?.name || '');
     }
     setClass(this.toss, 'on', !!me.toss);
     if (me.toss) setText(this.throwCap, me.toss);

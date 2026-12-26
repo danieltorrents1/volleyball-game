@@ -49,8 +49,9 @@ export function scalp(c, P, S, { front = 1.822, temple = 1.02, burns = 1.7, wide
   const ts = [0, 0.012, ...Array.from({ length: rows }, (_, i) => (i + 1) / rows)];
   const list = ts.map((t, r) => cols.flatMap(([a, y]) => {
     const v = r === 0 ? y : r === 1 ? y + 0.007 : climb(a, y + 0.007, t);
+    // Its edge goes well into the skin, or one would look in between them once both have few corners.
     // Hair of one's own lies clear of the skull below it, however few triangles both have left; under a hat there is no room for that.
-    return S.F.point(a, v, r === 0 ? -0.004 : off(a > Math.PI ? TAU - a : Math.abs(a), v) + (open ? 0 : 0.0045));
+    return S.F.point(a, v, r === 0 ? -0.011 : off(a > Math.PI ? TAU - a : Math.abs(a), v) + (open ? 0 : 0.0045));
   }));
   const from = c.pos.length / 3;
   c.grid(list, color, { closed: !open, name: 'hair', care: open ? 1.5 : 1.8, fine: 0.9, gloss: 0.25, fold: grooves(), paint: strands(light), top: top ? null : 'round', ...o });

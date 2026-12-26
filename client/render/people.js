@@ -120,6 +120,7 @@ export class PersonView {
     this.body.geometry.setAttribute('dye', dyes(look, this.wearer, outfitFor(this.who)));
     this.body.castShadow = this.body.receiveShadow = true;
     this.group.add(this.body);
+    this.solid = 1;
     this.own = null;
     this.moved = false;
     this.off = 0;
@@ -161,6 +162,14 @@ export class PersonView {
     this.paint.body([plain], FRAMES);
     this.mats.hurt(this.paint.texture);
     return this.paint;
+  }
+
+  /** How much of them is to be seen, 0 to 1: whoever stands right in front of the camera fades. What they wear on top goes all at once. */
+  ghost(k) {
+    if (!this.body || k === this.solid) return;
+    this.solid = k;
+    this.mats.ghost(k);
+    for (const o of this.group.children) if (o !== this.body) o.layers.set(k > 0.6 ? 0 : 31);
   }
 
   event(e) {

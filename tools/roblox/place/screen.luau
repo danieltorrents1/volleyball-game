@@ -1,6 +1,7 @@
 --!nonstrict
 -- What is written over the fight: stamina and blood, whom one is fighting, the pointer and the name of the part it means, who has
--- just done what to whom, who won, and "Play again". Everything is made here from plain frames, and only written to when it changes.
+-- just done what to whom, who won, "Play again", and the title before it all. Everything is made here from plain frames, and only written to
+-- when it changes.
 -- The words for events are those of client/news.js.
 local Shared = script.Parent.Parent.Shared
 local Constants = require(Shared.constants)
@@ -74,11 +75,15 @@ end
 
 function Screen.new(gui: any)
 	local top = make("ScreenGui", gui, { Name = "Fight", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 5 })
-	local self = setmetatable({ gui = top, w = 0, h = 0, u = 1, feed = {}, words = {}, names = {}, score = {}, keys = {}, rows = {}, now = 0, hurt = 0, phase = -1, counted = -1, bannerUntil = 0, over = false, again = nil :: any, helped = 0 }, Screen)
-	self.flash = frame(top, hex("#b3141a"), 1)
+	local self = setmetatable({ gui = top, w = 0, h = 0, u = 1, feed = {}, words = {}, names = {}, score = {}, keys = {}, rows = {}, now = 0, hurt = 0, phase = -1, counted = -1, bannerUntil = 0, over = false, again = nil :: any, play = nil :: any, helped = 0, waited = 0 }, Screen)
+	-- Everything that belongs to one's own fight. Behind the title it is not there.
+	local hud = frame(top, INK, 1)
+	hud.Size = UDim2.fromScale(1, 1)
+	self.hud = hud
+	self.flash = frame(hud, hex("#b3141a"), 1)
 	-- Whoever one is fighting, at the top, and oneself at the bottom.
 	local function bars(name)
-		local b: any = { back = frame(top, INK, 0.45, 8) }
+		local b: any = { back = frame(hud, INK, 0.45, 8) }
 		b.name = label(b.back, BOLD, WHITE, Enum.TextXAlignment.Left)
 		b.note = label(b.back, PLAIN, FAINT, Enum.TextXAlignment.Right)
 		b.bloodBack = frame(b.back, hex("#3b2a33"), 0, 4)
@@ -89,24 +94,25 @@ function Screen.new(gui: any)
 		return b
 	end
 	self.foe, self.me = bars("Foe"), bars("Me")
-	self.prompt = label(top, PLAIN, WHITE)
-	self.banner, self.sub = label(top, BOLD, WHITE), label(top, PLAIN, WHITE)
-	self.watching = label(top, PLAIN, WHITE)
+	self.prompt = label(hud, PLAIN, WHITE)
+	self.banner, self.sub = label(hud, BOLD, WHITE), label(hud, PLAIN, WHITE)
+	self.watching = label(hud, PLAIN, WHITE)
 	for i = 1, FEED do
-		self.feed[i] = { label = label(top, PLAIN, WHITE, Enum.TextXAlignment.Right), till = 0, text = "", color = WHITE }
+		self.feed[i] = { label = label(hud, PLAIN, WHITE, Enum.TextXAlignment.Right), till = 0, text = "", color = WHITE }
 	end
 	for i = 1, WORDS do
-		self.words[i] = { label = label(top, BOLD, WHITE), born = -9, p = nil }
+		self.words[i] = { label = label(hud, BOLD, WHITE), born = -9, p = nil }
 	end
 	for i = 1, NAMES do
-		local n: any = { name = label(top, PLAIN, WHITE), back = frame(top, INK, 0.4, 2) }
+		local n: any = { name = label(hud, PLAIN, WHITE), back = frame(hud, INK, 0.4, 2) }
 		n.bar = frame(n.back, BLOOD, 0, 2)
 		self.names[i] = n
 	end
 	for i = 1, Constants.MAX_PLAYERS do
-		self.score[i] = label(top, PLAIN, WHITE, Enum.TextXAlignment.Right)
+		self.score[i] = label(hud, PLAIN, WHITE, Enum.TextXAlignment.Right)
 	end
 	self.help = frame(top, INK, 0.35, 10)
+	self.help.ZIndex = 2 -- also over the title: that is where there is time to read it
 	for i, line in HELP do
 		local k, what = label(self.help, BOLD, GOLD, Enum.TextXAlignment.Left), label(self.help, PLAIN, WHITE, Enum.TextXAlignment.Left)
 		k.Text, what.Text = line[1], line[2]
@@ -115,7 +121,7 @@ function Screen.new(gui: any)
 	-- For thumbs: a stick and four buttons. They only show where hands.luau listens.
 	self.thumbs = {}
 	for name, text in { block = "BLOCK", dodge = "DODGE", grab = "USE", hype = "HYPE", stick = "" } do
-		local ring = frame(top, WHITE, 0.82, 0)
+		local ring = frame(hud, WHITE, 0.82, 0)
 		ring.UICorner.CornerRadius = UDim.new(0.5, 0)
 		make("UIStroke", ring, { Color = WHITE, Thickness = 2, Transparency = 0.45 })
 		local t = label(ring, BOLD, WHITE)
@@ -123,16 +129,16 @@ function Screen.new(gui: any)
 		ring.Visible = false
 		self.thumbs[name] = ring
 	end
-	self.knob = frame(top, WHITE, 0.5, 0)
+	self.knob = frame(hud, WHITE, 0.5, 0)
 	self.knob.UICorner.CornerRadius = UDim.new(0.5, 0)
 	self.knob.Visible = false
 	-- The pointer: a ring that says whether a blow would reach, and the name of what it means.
-	self.ring = frame(top, WHITE, 1, 0)
+	self.ring = frame(hud, WHITE, 1, 0)
 	self.ring.UICorner.CornerRadius = UDim.new(0.5, 0)
 	self.ringEdge = make("UIStroke", self.ring, { Color = WHITE, Thickness = 2 })
-	self.dot = frame(top, WHITE, 0, 0)
+	self.dot = frame(hud, WHITE, 0, 0)
 	self.dot.UICorner.CornerRadius = UDim.new(0.5, 0)
-	self.aimed = label(top, PLAIN, WHITE, Enum.TextXAlignment.Left)
+	self.aimed = label(hud, PLAIN, WHITE, Enum.TextXAlignment.Left)
 	-- When it is all over.
 	self.card = frame(top, INK, 0.12, 14)
 	self.card.Visible = false
@@ -145,6 +151,18 @@ function Screen.new(gui: any)
 	self.button.Activated:Connect(function()
 		if self.again then
 			self.again()
+		end
+	end)
+	-- The title. One click anywhere joins in; in Studio that click is also what gives the window the keyboard.
+	self.cover = make("TextButton", top, { Name = "Cover", BackgroundColor3 = INK, BackgroundTransparency = 0.45, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1) })
+	self.name, self.aim = label(self.cover, BOLD, WHITE), label(self.cover, PLAIN, WHITE)
+	self.name.Text = "LONDON SIMULATOR"
+	self.go = frame(self.cover, GOLD, 0, 10)
+	self.goes = label(self.go, BOLD, INK)
+	self.goes.Size, self.goes.TextStrokeTransparency = UDim2.fromScale(1, 1), 1
+	self.cover.Activated:Connect(function()
+		if self.play then
+			self.play()
 		end
 	end)
 	return self
@@ -206,6 +224,10 @@ function Screen:layout(w: number, h: number)
 		put(r[2], 260 * u, (94 + (i - 1) * 27) * u, 160 * u, 24 * u, 14)
 	end
 	put(self.button, 110 * u, 356 * u, 240 * u, 50 * u, 20)
+	put(self.name, 0, h * 0.2, w, 84 * u, 76)
+	put(self.aim, 0, h * 0.2 + 86 * u, w, 28 * u, 20)
+	put(self.go, w / 2 - 150 * u, h * 0.2 + 146 * u, 300 * u, 56 * u)
+	self.goes.TextSize = math.round(22 * u)
 end
 
 -- ---------------------------------------------------------------- news
@@ -337,7 +359,11 @@ local function bar(b: any, name: string, color: Color3, blood: number, stamina: 
 	set(b.stamina, "Size", UDim2.fromScale(math.clamp(math.round(stamina * 2) / 200, 0, 1), 1))
 end
 
---- o = { view, me, target, room, meId, mark, near, grab, hands, cam (onScreen: place -> pixels), dt, playing }
+local function rounds(n: number): string
+	return if n == 1 then "1 round" else `{n} rounds`
+end
+
+--- o = { view, me, target, room, meId, mark, near, grab, hands, onScreen: place -> pixels, dt, playing, cover: is the title still up? }
 function Screen:frame(o: any)
 	self.now += o.dt
 	local now, view, me, target, u = self.now, o.view, o.me, o.target, self.u
@@ -434,11 +460,14 @@ function Screen:frame(o: any)
 	if view.phase == PHASE.FIGHT and alive then
 		self.helped += o.dt
 	end
-	set(self.help, "Visible", self.helped < 25 and not hands.touch and not self.over and self.w > 900)
-end
-
-local function rounds(n: number): string
-	return if n == 1 then "1 round" else `{n} rounds`
+	set(self.help, "Visible", (self.helped < 25 and alive and not self.over or o.cover) and not hands.touch and self.w > 900)
+	set(self.card, "Visible", self.over and not o.cover)
+	set(self.hud, "Visible", not o.cover)
+	set(self.cover, "Visible", o.cover)
+	if o.cover then
+		set(self.aim, "Text", `Everybody against everybody. First to {rounds(o.room.target)}.`)
+		set(self.goes, "Text", if hands.touch then "TAP TO FIGHT" else "CLICK TO FIGHT")
+	end
 end
 
 --- Counting down, and what a change of phase means.
@@ -447,7 +476,7 @@ function Screen:_phase(o: any)
 	if view.phase == PHASE.COUNTDOWN then
 		local n = math.min(4, math.ceil(3.4 - view.clock))
 		if n ~= self.counted and n >= 1 and n <= 3 then
-			self:shout(tostring(n), `Round {room.round + 1}`, 1)
+			self:shout(tostring(n), `Round {room.round}`, 1)
 		end
 		self.counted = n
 	end
@@ -459,8 +488,14 @@ function Screen:_phase(o: any)
 			end
 		end
 	end
+	local waits = true -- all places are taken, or the server has only just heard that one wants one
+	for _, p in JS.each(room.players) do
+		waits = waits and p.id ~= o.meId
+	end
+	self.waited = if waits and not o.cover then self.waited + o.dt else 0
+	waits = self.waited > 1.5
 	local out = view.phase == PHASE.FIGHT and (o.me == nil or not o.me.alive)
-	set(self.watching, "Text", if out then "You are out. Watch how they do it." else "")
+	set(self.watching, "Text", if waits then "All places are taken. You are in as soon as somebody leaves." elseif out then `{if o.me == nil then "You are in" else "You are out. Back"} from the next round; until then you are a pigeon. Hold {if o.hands.touch then "DODGE" else "Space"} to fly.` else "")
 	if view.phase == self.phase then
 		return
 	end
@@ -483,7 +518,6 @@ function Screen:_phase(o: any)
 		set(self.about, "Text", `first to {rounds(room.target)}`)
 	end
 	self.over = view.phase == PHASE.MATCH_OVER
-	set(self.card, "Visible", self.over)
 end
 
 --- Who has won how many rounds; and the same again, larger, when it is over.

@@ -48,8 +48,11 @@ export function tree(settings = {}) {
     thing('Workspace', 'Workspace', { StreamingEnabled: false, FallenPartsDestroyHeight: -50000 }),
     // No character of Roblox's own comes in: the people are ours, and so are camera and controls.
     thing('Players', 'Players', { CharacterAutoLoads: false }),
-    // After rain, late in the day. arena.luau says the same again when it builds, so that it also holds in a place of one's own.
-    thing('Lighting', 'Lighting', { TimeOfDay: '17:33:00', GeographicLatitude: 51.5, Brightness: 2, GlobalShadows: true, LightingStyle: 'Soft' }),
+    // After rain, late in the day. arena.luau says the same again when it builds, but the style only a file can set: "Soft" with the
+    // quality first means real shadows without the price of "Realistic", and without it blurred blocks of four studs.
+    thing('Lighting', 'Lighting', { TimeOfDay: '17:21:00', GeographicLatitude: 51.5, Brightness: 2.2, GlobalShadows: true, LightingStyle: 'Soft', PrioritizeLightingQuality: true }),
+    // Without this line the file would ask for Roblox's old chat, which has been switched off.
+    thing('TextChatService', 'TextChatService', { ChatVersion: 'TextChatService' }),
     thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
       thing('Folder', 'Shared', {}, shared),
       thing('Folder', 'Place', {}, [...PARTS.map((name) => script('ModuleScript', name, own(name))), script('ModuleScript', 'settings', words)]),
@@ -207,6 +210,26 @@ export function toFolder(roots, dir) {
 
 // ---------------------------------------------------------------- the command
 
+/**
+ * Has Luau itself read every script once. What it does not take, a module with more than 200 names of its own for one, would otherwise
+ * only show in the Output window of Studio, over a town in which nothing moves.
+ */
+export async function readable(roots) {
+  const { Lua } = await import('@luau-rs/luau');
+  const lua = await Lua.create();
+  const go = (t, where) => {
+    if (t.props.Source !== undefined) {
+      try {
+        lua.load(t.props.Source, { name: `=${t.name}` });
+      } catch (e) {
+        throw new Error(`Roblox could not read ${where}${t.name}, so nothing has been written: ${e.message}`);
+      }
+    }
+    t.kids.forEach((k) => go(k, `${where}${t.name}.`));
+  };
+  roots.forEach((r) => go(r, ''));
+}
+
 /** ['a.rbxlx', '--bots', '3'] as { out, folder, settings }, or an error that says what is wrong in plain words. */
 export function asked(args) {
   const settings = { ...DEFAULTS };
@@ -248,6 +271,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const { out, folder, settings } = asked(process.argv.slice(2));
     const roots = tree(settings);
+    await readable(roots);
     const scripts = [];
     const count = (t) => {
       if (t.props.Source !== undefined) scripts.push(t.props.Source.length);

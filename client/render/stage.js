@@ -149,7 +149,7 @@ export class Stage {
     const { camera, kit, quality, renderer, scene } = this;
     if (this.arena?.key !== view.map) this.draw(view, cam);
     // Whose files do not come is not there, but the others can fight.
-    await Promise.allSettled([...view.fighters.map((f) => loadLook(f.hat, quality === 'low')), this.xray.prepare()]);
+    await Promise.allSettled([...view.fighters.map((f) => loadLook(f, quality === 'low')), this.xray.prepare()]);
     for (const v of this.views.values()) v.coat()?.warm();
     const props = new THREE.Group();
     for (const { key } of WEAPON_LIST) props.add(weaponMesh(kit, key));
@@ -214,7 +214,7 @@ export class Stage {
     return slot.obj;
   }
 
-  /** Draws one frame. cam = {p: [x,y,z], look: [x,y,z], fov, roll, shift: [x, y]}. */
+  /** Draws one frame. cam = {p: [x,y,z], look: [x,y,z], fov, roll, shift: [x, y], ghost: how much of the player's own figure there is to see}. */
   draw(view, cam) {
     const { camera, scene } = this;
     if (view.map) this.setMap(view.map);
@@ -253,8 +253,10 @@ export class Stage {
       v.seen = now;
       v.update(f, view, cam.p);
       const obj = this.#weapon(this.held, f.id, f.w);
-      v.group.visible = f.me || !near(cam.p, f.pos, 6) && !near(cam.p, f.pos, 0);
-      obj.visible = f.w > 0 && f.alive && v.group.visible && v.body !== null; // a weapon waits for its hand to be loaded
+      const solid = f.me ? cam.ghost ?? 1 : 1;
+      if (f.me) v.ghost(solid);
+      v.group.visible = f.me ? solid > 0.02 : !near(cam.p, f.pos, 6) && !near(cam.p, f.pos, 0);
+      obj.visible = f.w > 0 && f.alive && v.group.visible && solid > 0.6 && v.body !== null; // a weapon waits for its hand to be loaded
       if (obj.visible) {
         obj.position.set(f.wp[0], f.wp[1], f.wp[2]);
         obj.quaternion.set(f.wq[0], f.wq[1], f.wq[2], f.wq[3]);

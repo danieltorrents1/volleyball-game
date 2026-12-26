@@ -8,11 +8,13 @@
 <link rel="stylesheet" href="../client/style.css">
 <link rel="stylesheet" href="../client/play.css">
 <link rel="stylesheet" href="../client/life.css">
+<link rel="stylesheet" href="../client/streets.css">
 </head>
 <body>
 <div id="stage"><canvas id="game"></canvas><div id="touch"></div><div id="ui"></div></div>
 <script type="module">
 // Every screen with made-up data, without a match behind it. Everything is set in the address:
+//   ?screen=street&scene=doner|tools|norf-picked|gym-hands|tin|rail|phone-work|person|call|floored|over ... the boards of the streets, see tools/street-scenes.js
 //   ?screen=title|ready|setup|game|results   &players=1..8 (long names from 3 up)
 //   &mode=last|teams|rush|ladder  &map=shop|...  (what stands behind the menus)   &tab=fighters|rules   &tray=hat|color|skin|armour
 //   &sheet=options|help|pause|rep   &touch=0|1   &fresh=1 (first visit)   &line=120 (what the address says about the delay)
@@ -22,8 +24,10 @@
 //   &notch=1 pretends the phone has a notch and a home bar     &art=0 plain stand-ins instead of the 3D scene (fast)
 // From the console, bench({ screen: 'setup', players: 8 }) changes the scene without a reload.
 import { Life } from '../client/life.js';
+import { Boards } from '../client/street/boards.js';
 import { UI } from '../client/ui.js';
 import { HATS, SKINS, COLORS, MODES } from '../shared/constants.js';
+import { Bench } from './street-scenes.js';
 
 const q = Object.fromEntries(new URLSearchParams(location.search));
 const NAMES = ['Big Kev', 'Smiley', 'Wwwwwwwwwwwwww', 'Moped Dave 125', 'Auntie P Esq. ', 'Lil Gaz of E21', 'Biscuits McGee', 'Nan, Flat 412!'].map((n) => n.slice(0, 14));
@@ -134,7 +138,7 @@ window.bench = (s) => {
   ui.place = s.screen === 'title' || s.screen === 'ready' ? null : 'setup';
   ui.boot();
   ui.setRoom(ui.place && room, meId);
-  ui.show(s.screen || 'title');
+  ui.show(s.screen === 'street' ? 'game' : s.screen || 'title');
   if (s.tab) ui.screens.setup.pick(s.tab);
   if (s.tray) { ui.wardrobe.open = s.tray; ui.wardrobe.update(); }
   if (s.screen === 'game') {
@@ -162,9 +166,25 @@ window.bench = (s) => {
   const press = (group, name, names) => name && document.querySelectorAll(`.${group} button`)[names.indexOf(name)].click();
   press('chapters', s.page, s.sheet === 'options' ? ['picture', 'sound', 'controls', 'game'] : ['basics', 'tricks', 'arms', 'boxing', 'harm', 'armour', 'life']);
   press('devices', s.device, ['keys', 'pad', 'touch']);
+  if (s.screen === 'street') street(s);
   backdrop(s);
   return ui.window();
 };
+
+/** The boards of the streets, out of the real rules. */
+function street(s) {
+  window.street?.boards.dispose();
+  const it = (window.street = new Bench());
+  it.boards = new Boards({ ui, press: (act) => { it.press(act); it.boards.draw(it.see); }, mirror: stage && ((canvas, size) => new Mirror(stage, canvas, size)) });
+  const { game } = ui.screens;
+  game.chips.node.hidden = true;
+  game.node.append(it.boards.node);
+  game.vitals.node.append(it.boards.own);
+  ui.hud({ clock: null, fedsIn: null, players: [], me: { blood: 82, stamina: 90, weapon: 'bat', ammo: 0, maxAmmo: 0, hurt: new Float32Array(LIMBS), off: 0, alive: true, doll: [0, 0, 0, 0, 0, 0, 0], wounds: 0, mended: 0, gush: 0, hype: 0, hyped: 0, aid: 0, slack: false, kit: [0, 2, 0, 0], worn: [false, false, false, false] } });
+  it.boards.draw(it.see);
+  it.show(s.scene || 'doner');
+  it.boards.draw(it.see);
+}
 bench(q);
 addEventListener('resize', () => backdrop(now));
 window.ready = true;

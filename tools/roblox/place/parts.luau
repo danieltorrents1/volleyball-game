@@ -45,14 +45,15 @@ function Parts.place(x: number, y: number, z: number, turn: { number }?): CFrame
 end
 
 --- Makes a part and says how it has to be turned so that it lies as asked.
---- kind: "ball" (any three sizes), "rod" (lies along o.along), "block" or "wedge" (rises towards its back, +z).
+--- kind: "ball" (any three sizes), "rod" (lies along o.along; always round, as thick as the mean of its two widths, because the engine
+--- draws no other), "block" or "wedge" (rises towards its back, +z).
 --- size: how far it reaches along x, y and z, in metres. o = { along, material, clear, shine, shadow, name }.
 function Parts.make(kind: string, size: { number }, color: Color3, o: any?): (BasePart, CFrame)
 	local more = o or {}
 	local x, y, z = math.max(size[1], 0.001) * STUDS, math.max(size[2], 0.001) * STUDS, math.max(size[3], 0.001) * STUDS
 	local turn = ALONG.x
 	local part = Instance.new("Part")
-	local mesh: string? = nil
+	local flat = false
 	if kind == "rod" then
 		local along = more.along or "y"
 		turn = ALONG[along]
@@ -61,16 +62,14 @@ function Parts.make(kind: string, size: { number }, color: Color3, o: any?): (Ba
 		elseif along == "z" then
 			x, z = z, x
 		end
-		if math.abs(y - z) < 1e-6 then
-			part.Shape = Enum.PartType.Cylinder
-		else
-			mesh = "Cylinder"
-		end
+		y = (y + z) / 2
+		z = y
+		part.Shape = Enum.PartType.Cylinder
 	elseif kind == "ball" then
 		if math.abs(x - y) < 1e-6 and math.abs(y - z) < 1e-6 then
 			part.Shape = Enum.PartType.Ball
 		else
-			mesh = "Sphere"
+			flat = true
 		end
 	elseif kind == "wedge" then
 		part.Shape = Enum.PartType.Wedge
@@ -94,10 +93,10 @@ function Parts.make(kind: string, size: { number }, color: Color3, o: any?): (Ba
 	if more.name then
 		part.Name = more.name
 	end
-	if mesh then
-		-- Balls and rods that are flatter one way than the other: a part cannot be that by itself, its mesh can.
+	if flat then
+		-- A ball that is flatter one way than the other: a part cannot be that by itself, its mesh can.
 		local special = Instance.new("SpecialMesh")
-		special.MeshType = Enum.MeshType[mesh]
+		special.MeshType = Enum.MeshType.Sphere
 		special.Parent = part
 	end
 	return part, turn

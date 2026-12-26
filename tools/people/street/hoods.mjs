@@ -27,10 +27,14 @@ export function sheet(c, at, levels, hole, color, { seg = 16, top = null, ...o }
   for (const k of [0, 0.25, 0.48, 0.69, 0.86, 0.965]) for (const s of [-1, 1]) { const v = y + s * h * (1 - k ** q) ** (1 / q); if (v > levels[0] + 0.01) ys.push(v); }
   ys.sort((a, b) => a - b);
   const from = c.pos.length / 3;
+  // Only the columns next to the hole give way to it. If all of them did, those of two rows close together would cut the
+  // corners of the head in different places, and one saw a ledge all the way round.
+  const near = Math.min(2.7, Math.max(1.5 * w, w + 0.4));
   const rows = ys.map((v) => {
     const g = gap(v);
+    const side = (a) => (a < near ? g + a * (1 - g / near) : a);
     // Columns stand closer together at the front, where one looks.
-    return Array.from({ length: seg + 1 }, (_, i) => { const t = i / seg; return at(g + (t - 0.05 * Math.sin(t * TAU)) * (TAU - 2 * g), v); }).flat();
+    return Array.from({ length: seg + 1 }, (_, i) => { const a = (i / seg - 0.05 * Math.sin((i / seg) * TAU)) * TAU; return at(a < Math.PI ? side(a) : TAU - side(TAU - a), v); }).flat();
   });
   const last = rows[rows.length - 1];
   const mid = top || [0, 1, 2].map((k) => last.reduce((sum, v, i) => sum + (i % 3 === k ? v : 0), 0) / (seg + 1) + (k === 1 ? 0.003 : 0));

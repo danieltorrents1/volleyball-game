@@ -100,7 +100,7 @@ function arch(f, w, h, n, ring, stone, dark = '#07090a') {
 export function bridge(f, s) {
   const [a, b] = s < 0 ? [-6.3, -6] : [6, 6.3];
   f.group([s * 6.3, WATER - 0.25, s < 0 ? Z0 : Z1], [0, s * HALF_PI, 0], () => {
-    wall(f, Z1 - Z0, 1.4, '#6a4a3a', { cell: 2, cutY: [0.5] });
+    wall(f, Z1 - Z0, 0.95 - (WATER - 0.25), '#6a4a3a', { cell: 2, cutY: [0.5] });
     f.group([4, 0.25, 0.01], null, () => arch(f, 5.2, 0.62, 11, 0.2, '#8d877a'));
     f.picture('no-swim', { p: [1.05, 0.92, 0.02], w: 0.9, h: 0.4, glow: 0.12 });
     f.decal('fern', { p: [6.9, 0.7, 0.06], glow: 0.1 });

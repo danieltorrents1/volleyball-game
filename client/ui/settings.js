@@ -1,6 +1,6 @@
 // The options, as a game on a PC has them: picture, sound, controls with every key, and the fight itself.
 import { choice, el, setClass, setText } from './dom.js';
-import { ACTIONS, allowed, keys } from './keys.js';
+import { ACTIONS, WALKING, allowed, keys } from './keys.js';
 
 const ON_OFF = [[true, 'On'], [false, 'Off']];
 const QUALITY = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
@@ -89,7 +89,9 @@ const thumbs = (ui) => [
 
 /** One row per action, two keys each: click one, then press what it should be. */
 function keyList(ui) {
-  const rows = ACTIONS.map(([what, name, use]) => ({ what, caps: [0, 1].map((slot) => el('button.cap', { onclick: () => listen(what, slot) })), name, use }));
+  const all = [...ACTIONS, ...WALKING];
+  const nameOf = (what) => all.find(([k]) => k === what)[1];
+  const rows = all.map(([what, name, use]) => ({ what, caps: [0, 1].map((slot) => el('button.cap', { onclick: () => listen(what, slot) })), name, use }));
   const hint = el('p.fine', { role: 'status' }, 'Click a key, then press the one you want. Esc cancels.');
   let waits = null; // { what, slot }
 
@@ -116,9 +118,9 @@ function keyList(ui) {
     if (code === 'Escape') return stop();
     if (!allowed(code)) return setText(hint, 'The browser keeps that one for itself. Try another.');
     const { what, slot } = waits;
-    const had = keys.of(code);
+    const had = keys.taken(what, code);
     keys.set(what, slot, code);
-    setText(hint, had && had !== what ? `${keys.cap(code)} was ${ACTIONS.find(([k]) => k === had)[1]}. Now it is ${ACTIONS.find(([k]) => k === what)[1]}.` : 'Done. Click another, or get back to it.');
+    setText(hint, had && had !== what ? `${keys.cap(code)} was ${nameOf(had)}. Now it is ${nameOf(what)}.` : 'Done. Click another, or get back to it.');
     ui.sound('ui.toggle');
     stop();
   };
@@ -140,7 +142,9 @@ function keyList(ui) {
     for (const [type, fn] of heard) addEventListener(type, fn, { capture: true, passive: false });
     paint();
   };
-  const list = el('div.keylist', { oncontextmenu: quiet }, rows.map((r) => el('div.keyrow', null, el('span', null, r.name, r.use && el('small', null, r.use)), r.caps)));
+  const lines = rows.map((r) => el('div.keyrow', null, el('span', null, r.name, r.use && el('small', null, r.use)), r.caps));
+  lines.splice(ACTIONS.length, 0, el('h3', null, 'While you walk about in the streets'));
+  const list = el('div.keylist', { oncontextmenu: quiet }, lines);
   keys.listen(() => list.isConnected && !waits && paint());
   paint();
   return [list, hint, el('button.btn.slim.plain', { onclick: () => { keys.reset(); ui.sound('ui.toggle'); paint(); } }, 'Back to how it was')];
@@ -148,8 +152,9 @@ function keyList(ui) {
 
 const controls = (ui) => [
   ui.touch && el('div', null, thumbs(ui)),
-  'requestPointerLock' in Element.prototype && !ui.touch && pick(ui, 'capture', 'Mouse', [[false, 'Free'], [true, 'Captured']], { note: 'Captured, it cannot leave the window. Esc lets go.' }),
-  !ui.touch && slider(ui, 'mouse', 'Sensitivity', { min: 30, max: 250, step: 5, say: (v) => v.toFixed(2), note: 'For the captured mouse.' }),
+  'requestPointerLock' in Element.prototype && !ui.touch && pick(ui, 'capture', 'Mouse in a fight', [[false, 'Free'], [true, 'Captured']], { note: 'Captured, it cannot leave the window. Esc lets go. In the streets it always is.' }),
+  slider(ui, 'mouse', ui.touch ? 'Looking round' : 'Mouse speed', { min: 30, max: 250, step: 5, say: (v) => v.toFixed(2), note: ui.touch ? 'How far a finger turns you in the streets.' : 'For the captured mouse, and for looking round in the streets.' }),
+  pick(ui, 'invert', 'Look up and down', [[false, 'As it is'], [true, 'The other way']]),
   el('h3', null, 'Keys and buttons'),
   keyList(ui),
   !ui.touch && el('p.fine', null, 'A gamepad works too: plug it in and press something.'),

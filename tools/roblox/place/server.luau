@@ -1,5 +1,5 @@
 --!strict
--- The server of the place: whoever joins gets a body, bots fill the rest, and one match after another is played.
+-- The server of the place: whoever wants to play gets a place in the fight, bots fill up, and one match after another is played.
 -- All the rules are in ReplicatedStorage.Shared, made from shared/*.js; this script only does what shared/room.js does for the page:
 -- it knows who is there, takes in what they press, plays 60 steps a second and shows everybody the result 30 times a second.
 local Players = game:GetService("Players")
@@ -31,6 +31,8 @@ local NAME_LENGTH = 14
 local INPUTS = { burst = 40, second = 90 } -- the client sends 60 a second and one more for every new press
 local WORDS = { burst = 6, second = 1 }
 local BYTES = { burst = 5000, second = 25000 } -- the budget in CLAUDE.md
+-- Seconds after the end of a match: everybody gets to see who has won before anybody can go on, and it goes on by itself if nobody asks.
+local AGAIN = { least = 3, most = 30 }
 
 type Bucket = { left: number, at: number }
 type Guest = {
@@ -41,7 +43,8 @@ type Guest = {
 	color: number,
 	hat: number,
 	skin: number,
-	ready: boolean, -- has said hello, so somebody is listening
+	ready: boolean, -- has said hello, so somebody is listening: they see the fight from now on
+	keen: boolean, -- has clicked the title away and wants to be in it
 	packet: any, -- the last input
 	heard: number,
 	pressed: number,
@@ -50,7 +53,8 @@ type Guest = {
 	inputs: Bucket,
 	words: Bucket,
 	bytes: Bucket,
-	seat: boolean, -- false = came when all places were taken, and watches
+	seat: boolean, -- false = watches, because they are not keen yet or because all places are taken
+	stand: Model?, -- see standIn()
 }
 
 local guests: { Guest } = {} -- people and bots, in the order in which they came
@@ -61,6 +65,8 @@ local played = 0
 local lastId = 0
 local owed = 0 -- ms of play still to be worked out
 local dirty = false
+local wanted = false -- somebody wants to play again
+local broken = 0 -- after a mistake in the rules: when to try a new match
 
 local function now(): number
 	return os.clock() * 1000
@@ -165,6 +171,7 @@ local function enrol(player: Player?, bot: number?): Guest
 		hat = 0,
 		skin = 0,
 		ready = bot ~= nil,
+		keen = bot ~= nil,
 		packet = nil,
 		heard = 0,
 		pressed = 0,
@@ -173,7 +180,8 @@ local function enrol(player: Player?, bot: number?): Guest
 		inputs = { left = INPUTS.burst, at = t },
 		words = { left = WORDS.burst, at = t },
 		bytes = { left = BYTES.burst, at = t },
-		seat = seated() < Constants.MAX_PLAYERS,
+		seat = false,
+		stand = nil,
 	}
 	if player then
 		-- Whoever comes back looks the same as last time.
@@ -199,11 +207,15 @@ local function enrol(player: Player?, bot: number?): Guest
 		end
 	end
 	table.insert(guests, g)
-	if match and g.seat then
-		match:join({ id = g.id, team = -1, bot = bot, kit = Gear.NO_KIT })
+	return g
+end
+
+local function sit(g: Guest)
+	g.seat = true
+	if match then
+		match:join({ id = g.id, team = -1, bot = g.bot, kit = Gear.NO_KIT })
 	end
 	dirty = true
-	return g
 end
 
 local function remove(g: Guest)
@@ -218,20 +230,42 @@ local function remove(g: Guest)
 	dirty = true
 end
 
---- As many bots as asked for, but never so many that a person finds no place.
-local function fill()
-	local persons, bots = 0, 0
-	for _, g in guests do
-		if g.bot then
-			bots += 1
-		elseif g.seat then
-			persons += 1
+--- Whoever wants to play and has no place gets one, first come, first served. A bot goes home when somebody real needs its place.
+local function places()
+	for _, g in table.clone(guests) do
+		if g.player and g.keen and not g.seat then
+			for i = #guests, 1, -1 do
+				if seated() >= Constants.MAX_PLAYERS and guests[i].bot then
+					remove(guests[i])
+				end
+			end
+			if seated() >= Constants.MAX_PLAYERS then
+				return
+			end
+			sit(g)
 		end
 	end
-	-- Somebody alone gets one to fight at least.
-	local want = math.min(math.max(Settings.bots, if persons < 2 then 1 else 0), Constants.MAX_PLAYERS - persons)
+end
+
+--- How many people are in the fight, not counting those who watch.
+local function fighting(): number
+	local n = 0
+	for _, g in guests do
+		if g.player and g.seat then
+			n += 1
+		end
+	end
+	return n
+end
+
+--- The bots for a new match: as many as asked for beside one person, and one less for everybody who comes along. With nobody in it yet they
+--- fight behind the title, and there are always two at least to have a fight.
+local function fill()
+	local persons = fighting()
+	local bots = seated() - persons
+	local want = math.clamp(Settings.bots + 1 - persons, math.max(0, 2 - persons), Constants.MAX_PLAYERS - persons)
 	for _ = bots + 1, want do
-		enrol(nil, Settings.level)
+		sit(enrol(nil, Settings.level))
 	end
 	for i = #guests, 1, -1 do
 		if bots > want and guests[i].bot then
@@ -243,14 +277,21 @@ end
 
 -- ---------------------------------------------------------------- what everybody is told
 
-local function tell()
-	dirty = false
+--- The room as the page knows it: to everybody, or to one who has asked.
+local function tell(only: Guest?)
+	if only == nil then
+		dirty = false
+	end
+	if match == nil then
+		return
+	end
 	local list = {}
 	for _, g in guests do
 		if g.seat then
-			local seat = if match then match:seat(g.id) else nil
+			local seat = match:seat(g.id)
 			table.insert(list, {
 				id = g.id,
+				user = if g.player then g.player.UserId else nil,
 				name = g.name,
 				color = g.color,
 				hat = g.hat,
@@ -263,21 +304,20 @@ local function tell()
 			})
 		end
 	end
-	local fedsStart = if match and match.sim.fedsStart < 1e6 then match.sim.fedsStart else nil
 	local room = {
 		m = "room",
-		phase = if match then match.phase else PHASE.LOBBY,
+		phase = match.phase,
 		players = list,
 		serial = serial % 256,
-		round = if match then match.round else 0,
-		map = if match then match.map else Settings.map,
-		arms = if match then match.sim.arms else Settings.arms,
+		round = match.round,
+		map = match.map,
+		arms = match.sim.arms,
 		target = Settings.target,
-		fedsStart = fedsStart,
-		winner = if match and match.winner then { id = match.winner.id, team = match.winner.team, kind = match.winner.kind } else nil,
+		fedsStart = if match.sim.fedsStart < 1e6 then match.sim.fedsStart else nil,
+		winner = if match.winner then { id = match.winner.id, team = match.winner.team, kind = match.winner.kind } else nil,
 	}
 	for _, g in guests do
-		if g.player and g.ready then
+		if g.player and g.ready and (only == nil or only == g) then
 			Say:FireClient(g.player, room)
 		end
 	end
@@ -321,9 +361,12 @@ local function start()
 		end
 	end
 	match = MatchModule.Match.new({ mode = Settings.mode, target = Settings.target, map = Settings.map, arms = Settings.arms, kit = Settings.kit, seats = seats, first = played })
-	played += 1
+	if fighting() > 0 then
+		played += 1
+	end
 	serial += 1
 	owed = 0
+	wanted = false
 	dirty = true
 end
 
@@ -346,8 +389,9 @@ end
 
 local function step()
 	for _, g in guests do
-		if g.player and g.seat then
-			steer(g, match:seat(g.id).input)
+		local seat = if g.player and g.seat then match:seat(g.id) else nil
+		if seat then
+			steer(g, seat.input)
 		end
 	end
 	local sim, version = match.sim, match.version
@@ -373,17 +417,36 @@ local function step()
 	if tick % EVERY == 0 then
 		show()
 	end
+	if match.phase == PHASE.MATCH_OVER and match.clock >= (if wanted or fighting() == 0 then AGAIN.least else AGAIN.most) then
+		start()
+	end
+end
+
+--- A mistake in the rules must not freeze the game for good: it is written into the Output, and soon there is a new match.
+local function safely(f: () -> ()): boolean
+	local ok, trouble = xpcall(f, function(message)
+		return debug.traceback(tostring(message))
+	end)
+	if not ok then
+		warn(`This match had to be broken off: {trouble}`)
+		match, broken = nil, now() + AGAIN.least * 1000
+	end
+	return ok
 end
 
 RunService.Heartbeat:Connect(function(dt: number)
-	if match == nil or people() == 0 then
+	if people() == 0 then
 		owed = 0 -- the fight waits until somebody is watching
+	elseif match == nil then
+		if now() > broken then
+			safely(start)
+		end
 	else
 		owed = math.min(owed + dt * 1000, MOST_STEPS * STEP)
 		-- Rounding to the nearest step rather than down hides small wobbles of the clock.
-		while owed > STEP / 2 do
+		while owed > STEP / 2 and match do
 			owed -= STEP
-			step()
+			safely(step)
 		end
 	end
 	if dirty then
@@ -406,8 +469,9 @@ Input.OnServerEvent:Connect(function(player: Player, bytes: any)
 	if not ok or i == nil then
 		return
 	end
-	-- One that was overtaken on the way has nothing to add: the newer one repeats all that matters.
-	if g.packet and bit32.band(i.time - g.packet.time, 0xffff) > 0x8000 then
+	-- One that was overtaken on the way has nothing to add: the newer one repeats all that matters. After a silence nothing can have been
+	-- overtaken, but the sender's clock may have gone round: it starts again every 65 seconds.
+	if g.packet and now() - g.heard < QUIET and bit32.band(i.time - g.packet.time, 0xffff) > 0x8000 then
 		return
 	end
 	g.packet = i
@@ -429,31 +493,51 @@ Say.OnServerEvent:Connect(function(player: Player, word: any)
 		return
 	end
 	if word == "hello" then
-		g.ready = true
-		Say:FireClient(player, { m = "welcome", id = g.id, watching = not g.seat })
-		dirty = true
-		if match == nil then
-			start()
+		Say:FireClient(player, { m = "welcome", id = g.id })
+		if g.ready then
+			tell(g) -- once more, but nobody else has to hear of it
+			return
 		end
-	elseif word == "again" and match and match.phase == PHASE.MATCH_OVER and g.ready then
-		start()
+		g.ready = true
+		dirty = true
+	elseif word == "play" and g.ready and not g.keen then
+		g.keen = true
+		-- As long as only bots fight, nobody has to wait for them: it begins anew.
+		if fighting() == 0 then
+			match = nil
+		end
+		places()
+	elseif word == "again" and g.ready and match and match.phase == PHASE.MATCH_OVER then
+		wanted = true
 	end
 end)
 
+--- What Roblox hangs on a player's character, speech bubbles and voices above all, needs one. Ours are drawn by client.luau alone, so this
+--- is a single part as big as a person, which nobody sees. Every client moves it to where it draws that player's fighter.
+local function standIn(player: Player): Model
+	local model = Instance.new("Model")
+	model.Name = player.Name
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(1.6, 6, 1.2)
+	root.CFrame = CFrame.new(0, -200, 0) -- whoever only watches is nowhere to be heard
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanTouch = false
+	root.CanQuery = false
+	root.CastShadow = false
+	root.Parent = model
+	model.PrimaryPart = root
+	model.Parent = workspace
+	player.Character = model
+	return model
+end
+
 local function arrive(player: Player)
-	if guestOf(player) then
-		return
+	if guestOf(player) == nil then
+		enrol(player, nil).stand = standIn(player)
 	end
-	-- A bot goes home when somebody real needs the place.
-	if seated() >= Constants.MAX_PLAYERS then
-		for i = #guests, 1, -1 do
-			if guests[i].bot then
-				remove(guests[i])
-				break
-			end
-		end
-	end
-	enrol(player, nil)
 end
 
 Players.PlayerAdded:Connect(arrive)
@@ -461,6 +545,10 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	local g = guestOf(player)
 	if g then
 		remove(g)
+		if g.stand then
+			g.stand:Destroy()
+		end
+		places() -- for whoever has waited longest
 	end
 	if people() == 0 then
 		-- The last one has gone home: lights out.

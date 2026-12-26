@@ -1,7 +1,7 @@
 // Makes the people: eighteen faces and every piece of clothes, drawn in code (street/), without any files from elsewhere.
 //   node tools/people/build.mjs [--only puffer,face-nan] [--out <folder>] [--roblox <folder>]
 // Writes client/assets/wear/<name>.glb, or into the folder given with --out: a face is called face-<look>, a piece of clothes as
-// in shared/wear.js. The page puts a person together from them (client/render/people/compose.js). --roblox also writes a plain
+// in shared/wear.js. The page puts a person together from them (client/render/people/load.js). --roblox also writes a plain
 // file of each, for Studio's importer. All together takes four minutes: start several at once with --only.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join as path } from 'node:path';
@@ -95,7 +95,7 @@ function make(key) {
   const ghosts = all.filter((p) => p.drawn.o.ghost);
   const when = (p) => p.drawn.o.when || '';
   const names = [...new Set(pieces.map(when))].sort();
-  const parts = names.map((w) => ({ when: w, picture: bake(pieces.filter((p) => when(p) === w), flats.filter((f) => !f.o.when || f.o.when === w), SCALE, [...ghosts, ...(w ? pieces.filter((p) => !when(p)) : [])]) }));
+  const parts = names.map((w) => ({ when: w, picture: bake(pieces.filter((p) => when(p) === w), flats.filter((f) => !f.o.when || f.o.when === w), SCALE, [...(w.includes('gown=whole') ? [] : ghosts), ...(w ? pieces.filter((p) => !when(p)) : [])]) }));
   const part = pieces.map((p) => names.indexOf(when(p)));
   if (key === 'hands') {
     parts.push({ when: '', picture: sheet() });
@@ -108,7 +108,8 @@ function make(key) {
   pieces.forEach(({ drawn, weights }, k) => { if (typeof drawn.chain === 'function' && !drawn.chain.limb && weights.some((w, i) => w > 0.5 && i % BONES.length === HEAD)) hoods.add(k); });
   const m = slice(join(pieces), CUTS, hoods);
   const care = m.piece.map((k, v) => pieces[k].care(m.from[v]));
-  const levels = lighter(m, SIZES.map((g) => Math.round(g * goal)), care, m.piece.map((p) => pieces[p].until));
+  // In a face the outline of an eye or a mouth counts for more than the light on it.
+  const levels = lighter(m, SIZES.map((g) => Math.round(g * goal)), care, m.piece.map((p) => pieces[p].until), key.startsWith('face-') || key === 'hands' ? 0 : 0.012);
   const skirt = long ? (pos) => { const w = new Float32Array(BONES.length); for (const [b, v] of follow('skirt', ...pos)) w[b] = v; return w; } : null;
   const files = save({ key, rest, m, pieces, levels, part, parts, lids: names.flatMap((w, i) => lids(body, m, pieces, hoods, levels[0], w, (k) => part[k] === i, w ? [] : bleeds)), morphs, alt: skirt, extras, roblox: !!roblox });
   mkdirSync(folder, { recursive: true });

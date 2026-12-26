@@ -48,9 +48,10 @@ export function join(pieces) {
  * on it stays in every size: pupils are small, and a face is lost without them.
  * until[v]: the last level that still has the piece it belongs to. If the mesh was cut before (see `slice`), what lies on
  * the edge of a cut only moves along it. Every result knows which triangles of the full mesh it still has (`kept`).
+ * turned: cloth that is lit as if it looked elsewhere is as bad as cloth that lies so many metres off.
  */
 const HOLD = 200;
-export function lighter(m, goals, care, until = null) {
+export function lighter(m, goals, care, until = null, turned = 0) {
   const ring = m.ring || null;
   const n = m.piece.length;
   const Q = new Float64Array(n * 10);
@@ -69,6 +70,13 @@ export function lighter(m, goals, care, until = null) {
     const [vx, vy, vz] = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]];
     return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
   };
+  // Which way each place looks, how much cloth lies round it, and which way that looks. A corner that moves from the outside of
+  // a hem on to what is turned under takes the dark from there along: that shows more than a dent.
+  const look = new Float64Array(n * 3);
+  const cloth = new Float64Array(n);
+  const facing = new Float64Array(n * 3);
+  for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) look[S[v] * 3 + k] += m.normal[v * 3 + k];
+  for (let v = 0; v < n; v++) { const l = Math.hypot(look[v * 3], look[v * 3 + 1], look[v * 3 + 2]) || 1; for (let k = 0; k < 3; k++) look[v * 3 + k] /= l; }
   const edges = new Map();
   let left = 0;
   for (let t = 0; t < alive.length; t++) {
@@ -81,6 +89,11 @@ export function lighter(m, goals, care, until = null) {
     const k = -(a * P[v[0] * 3] + b * P[v[0] * 3 + 1] + d * P[v[0] * 3 + 2]);
     for (let i = 0; i < 3; i++) {
       at[S[v[i]]].push(t);
+      const o = S[v[i]] * 3;
+      cloth[S[v[i]]] += l;
+      facing[o] += a * l;
+      facing[o + 1] += b * l;
+      facing[o + 2] += d * l;
       plane(v[i], a, b, d, k, l * care[v[i]]);
       const [e, f] = [v[i], v[(i + 1) % 3]];
       const id = Math.min(S[e], S[f]) * n + Math.max(S[e], S[f]);
@@ -134,7 +147,9 @@ export function lighter(m, goals, care, until = null) {
       e += Q[o] * x * x + 2 * Q[o + 1] * x * y + 2 * Q[o + 2] * x * z + 2 * Q[o + 3] * x + Q[o + 4] * y * y + 2 * Q[o + 5] * y * z + 2 * Q[o + 6] * y + Q[o + 7] * z * z + 2 * Q[o + 8] * z + Q[o + 9];
     }
     const d = Math.hypot(P[u * 3] - x, P[u * 3 + 1] - y, P[u * 3 + 2] - z);
-    return Math.max(0, e) + d * d * d * d * 0.02 * care[u];
+    let turn = 0;
+    for (let k = 0; k < 3; k++) turn += facing[u * 3 + k] * (look[u * 3 + k] - look[v * 3 + k]);
+    return Math.max(0, e) + (d * d * d * d * 0.02 + (turn > 0 ? (turned * turned * turn * turn) / cloth[u] : 0)) * care[u];
   };
   const offer = (u) => {
     const seen = new Set();
@@ -190,6 +205,8 @@ export function lighter(m, goals, care, until = null) {
         at[v].push(t);
       }
       for (let i = 0; i < 10; i++) Q[v * 10 + i] += Q[u * 10 + i];
+      cloth[v] += cloth[u];
+      for (let k = 0; k < 3; k++) facing[v * 3 + k] += facing[u * 3 + k];
       at[v] = at[v].filter((t) => alive[t]);
       stamp[u] = -1;
       stamp[v]++;

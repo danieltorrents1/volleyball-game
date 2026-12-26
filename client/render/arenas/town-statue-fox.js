@@ -48,25 +48,26 @@ function sweep(f, rings, color, sides, o) {
   f.add(g, color, o);
 }
 
-/** tone: { bronze, dark, shiny }: everybody who walks past rubs its nose for luck, and that is what a nose looks like after that. */
-export function fox(f, { bronze, dark, shiny }, fine = true) {
+/** tone: { bronze, dark, shiny }: everybody who walks past rubs its nose for luck, and that is what a nose looks like after that. fine: 2, 1 or 0 from afar. */
+export function fox(f, { bronze, dark, shiny }, fine = 2) {
   const o = CAST;
-  const n = fine ? 10 : 7;
+  const n = [5, 7, 10][fine];
+  const six = fine ? 6 : 4;
   // From the seat up the back to the neck, one line; then the haunches, which carry it all.
   sweep(f, [[0, 0.02, -0.16, 0.1, 0.08], [0, 0.1, -0.2, 0.155, 0.14], [0, 0.22, -0.17, 0.15, 0.15], [0, 0.36, -0.08, 0.128, 0.135], [0, 0.48, 0, 0.115, 0.13], [0, 0.6, 0.045, 0.09, 0.105], [0, 0.7, 0.06, 0.07, 0.08]], bronze, n + 2, o);
   for (const s of [-1, 1]) {
     f.ball(0.115, bronze, { ...o, p: [s * 0.125, 0.135, -0.075], s: [0.62, 1.06, 1.25], r: [0.35, 0, 0], seg: n });
-    sweep(f, [[s * 0.15, 0.035, -0.14, 0.03, 0.03], [s * 0.155, 0.03, 0, 0.034, 0.026], [s * 0.155, 0.028, 0.09, 0.036, 0.026], [s * 0.155, 0.02, 0.13, 0.024, 0.016]], bronze, 6, o);
+    sweep(f, [[s * 0.15, 0.035, -0.14, 0.03, 0.03], [s * 0.155, 0.03, 0, 0.034, 0.026], [s * 0.155, 0.028, 0.09, 0.036, 0.026], [s * 0.155, 0.02, 0.13, 0.024, 0.016]], bronze, six, o);
     // Front legs, straight as a guardsman's.
-    sweep(f, [[s * 0.075, 0.44, 0.04, 0.05, 0.06], [s * 0.07, 0.28, 0.105, 0.037, 0.04], [s * 0.066, 0.12, 0.12, 0.027, 0.029], [s * 0.066, 0.035, 0.125, 0.029, 0.03]], bronze, 6, o);
-    f.ball(0.036, bronze, { ...o, p: [s * 0.066, 0.022, 0.15], s: [0.95, 0.6, 1.4], seg: 6 });
+    sweep(f, [[s * 0.075, 0.44, 0.04, 0.05, 0.06], [s * 0.07, 0.28, 0.105, 0.037, 0.04], [s * 0.066, 0.12, 0.12, 0.027, 0.029], [s * 0.066, 0.035, 0.125, 0.029, 0.03]], bronze, six, o);
+    f.ball(0.036, bronze, { ...o, p: [s * 0.066, 0.022, 0.15], s: [0.95, 0.6, 1.4], seg: six });
     // Cheeks and ears
-    sweep(f, [[s * 0.05, 0.775, 0.075, 0.05, 0.05], [s * 0.1, 0.742, 0.05, 0.035, 0.026], [s * 0.135, 0.712, 0.03, 0.006, 0.006]], bronze, 6, o);
+    sweep(f, [[s * 0.05, 0.775, 0.075, 0.05, 0.05], [s * 0.1, 0.742, 0.05, 0.035, 0.026], [s * 0.135, 0.712, 0.03, 0.006, 0.006]], bronze, six, o);
     f.group([s * 0.066, 0.86, 0.045], [-0.1, 0, -s * 0.2], () => {
       f.cyl(0.004, 0.047, 0.16, bronze, { ...o, p: [0, 0.055, 0], s: [1, 1, 0.55], seg: 5, r: [0, 0.4, 0] });
-      if (fine) f.cyl(0.002, 0.03, 0.11, dark, { ...o, p: [0, 0.046, 0.016], s: [1, 1, 0.5], seg: 4 });
+      if (fine > 1) f.cyl(0.002, 0.03, 0.11, dark, { ...o, p: [0, 0.046, 0.016], s: [1, 1, 0.5], seg: 4 });
     });
-    f.ball(0.0125, dark, { ...o, p: [s * 0.046, 0.812, 0.146], s: [1.25, 0.8, 0.7], r: [0, s * 0.35, s * 0.35], seg: 6 });
+    f.ball(0.0125, dark, { ...o, p: [s * 0.046, 0.812, 0.146], s: [1.25, 0.8, 0.7], r: [0, s * 0.35, s * 0.35], seg: six });
   }
   // A ruff on the chest, then head and snout in one.
   f.ball(0.1, bronze, { ...o, p: [0, 0.545, 0.08], s: [0.86, 1.25, 0.72], r: [-0.25, 0, 0], seg: n });

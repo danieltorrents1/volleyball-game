@@ -1,10 +1,10 @@
 // Everything worn on legs and feet, by the keys of shared/wear.js. Trousers go up to the waist; how they lie under a long coat
-// is worked out by the page (client/render/people/compose.js), the trousers inside a gown are drawn here as they are.
+// is worked out by the page (client/render/people/load.js), the trousers inside a gown are drawn here as they are.
 import { Form } from './cloth.mjs';
 import { ribs, side } from './coats.mjs';
 import { wool } from './extras.mjs';
 import { only } from './folk.mjs';
-import { GOWN, KURTA, gown, hanging, slits } from './gowns.mjs';
+import { GOWN, KURTA, WAIST, gown, hanging, slits } from './gowns.mjs';
 import { HIPS, JOGGERS, LEGGINGS, STRAIGHT, folds, legBand, legLine, smooth, trousers } from './limbs.mjs';
 import { limbZag } from './marks.mjs';
 import { astride, border, check, flowers } from './patterns.mjs';
@@ -39,10 +39,10 @@ const SHALWAR = new Form([[0.108, 0.053, 0.056, 0.058], [0.128, 0.07, 0.074, 0.0
 
 /** From the waist down, narrow where a coat goes over it: any jacket fits on top. */
 const drawnIn = (form) => new Form([...form.rings.filter((r) => r[0] < 0.8), [0.84, 0.194, 0.149, 0.158, 2.5], [0.89, 0.18, 0.136, 0.143, 2.5], [0.925, 0.163, 0.119, 0.123, 2.5], [0.985, 0.14, 0.1, 0.102, 2.5]]);
-/** The lower half of a gown. As one piece with its upper half it hangs straight from the shoulders. */
+/** The lower half of a gown. As one piece with its upper half it hangs straight from the shoulders, and they meet corner to corner. */
 function lowerHalf(c, hem, { waves, fold, lining = 'mainLo' }) {
   only(c, 'gown=half', () => gown(c, 'main', { form: drawnIn(GOWN), hem, top: 0.98, low: 'mainMid', lining, waves, fold }));
-  only(c, 'gown=whole', () => gown(c, 'main', { hem, top: 0.985, low: 'mainMid', lining, waves, fold }));
+  only(c, 'gown=whole', () => gown(c, 'main', { hem, top: WAIST, hold: WAIST, low: 'mainMid', lining, waves, fold }));
 }
 
 /** Narrow cottons are cut far too long and pushed up into small folds. */
@@ -155,7 +155,14 @@ export const LEGS = {
   abayaSkirt(c) {
     legs(c, 'mainMid', { low: 'mainLo', leg: STRAIGHT, fine: 0.4, under: 0.12 });
     lowerHalf(c, 0.115, { waves: 0.013, fold: hanging(0.98, 0.35, 0.009, 7) });
-    c.on('skirt', () => { for (const s of [-1, 1]) c.patch(GOWN, [[s * 0.062, 0.665, s * 0.176, 0.665], [s * 0.062, 0.79, s * 0.176, 0.79]], 'mainMid', { to: 'main', lift: 0.012, thick: 0.014, across: 3, name: 'pocket', until: 1, paint: ({ v }) => (v > 0.103 && v < 0.108 ? ['mainLo', 0.8] : null) }); });
+    // Two pockets sewn on in front, for somebody who has things to do. Printed on: as cloth of their own they came apart when she walks.
+    c.on('skirt', () => { for (const s of [-1, 1]) {
+      const [x0, x1] = [s * 0.066, s * 0.168];
+      c.patch(GOWN, [[x0, 0.672, x1, 0.672], [x0, 0.79, x1, 0.79]], 'mainMid', { to: 'mainHi', lift: 0.006, across: 4 });
+      c.stroke(GOWN, [[x0, 0.79], [x0, 0.67], [x1, 0.67], [x1, 0.79]], 0.0065, 'mainLo', { lift: 0.0085 });
+      c.stroke(GOWN, [[x0, 0.79], [x1, 0.79]], 0.004, 'mainLo', { lift: 0.0085 });
+      c.stroke(GOWN, [[x0, 0.77], [x1, 0.77]], 0.003, 'mainLo', { lift: 0.0085 });
+    } });
   },
 
   // One length of checked cotton, folded over in front.

@@ -20,8 +20,10 @@ const REACH = 1.35; // how far Grab reaches: the same as in shared/sim.js
 export class Timeline {
   constructor() {
     this.meId = -1;
+    this.open = false;
     this.serial = -1;
     this.players = new Map(); // player id -> player, also those who have left
+    this.wears = new Map(); // player id -> the ten numbers of what they wear, see shared/wear.js. Whoever is not in it wears the clothes of their look
     this.owners = new Map(); // body id -> player id
     this.snaps = [];
     this.queue = []; // events that have arrived but not happened yet
@@ -53,6 +55,7 @@ export class Timeline {
   /** The room has changed. Returns true when a new round has begun. */
   setRoom(room, meId) {
     this.meId = meId;
+    this.open = room.settings?.mode === 'streets'; // there a team is a crew, and which colour that wears the streets have said already
     for (const p of room.players) this.players.set(p.id, p);
     const { view } = this;
     view.arms = room.arms;
@@ -94,6 +97,12 @@ export class Timeline {
   /** Things that happened during the host's step number `tick`. */
   tell(tick, events) {
     for (const e of events) this.queue.push({ at: tick * STEP, e });
+  }
+
+  /** What somebody wears from now on: the ten numbers of an outfit, or null for the clothes of their look. */
+  dress(id, outfit) {
+    if (outfit === null) this.wears.delete(id);
+    else this.wears.set(id, outfit);
   }
 
   /** The player a body belongs to, as in the room's list. */
@@ -212,7 +221,8 @@ export class Timeline {
 
   #pose(v, fa, fb, k, span) {
     const p = this.players.get(fa.pid);
-    if (p) Object.assign(v, { name: p.name, color: colorOf(p), hat: p.hat, skin: p.skin, team: p.team });
+    if (p) Object.assign(v, { name: p.name, color: this.open ? p.color : colorOf(p), hat: p.hat, skin: p.skin, team: p.team });
+    v.wear = this.wears.get(fa.pid) ?? null;
     const { flags } = fa;
     const has = (bit) => (flags & bit) !== 0;
     for (let i = 0; i < 3; i++) v.vel[i] += ((fb.root[i] - fa.root[i]) / span - v.vel[i]) * 0.5;
@@ -368,7 +378,7 @@ const newActor = (f) => ({
   id: f.id, pid: f.pid, name: '', color: 0, hat: 0, skin: 0, team: -1, me: false, pos: new Float32Array(33), rot: new Float32Array(44), off: 0, hurt: f.hurt, blood: 100, stamina: 100, w: 0, wp: [0, 0, 0], wq: [0, 0, 0, 1], slide: 0, hand: 1, ammo: 0, fuel: 1,
   alive: true, down: false, stun: false, frozen: false, protect: false, guard: 0, charge: 0, strike: false, windup: false, heavy: false, dash: false, running: false, air: false, wanted: false,
   stepping: false, duck: false, butt: false, kick: false, low: false, slack: false, riposte: false, face: false, sore: false, aiding: false, floor: false, mercy: false, spared: false, stoop: false, aid: 0, hyped: 0, hype: 0, wounds: 0, mended: 0, gush: 0, doll: f.doll, kit: f.kit, worn: f.worn,
-  vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0, away: false, walk: 0, seen: 0, feet: [{ p: [0, 0, 0], gone: -1 }, { p: [0, 0, 0], gone: -1 }],
+  vel: [0, 0, 0], yaw: f.yaw, look: [0, 0, 0], target: 0, dead: 0, walked: 0, away: false, walk: 0, wear: null, seen: 0, feet: [{ p: [0, 0, 0], gone: -1 }, { p: [0, 0, 0], gone: -1 }],
 });
 
 function mix3(a, b, k, out) {

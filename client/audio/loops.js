@@ -2,8 +2,8 @@
 // Called every frame. Nothing is remembered but a few timers: a loop sounds for as long as it is asked for,
 // so it can never be left running by a missed event.
 //
-// `s` is the Sound: `s.hold(key, id, p, gain, rate, reach)` keeps a loop going at a place, `s.holdFlat(key,
-// gain, rate)` one that is all around you.
+// `s` are the Ears: `s.hold(key, id, p, gain, rate, reach)` keeps a loop going at a place, `s.holdFlat(key,
+// gain, rate)` one that is all around you. Goes to Roblox as it is, like reactions.js.
 import { WEAPONS } from '../../shared/weapons.js';
 import { MAPS, bridgeAngle, clearZone, pastTape, handAngles, nextTrain, signAt, trainAt } from '../../shared/maps.js';
 
@@ -26,7 +26,7 @@ const FAR = {
 };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const between = (a, b) => a + Math.random() * (b - a);
+const between = (s, a, b) => a + s.luck() * (b - a);
 /** Pitch of something that passes: `ahead` metres still to come, negative once it is past. */
 const doppler = (ahead, amount) => 1 + amount * clamp(ahead / 9, -1, 1);
 
@@ -101,14 +101,14 @@ export class Loops {
     const far = FAR[view.map] || [];
     if (view.map !== this.map) {
       this.map = view.map;
-      this.waits = far.map(([, a, b]) => between(a, b) / 2);
+      this.waits = far.map(([, a, b]) => between(s, a, b) / 2);
     }
     s.holdFlat(`air.${view.map}`, 1);
     far.forEach(([key, a, b, gain], i) => {
       this.waits[i] -= dt;
       if (this.waits[i] > 0) return;
-      this.waits[i] = between(a, b);
-      s.flat(key, gain, 1, a === b ? 0 : between(-0.7, 0.7));
+      this.waits[i] = between(s, a, b);
+      s.flat(key, gain, 1, a === b ? 0 : between(s, -0.7, 0.7));
     });
     if (view.t > view.fedsStart) this.#feds(s, view);
   }
@@ -157,11 +157,11 @@ export class Loops {
       const wait = (this.birds.get(b.pid) ?? 0.2) - dt;
       if (wait > 0) this.birds.set(b.pid, wait);
       else if (b.air) {
-        s.at('flap', b.p, 1, between(0.93, 1.07), 0.8);
+        s.play('flap', b.p, 1, between(s, 0.93, 1.07), 0.8);
         this.birds.set(b.pid, (b.vel?.[1] || 0) > 0.3 ? 0.14 : 0.24);
       } else {
-        s.at('coo', b.p, 1, between(0.95, 1.06), 1);
-        this.birds.set(b.pid, between(3, 8));
+        s.play('coo', b.p, 1, between(s, 0.95, 1.06), 1);
+        this.birds.set(b.pid, between(s, 3, 8));
       }
     }
   }

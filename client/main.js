@@ -25,6 +25,7 @@ import { grabDoes, weaponName } from './prompts.js';
 import { portrait } from './render/fighters.js';
 import { Stage } from './render/stage.js';
 import { weaponIcons } from './render/weapons.js';
+import { TOWN_KEEPS, Town, ourStreet } from './street/town.js';
 import { UI } from './ui.js';
 import { Harm } from './ui/anatomy-words.js';
 import { capOn, keys } from './ui/keys.js';
@@ -33,7 +34,7 @@ import { Verdict } from './verdict.js';
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const touch = matchMedia('(pointer: coarse)').matches || params.has('touch');
-const IDLE = { move: [0, 0], buttons: 0, guard: null, at: null, strokes: [], next: 0 };
+const IDLE = { move: [0, 0], buttons: 0, guard: null, at: null, strokes: [], next: 0, look: [0, 0], picks: [], asks: [], drifts: false };
 const RESULTS_AFTER = 2.4; // seconds the winner is admired before the table comes up
 const HUD_EVERY = 90; // ms
 const TURN = Math.tan((21 * Math.PI) / 180); // half the height of the picture of the menus, a metre away
@@ -44,6 +45,7 @@ class Game {
     this.turned = false;
     this.session = null;
     this.room = null; // the room we are in
+    this.town = null; // what we know of the streets while we are out there, see street/town.js
     this.home = { x: 0, y: 0, w: innerWidth, h: innerHeight }; // what the menu leaves free
     this.busy = false;
     this.hudAt = 0;
@@ -123,6 +125,7 @@ class Game {
     const edge = (name) => parseFloat(s.getPropertyValue(name)) || 0;
     this.edges = { left: edge('--sl'), right: edge('--sr'), top: edge('--st'), bottom: edge('--sb') };
     this.controls.layout(this.size, this.edges);
+    this.vitals = null; // measured when it is wanted
   }
 
   /** From the browser's coordinates to those of the stage. */
@@ -157,6 +160,7 @@ class Game {
       setup: () => this.#setUp(),
       drill: () => this.#learn(),
       street: () => this.#street(),
+      town: () => this.#out(),
       lesson: () => !!this.room?.drill && !this.room.drill.over,
       skip: () => this.room?.drill?.skip(),
       look: (patch) => (this.session ? this.session.say('look', patch) : this.#title()),
@@ -193,20 +197,24 @@ class Game {
   }
 
   /**
-   * Into a room of our own. place: 'setup', 'lesson' or 'street', where the bots are those who wait there that night. The
-   * room hears at once what is said to it before the first frame, so that is the time to tell it what is wanted.
+   * Into a room of our own. place: 'setup', 'lesson', 'street', where the bots are those who wait there that night, or 'town',
+   * the open streets. The room hears at once what is said to it before the first frame, so that is the time to tell it what is wanted.
    */
   #enter(place) {
     this.#leave(false);
     this.#fullscreen();
-    this.room = new Room({ street: place === 'street' });
+    const out = place === 'town';
+    this.room = new Room({ street: place === 'street', keep: out ? TOWN_KEEPS : null });
+    this.town = out ? new Town({ say: (m, more) => this.session?.say(m, more) }) : null;
+    this.controls.set({ town: out, walking: out, armed: false });
     this.ui.place = place;
     this.session = new Session({
       room: this.room,
       look: { ...this.ui.look },
       life: this.life.life,
+      street: out ? ourStreet() : null,
       how: this.line || LINES[this.options.line],
-      hooks: { room: (news, newRound) => this.#news(news, newRound) },
+      hooks: { room: (news, newRound) => this.#news(news, newRound), other: (msg) => this.town?.hear(msg) },
     });
     return this.session;
   }
@@ -252,11 +260,21 @@ class Game {
     s.say('start');
   }
 
+  /** The open streets: walk about, talk, buy, earn, and fight whoever wants it. */
+  #out() {
+    const s = this.#enter('town');
+    s.say('settings', { mode: 'streets' });
+    s.say('start');
+  }
+
   /** home: back to our own front door, to the screen `to`. Otherwise straight on to somewhere else. */
   #leave(home = true, to = 'title') {
     const cost = home && this.life.walkOut();
     this.session?.leave();
-    this.session = this.room = null;
+    this.session = this.room = this.town = null;
+    this.controls.lend(false);
+    this.controls.set({ town: false, walking: false, armed: false });
+    this.camera.home();
     if (!home) return;
     this.ui.place = null;
     this.ui.setRoom(null, -1);
@@ -272,7 +290,10 @@ class Game {
   #news(room, newRound) {
     const { ui } = this;
     this.life.room(room, this.session.id);
-    ui.setRoom(room, this.session.id);
+    this.town?.room(room, this.session.id);
+    // In the streets names stand over heads, and not all of them along the top.
+    ui.setRoom(this.town ? { ...room, players: room.players.filter((p) => p.id === this.session.id) } : room, this.session.id);
+    ui.screens.game.chips.node.hidden = !!this.town;
     if (room.phase === PHASE.LOBBY) {
       if (ui.screen !== 'setup') {
         ui.show('setup');
@@ -301,7 +322,7 @@ class Game {
       this.governor.match();
       this.#layout();
       this.controls.reset();
-      this.sound.music('fight');
+      this.sound.music(this.town ? null : 'fight');
     }
   }
 
@@ -377,24 +398,35 @@ class Game {
   }
 
   #fight(now, dt) {
-    const { camera, controls, size, session, stage, ui } = this;
+    const { camera, controls, size, session, stage, town, ui } = this;
     const { timeline, room } = session;
     const view = (this.shown = timeline.frame(session.now, dt));
     if (this.ready !== view.map) this.#curtain(view);
     const me = view.fighters.find((f) => f.id === view.me) || null;
     const playing = ui.screen === 'game';
     controls.active = playing && !ui.busy;
-    const wish = controls.on ? controls.poll(now) : IDLE;
-    const target = this.lock.update(view, me, wish, camera, size);
+    const wish = controls.on ? controls.poll(now) : { ...IDLE };
     const alive = me?.alive ? me : null;
+    const grab = grabDoes(alive, view);
+    const found = this.lock.update(view, me, wish, camera, size, town && town.asks(view, me, wish, grab));
+    const target = town ? town.leads(camera, view, me, wish, found, this.lock.picked, dt) : found;
+    const walking = !!town && !town.walk.fighting;
     controls.brave = !!alive && alive.hype >= HYPE.max && alive.hyped <= 0;
     controls.boxing = !!alive && alive.w === 0;
+    if (town) {
+      controls.set({ town: true, walking, armed: !!alive && !alive.away, at: [size.w * 0.585, size.h * 0.47] });
+      controls.lend(!!town.paper?.busy);
+    }
     const input = pilot(wish, { me: alive, target, cam: camera, size });
+    if (walking) input.target = town.listens(view);
     session.steer(input);
-    const mark = controls.on && !me?.floor ? this.marks.update(input, input.hover, { me: alive, target, now }) : null;
+    const mark = controls.on && !me?.floor && !walking ? this.marks.update(input, input.hover, { me: alive, target, now }) : null;
 
-    const bird = view.birds.find((b) => b.pid === session.id) || null;
-    camera.fight(view, { me, target, bird, winner: room.winner?.id, size, dt });
+    if (town) town.films(camera, view, me, target, size, dt);
+    else {
+      const bird = view.birds.find((b) => b.pid === session.id) || null;
+      camera.fight(view, { me, target, bird, winner: room.winner?.id, size, dt });
+    }
     if (ui.screen === 'results' || ui.screen === 'morning') camera.frame(this.home, size);
     this.life.watch(me);
     this.#happen(timeline.news, view);
@@ -405,21 +437,41 @@ class Game {
       this.#layout();
       this.sound.music('title');
     }
+    if (town && town.looks(view, me, camera, controls.device, dt)) this.overlay.dip = 1.3;
+    town?.shows(stage.arena, timeline, ui.look.color);
     stage.draw(view, camera);
     if (playing) {
       this.#teach(this.room.drill);
       const near = alive && target && Math.hypot(target.pos[6] - me.pos[6], target.pos[8] - me.pos[8]);
       const w = WEAPON_LIST[me?.w || 0];
       const inReach = near !== null && near !== false && near <= (w.kind === 'gun' ? 12 : w.reach[1]);
-      const grab = grabDoes(alive, view);
       controls.aim(mark?.heart ? 'heart' : inReach ? 'near' : 'far');
-      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, wanted: this.room.drill?.button, help: this.options.help, now, dt, grab, inReach });
+      this.overlay.draw({ view, cam: camera, me, target, controls, wish, mark, wanted: this.room.drill?.button, help: this.options.help, now, dt, grab, inReach, town: town && this.#sees(town, walking) });
       if (now - this.hudAt > HUD_EVERY) {
         this.hudAt = now;
         this.#hud(view, me, target, room, grab);
       }
-      if (view.phase === PHASE.FIGHT) this.sound.music(view.t > view.fedsStart ? 'sudden' : 'fight');
+      if (town) this.sound.music(walking ? null : 'fight');
+      else if (view.phase === PHASE.FIGHT) this.sound.music(view.t > view.fedsStart ? 'sudden' : 'fight');
     } else this.overlay.clear();
+  }
+
+  // What the overlay paints of the streets.
+  #sees(town, walking) {
+    const { device } = this.controls;
+    this.vitals ||= this.#spot(this.ui.screens.game.vitals.node);
+    return {
+      walking, danger: town.walk.town.danger, signs: town.signs, lines: town.lines, use: town.usable, cap: capOn(device, 'grab'), edges: this.edges, vitals: this.vitals,
+    };
+  }
+
+  /** Where something of the menus is, in the coordinates of the stage, or null if it is not there. */
+  #spot(node) {
+    const { offsetWidth: w, offsetHeight: h } = node;
+    if (!w) return null;
+    let [x, y] = [0, 0];
+    for (let n = node; n && n !== $('stage'); n = n.offsetParent) [x, y] = [x + n.offsetLeft, y + n.offsetTop];
+    return { x, y, w, h };
   }
 
   #happen(news, view) {
@@ -448,16 +500,17 @@ class Game {
     const w = WEAPON_LIST[me?.w || 0];
     const timed = view.fedsStart === Infinity;
     const { device } = this.controls;
-    const hints = this.options.help && !touch && view.phase === PHASE.FIGHT;
+    const { town } = this;
+    const hints = this.options.help && !touch && view.phase === PHASE.FIGHT && !town?.usable;
     this.ui.hud({
-      clock: view.phase === PHASE.FIGHT ? (timed ? Math.max(0, 360 - view.clock) : view.t) : '',
-      fedsIn: timed || view.phase !== PHASE.FIGHT ? null : view.fedsStart - view.t,
+      clock: town ? null : view.phase === PHASE.FIGHT ? (timed ? Math.max(0, 360 - view.clock) : view.t) : '',
+      fedsIn: town || timed || view.phase !== PHASE.FIGHT ? null : view.fedsStart - view.t,
       me: me && { blood: me.blood, stamina: me.stamina, weapon: w.key, ammo: me.ammo, maxAmmo: w.ammo || 0, hurt: me.hurt, off: me.off, alive: me.alive, doll: me.doll, wounds: me.wounds, mended: me.mended, gush: me.gush, hype: me.hype, hyped: me.hyped, aid: me.aid, slack: me.slack, kit: me.kit, worn: me.worn, toss: hints && grab.act === 'throw' && capOn(device, 'grab'), spend: hints && this.controls.brave && capOn(device, 'hype') },
       device,
       fps: this.options.fps ? this.governor.fps : 0,
       prompt: hints && grab.act ? { act: grab.act, name: grab.p ? weaponName(grab.w) : '', cap: capOn(device, 'grab') } : null,
       verdict: view.phase === PHASE.FIGHT ? this.verdict.now(view, me) : null,
-      players: room.players.map((p) => {
+      players: town ? [] : room.players.map((p) => {
         const f = view.fighters.find((o) => o.pid === p.id && o.alive);
         return { id: p.id, blood: f ? f.blood : 0, alive: !!f };
       }),
@@ -479,7 +532,8 @@ Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f))), new Promise
   .then(() => {
     const game = new Game();
     if (params.has('debug')) globalThis.game = game;
-    return game.start();
+    game.start();
+    if (params.has('town')) game.ui.actions.town(); // straight out into the streets
   })
   .catch((error) => {
     console.error(error);

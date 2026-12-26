@@ -4,9 +4,9 @@
 import { BANDOS, HOUSES } from '../../../shared/town.js';
 import { blend, shade } from '../kit.js';
 import { eastEnd } from './town-homes-ends.js';
-import { both, either, flatFor } from './town-homes-far.js';
+import { both, drawn, either, flatFor, onFilm } from './town-homes-far.js';
 import { number } from './town-homes-windows.js';
-import { BRICK, HALF_PI, Slots, TONE, bin, block, bush, dish, facets, lump, pot, strut, wall, withLamps } from './town-homes-tools.js';
+import { BRICK, HALF_PI, Slots, TONE, bin, block, bush, dish, facets, lump, pot, setBack, strut, wall, withLamps } from './town-homes-tools.js';
 
 const W = 5;
 const BACK = -0.6; // the front wall
@@ -239,6 +239,7 @@ function terrace(f, houses, brick, depth, ridge) {
       const lift = 0.035;
       const face = z1 < z0 ? [[0, ya + lift, za], [L, ya + lift, za], [L, yb, zb], [0, yb, zb]] : [[L, ya + lift, za], [0, ya + lift, za], [0, yb, zb], [L, yb, zb]];
       facets(f, face, [[0, 1, 2, 3]], i % 2 ? '#4b4e5e' : '#454858', { mat: 'tile', wet: 0.5 });
+      if (i) facets(f, [[face[0][0], ya, za], [face[1][0], ya, za], face[1], face[0]], [[0, 1, 2, 3]], '#32343e', { mat: 'tile' }); // the lower edge of the slates
     }
   };
   slope(BACK + 0.32, EAVES + 0.02, -ridge, top, 5);
@@ -246,7 +247,7 @@ function terrace(f, houses, brick, depth, ridge) {
   block(f, 0, L, top - 0.05, top + 0.07, -ridge - 0.1, -ridge + 0.1, '#7a4436', { mat: 'brick' });
   // Eaves: a board, a gutter, and shadow under them.
   block(f, 0, L, EAVES - 0.22, EAVES, BACK, BACK + 0.2, TONE.stone);
-  block(f, 0, L, EAVES - 0.1, EAVES + 0.03, BACK + 0.2, BACK + 0.34, TONE.iron);
+  block(f, 0, L, EAVES - 0.1, EAVES + 0.06, BACK + 0.2, BACK + 0.34, TONE.iron);
   for (let i = 0; i <= houses.length; i++) {
     const x = Math.min(L - 0.12, Math.max(0.12, i * W));
     // The wall between two houses goes on through the roof, and carries the chimneys.
@@ -268,12 +269,14 @@ function aerial(f, x, y, z) {
   for (let i = 0; i < 7; i++) strut(f, [x - 0.45 + i * 0.18, y + 1.4, z - 0.26 + i * 0.02], [x - 0.45 + i * 0.18, y + 1.4, z + 0.26 - i * 0.02], 0.008, TONE.steel, { seg: 3 });
 }
 
-/** The end of the terrace, seen from the side: `depth` wide, up to the slates. Its own frame looks out along +z. */
-function gable(f, depth, ridge, brick, left) {
-  const top = EAVES + 2.9;
-  const r = left ? depth - ridge : ridge;
-  wall(f, depth, EAVES, brick, { cell: 1.9 });
-  facets(f, [[0, EAVES, 0], [depth, EAVES, 0], [r, top + 0.3, 0]], [[0, 1, 2]], brick, { mat: 'brick' });
+/**
+ * The end of the terrace, seen from the side, from its front wall to the rear one and up to the slates, which stick out a little.
+ * ridge: metres from the street. first: the street is where x = 0. Its own frame looks out along +z.
+ */
+function gable(f, depth, ridge, brick, first) {
+  const at = (z) => (first ? z : depth - z);
+  f.group([first ? -BACK : 0, 0, 0], null, () => wall(f, depth + BACK, EAVES, brick, { cell: 1.9 }));
+  facets(f, [[at(0.24), EAVES, 0], [at(depth), EAVES, 0], [at(ridge), EAVES + 3.2, 0]], [first ? [0, 1, 2] : [1, 0, 2]], brick, { mat: 'brick' });
 }
 
 /** Backs of the north side, where the canal goes by: kitchens, pipes, and what the neighbours have put up. Its frame looks out along +z. */
@@ -282,9 +285,9 @@ function backs(f, houses, brick) {
   const list = [...houses].reverse();
   const holes = [];
   list.forEach((h, i) => holes.push([i * W + 0.6, i * W + 1.6, 3.8, 5.1], [i * W + 3.3, i * W + 4.1, 3.9, 4.9], [i * W + 2.9, i * W + 4.4, 1.25, 2.45], [i * W + 0.7, i * W + 1.6, 0.1, 2.2]));
-  wall(f, L, EAVES, brick, { holes, cell: 2 });
+  wall(f, L, EAVES, brick, { panes: holes, cell: 2 });
   const pane = (name, x, y, w, h, lit) => {
-    f.picture(name, { p: [x, y + h / 2, -0.06], w, h, glow: lit ? 0.9 : 0.25 });
+    f.picture(name, { p: [x, y + h / 2, setBack(f, 0.06)], w, h, glow: lit ? 0.9 : 0.25 });
     f.box(w + 0.2, 0.09, 0.16, TONE.stone, { p: [x, y - 0.045, 0.02], bevel: 0 });
     f.box(w + 0.2, 0.18, 0.05, TONE.stone, { p: [x, y + h + 0.09, 0.02], bevel: 0 });
   };
@@ -344,18 +347,22 @@ export function buildRow(town, atlas, lane) {
       terrace(f, r.houses, r.brick, r.depth, ridge);
       for (const h of r.houses) if (h.lived) f.group([h.at * W, 0, 0], null, () => home(f, h));
       block(f, 0.01, W * 6 - 0.01, 0.005, KERB, BACK, -0.005, TONE.stone); // the ground of the front gardens
+      for (const x of [0.065, W * 6 - 0.065]) { // and the wall that ends them, as high as the one to the pavement
+        f.box(0.13, 0.56, -BACK - 0.13, r.brick, { mat: 'brick', p: [x, 0.28, (BACK - 0.13) / 2], bevel: 0 });
+        f.box(0.19, 0.07, -BACK - 0.1, TONE.stone, { mat: 'concrete', p: [x, 0.595, (BACK - 0.1) / 2], bevel: 0 });
+      }
     });
     // The ends: one looks at the yard and the High Street, the other at the end of the world.
     const [zN, zS] = r.side ? [r.z, r.z + r.depth] : [r.z - r.depth, r.z];
     f.group([18, 0, zN], [0, -HALF_PI, 0], () => {
-      gable(f, r.depth, r.side ? 5.4 : r.depth - 5.5, r.brick, false);
+      gable(f, r.depth, ridge, r.brick, !!r.side);
       if (r.side) {
         f.decal('tag-safe', { p: [3.6, 1.5, 0.02], w: 2.8, h: 1.06 }).decal('ivy', { p: [9.4, 2.4, 0.03], w: 3.6, h: 4.8 }).decal('weeds', { p: [3.4, 0.24, 0.05], w: 3, h: 0.48 });
         f.decal('tag-peng', { p: [6.9, 1.3, 0.015], w: 2, h: 0.74 });
       } else f.decal('ghost', { p: [5.6, 4.35, 0.02], w: 6, h: 3.35 }).decal('weeds', { p: [2, 0.24, 0.05], w: 3, h: 0.48 }).decal('poster-choir', { p: [8.9, 1.6, 0.02], w: 0.5, h: 0.72 }).decal('poster-sofa', { p: [9.5, 1.55, 0.02], w: 0.5, h: 0.72 });
     });
     f.group([48, 0, zS], [0, HALF_PI, 0], () => {
-      gable(f, r.depth, r.side ? r.depth - 5.4 : 5.5, r.brick, false);
+      gable(f, r.depth, ridge, r.brick, !r.side);
       f.decal('ivy', { p: [r.side ? 11 : 3, 1.8, 0.03], w: 2.8, h: 3.6 });
     });
     if (!r.side) f.group([48, 0, zN], [0, Math.PI, 0], () => backs(f, r.houses, shade(r.brick, 0.94)));
@@ -364,12 +371,12 @@ export function buildRow(town, atlas, lane) {
     eastEnd(f, to, leaves, !!r.side);
     if (r.side) lane(f, leaves);
   };
-  if (town.quality === 'low') both(town, atlas, 'row', (f, to, leaves) => sides.forEach((r) => side(r, f, to, leaves)), { wall: true });
-  else for (const r of sides) both(town, atlas, `row ${r.side ? 'south' : 'north'}`, (f, to, leaves) => side(r, f, to, leaves), { wall: true });
+  const low = town.quality === 'low';
+  if (!low) for (const r of sides) both(town, atlas, `row ${r.side ? 'south' : 'north'}`, (f, to, leaves) => side(r, f, to, leaves), { wall: true });
 
-  // The fronts that change with their owners: all eight in one mesh, and once more for afar.
+  // The fronts that change with their owners: all eight in one mesh, and once more for afar. On `low` the rest of the houses is in it as well.
   const empty = sides.flatMap((r) => r.houses.filter((h) => !h.lived).map((h) => ({ r, h })));
-  const fronts = [true, false].map((near) => new Slots(town, { name: near ? 'fronts' : 'fronts far' }));
+  const fronts = [true, false].map((near) => new Slots(town, { name: `${low ? 'row' : 'fronts'}${near ? '' : ' far'}`, film: near && ((list) => onFilm(town, atlas, 'fronts', list)) }));
   const draw = ({ r, h }, k) => {
     const stage = now[stages.get(h.n)];
     const mine = lampsOf(h, stage);
@@ -380,6 +387,7 @@ export function buildRow(town, atlas, lane) {
     });
   };
   empty.forEach(draw);
+  if (low) fronts.forEach((slots, i) => slots.set(empty.length, drawn(town, atlas, !i, (f, to, leaves) => sides.forEach((r) => side(r, f, to, leaves)), true)));
   either(town, ...fronts.map((slots) => slots.join()));
   return {
     /** houses: eight numbers 0 to 4, in the order of BANDOS. Only those that have changed are drawn anew. */
