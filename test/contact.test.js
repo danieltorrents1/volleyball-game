@@ -588,6 +588,19 @@ test('it lies on the cloth, not in the middle of the body, and goes wherever tha
   }
 });
 
+test('a blow on the leg drives the knee aside, never round to the back', () => {
+  for (const [key, most] of [['crossbow-thigh', 32], ['knife-thigh', 32], ['bat-knee', 48]]) {
+    let start = null;
+    let worst = 0;
+    watch(key, (ms, who) => {
+      if (ms < 0 || ms > 120) return;
+      start ??= who.b.rot.slice();
+      worst = Math.max(worst, turned(start, who.b.rot, PART.THIGH_L));
+    });
+    assert.ok(worst < most, `${key}: the thigh turns by ${worst.toFixed(0)} degrees`);
+  }
+});
+
 test('a stopped blow flashes where the metal meets; who parries goes to meet it, who blocks takes it in arms and shoulders', () => {
   const rod = (f) => {
     const n = forwards(f.wq);

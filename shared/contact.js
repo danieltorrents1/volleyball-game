@@ -173,7 +173,7 @@ function wave(p, f) {
       partQ(p.base.rot, CHEST, R);
       qRotInv(R, d, C);
     }
-    FOLD[1] += clamp(right * C[2] * 9 + C[0] * 3, -9, 9) * DEG * e * (upper ? 1 : 0.6);
+    FOLD[1] += clamp(right * C[2] * 9 + C[0] * 3, -9, 9) * DEG * e * (upper ? (kind === 'shot' ? 2.2 : 1) : 0.6); // a bullet throws the shoulder back
     // Down on that side: into the blow if it comes from above.
     qRot(R, FRONT, D);
     const from = swell(t - 0.015, 0.06, 0.09, 0.4) * Math.max(0.6, force);
@@ -404,7 +404,11 @@ function show(p, f, k) {
     onPart(TRUE, now.rot, shin, ANKLE, P1);
     partQ(now.rot, thigh, R);
     qRot(R, FRONT, C);
-    for (let m = 0; m < 3; m++) C[m] = (S1[m] - (P0[m] + P1[m]) / 2) * 6 + C[m] * 0.2 + KNEE[n][m] * k;
+    for (let m = 0; m < 3; m++) C[m] = (S1[m] - (P0[m] + P1[m]) / 2) * 6 + C[m] * 0.2;
+    // A blow drives it aside, never round to the back: from the front it only gives way.
+    norm(C, C, FRONT);
+    const back = Math.min(0, dot(C, KNEE[n]));
+    for (let m = 0; m < 3; m++) C[m] += (KNEE[n][m] - C[m] * back) * 0.5 * k;
     limb(rot, thigh, shin, S0, GOAL, THIGH, SHIN, C, 1);
   }
   fk(pos, rot, f.off);
