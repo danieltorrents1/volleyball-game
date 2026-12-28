@@ -6,6 +6,7 @@ import { routeTo } from '../shared/fox.js';
 import { payFor } from '../shared/jobs.js';
 import { BANDOS, PLACES, ROOM, ROOMS, SUNK, houseOf } from '../shared/town.js';
 import { WEAPONS } from '../shared/weapons.js';
+import { PIECES } from '../shared/wear.js';
 import { known } from './evening.js';
 
 let place = null;
@@ -21,10 +22,37 @@ const quiet = (st) => assert.deepEqual([...st.errors(), ...st.get('return MOCK.w
 const SHARED = 'local Shared = MOCK.server.game:GetService("ReplicatedStorage").Shared; local JS = MOCK.server.require(Shared.runtime); local save = MOCK.seat("WHO").save';
 /** What the rules have noted down about somebody. */
 const saveOf = (st, who) => st.get(`${SHARED.replace('WHO', who)}
-  local house, things = {}, {}
+  local house, outfit, things = {}, {}, {}
   for _, n in JS.each(save.house) do table.insert(house, n) end
+  for _, n in JS.each(save.outfit) do table.insert(outfit, n) end
   for _, t in JS.each(MOCK.server.require(Shared.life).thingsOf(save.life)) do table.insert(things, t.name) end
-  return { cash = save.cash, tin = save.tin, stash = save.stash, house = house, things = things, weapon = save.life.weapon, trolleys = save.stats.trolleys }`);
+  return { outfit = outfit, cash = save.cash, tin = save.tin, stash = save.stash, house = house, things = things, weapon = save.life.weapon, trolleys = save.stats.trolleys }`);
+
+/** In at one's own door, and out of the way of whoever wants to walk about in there. Gives back the middle of the room. */
+function goHome(st, v, name) {
+  const room = st.run(`return MOCK.seat("${name}").home`);
+  const door = PLACES.find((p) => p.kind === 'bando' && p.n === BANDOS[houseOf(room)].n);
+  v.put(door.p[0], door.p[2], door.yaw);
+  st.pass(0.3);
+  assert.ok(v.says('Go in') && v.says('Home'), said(v));
+  v.key('E');
+  st.until('in the room', () => v.sees().me.y < -5, 4, () => said(v));
+  st.pass(0.3);
+  assert.ok(v.says('Safe') && v.says('Out'), said(v));
+  v.key('LeftShift', true); // no hurry: it is a small room
+  return ROOMS[room];
+}
+
+/** Walks to what stands in a room and opens it. spot: metres from the middle. */
+function open(st, v, [x0, , z0], key, spot) {
+  const { me } = v.sees();
+  const to = [x0 + spot[0] * 0.92, z0 + spot[2]];
+  st.walk([[v, [[(me.x + to[0]) / 2, z0 - 0.3], to]]], 9, 0.35);
+  st.pass(0.3);
+  v.key('E');
+  st.pass(0.4);
+  assert.equal(v.sees().board, key, said(v));
+}
 
 test('a home of one\'s own: in at the door, Ps into the tin, a bat onto the shelf, more shelves, a good sleep, and out', { skip }, async () => {
   const st = await place.streets({ crowd: 2, stores: { [place.LIVES]: { User_11: life(1000, 'bat') } } });
@@ -33,29 +61,9 @@ test('a home of one\'s own: in at the door, Ps into the tin, a bat onto the shel
   ali.press('STEP OUT');
   ali.without('passers');
   st.pass(0.4);
-  const room = st.run('return MOCK.seat("Ali").home');
-  const door = PLACES.find((p) => p.kind === 'bando' && p.n === BANDOS[houseOf(room)].n);
-  const [x0, , z0] = ROOMS[room];
-  ali.put(door.p[0], door.p[2], door.yaw);
-  st.pass(0.3);
-  assert.ok(ali.says('Go in') && ali.says('Home'), said(ali));
-  ali.key('E');
-  st.until('in the room', () => ali.sees().me.y < -5, 4, () => said(ali));
-  st.pass(0.3);
-  assert.ok(ali.says('Safe') && ali.says('Out'), said(ali));
-
-  ali.key('LeftShift', true); // no hurry: it is a small room
-  /** Walks there and opens what stands there. */
-  const open = (key, spot) => {
-    const { me } = ali.sees();
-    const to = [x0 + spot[0] * 0.92, z0 + spot[2]];
-    st.walk([[ali, [[(me.x + to[0]) / 2, z0 - 0.3], to]]], 9, 0.35);
-    st.pass(0.3);
-    ali.key('E');
-    st.pass(0.4);
-    assert.equal(ali.sees().board, key, said(ali));
-  };
-  open('tin', ROOM.tin);
+  const [x0, y0, z0] = goHome(st, ali, 'Ali');
+  const at = (key, spot) => open(st, ali, [x0, y0, z0], key, spot);
+  at('tin', ROOM.tin);
   assert.ok(ali.says('0 of 150 Ps'), said(ali));
   ali.press('120 Ps'); // a door of wood first: more is safe behind it
   st.pass(0.4);
@@ -67,7 +75,7 @@ test('a home of one\'s own: in at the door, Ps into the tin, a bat onto the shel
   ali.key('E');
   st.pass(0.3);
 
-  open('shelf', ROOM.shelf);
+  at('shelf', ROOM.shelf);
   ali.press('80 Ps'); // more of them
   st.pass(0.4);
   assert.ok(ali.says('0 of 4 places'), said(ali));
@@ -80,7 +88,7 @@ test('a home of one\'s own: in at the door, Ps into the tin, a bat onto the shel
 
   st.run('local b = MOCK.seat("Ali").body; b.blood = 45');
   st.pass(0.3);
-  open('bed', ROOM.bed);
+  at('bed', ROOM.bed);
   assert.ok(ali.says('45 of 100') || ali.says('46 of 100') || ali.says('47 of 100'), said(ali));
   ali.press('100 Ps'); // a better bed
   st.pass(0.3);
@@ -96,6 +104,43 @@ test('a home of one\'s own: in at the door, Ps into the tin, a bat onto the shel
   assert.ok(ali.says('Out'), said(ali));
   ali.key('E');
   st.until('out of the door', () => ali.sees().me.y > -1, 4, () => said(ali));
+  quiet(st);
+});
+
+test('clothes: bought and worn at once, sent home, put on at home, in a place without the real models', { skip }, async () => {
+  const st = await place.streets({ crowd: 1, stores: { [place.LIVES]: { User_11: life(200, 'bat') } } });
+  const ali = st.visit('Ali', { id: 11, fps: 30 });
+  st.pass(1);
+  ali.press('STEP OUT');
+  ali.without('passers');
+  st.pass(0.4);
+  const head = () => PIECES[saveOf(st, 'Ali').outfit[0]].key;
+  const shop = PLACES.find((p) => p.key === 'vintage');
+  ali.put(shop.p[0] - Math.sin(shop.yaw) * 0.7, shop.p[2] - Math.cos(shop.yaw) * 0.7, shop.yaw);
+  st.pass(0.4);
+  ali.key('E');
+  st.pass(0.4);
+  assert.equal(ali.sees().board, 'vintage', said(ali));
+  assert.ok(!ali.says('<'), 'nothing to turn round where there is no mirror');
+  ali.press('Flat Cap');
+  st.pass(0.3);
+  ali.press('Buy and wear, 55 Ps');
+  st.pass(0.4);
+  assert.deepEqual([saveOf(st, 'Ali').cash, head()], [145, 'flatcap'], said(ali));
+  ali.press('Rollers In');
+  st.pass(0.3);
+  ali.press('Send it home');
+  st.pass(0.4);
+  assert.deepEqual([saveOf(st, 'Ali').cash, head()], [125, 'flatcap'], said(ali));
+  ali.key('E');
+  st.pass(0.3);
+  open(st, ali, goHome(st, ali, 'Ali'), 'rail', [1.6, 0, -1.7]);
+  assert.ok(ali.says('2 pieces'), said(ali));
+  ali.press('Head');
+  st.pass(0.3);
+  ali.press('Rollers In');
+  st.pass(0.4);
+  assert.equal(head(), 'rollers', said(ali));
   quiet(st);
 });
 

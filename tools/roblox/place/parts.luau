@@ -186,9 +186,12 @@ function Parts.try(f: any, ...: any): (boolean, any)
 end
 
 --- The same for a thing with methods, from its making on: Parts.guard(Sounds.new, world) instead of Sounds.new(world). What has failed is tried again a second later and
---- not in every frame, for it may leave something behind each time.
+--- not in every frame, for it may leave something behind each time. nil if there is no such thing in this place: a mirror without clothes, say.
 function Parts.guard(new: any, ...: any): any
 	local made, thing = Parts.try(new, ...)
+	if made and thing == nil then
+		return nil
+	end
 	local calls: { [any]: any } = {}
 	return setmetatable({}, { __index = function(_, key)
 		local f = if made then thing[key] else nil
