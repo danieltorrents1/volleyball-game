@@ -19,7 +19,7 @@ Studio also runs a script without anybody clicking, with the rights of its comma
 ## Try first in Studio: no page answers these, and decisions below hang on them
 1. One packed person in Play: do all pieces follow the bones that lie in the body's mesh (`HasSkinnedMesh` is true)? Does anything flicker when a piece is made invisible while the person moves (DF/2474572)?
 2. A weapon tied to the hand bone with a `RigidConstraint` while the body is anchored: in the hand, in the same frame? If not, set its `CFrame` from our own pose.
-3. One mesh with bones published by the script: is its number in the log, and are the bones still in it?
+3. Does Roblox keep the bones of a published mesh and the colours of its corners? `publish.luau` fetches the first ones back and says so ("Publishing" below). Everything about publishing hangs on it, so upload early, while nobody waits for it.
 4. `TintMask` with pictures that were never uploaded (`EditableImage`). And does a copy of such a look keep them (`look.skin:Clone()` in `place/body.luau`)? White people would mean no: then make a look for each.
    In August 2025 somebody reported that `AlphaMode` did nothing with such pictures (DF/3866947, post 32), Roblox has not answered: if clothes stay pale, mix the colour into the picture itself,
    as `Tailor.picture` does it for the mirror (`Body.prepare`, `place/wounds.luau`).
@@ -47,9 +47,7 @@ Studio is lost at the next writing: change it here.
    `CreateDataModelContentAsync` [3][4], once, bones included, and puts finished templates into `ReplicatedStorage`; players only copy them. The numbers lie in `ServerStorage`, or everybody waits for them when joining. There is
    room for 200 MB [5]. In a local file nothing has to be switched on, in a place saved at Roblox it has ("What only the owner can do").
    Only for trying out in Studio: Roblox does not want models or pictures in published games to come from source code or strings [5].
-3. *Real assets*: a script that Studio runs by command (above; never in Play or in a game) publishes every mesh and every picture with a call of its own to `CreatePlatformContentAsync` [4][6], because a whole model gives back only
-   one number; at most 200 a minute. It notes each number in `tools/roblox/assets.json` at once (a second run makes second assets, every change a new number) and throws the packed data out of the place. It needs the owner's
-   account; the review takes some hours, and nobody sees them in a published game before [17]. A place that has not been through this step must not be published. Publish from Studio: by key, `SurfaceAppearance`s stay old [18].
+3. *Real assets*: every mesh and every picture is uploaded once and gets a number, and the place holds nothing but numbers. A place that has not been through this step must not be published. How: "Publishing" below.
 
 **Nothing we upload shows blood: no picture, no mesh, no sound.** Uploads are judged by themselves, whatever the label of the game [7]. Cuts and stumps are flat discs and simple parts in plain colours, made in the game like all
 other blood (particles, pictures painted by our code); bones and organs go up clean and in one colour, if at all. The 18+ label ("Restricted") allows violence and heavy blood that look real, but no "extreme violence" and no
@@ -95,6 +93,29 @@ has one makes the others stutter (DF/4757400). Before anything is uploaded, `--s
 British voice (`AudioTextToSpeech`, voice 1): the whole experience may ask for 1 + 6 new lines a minute for every player [26], so each player takes at most 5 and what has been said is kept.
 **Saving, matching, bans, reports**: `docs/MMO.md`.
 
+## Publishing: from the file for trying out to a place others may play
+Rehearsed from end to end on the stand-in on 28 December 2026: 483 uploads, broken off and gone on; afterwards the place has 4 MB instead of 28, the town stands after 1.6 s instead of 3.7, and pictures from the same spots look the
+same. **Never done at Roblox itself.** The owner has to be signed in to Studio.
+1. **Whose game is it**, the owner's or a group's? What is uploaded can be used only in games of whoever owns it. For a group its number goes into `GROUP` in `tools/roblox/place/publish.luau`.
+2. **`node tools/roblox/evening.mjs --publish`**, with the game closed in Studio: it writes the place, lets Studio upload (three to five minutes, Roblox allows 200 a minute), takes over the numbers and opens the place made of them.
+   Broken off? The same line again: nothing goes up twice, and later only what has changed. Then commit `tools/roblox/assets.json`: those numbers cannot be got back any other way. Should Studio refuse to be started like that: by hand,
+   as the top of `publish.luau` says. Through the MCP server the upload may be refused (`UnsupportedContext`) [4].
+3. **The first of each kind is fetched back and compared**, for no page says whether Roblox keeps bones and colours. "It is the same" stands in the log three times if all is well. If it stops with "Roblox does not keep everything":
+   - `bones`: import the people by hand instead, `node tools/people/build.mjs --roblox <folder>` makes files with skeletons for Studio's importer (R/studio/importer), and put their numbers into `assets.json`;
+   - `colours`: the lamplight lies in them, the town would be white. Let `tools/roblox/town.mjs` bake it into a small picture for each mesh and hang that on the part (`TextureContent`);
+   - of a picture: `AlphaMode.TintMask` needs its alpha as it is. Then the share of the player's colour has to go into a picture of its own.
+4. **The five sounds** by hand: Studio, Asset Manager, Import, the `.ogg` files in `tools/roblox/sounds/`; their numbers into `assets.json` as `"sounds": { "contact": 123, "fight": 123, "music": 123, "places": 123, "title": 123 }`.
+5. **Write the place once more**: `node tools/roblox/place.mjs London.rbxlx --town --wear none`. At its end `place.mjs` names whatever still lies in the file as numbers: it must name nothing. Open it, play it, then File, "Publish to Roblox", private. From then on "What only the owner can do".
+   Publish from Studio and not by key: `SurfaceAppearance`s would stay old [18]. The review takes some hours, and nobody else sees the models before [17].
+
+Not uploaded on purpose: cuts and stumps, which the game makes itself, and tables of where each dot of a picture lies on the body (`*_paint`).
+
+**The clothes from the shops are what is still missing.** The server sews every outfit out of 94 packed pieces while people play (`place/tailor.luau`). So the published place is written with `--wear none`: everybody goes about in one of the 18
+whole looks, and what they buy is kept but not seen. Build it once step 3 has shown what comes back from Roblox. Suggested: the tailor stays as it is, only `piece()` gets its numbers from somewhere else. For each piece and size one mesh with
+bones, fetched on the server with `CreateEditableMeshAsync` (allowed for whatever belongs to the owner of the game) and read with the `BatchGet...` functions, and its picture in two sheets (colour and tint; dye and gloss). The place of a corner
+in the picture says which part of the piece it belongs to. Its number may have changed, so pushes (`wool`, `hat`, `fat`) and the second set of weights below a coat (`under`) must be found by place instead. The other way, each piece a skinned mesh of its own
+on the same bones, needs no sewing, but 5 to 7 draw calls more for every person, and trousers would show through long coats.
+
 ## Order of work
 Each step ends with something one can see in Studio. "Here" can be done without Studio, against the stand-in in `tools/roblox/place/mock.luau` and the list of real names in `reference.json`.
 
@@ -108,12 +129,12 @@ Each step ends with something one can see in Studio. "Here" can be done without 
 | 6 | wounds, blood, X-ray at the three gore levels | here, then PC | the strips of `tools/contact.mjs` beside pictures from Studio |
 | 7 | sounds: files and player are done and tried on the stand-in | PC (listen, then upload the five files) | every blow, step and shop is heard |
 | 8 | saving with a lock per life, shutdown, coming back | here (against the stand-in), then a private place | pull the plug in the middle of a fight, come back, nothing doubled, nothing lost |
-| 9 | real assets instead of packed data | PC, one command | the place file is under 5 MB and has no packed models in it |
+| 9 | real assets instead of packed data | PC, "Publishing" above | the place file has 4 MB and `place.mjs` names nothing that still lies in it |
 | 10 | private test with friends, label questionnaire, then open | owner | `docs/MMO.md`, "Order of building" |
 
 ## What only the owner can do
 Log into Studio; switch on "Allow Mesh / Image APIs" (Experience Settings > Security) once the place is saved at Roblox; say which account or group owns the game (uploads belong to whoever is logged in, unless the script names a
-group); fill in the questionnaire for the age label (lost limbs, bones and organs have to be named); be 18 and age-checked if it is to be Restricted, and so must everybody who tests it; see that name, icon, pictures and films of the
+group); set 16 people a server on the Creator Dashboard; before strangers play, make the template that deletes somebody's life when Roblox asks for it (`tools/roblox/place/forget.luau`); restart all servers after every update; fill in the questionnaire for the age label (lost limbs, bones and organs have to be named); be 18 and age-checked if it is to be Restricted, and so must everybody who tests it; see that name, icon, pictures and films of the
 game suit everybody [19]; decide the questions at the end of `docs/MMO.md`; publish.
 
 ## Sources (R/ = https://create.roblox.com/docs/, DF/ = https://devforum.roblox.com/t/)

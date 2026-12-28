@@ -61,7 +61,7 @@ end
 
 -- ---------------------------------------------------------------- what everybody of one look shares
 
---- Where every dot of their picture lies on the resting body: { wide, high, tris, rows, base, side }. Yields. nil if there is no table for this look.
+--- Where every dot of their picture lies on the resting body: { wide, high, rough, tris, rows, base, side }. Yields. nil if there is no table for this look.
 local function atlas(look)
 	while look.paint == "coming" do
 		task.wait()
@@ -75,12 +75,13 @@ local function atlas(look)
 		if about == nil or look.pack == nil then
 			return false
 		end
-		-- The picture itself, as it is without a wound.
-		local shown = look.skin.ColorMapContent
-		local picture = shown.Object
-		local mine = picture == nil
-		if mine then
-			picture = AssetService:CreateEditableImageAsync(shown)
+		-- The picture itself, as it is without a wound. A published one has to be copied before anybody can read it, and the one that says how rough things are as
+		-- well: Roblox takes no published picture beside one that changes (https://devforum.roblox.com/t/4541898, post 130).
+		local shown, rough = look.skin.ColorMapContent, look.skin.RoughnessMapContent
+		local mine = shown.Object == nil
+		local picture = (if mine then Pack.loosened(shown) else shown).Object
+		if rough.Object == nil then
+			rough = Pack.loosened(rough)
 		end
 		local size = picture.Size
 		local wide, high = size.X, size.Y
@@ -132,7 +133,7 @@ local function atlas(look)
 				Pack.breathe()
 			end
 		end
-		return { wide = wide, high = high, tris = tris, rows = rows, base = base, side = buffer.create(wide * high), rest = Pack.bones(look.index) }
+		return { wide = wide, high = high, rough = rough, tris = tris, rows = rows, base = base, side = buffer.create(wide * high), rest = Pack.bones(look.index) }
 	end)
 	look.paint = ok and made or false
 	if not ok then
@@ -278,7 +279,7 @@ function Wounds:_paper()
 	-- Red, open and deep of every dot, and the picture with it: made now, because a blow has no time for that.
 	self.map, self.px = buffer.create(a.wide * a.high * 4), buffer.create(a.wide * a.high * 4)
 	buffer.copy(self.px, 0, a.base)
-	local paint = AssetService:CreateSurfaceAppearanceAsync({ ColorMap = Content.fromObject(image), RoughnessMap = look.skin.RoughnessMapContent })
+	local paint = AssetService:CreateSurfaceAppearanceAsync({ ColorMap = Content.fromObject(image), RoughnessMap = a.rough })
 	paint.AlphaMode = Enum.AlphaMode.TintMask
 	if self.gone then
 		return

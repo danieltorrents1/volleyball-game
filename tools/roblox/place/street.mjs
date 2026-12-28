@@ -161,8 +161,8 @@ export async function streets({ crowd = 16, real = false, gore = 'mild', ...more
   let packed = null;
   let town = null;
   if (real) {
-    packed = await (await import('../pack.mjs')).pack({ people: null, px: MODELS.px });
-    town = (await import('../town.mjs')).packTown();
+    packed = await (await import('../pack.mjs')).pack({ people: null, px: MODELS.px, assets: {} }); // the stand-in knows no published numbers
+    town = (await import('../town.mjs')).packTown({ assets: {} });
   }
   const roots = tree({ ...DEFAULTS, town: true, crowd, gore }, packed, town);
   for (const t of nodes(roots)) {

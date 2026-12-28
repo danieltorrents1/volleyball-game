@@ -26,10 +26,12 @@ together over Wi-Fi is commit `56f0d2a`.
 - **Sound on Roblox**: five recordings of everything our code makes, a player for them, echo by place, music, an announcer with a British voice (`tools/roblox/sounds.mjs`, `place/sounds.luau`).
 - **One double click** from the folder to Studio: `Roblox on Windows.bat`, `Roblox on Mac.command` (`tools/roblox/evening.mjs`). Half a minute later the game writes into Studio's Output how it runs there
   (`place/report.luau`): that block is the first thing an AI needs.
+- **The way to a published place** (`evening.mjs --publish`, `place/publish.luau`): every mesh and picture uploaded once, then the place is 4 MB of numbers. Rehearsed on the stand-in from end to end, wounds, lamplight and all.
 
 ## Next
 1. Open the place in Studio, read its report in the Output, and mend what is different there: the list "Try first in Studio" in `docs/ROBLOX-BUILD.md`.
-2. Publish models, pictures and sounds, then the place, private at first; play it with friends (`docs/ROBLOX-BUILD.md`, `docs/MMO.md`).
+2. Upload the people, the weapons and the town with one command (`node tools/roblox/evening.mjs --publish`), the five sounds by hand, then publish the place, private at first, and play it with friends (`docs/ROBLOX-BUILD.md`, "Publishing"; `docs/MMO.md`). The command itself says
+   whether Roblox keeps bones and colours. After that the clothes from the shops: they are not seen in a published place yet, how to do it stands there too.
 3. Speed against the budgets in CLAUDE.md on a real PC and a real phone.
 4. What is left in `docs/OPEN.md`: first the blow, then Roblox.
 After every change of a weapon: `node tools/balance.mjs` (45 to 55% on average for each).
@@ -47,7 +49,7 @@ After every change of a weapon: `node tools/balance.mjs` (45 to 55% on average f
 1. Install Git (https://git-scm.com/install/windows, "Next" until it is done), Node.js (https://nodejs.org, "Get Node.js", then "Windows Installer (.msi)"; 22.15 or newer) and Claude
    (https://claude.com/download; Claude Code is its "Code" tab and needs no command window). Claude before the next start of Studio: Studio only offers what is there already.
 2. Windows key, type `cmd`, Enter, then `git clone -b claude/amazing-planck-f77q3c https://github.com/danieltorrents1/volleyball-game`. The folder `volleyball-game` lies in your own folder then (`C:\Users\your name`).
-   A ZIP from GitHub is enough to play, but without Git nothing can be saved or undone.
+   If a window asks you to sign in to GitHub, do it there: a private repository wants that once. A ZIP from GitHub is enough to play, but without Git nothing can be saved or undone.
 3. In that folder double-click `Roblox on Windows`: Studio opens with the game. (`Play on Windows` is the page.)
 4. In Studio: "Assistant" at the right end of the bar at the top, "...", "Manage MCP Servers", switch on "Enable Studio as MCP server"; there under "Quick connect" choose Claude Code (or Claude Desktop).
 5. Quit Claude, open it anew, "Code", "Open folder...", `volleyball-game`, and say: "Read CLAUDE.md, docs/STATUS.md and docs/ROBLOX-BUILD.md. London.rbxlx is open in Studio and you are connected to it: play it

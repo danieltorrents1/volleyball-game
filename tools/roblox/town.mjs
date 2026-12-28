@@ -21,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { writePng } from '../people/images.mjs';
-import { STUD, inPieces, module, png, squeeze } from './pack.mjs';
+import { STUD, inPieces, known, module, png, squeeze } from './pack.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -545,32 +545,40 @@ export function saved(folder = FOLDER) {
 /** Has the page drawn its town in another way since it was packed? */
 export const outOfDate = (folder = FOLDER) => saved(folder).table.drawnBy !== drawnBy();
 
-/** The town as scripts for the server's side of the place: [[name, text], ...]. `index` says what there is, the others are numbers as text. */
-export function packTown(folder = FOLDER) {
-  const { table, squeezed, picture } = saved(folder);
+/** What wears its pictures as a SurfaceAppearance: see KINDS in place/scenery.luau. */
+const WORN = ['shine', 'holes', 'soft'];
+
+/**
+ * The town for the server's side of the place, as { scripts: [[name, text], ...], looks }. `index` says what there is, the others are numbers as text.
+ * assets: the numbers of what publish.luau has uploaded (`town` in assets.json), each under a name that comes from what is in it: so only what has changed is
+ * uploaded again. What has its number is packed no more. looks: { name, color, glow: numbers } for place.mjs, as in pack() of pack.mjs.
+ */
+export function packTown({ folder = FOLDER, assets = known() } = {}) {
+  const { table, squeezed, bytes, picture } = saved(folder);
+  const ids = assets.town || {};
   const scripts = [];
-  const put = (name, small, size) => {
-    const pieces = inPieces(small, name);
+  const put = (name, inside, small, about) => {
+    const key = createHash('sha256').update(JSON.stringify(inside.slice(0, -1))).update(inside.at(-1)).digest('hex').slice(0, 16);
+    if (ids[key]) return { id: ids[key] };
+    const pieces = inPieces(small(), name);
     scripts.push(...pieces);
-    return { size, pieces: pieces.map(([n]) => n) };
+    return { key, ...about, size: inside.at(-1).length, pieces: pieces.map(([n]) => n) };
   };
-  const made = createHash('sha256');
-  const meshes = table.meshes.map((m, i) => {
-    made.update(squeezed(m));
-    return { name: m.name, of: m.of, kind: m.kind, sheet: m.sheet, n: m.n, t: m.t, grid: m.grid, low: m.low, high: m.high, ...put(`m${i + 1}_`, squeezed(m), m.size) };
-  });
-  const sheets = Object.fromEntries(table.sheets.map((s) => {
-    const { w, h, data } = picture(s.name);
-    made.update(data);
-    const about = { px: [w, h], ...put(`${s.name}_`, squeeze(Buffer.from(data.buffer)), data.length) };
-    if (s.glow) {
-      const g = picture(`${s.name}-glow`);
-      about.glow = { px: [g.w, g.h], ...put(`${s.name}_glow_`, squeeze(Buffer.from(g.data.buffer)), g.data.length) };
-    }
-    return [s.name, about];
+  const meshes = table.meshes.map((m, i) => ({
+    name: m.name, of: m.of, kind: m.kind, sheet: m.sheet, grid: m.grid, low: m.low, high: m.high,
+    ...put(`m${i + 1}_`, [m.grid, m.high, bytes(m)], () => squeezed(m), { n: m.n, t: m.t }),
   }));
-  scripts.unshift(['index', module('the town in numbers, for scenery.luau', { from: made.digest('hex').slice(0, 12), meshes, sheets, things: table.things || {} })]);
-  return scripts;
+  const paint = (name, file) => {
+    const { w, h, data } = picture(file);
+    const dots = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    return put(`${name}_`, [w, h, dots], () => squeeze(dots), { px: [w, h] });
+  };
+  const sheets = Object.fromEntries(table.sheets.map((s) => [s.name, { ...paint(s.name, s.name), ...(s.glow ? { glow: paint(`${s.name}_glow`, `${s.name}-glow`) } : {}) }]));
+  const looks = Object.entries(sheets).filter(([, s]) => s.id && (!s.glow || s.glow.id)).flatMap(([name, s]) => WORN
+    .filter((kind) => meshes.some((m) => m.sheet === name && m.kind === kind))
+    .map((kind) => ({ name: `${name} ${kind}`, color: s.id, glow: s.glow?.id })));
+  scripts.unshift(['index', module('the town in numbers, for scenery.luau', { meshes, sheets, things: table.things || {} })]);
+  return { scripts, looks };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

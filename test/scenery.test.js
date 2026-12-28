@@ -2,7 +2,9 @@
 // place/homes.luau change in it what its people do. Is everything there that one can stand on or bump into, does it keep to what Roblox takes and what a frame may cost, and what
 // happens if Roblox refuses a piece of it? How it looks: `node tools/roblox/town.mjs`, then docs/ROBLOX.md, "The town".
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { hangs, railOf } from '../client/street/bando.js';
 import { GEAR, SLOTS } from '../shared/gear.js';
@@ -13,12 +15,17 @@ import { PIECES } from '../shared/wear.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 
 let town = null;
+let townFolder = null;
+let boardart = null;
+let numbers = null;
 let stage = null;
 let everything = null;
 let lists = null;
 try {
   town = await import('../tools/roblox/town.mjs');
   ({ stage } = await import('../tools/roblox/place/stage.mjs'));
+  ({ townFolder, boardart } = await import('../tools/roblox/place.mjs'));
+  ({ numbers } = await import('../tools/roblox/pack.mjs'));
   ({ everything, ...lists } = await import('../tools/roblox/translate.mjs'));
 } catch (e) {
   if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; // `npm install` in tools/roblox has not been run
@@ -50,7 +57,7 @@ test('it keeps to what Roblox takes and to what a frame may cost', { skip }, () 
   }
   assert.equal(new Set(meshes.map((m) => m.name)).size, meshes.length, 'every piece has a name of its own');
   assert.ok(table.sheets.length <= 6 && table.sheets.every((s) => s.px <= 1024 && (!s.glow || s.glow <= 256)));
-  const scripts = town.packTown();
+  const { scripts } = town.packTown({ assets: {} });
   assert.ok(scripts.every(([, text]) => text.length < 200000));
   assert.equal(new Set(scripts.map(([n]) => n)).size, scripts.length);
 
@@ -147,15 +154,15 @@ const thing = (cls, name, props = {}, kids = []) => ({ class: cls, name, props, 
 const script = (cls, name, source) => thing(cls, name, { Source: source });
 const own = (name) => readFileSync(new URL(`../tools/roblox/place/${name}.luau`, import.meta.url), 'utf8');
 
-/** A place with nothing but the town in it. */
-const place = () => [
+/** A place with nothing but the town in it. packed: what packTown() gave, server: what runs on the server, more: folders in ServerStorage. */
+const place = ({ packed = town.packTown({ assets: {} }), server = null, more = [] } = {}) => [
   thing('Workspace', 'Workspace'), thing('Players', 'Players', { CharacterAutoLoads: false }), thing('Lighting', 'Lighting'),
   thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
     thing('Folder', 'Shared', {}, Object.entries(everything(lists.MODULES, lists.CLIENT)).map(([n, t]) => script('ModuleScript', n, t))),
     thing('Folder', 'Place', {}, ['parts', 'pack', 'people', 'wounds', 'body', 'scenery', 'homes', 'bronze', 'shows', 'arms', 'armoury', 'arena'].map((n) => script('ModuleScript', n, own(n)))),
   ]),
-  thing('ServerStorage', 'ServerStorage', {}, [thing('Folder', 'Town', {}, town.packTown().map(([n, t]) => script('ModuleScript', n, t)))]),
-  thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', `
+  thing('ServerStorage', 'ServerStorage', {}, [townFolder(packed), ...more]),
+  thing('ServerScriptService', 'ServerScriptService', {}, [script('Script', 'Server', server ?? `
     local Scenery = require(game:GetService("ReplicatedStorage").Place.scenery)
     local folder, wrong = Scenery.build(game:GetService("ServerStorage").Town, workspace)
     print(if folder then "built" else "stays plain: " .. wrong)`)]),
@@ -355,4 +362,103 @@ test('Roblox refuses a piece of it: everybody goes on among the boxes', { skip }
   assert.deepEqual(st.errors(), []);
   assert.match(st.get('return MOCK.printed')[0], /stays plain: .*StorageLimitExceeded/);
   assert.ok(st.get('return WORLD.workspace:FindFirstChild("Camlock") == nil and #WORLD.workspace.town:GetChildren() > 200'));
+});
+
+test('published once, piece by piece, the town and the pictures of the boards are nothing but numbers in the place, and it looks the same', { skip }, async () => {
+  // A small town: one piece of each kind in the west, a front and something for a room.
+  const folder = mkdtempSync(path.join(tmpdir(), 'town-'));
+  try {
+    const { table } = town.saved();
+    const seen = new Set();
+    const meshes = table.meshes.filter((m) => {
+      const kind = /^front-0-0|^room-bed-1/.test(m.of || '') ? m.name : !m.of && [null, 'west'].includes(m.sheet) && m.kind;
+      return kind && !seen.has(kind) && seen.add(kind);
+    });
+    assert.ok(new Set(meshes.map((m) => m.kind)).size === 10, [...seen].join());
+    const sheets = table.sheets.filter((s) => meshes.some((m) => m.sheet === s.name));
+    writeFileSync(path.join(folder, 'table.json'), JSON.stringify({ ...table, meshes, sheets, things: {} }));
+    for (const f of ['meshes.bin', ...sheets.flatMap((s) => [`${s.name}.png`, `${s.name}-glow.png`])]) copyFileSync(path.join(town.FOLDER, f), path.join(folder, f));
+
+    const publish = async (assets, trouble) => {
+      const st = await stage([...place({ packed: town.packTown({ folder, assets }), server: own('publish') })].map((t) => (t.name === 'ReplicatedStorage'
+        ? { ...t, kids: t.kids.map((k) => (k.name === 'Place' ? { ...k, kids: [...k.kids, script('ModuleScript', 'boardart', boardart(assets))] } : k)) } : t)), { studio: true, first: 100000000000000 + 1000 * Object.keys(assets).length });
+      st.run(`local n = 0 MOCK.refuse.CreatePlatformContentAsync = function(name) n += 1 ${trouble} end`);
+      for (let i = 0; i < 200 && !/published now/.test(st.get('return MOCK.printed').at(-1) || ''); i++) st.run('MOCK.pass(0.5)');
+      assert.deepEqual(st.errors(), []);
+      return { names: st.get('return MOCK.published'), log: st.get('return MOCK.printed').join('\n') };
+    };
+    // The line breaks off after five, and the second evening brings the rest.
+    const one = await publish({}, 'if n > 5 then return { Code = "NotAllowed", Reason = "Quota" } end');
+    const half = numbers(one.log);
+    assert.equal(half.count, 5);
+    const two = await publish(half.all, '');
+    const { all } = numbers(two.log, half.all);
+    const names = [...one.names, ...two.names];
+    assert.equal(names.length, meshes.length + sheets.length * 2 + 1, names.join());
+    assert.equal(new Set(names).size, names.length, 'nothing twice');
+    assert.ok(names.includes('London small pictures') && names.includes('London town picture west glow') && names.includes(`London town ${meshes[0].name}`), names.join());
+    assert.match((await publish(all, '')).log, /^server: 0 published now, 2 models had all their numbers before, 0 not published\.$/);
+
+    // Nothing is packed any more: neither meshes nor pictures, nor the sheet of the boards.
+    const was = town.packTown({ folder, assets: {} });
+    const now = town.packTown({ folder, assets: all });
+    assert.deepEqual(now.scripts.map(([n]) => n), ['index']);
+    assert.ok(now.scripts[0][1].length < 20000 && !/pieces/.test(now.scripts[0][1]));
+    assert.deepEqual(now.looks.map((l) => l.name).sort(), ['west holes', 'west shine', 'west soft'].concat(sheets.filter((s) => s.name !== 'west').flatMap((s) => [...new Set(meshes.filter((m) => m.sheet === s.name && m.kind !== 'picture').map((m) => `${s.name} ${m.kind}`))])).sort());
+    const art = boardart(all);
+    assert.ok(art.length < 20000 && /^local Art = \{ id = "rbxassetid:\/\/\d+", key = "\w+" \}$/m.test(art) && /^local SHEET = ""$/m.test(art));
+    assert.ok(boardart({}).length > 50000);
+
+    // Built from the numbers alone it is the same town, and no player's machine has to make a look for itself.
+    const built = async (packed, before) => {
+      const st = await stage(place({ packed, more: [{ ...townFolder(was), name: 'Old' }], server: `
+        task.wait()
+        local Place, Store = game:GetService("ReplicatedStorage").Place, game:GetService("ServerStorage")
+        local Pack, Scenery = require(Place.pack), require(Place.scenery)
+        ${before}
+        local folder, wrong = Scenery.build(Store.Town, workspace)
+        print(if folder then "built" else wrong)` }), {});
+      for (let i = 0; i < 200 && st.get('return MOCK.server.game:GetService("ServerStorage"):FindFirstChild("Town") ~= nil'); i++) st.run('MOCK.pass(0.5)');
+      assert.deepEqual([st.errors(), st.get('return MOCK.warnings'), st.get('return MOCK.printed')], [[], [], ['server: built']]);
+      return st.get(`local list, RS = {}, MOCK.server.game:GetService("ReplicatedStorage")
+        -- The colours of all corners in one number: the lamplight lies in them.
+        local function colours(part)
+          local b, sum = MOCK.tinted(part), 0
+          for i = 0, (if b then buffer.len(b) else 0) - 1 do sum = (sum * 31 + buffer.readu8(b, i)) % 2 ^ 32 end
+          return sum
+        end
+        for _, where in { MOCK.server.workspace.Camlock, RS.CamlockPieces, RS.CamlockRest } do
+          for _, p in where:GetDescendants() do
+            if p:IsA("MeshPart") then
+              local x = p:FindFirstChildOfClass("SurfaceAppearance")
+              list[p.Name] = { size = { p.Size.X, p.Size.Y, p.Size.Z }, at = { p.Position.X, p.Position.Y, p.Position.Z }, stuff = p.Material.Name, clear = p.Transparency, both = p.DoubleSided == true, colours = colours(p), from = p.MeshContent.SourceType.Name,
+                picture = p.TextureContent and p.TextureContent.SourceType.Name, look = x and { x.AlphaMode.Name, x.EmissiveStrength, x.ColorMapContent.SourceType.Name, x.EmissiveMaskContent.SourceType.Name } }
+            end
+          end
+        end
+        return { list = list, bare = MOCK.server.workspace.Camlock:GetAttribute("bare") == true, sheets = RS:FindFirstChild("CamlockSheets") ~= nil }`);
+    };
+    const a = await built(was, '');
+    const b = await built(now, `
+      local old, new = Pack.open(Store.Old), Pack.open(Store.Town)
+      for i, what in new.index.meshes do MOCK.asset(what.id, Scenery.mesh(old, old.index.meshes[i])) end
+      for name, sheet in new.index.sheets do
+        local before = old.index.sheets[name]
+        MOCK.asset(sheet.id, Pack.picture(before.px, Pack.read(old, before)))
+        MOCK.asset(sheet.glow.id, Pack.picture(before.glow.px, Pack.read(old, before.glow)))
+      end`);
+    assert.deepEqual([a.bare, a.sheets, b.bare, b.sheets], [true, true, false, false]);
+    assert.deepEqual(Object.keys(b.list).sort(), meshes.map((m) => m.name).sort());
+    for (const m of meshes) {
+      const [old, neu] = [a.list[m.name], b.list[m.name]];
+      for (const k of ['size', 'at']) neu[k].forEach((v, i) => assert.ok(Math.abs(v - old[k][i]) < 1e-3, `${m.name}: ${k}`));
+      assert.deepEqual([neu.stuff, neu.both, neu.colours, neu.from], [old.stuff, old.both, old.colours, 'Uri'], m.name);
+      assert.ok(old.colours > 0, m.name);
+      if (m.kind === 'picture') assert.equal(neu.picture, 'Uri');
+      const looks = { shine: ['Opaque', 0], holes: ['Transparency', 0], soft: ['Transparency', 0.02] }[m.kind];
+      assert.deepEqual([neu.look, neu.clear], looks ? [[looks[0], 0.8, 'Uri', 'Uri'], looks[1]] : [undefined, 0], m.name);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

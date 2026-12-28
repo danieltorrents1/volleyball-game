@@ -95,11 +95,11 @@ end
 
 local CONTENT = {}
 CONTENT.__index = function(_, k)
-	return unknown("Content", k)
+	return if k == "Uri" or k == "Object" then nil else unknown("Content", k)
 end
 TAG[CONTENT] = "Content"
 local function content(kind: string, value)
-	return setmetatable({ SourceType = Enum.ContentSourceType[kind], Uri = if kind == "Uri" then value else false, Object = if kind == "Object" then value else false }, CONTENT)
+	return setmetatable({ SourceType = Enum.ContentSourceType[kind], Uri = if kind == "Uri" then value else nil, Object = if kind == "Object" then value else nil }, CONTENT)
 end
 local Content = {
 	none = content("None"),
@@ -178,6 +178,43 @@ local function boxOf(m)
 		end
 	end
 	return a, b
+end
+
+local function idsOf(m, kind: string)
+	local list = table.create(#m[kind])
+	for i in m[kind] do
+		list[i] = KINDS[kind] * 2 ^ 32 + i
+	end
+	return list
+end
+--- The colours, or the places in the picture, that one corner has in the triangles round it.
+local function worn(m, kind: string, id)
+	byId(m, "Vertex", id)
+	local list = {}
+	for _, f in m.Face do
+		for k = 1, 3 do
+			if f.corners[k] == id and f[kind] and not table.find(list, f[kind][k]) then
+				table.insert(list, f[kind][k])
+			end
+		end
+	end
+	return list
+end
+--- What Roblox makes of a mesh that is published. Nobody knows, so nobody may count on it: here the corners come back in another order and all of it lies somewhere else.
+--- lose: "Bone" or "Color", what does not come back at all.
+local function published(m, lose: string?)
+	local n = #m.Vertex
+	local function turned(id)
+		return if id // 2 ^ 32 == KINDS.Vertex then KINDS.Vertex * 2 ^ 32 + n + 1 - id % 2 ^ 32 else id
+	end
+	local new = { Vertex = table.create(n), Normal = m.Normal, Color = if lose == "Color" then {} else m.Color, UV = m.UV, Face = table.create(#m.Face), Bone = if lose == "Bone" then {} else m.Bone }
+	for i, v in m.Vertex do
+		new.Vertex[n + 1 - i] = { at = v.at + v3(0.3, -0.2, 0.1), bones = if lose == "Bone" then nil else v.bones, weights = if lose == "Bone" then nil else v.weights }
+	end
+	for i, f in m.Face do
+		new.Face[i] = { corners = { turned(f.corners[1]), turned(f.corners[2]), turned(f.corners[3]) }, Normal = f.Normal, UV = f.UV, Color = if lose == "Color" then nil else f.Color }
+	end
+	return new
 end
 
 METHODS.EditableMesh = {
@@ -292,6 +329,47 @@ METHODS.EditableMesh = {
 			error(`weights that add up to {sum}`, 2)
 		end
 		v.weights = table.clone(weights)
+	end,
+	GetVertices = function(self)
+		return idsOf(meshOf(self), "Vertex")
+	end,
+	GetBones = function(self)
+		return idsOf(meshOf(self), "Bone")
+	end,
+	GetColors = function(self)
+		return idsOf(meshOf(self), "Color")
+	end,
+	GetPosition = function(self, id)
+		return byId(meshOf(self), "Vertex", id).at
+	end,
+	GetBoneName = function(self, id)
+		return byId(meshOf(self), "Bone", id).name
+	end,
+	GetColor = function(self, id)
+		return byId(meshOf(self), "Color", id).value
+	end,
+	GetUV = function(self, id)
+		return byId(meshOf(self), "UV", id).value
+	end,
+	GetVertexBones = function(self, id)
+		return table.clone(byId(meshOf(self), "Vertex", id).bones or {})
+	end,
+	GetVertexColors = function(self, id)
+		return worn(meshOf(self), "Color", id)
+	end,
+	GetVertexUVs = function(self, id)
+		return worn(meshOf(self), "UV", id)
+	end,
+	FindClosestVertex = function(self, to)
+		check("FindClosestVertex", "toThisPoint", "Vector3", to)
+		local best, least = nil, math.huge
+		for i, v in meshOf(self).Vertex do
+			local d = (v.at - to).Magnitude
+			if d < least then
+				best, least = KINDS.Vertex * 2 ^ 32 + i, d
+			end
+		end
+		return best
 	end,
 	GetSize = function(self)
 		local a, b = boxOf(meshOf(self))
@@ -424,13 +502,32 @@ ASSETS.CreateEditableImage = function(self, o)
 	DATA[image].values.Size, DATA[image].bytes = size, bytes
 	return image
 end
+--- The mesh in a content, wherever it comes from, or nil.
+local function meshIn(what)
+	return rawget(what, "mesh") or what.Object and DATA[what.Object].mesh or what.Uri and assets[string.match(what.Uri, "^[^&]+")]
+end
 --- The picture in a content, wherever it comes from: { size, pixels }, or nil.
 local function pictureIn(what)
 	if rawget(what, "pixels") then
 		return { size = rawget(what, "size"), pixels = rawget(what, "pixels") }
 	end
+	if what.Uri then
+		return assets[string.match(what.Uri, "^[^&]+")] -- a published one
+	end
 	local d = what.Object and DATA[what.Object]
 	return if d and d.pixels then { size = d.values.Size, pixels = d.pixels } else nil
+end
+ASSETS.CreateEditableMeshAsync = function(self, what, o)
+	wants("Content", "content", what)
+	options("CreateEditableMeshAsync", o, { FixedSize = "boolean" })
+	yields()
+	local m = meshIn(what)
+	if m == nil or m.Vertex == nil then
+		error(`no mesh in this content ({tostring(what.Uri)})`, 2)
+	end
+	local mesh = make("EditableMesh", DATA[self].world, "EditableMesh")
+	DATA[mesh].mesh = m
+	return mesh
 end
 --- A picture that can be changed out of any other: of a published one Roblox lets only its owner have it.
 ASSETS.CreateEditableImageAsync = function(self, what, o)
@@ -438,11 +535,6 @@ ASSETS.CreateEditableImageAsync = function(self, what, o)
 	options("CreateEditableImageAsync", o, {})
 	yields()
 	local found = pictureIn(what)
-	if found == nil and what.Uri then
-		local pixels = assets[string.match(what.Uri, "^[^&]+")].pixels
-		local side = math.sqrt(buffer.len(pixels) / 4)
-		found = { size = v2(side, side), pixels = pixels }
-	end
 	local image = ASSETS.CreateEditableImage(self, { Size = found.size })
 	if image then
 		DATA[image].pixels, DATA[image].shared = found.pixels, true
@@ -472,7 +564,7 @@ ASSETS.CreateMeshPartAsync = function(self, what, o)
 	wants("Content", "meshContent", what)
 	options("CreateMeshPartAsync", o, { CollisionFidelity = "CollisionFidelity", RenderFidelity = "RenderFidelity", FluidFidelity = "FluidFidelity" })
 	yields("part")
-	local m = rawget(what, "mesh") or what.Object and DATA[what.Object].mesh or what.Uri and assets[what.Uri]
+	local m = meshIn(what)
 	if m == nil or m.Vertex == nil then
 		error(`no mesh in this content ({tostring(what.Uri)})`, 2)
 	end
@@ -530,21 +622,14 @@ ASSETS.CreatePlatformContentAsync = function(_, object, kind, o)
 	end
 	nextAsset += 1
 	local uri = `rbxassetid://{nextAsset}`
-	assets[uri] = d.mesh or { pixels = d.pixels }
+	assets[uri] = if d.mesh then published(d.mesh, Mock.refuse.keep) else { pixels = d.pixels, size = d.values.Size }
 	table.insert(Mock.published, o.Name)
 	return content("Uri", `{uri}&version=1`)
 end
 Mock.published = {}
 --- As if this mesh or picture had been published before, with this number.
 function Mock.asset(id, object)
-	assets[`rbxassetid://{id}`] = DATA[object].mesh or { pixels = DATA[object].pixels }
-end
---- Puts the numbers of published pictures into a SurfaceAppearance, as the place file does.
-function Mock.stand(look, maps)
-	for k, id in maps do
-		DATA[look].values[`{k}Content`] = Content.fromAssetId(id)
-		assert(assets[`rbxassetid://{id}`].pixels, `{k}: {id} is no picture`)
-	end
+	assets[`rbxassetid://{id}`] = DATA[object].mesh or { pixels = DATA[object].pixels, size = DATA[object].values.Size }
 end
 
 -- ---------------------------------------------------------------- copies, and what travels
@@ -650,7 +735,7 @@ end
 --- Where the corners of a mesh are now: { at, normal, uv: numbers in a row for each corner of each triangle, tint, look }.
 function Mock.skinned(part)
 	local d = DATA[part]
-	local m = rawget(d.values.MeshContent, "mesh") or d.values.MeshContent.Object and DATA[d.values.MeshContent.Object].mesh or assets[string.match(d.values.MeshContent.Uri, "^[^&]+")]
+	local m = meshIn(d.values.MeshContent)
 	assert(d.off < 2e-3, `{d.values.Name}: the mesh is {d.off} beside the middle of its box`)
 	local bones = {}
 	if #m.Bone > 0 then
@@ -735,8 +820,8 @@ end
 
 --- The colours of its corners, one byte each for red, green, blue and alpha, in the order of Mock.drawn; nil if nobody gave them any.
 function Mock.tinted(part): buffer?
-	local m = rawget(DATA[part].values.MeshContent, "mesh")
-	if m == nil or #m.Color == 0 then
+	local m = meshIn(DATA[part].values.MeshContent)
+	if #m.Color == 0 then
 		return nil
 	end
 	local b = buffer.create(#m.Face * 12)
@@ -756,22 +841,15 @@ end
 function Mock.painted(part)
 	local look = METHODS.Instance.FindFirstChildOfClass(part, "SurfaceAppearance")
 	local function picture(c)
-		if c == nil then
-			return nil
-		end
-		local own = pictureIn(c)
-		if own then
-			return { own.size.X, own.size.Y, own.pixels }
-		end
-		local pixels = assets[string.match(c.Uri, "^[^&]+")].pixels
-		local side = math.sqrt(buffer.len(pixels) / 4)
-		return { side, side, pixels }
+		local own = c and pictureIn(c)
+		return if own then { own.size.X, own.size.Y, own.pixels } else nil
 	end
 	if look == nil then
 		local c, hung = DATA[part].values.Color, DATA[part].values.TextureContent
 		return if hung then { color = picture(hung), tint = { c.R, c.G, c.B }, mode = "Corners" } else nil
 	end
 	local v = DATA[look].values
-	return { color = picture(v.ColorMapContent), rough = picture(v.RoughnessMapContent), metal = picture(v.MetalnessMapContent), glow = picture(v.EmissiveMaskContent), shine = v.EmissiveStrength, tint = { v.Color.R, v.Color.G, v.Color.B }, mode = if v.AlphaMode then v.AlphaMode.Name else "Overlay" }
+	local tint = v.Color or Color3.new(1, 1, 1) -- white, unless the file or a script says something else
+	return { color = picture(v.ColorMapContent), rough = picture(v.RoughnessMapContent), metal = picture(v.MetalnessMapContent), glow = picture(v.EmissiveMaskContent), shine = v.EmissiveStrength, tint = { tint.R, tint.G, tint.B }, mode = if v.AlphaMode then v.AlphaMode.Name else "Overlay" }
 end
 

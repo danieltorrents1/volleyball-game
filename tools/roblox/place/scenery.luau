@@ -116,17 +116,23 @@ local function meshOf(about, bytes: buffer)
 	return mesh
 end
 
+--- The same for publish.luau, out of the pack that Pack.open gives.
+function Scenery.mesh(pack, what)
+	return meshOf(what, Pack.read(pack, what))
+end
+
+local function tuned(look: SurfaceAppearance, kind: string): SurfaceAppearance
+	look.AlphaMode = KINDS[kind].alpha
+	look.EmissiveStrength = GLOW
+	return look
+end
+
 --- What everything of one sheet wears that shines or that one can see through. color, glow: its pictures, `kind`: one of KINDS. nil if Roblox does not take them.
 local function lookOf(color, glow, kind: string): SurfaceAppearance?
 	local ok, look = pcall(function()
 		return AssetService:CreateSurfaceAppearanceAsync({ ColorMap = color, EmissiveMask = glow })
 	end)
-	if not ok then
-		return nil
-	end
-	look.AlphaMode = KINDS[kind].alpha
-	look.EmissiveStrength = GLOW
-	return look
+	return if ok then tuned(look, kind) else nil
 end
 
 --- Puts it on.
@@ -138,17 +144,22 @@ end
 --- The pictures of one sheet, made to travel, and the looks that are made out of them. Such pictures go into a SurfaceAppearance only since November 2026, and only in
 --- Studio with the beta feature "Mixed Content for CreateSurfaceAppearanceAsync" (https://devforum.roblox.com/t/4977713). Without it every player's machine makes the
 --- looks for itself, see Scenery.wears(); once Roblox has opened it to all games, that falls asleep by itself.
+--- Pictures that have been published (publish.luau) are only a number each, and their looks stand ready in the file, beside the index ("west shine").
 local function sheetOf(pack, name: string, kinds)
 	local about = pack.index.sheets[name]
-	local function baked(lump)
+	local function picture(lump)
+		if lump.id then
+			return Content.fromAssetId(lump.id)
+		end
 		return Pack.bake(Pack.picture(lump.px, Pack.read(pack, lump)), `a picture of {lump.px[1]} dots`)
 	end
-	local sheet = { name = name, color = baked(about), glow = nil, looks = {} }
+	local sheet = { name = name, color = picture(about), glow = nil, looks = {} }
 	if about.glow then
-		sheet.glow = baked(about.glow)
+		sheet.glow = picture(about.glow)
 	end
 	for kind in kinds do
-		sheet.looks[kind] = lookOf(sheet.color, sheet.glow, kind)
+		local ready = pack.scripts[`{name} {kind}`]
+		sheet.looks[kind] = if ready then tuned(ready, kind) else lookOf(sheet.color, sheet.glow, kind)
 	end
 	return sheet
 end
@@ -230,7 +241,7 @@ function Scenery.build(from: Instance, parent: Instance): (Folder?, string?)
 	local first, rest, of = choice(pack.index.things)
 	local sheets, bare = {}, {}
 	local function make(what)
-		local part = Pack.part(meshOf(what, Pack.read(pack, what)), what.name)
+		local part = Pack.part(if what.id then nil else Scenery.mesh(pack, what), what.name, what.id)
 		part.CFrame = CFrame.new(
 			(what.low[1] + what.high[1] / 2) * what.grid,
 			(what.low[2] + what.high[2] / 2) * what.grid,

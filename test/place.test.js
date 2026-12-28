@@ -162,6 +162,10 @@ test('the file is written so that it comes back unchanged, and every script fits
   assert.ok(all.length > 45, `${all.length} scripts`);
   for (const [name, text] of all) assert.ok(text.length > 0 && text.length < LIMIT, `${name}: ${text.length} characters`);
   sameFile(roots);
+  // Published pictures of the town stand ready in the file, the glow of its windows as well.
+  const lit = place.tree({ ...place.DEFAULTS, town: true }, null, { scripts: [['index', 'return {}\n']], looks: [{ name: 'west shine', color: 123, glow: 456 }, { name: 'far soft', color: 789 }] });
+  sameFile(lit);
+  assert.match(place.toXml(lit), /<string name="Name">west shine<\/string>\s*<token name="AlphaMode">3<\/token>\s*<Content name="ColorMap"><url>rbxassetid:\/\/123<\/url><\/Content>\s*<Content name="EmissiveMaskContent"><uri>rbxassetid:\/\/456<\/uri><\/Content>/);
   // The one thing that could end a script too early in such a file.
   sameFile([{ class: 'Folder', name: 'a & b <c>', props: {}, kids: [{ class: 'Script', name: 'x', props: { Source: 'local a = t[t[1]]>2 --[[ ]]> ]]]>\n\t"é" & <b>' }, kids: [] }] }]);
 });
@@ -189,7 +193,8 @@ test('as a folder for Rojo it holds the same, and nothing of anybody else is wri
 
 test('a wrong order is explained, not guessed, and what Roblox could not read is not written', { skip }, async () => {
   assert.equal(place.asked(['London.rbxlx', '--map', 'shop', '--bots=5', '--level', '2']).settings.map, 'shop');
-  for (const wrong of [['--map', 'moon'], ['--bots', '99'], ['--bots', 'some'], ['--level', '77'], ['--fly', '1'], ['a.rbxlx', 'b.rbxlx'], ['--map']]) assert.throws(() => place.asked(wrong), wrong.join(' '));
+  assert.deepEqual([place.asked(['London.rbxlx', '--town']).wear, place.asked(['London.rbxlx', '--town', '--wear', 'none']).wear], [true, false]);
+  for (const wrong of [['--map', 'moon'], ['--bots', '99'], ['--bots', 'some'], ['--level', '77'], ['--fly', '1'], ['--wear', 'hats'], ['a.rbxlx', 'b.rbxlx'], ['--map']]) assert.throws(() => place.asked(wrong), wrong.join(' '));
   const many = Array.from({ length: 201 }, (_, i) => `local n${i} = {}`).join('\n');
   await assert.rejects(place.readable([{ class: 'Folder', name: 'Shared', props: {}, kids: [{ class: 'ModuleScript', name: 'full', props: { Source: many }, kids: [] }] }]), /Shared\.full.*200/s);
   // A name that nobody has made, in a branch that never runs: line and name, before Studio has to find it.

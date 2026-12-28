@@ -21,6 +21,7 @@ import { HALVES } from '../../../client/render/people/halves.js';
 import { ease } from '../../../client/render/people/sleeves.js';
 import { scene } from '../../figure-scenes.js';
 import { STUD, pack } from '../pack.mjs';
+import { looksFolder } from '../place.mjs';
 import { packWear } from '../tailor.mjs';
 import { MODULES, everything } from '../translate.mjs';
 import { HEAD, REFERENCE, decoders, meshes, stand } from './stage.mjs';
@@ -68,7 +69,7 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
       part('Folder', 'Shared', Object.entries(modules()).map(module)),
       part('Folder', 'Place', ['parts', 'pack', 'people', 'arms', 'wounds', 'body', 'armoury', ...(outfits.length ? ['tailor', 'glass', 'shade', 'folk'] : [])].map((n) => module([n, own(n)]))),
       part('Folder', 'Pack', packed.scripts.filter(([, , side]) => side === 'all').map(module)),
-      ...(packed.looks.length ? [part('Folder', 'Looks', packed.looks.map((l) => part('SurfaceAppearance', l.name)))] : []),
+      ...(packed.looks.length ? [looksFolder(packed.looks)] : []),
     ]),
     part('ServerStorage', 'ServerStorage', [...(old ? [part('Folder', 'Old', old.scripts.map(module))] : []), part('Folder', 'Pack', packed.scripts.filter(([, , side]) => side === 'server').map(module))]),
     part('ServerScriptService', 'ServerScriptService', script ? [part('Script', 'Models', [], script)] : []),
@@ -108,6 +109,37 @@ export async function open({ gore = 'real', refuse = [], script = 'require(game:
     }
   }
   return { lua, run, get, ...packed, errors: () => get('return { MOCK.errors, MOCK.warnings }') };
+}
+
+/** Runs publish.luau over models. what: as for pack() in pack.mjs, assets: the numbers there are already, trouble: Luau that may give back an error for upload n called `name`. */
+export async function publish(what, assets = {}, trouble = '') {
+  const at = await open({ ...what, assets, studio: true, player: false, script: own('publish'), first: 100000000000000 + 1000 * Object.keys(assets).length });
+  at.run(`local n = 0 MOCK.refuse.CreatePlatformContentAsync = function(name) n += 1 ${trouble} end`);
+  at.run('for i = 1, 400 do MOCK.pass(0.5) end');
+  return { names: at.get('return MOCK.published'), log: at.get('return MOCK.printed').join('\n'), errors: at.errors()[0], warnings: at.errors()[1] };
+}
+
+/** Options for open(): the same models by nothing but the numbers in `assets`, and the stand-in knows what they stand for. */
+export async function byNumbers(what, assets) {
+  return {
+    ...what, assets, old: await pack({ ...what, assets: {} }), script: `task.wait()
+      local RS = game:GetService("ReplicatedStorage")
+      local Pack = require(RS.Place.pack)
+      local old, now = Pack.open(game:GetService("ServerStorage").Old), Pack.here()
+      for _, name in { ${[...(what.people || []), 'arms', 'fox'].map((n) => `"${n}"`).join(', ')} } do
+        local was, is = Pack.about(old, name), Pack.about(now, name)
+        if was == nil then continue end
+        local rest = was.joints and Pack.joints(old.index, was)
+        local have = Pack.pieces(is)
+        for piece, w in Pack.pieces(was) do
+          if piece ~= "cut" then MOCK.asset(have[piece].id, Pack.mesh(was, Pack.read(old, was.body), w, was.joints, rest)) end
+        end
+        for k, map in { color = "ColorMapContent", rough = "RoughnessMapContent", metal = "MetalnessMapContent" } do
+          if was[k] then MOCK.asset(string.match(RS.Looks[name][map].Uri, "%d+"), Pack.picture(was[k].px, Pack.read(old, was[k]))) end
+        end
+      end
+      Pack.serve()`,
+  };
 }
 
 /** Anything of the rules as Luau: lists begin at 0 there too. */

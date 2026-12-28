@@ -69,6 +69,7 @@ test('the outline of every blade runs from the hand to its point and gets no wid
 // ---------------------------------------------------------------- on Roblox
 
 const stage = skip ? {} : await import('../tools/roblox/place/beside.mjs');
+const { numbers } = await import('../tools/roblox/pack.mjs');
 const { rehearse, sceneOf, perform } = await import('../tools/contact.mjs');
 const { Timeline } = await import('../client/net/timeline.js');
 const { packSnapshot, readSnapshot } = await import('../shared/protocol.js');
@@ -94,9 +95,10 @@ function seen(key, ms, look) {
   }
   return out;
 }
-/** Plays them on the stand-in with time passing, and says what became of the picture. */
-async function painted(frames, look, { gore = 'real', refuse = false, weapon = null } = {}) {
-  const place = stage.prepare(await stage.open({ people: [look], weapons: weapon ? [weapon] : [], px: 128, gore }));
+/** Plays them on the stand-in with time passing, and says what became of the picture. assets: the numbers of a published look, see byNumbers() in beside.mjs. */
+async function painted(frames, look, { gore = 'real', refuse = false, weapon = null, assets = null } = {}) {
+  const what = { people: [look], weapons: weapon ? [weapon] : [], px: 128, gore };
+  const place = stage.prepare(await stage.open(assets ? await stage.byNumbers(what, assets) : what));
   // What everybody of this look shares is there already: only a picture of one's own is refused.
   if (refuse) place.run('MOCK.refuse.CreateEditableImage = true');
   place.run(`L = WORLD.require(WORLD.game:GetService("ReplicatedStorage").Shared.runtime).list
@@ -151,6 +153,13 @@ test('a bolt sticks in the leg, what is worn for faith stays clean, and the leve
   assert.deepEqual(thobe.warnings, []);
   const off = await painted(seen('knife-belly', 500, 'hood').b, 'hood', { gore: 'off' });
   assert.deepEqual([off.n, off.flat, off.bolts], [0, 0, 0]);
+});
+
+test('a published look gets the same wound, though nobody can paint in what is published', { skip }, async () => {
+  const { all } = numbers((await stage.publish({ people: ['hood'], weapons: [], px: 128 })).log);
+  const { b } = seen('knife-belly', 700, 'hood');
+  const [was, is] = [await painted(b, 'hood'), await painted(b, 'hood', { assets: all })];
+  assert.deepEqual([is.ready, is.n, is.red, is.flat, is.warnings], [true, was.n, was.red, 0, []]);
 });
 
 test('without a picture of their own the flat stains stay, and nothing breaks', { skip }, async () => {

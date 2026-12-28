@@ -1,6 +1,7 @@
 // The files one double-clicks: they must be right the first time, on a computer nobody here can see.
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { evening } from '../tools/roblox/evening.mjs';
 
@@ -53,4 +54,34 @@ test('one double click fetches the translator, writes the streets, brings the so
   assert.deepEqual(await steps([], { tool: () => false }), ['wrong']);
   assert.deepEqual(await steps([], { node: () => '22.14.0' }), ['wrong']);
   assert.deepEqual((await steps([], { node: () => '26.1.0' })).at(-1), opened);
+});
+
+test('one line uploads everything and opens the place made of numbers, and says so when it did not work', async () => {
+  const done = [];
+  const said = [];
+  const last = (file) => file.replace(/.*[/\\]/, '');
+  const run = async (log, over = {}) => {
+    done.length = said.length = 0;
+    const wrong = await evening(['--publish'], {
+      node: () => '22.15.0', ready: () => true, studios: () => [{ program: 'new Studio' }], say: (text) => said.push(text),
+      tool: (name, args) => Boolean(done.push([name, ...args.map(last)].join(' '))),
+      run: async (program, place, script) => { done.push(`${program} runs ${last(script)} over ${last(place)}`); assert.ok(path.isAbsolute(place) && path.isAbsolute(script)); return log; },
+      start: async (program) => Boolean(done.push(`start ${program}`)), open: async (what) => Boolean(done.push(`open ${last(what)}`)), ...over,
+    });
+    return { wrong, steps: [...done] };
+  };
+  const number = 'PUBLISHED {"model":"hood","from":"ab","piece":"color","id":123}';
+  const first = ['place.mjs London.rbxlx --town', 'new Studio runs publish.luau over London.rbxlx'];
+  const good = await run(`${number}\r\nLondon hood color fetched back: it is the same.\r\n1 published now, 0 models had all their numbers before, 0 not published.\r\n`);
+  assert.deepEqual(good, { wrong: '', steps: [...first, 'pack.mjs --numbers publish.log', 'place.mjs London.rbxlx --town --wear none', process.platform === 'darwin' ? 'open London.rbxlx' : 'start new Studio'] });
+  assert.ok(said.some((t) => /fetched back/.test(t)) && !said.some((t) => /PUBLISHED/.test(t)));
+  // Half of it: the numbers there are are kept, and nothing is opened that is not whole.
+  const half = await run(`${number}\nNot published: London hood rough: NotAllowed: Quota\n1 published now, 0 models had all their numbers before, 1 not published: type the same line again.`);
+  assert.deepEqual(half.steps, [...first, 'pack.mjs --numbers publish.log']);
+  assert.match(half.wrong, /Not everything is uploaded\. The lines above say why/);
+  // Studio does not even start, or is signed out: nothing is taken over.
+  const none = await run('');
+  assert.deepEqual(none.steps, first);
+  assert.match(none.wrong, /Studio wrote nothing/);
+  assert.match((await run('', { studios: () => [] })).wrong, /not on this computer yet/);
 });

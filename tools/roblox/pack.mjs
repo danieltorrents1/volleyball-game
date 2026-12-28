@@ -821,6 +821,12 @@ export function inPieces(small, name) {
 /** The numbers that are known, or none. */
 export const known = (file = ASSETS) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {});
 
+/** What Studio wrote into a file. Windows writes some with two bytes a letter. */
+export function logged(file) {
+  const raw = readFileSync(file);
+  return raw.toString(raw[0] === 0xff && raw[1] === 0xfe ? 'utf16le' : 'utf8');
+}
+
 /** Takes the numbers out of what Studio printed, also when it was stopped half way: publish.luau writes a line for each. */
 export function numbers(log, have = {}) {
   const all = structuredClone(have);
@@ -884,7 +890,7 @@ export async function pack({ people = null, weapons = null, levels = [0, 1, 2], 
     for (const [piece, m] of meshes) if (ids[piece]) m.id = ids[piece];
     about.done = meshes.every(([, m]) => m.id) && Object.keys(pics).every((k) => ids[k]);
     if (about.done) {
-      looks.push({ name, ...Object.fromEntries(Object.keys(pics).map((k) => [k, ids[k]])) });
+      if (Object.keys(pics).length) looks.push({ name, ...Object.fromEntries(Object.keys(pics).map((k) => [k, ids[k]])) }); // the fox has its colours in its corners
       note.done.push(name);
     } else {
       about.from = made;
@@ -946,7 +952,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const { folder, numbers: log, ...o } = asked(process.argv.slice(2));
     if (log) {
-      const { all, count } = numbers(readFileSync(log, 'utf8'), known());
+      const { all, count } = numbers(logged(log), known());
+      if (!count) throw new Error(`There is no new number in ${log}. Lines with a number begin with PUBLISHED; what went wrong stands in the last lines of that file.`);
       writeFileSync(ASSETS, `${JSON.stringify(all, null, 2)}\n`);
       console.log(`${count} new numbers in ${ASSETS}. What has all of its numbers there is left out of the next place file.`);
       process.exit(0);

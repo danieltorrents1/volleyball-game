@@ -15,7 +15,7 @@ const skip = existsSync(here('../tools/roblox/node_modules/@luau-rs/luau')) ? fa
 const packer = await import('../tools/roblox/pack.mjs');
 const { CUTS, STUD, numbers, pack, packPerson, readArms, readPerson } = packer;
 const stage = skip ? {} : await import('../tools/roblox/place/beside.mjs');
-const { open, prepare, film, play, meshes, posed, cornerOf } = stage;
+const { open, prepare, publish, byNumbers, film, play, meshes, posed, cornerOf } = stage;
 
 const hat = (key) => HATS.findIndex((h) => h.key === key);
 const MM = STUD * 1000; // millimetres to a stud
@@ -362,54 +362,38 @@ test('the stand-in is as strict as the reference', { skip }, async () => {
   fails('A:CreateEditableImage({ Size = V.new(8, 8, 0) })', /Vector2/);
 });
 
+test('publishing stops at once if Roblox does not keep the bones or the colours of the corners', { skip }, async () => {
+  const what = { people: ['hood'], weapons: ['knife'], levels: [2], px: 64, fox: true };
+  // The fox goes up first. A second evening must not take the number of a fox without bones for a good one.
+  for (const [lose, said] of [['Bone', 'bones'], ['Color', 'colours']]) {
+    const { names, log, warnings, errors } = await publish(what, {}, `MOCK.refuse.keep = "${lose}"`);
+    assert.deepEqual([names, errors, numbers(log).count], [['London fox fox 1'], [], 0]);
+    assert.match(warnings.join('\n'), new RegExp(`Stopped: Roblox does not keep everything \\(${said}: 0 of \\d+ corners still have theirs\\)`));
+  }
+  const { log, warnings } = await publish(what);
+  assert.deepEqual([log.match(/London .* fetched back: it is the same/g), warnings], [['fox fox 1', 'arms color', 'hood color'].map((n) => `London ${n} fetched back: it is the same`), []]);
+});
+
 test('publishing goes on where it stopped, and afterwards the place needs only numbers', { skip }, async () => {
-  const source = readFileSync(here('../tools/roblox/place/publish.luau'), 'utf8');
-  const what = { people: ['hood'], weapons: ['knife'], levels: [0, 2], px: 64 };
-  const go = async (assets, trouble) => {
-    const at = await open({ ...what, assets, studio: true, player: false, script: source, first: 100000000000000 + 1000 * Object.keys(assets).length });
-    at.run(`local n = 0 MOCK.refuse.CreatePlatformContentAsync = function(name) n += 1 ${trouble} end`);
-    at.run('for i = 1, 400 do MOCK.pass(0.5) end');
-    const [errors] = at.errors();
-    assert.deepEqual(errors, []);
-    return { at, names: at.get('return MOCK.published'), log: at.get('return MOCK.printed').join('\n') };
-  };
+  const what = { people: ['hood'], weapons: ['knife'], levels: [0, 2], px: 64, fox: true };
   // Too fast, once lost on the way, and then nobody may upload any more.
-  const one = await go({}, 'if n == 2 then return { Code = "RateLimited", RetryAfter = 5 } elseif n == 3 then return { Code = "UploadFailed", Retryable = true } elseif n > 5 then return { Code = "NotAllowed", Reason = "Quota" } end');
-  assert.equal(one.names.length, 3);
+  const one = await publish(what, {}, 'if n == 2 then return { Code = "RateLimited", RetryAfter = 5 } elseif n == 3 then return { Code = "UploadFailed", Retryable = true } elseif n > 5 then return { Code = "NotAllowed", Reason = "Quota" } end');
+  assert.deepEqual([one.names.length, one.errors], [3, []]);
   const half = numbers(one.log);
   assert.equal(half.count, 3);
-  const two = await go(half.all, '');
+  const two = await publish(what, half.all);
+  assert.deepEqual(two.errors, []);
   const { all } = numbers(two.log, half.all);
   assert.equal(new Set([...one.names, ...two.names]).size, one.names.length + two.names.length, 'nothing twice');
-  // Two sizes of skin and clothes and two pictures; one mesh and three pictures. No cut among them.
-  assert.equal(one.names.length + two.names.length, 4 + 2 + 1 + 3);
+  // Two sizes of skin and clothes and two pictures; one mesh and three pictures; the fox. No cut among them.
+  assert.equal(one.names.length + two.names.length, 4 + 2 + 1 + 3 + 1);
   assert.ok(![...one.names, ...two.names].some((n) => /cut|flesh|blood/i.test(n)));
-  assert.deepEqual(JSON.parse(/NUMBERS (.*)/.exec(two.log)[1]).hood.from, all.hood.from);
   const done = await pack({ ...what, assets: all });
   // hood_paint: where every dot of the picture lies on the body, for the wounds that are painted into it.
-  assert.deepEqual(done.scripts.map(([name]) => name).sort(), ['arms_about', 'hood_about', 'hood_cuts1', 'hood_paint1', 'index']);
+  assert.deepEqual(done.scripts.map(([name]) => name).sort(), ['arms_about', 'fox_about', 'hood_about', 'hood_cuts1', 'hood_paint1', 'index']);
   assert.deepEqual(done.looks.map((l) => l.name).sort(), ['arms', 'hood']);
   // And a player who gets it that way sees the same person.
-  const at = prepare(await open({
-    ...what, assets: all, old: await pack({ ...what, assets: {} }), script: `task.wait()
-      local Pack = require(game:GetService("ReplicatedStorage").Place.pack)
-      local old, now = Pack.open(game:GetService("ServerStorage").Old), Pack.here()
-      for _, name in { "hood", "arms" } do
-        local was, is = Pack.about(old, name), Pack.about(now, name)
-        local rest = was.joints and Pack.joints(old.index, was)
-        local have = Pack.pieces(is)
-        for piece, w in Pack.pieces(was) do
-          if piece ~= "cut" then MOCK.asset(have[piece].id, Pack.mesh(was, Pack.read(old, was.body), w, was.joints, rest)) end
-        end
-        for _, map in { "color", "rough", "metal" } do
-          if was[map] then MOCK.asset(LOOKS[name][map], Pack.picture(was[map].px, Pack.read(old, was[map]))) end
-        end
-        local look = game:GetService("ReplicatedStorage").Looks[name]
-        if name == "hood" then look.AlphaMode = Enum.AlphaMode.TintMask end
-        MOCK.stand(look, { ColorMap = LOOKS[name].color, RoughnessMap = LOOKS[name].rough, MetalnessMap = LOOKS[name].metal })
-      end
-      Pack.serve()`.replaceAll('LOOKS', `({ ${done.looks.map((l) => `${l.name} = { color = ${l.color}, rough = ${l.rough}${l.metal ? `, metal = ${l.metal}` : ''} }`).join(', ')} })`),
-  }));
+  const at = prepare(await open(await byNumbers(what, all)));
   assert.deepEqual(at.errors(), [[], []]);
   const frames = film({ weapon: 'fists', move: 'stand', to: 0.3, who: { hat: 1, color: 2, skin: 3, id: 1, name: '', team: -1 } });
   play(at, 'P', frames, {});

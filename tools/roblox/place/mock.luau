@@ -1159,7 +1159,7 @@ local function plant(world, t, parent)
 		local kind = classOf(t.class).props[k][1]
 		if REFERENCE.enums[kind] then
 			for _, item in Enum[kind] do
-				if type(item) == "table" and item.Value == v then
+				if type(item) == "table" and (item.Value == v or item.Name == v) then
 					d.values[k] = item
 				end
 			end
@@ -1167,6 +1167,8 @@ local function plant(world, t, parent)
 			d.values[k] = Color3.new(v[1], v[2], v[3])
 		elseif kind == "ContentId" then
 			d.values[`{k}Content`] = Mock.Content.fromUri(v)
+		elseif kind == "Content" then
+			d.values[k] = Mock.Content.fromUri(v)
 		else
 			d.values[k] = v
 		end

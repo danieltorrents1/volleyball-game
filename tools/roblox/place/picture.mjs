@@ -213,7 +213,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else if (args[i].startsWith('--')) o[args[i].slice(2)] = args[++i];
     else o.out = args[i];
   }
-  const packed = o.people === 'none' ? null : await pack({ people: o.people === 'all' ? null : o.people.split(','), px: +o.px });
+  const packed = o.people === 'none' ? null : await pack({ people: o.people === 'all' ? null : o.people.split(','), px: +o.px, assets: {} });
   const st = await stage(tree({ map: o.map, bots: +o.bots, level: +o.level, gore: o.gore }, packed), { net: { delay: 0.03, jitter: 0.01, loss: 0.01 } });
   const [w, h] = o.size.split('x').map(Number);
   st.run(`WORLD = MOCK.join({ display = "You", size = { ${w}, ${h} }, touch = ${o.touch}, title = ${o.title} })`);

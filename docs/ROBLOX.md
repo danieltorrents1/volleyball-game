@@ -74,8 +74,8 @@ enemy. Who is out watches as a pigeon and is back in the next round. After three
 **Two players on one computer:** choose "Server & Clients" in the same list, two clients, Play. Studio opens one window for the server and one for each player [10].
 **As on a phone, or over a bad line:** both can be tried in Studio, but are still a beta [12]: File, Beta Features, switch on "New Device Simulator", restart Studio. Then choose "Device
 Simulator" in the menu Test: above the picture one can now pick a phone, and under "Network" a line such as "Standard Mobile (4G/LTE)". Choosing a line only counts after **Apply**. Try both before you invite anybody.
-**With a friend:** not with the file you have just played: the models lie in it as numbers, and Roblox does not want that in anything published. Either first give them numbers of their own (`docs/ROBLOX-BUILD.md`, "Decisions",
-step 3), upload the sounds, and switch on "Allow Mesh / Image APIs" (File, Experience Settings, Security). Or, for a first try, the fight out of plain parts: `node tools/roblox/place.mjs Friends.rbxlx --people none --weapons none
+**With a friend:** not with the file you have just played: the models lie in it as numbers, and Roblox does not want that in anything published. Either upload them first (`docs/ROBLOX-BUILD.md`, "Publishing": some commands, five sounds by
+hand), and switch on "Allow Mesh / Image APIs" (File, Experience Settings, Security). Or, for a first try, the fight out of plain parts: `node tools/roblox/place.mjs Friends.rbxlx --people none --weapons none
 --gore off`. Then File, Publish, and give it a name. Only you can play it at first [11]. File, Invite early testers: up to ten friends of about your age. Early testers under 18 cannot play what is rated "Restricted" [11]. Eight can fight at a
 time, sixteen in the streets: on the [Creator Dashboard](https://create.roblox.com/dashboard/creations) open the game, Configurations, Places, the place, Access, "Maximum Visitor Count", Save Changes (nothing in the file can do that), or
 whoever comes too many only watches until somebody leaves. In a fight everybody takes the place of one bot, from the next match on.
@@ -87,7 +87,7 @@ whoever comes too many only watches until somebody leaves. In a fight everybody 
 | `client.luau`, `wire.luau` | Hears the server, shows it a little in the past and smoothly, moves the camera, sends what the player wants |
 | `hands.luau`, `screen.luau` | Mouse, keys and thumbs; everything that is written over the fight |
 | `folk.luau` | Who and what is to be seen: people, weapons in hands and on the ground, pigeons, shots; it changes the plain ones into the real ones |
-| `body`, `armoury`, `pack` | The real people and weapons: unpacked on the server (`pack`), dressed, posed and cut on every player's machine. `publish.luau`: gives them numbers for good (`docs/ROBLOX-BUILD.md`) |
+| `body`, `armoury`, `pack` | The real people and weapons: unpacked on the server (`pack`), dressed, posed and cut on every player's machine. `publish.luau`: uploads them once, and the town with them (`docs/ROBLOX-BUILD.md`, "Publishing") |
 | `wounds` | Cuts, blood and bruises, painted dot by dot into a picture of one's own; bolts that stick, wet blades. Same marks as in the page (`shared/wounds.js`), sums in `client/render/blood/brush.js` |
 | `people`, `arms`, `arena`, `drops`, `parts` | The same out of plain parts, posed by `shared/figure.js` like on the page; the arenas, blood and sparks |
 | `report.luau` | In Studio only: writes into the Output how it really runs, see "The first evening". Another block at any time: `workspace:SetAttribute("Report", os.clock())` in the command bar |
