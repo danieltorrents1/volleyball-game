@@ -301,6 +301,7 @@ function Fight.new(parent: any, does: any): any
 	end
 	for i = 1, WORDS do
 		self.words[i] = { label = label(parent, BOLD, WHITE, "Center", true), born = -9, p = nil :: any }
+		self.words[i].label.Name = "Word"
 		self.words[i].label.Visible = false
 	end
 

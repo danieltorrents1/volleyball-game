@@ -70,7 +70,7 @@ export class Visitor {
   words() {
     const { inset } = this.st.get(`return { inset = MOCK.look(${this.world}).inset }`);
     const whole = ([x, y, w, h]) => [x + this.notch, y + inset, w, h];
-    const list = this.st.get(`local list = {}; for _, e in MOCK.screens(${this.world}) do if e.text and e.text ~= "" and e.faint < 0.95 then table.insert(list, { text = e.text, rect = e.rect, bounds = e.bounds, within = e.within, font = e.font, high = e.high, across = e.across, ink = e.ink }) end end; return list`);
+    const list = this.st.get(`local list = {}; for _, e in MOCK.screens(${this.world}) do if e.text and e.text ~= "" and e.faint < 0.95 then table.insert(list, { text = e.text, name = e.name, rect = e.rect, bounds = e.bounds, within = e.within, font = e.font, high = e.high, across = e.across, ink = e.ink }) end end; return list`);
     return list.map((q) => {
       const rect = whole(q.rect);
       const [w, h] = q.bounds;

@@ -563,12 +563,7 @@ function Wounds:_bolts(f, marks)
 			n += 1
 			local group = self.shafts[n]
 			if group == nil then
-				group = Parts.group("bolt", {
-					{ "rod", { 0, 0, 0.185 }, { 0.015, 0.015, 0.37 }, Parts.color("#ffd21f"), { along = "z", shadow = false } },
-					{ "block", { 0, 0.017, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false } },
-					{ "block", { 0.0147, -0.0085, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false, turn = { 0, 0, -120 } } },
-					{ "block", { -0.0147, -0.0085, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false, turn = { 0, 0, 120 } } },
-				}, self.bolts)
+				group = Parts.group("bolt", Parts.bolt(0.37), self.bolts)
 				self.shafts[n] = group
 			end
 			local at = Marks.worldOf(f, m, 0, OUT)

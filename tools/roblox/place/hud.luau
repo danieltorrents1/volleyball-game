@@ -556,7 +556,9 @@ function Hud:_pointer(o: any, touch: boolean)
 		set(self.aimed, "Text", o.mark.name)
 		set(self.aimed, "TextColor3", if o.mark.heart then BAD elseif o.mark.fresh > 0 then GOLD else WHITE)
 		if shows_ then
-			at(self.aimed, controls.x + 16 * u, controls.y - 10 * u)
+			-- To the right of the ring; at the edge of the screen to the left of it.
+			local long = wide(o.mark.name, px(16 * u), BOLD)
+			at(self.aimed, if controls.x + 20 * u + long > self.w then controls.x - 16 * u - long else controls.x + 16 * u, controls.y - 10 * u)
 		else
 			at(self.aimed, self.w / 2 - 40 * u, self.h * 0.2)
 		end

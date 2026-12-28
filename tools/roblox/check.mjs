@@ -122,8 +122,19 @@ if (!isMainThread && workerData?.check) {
     mkdirSync(process.argv[keep + 1], { recursive: true });
     for (const [name, text] of Object.entries(made)) writeFileSync(path.join(process.argv[keep + 1], `${name}.luau`), text);
   }
-  // They have nothing to do with each other, so they run side by side.
   let bad = 0;
+  // Luau gives a script room for 200 names of its own and refuses the whole script when it needs one more. So it has to fit with ten to
+  // spare: whoever hears from this cuts the file in two at a seam (as contact.js and strike.js), and the names into MODULES in translate.mjs.
+  const spare = Array.from({ length: 10 }, (_, i) => `spare${i}`).join(', ');
+  for (const [name, text] of Object.entries(made)) {
+    try {
+      luau.execute(`return function()\nlocal ${spare}\n${text}\nend`);
+    } catch (e) {
+      bad++;
+      console.log(`BROKEN: ${name}.luau does not load, or has hardly any room left: ${e.message.split('\n')[0]}`);
+    }
+  }
+  // They have nothing to do with each other, so they run side by side.
   let next = 0;
   const helper = async () => {
     while (next < FIGHTS.length) {

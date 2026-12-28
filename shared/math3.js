@@ -162,6 +162,14 @@ export function qLog(q, out = [0, 0, 0]) {
   return set(out, q[0] * k, q[1] * k, q[2] * k);
 }
 
+/** The way back from qLog: a turn as a vector along its axis, k times as long as the angle. */
+export function vectorQ(v, k, out = [0, 0, 0, 1]) {
+  const a = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * k;
+  if (a < 1e-6) return setQ(out, 0, 0, 0, 1);
+  const s = (Math.sin(a / 2) / a) * k;
+  return setQ(out, v[0] * s, v[1] * s, v[2] * s, Math.cos(a / 2));
+}
+
 /** Yaw 0 faces +z; positive yaw turns towards +x (anticlockwise seen from above). */
 export const yawDir = (yaw, out = [0, 0, 0]) => set(out, Math.sin(yaw), 0, Math.cos(yaw));
 /** The direction of the right hand of someone facing `yaw`. */

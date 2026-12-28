@@ -1,6 +1,6 @@
 // What has just landed on whom. Takes the events of a frame and works out where the weapon meets the body that is drawn, how long both stand
 // still and what gives way; and keeps what has to be remembered about everybody from one picture to the next. contact.js draws with it.
-import { ANKLE, HAND, PART, PART_COUNT, clamp } from './constants.js';
+import { ANKLE, HAND, PART, PART_COUNT, clamp, smooth } from './constants.js';
 import { WOUND } from './injury.js';
 import { mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, set, setQ, sub } from './math3.js';
 import { fk, onPart, partQ } from './rig.js';
@@ -16,6 +16,9 @@ const { HEAD, CHEST, PELVIS, ARM_R, FORE_R, FORE_L, THIGH_R, SHIN_R, THIGH_L, SH
 /** Half as thick as each weapon is where it lands. An edge has no thickness. */
 const THICK = { fists: 0.042, bat: 0.034, umbrella: 0.02, pike: 0.016 };
 export const thickOf = (w) => THICK[w.key] ?? (w.kind === 'gun' ? 0.03 : 0.004);
+
+/** The furthest that a part is drawn from where it can be hit, in metres. */
+export const FAR = 0.12;
 
 // How a weapon and a body meet.
 export const STOP = 1; // stands at the surface and springs back: wood, fists, boots, and heavy steel that finds a bone
@@ -47,6 +50,7 @@ const newFeel = () => ({
   /** Eight bones that can be broken, right arm, left arm, right leg, left leg, upper half of the limb first: how far bent (radians), and to which side of the world the break sticks out. */
   bend: new Float64Array(8), side: new Float64Array(24),
   loose: new Float64Array(8), // and how freely what is below the break hangs from it: 0 = both ends still are on their joints, 1 = the lower one goes where it falls
+  torn: [0, 0], // right and left hand: how far the ring and the little finger have let go because the tendon is cut
   /** Right and left hand: how much of it lies on a wound, and which way the palm looks then. */
   press: [0, 0], palm: [[0, 0, 0], [0, 0, 0]],
   marks: null, // what blows have left on them, see wounds.js
@@ -244,6 +248,12 @@ function land(p, f, foe, v, e) {
   }
   const d = EDGE[w.key] ?? EDGE.knife;
   p.deep = kind === 'cut' ? (part === HEAD && !e.neck ? d[2] : limbs ? d[1] : d[0]) * (e.h ? 1.25 : 1) : kind === 'punch' ? 0.012 : 0.008;
+  if (kind === 'punch' && part === HEAD && !e.neck) {
+    // A face lies deeper than the hood round it.
+    partQ(held.rot, HEAD, R);
+    qRotInv(R, set(C, e.p[0] - POS[HEAD * 3], e.p[1] - POS[HEAD * 3 + 1], e.p[2] - POS[HEAD * 3 + 2]), X);
+    p.deep += 0.032 * smooth((X[2] / Math.max(0.05, Math.sqrt(X[0] * X[0] + X[1] * X[1] + X[2] * X[2])) - 0.45) / 0.3);
+  }
   // Back along the way it has come, until it only just touches.
   const want = p.mode === CUT ? 0 : -p.deep;
   let a = p.now;

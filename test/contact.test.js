@@ -3,17 +3,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Timeline } from '../client/net/timeline.js';
 import { HAND, PART, PART_COUNT, PHASE } from '../shared/constants.js';
-import { FAR, contact, newContact } from '../shared/contact.js';
+import { contact, newContact } from '../shared/contact.js';
 import { WOUND } from '../shared/injury.js';
 import { Bot } from '../shared/bots.js';
 import { noInput } from '../shared/fighter.js';
+import { FAR } from '../shared/landing.js';
 import { packSnapshot, readSnapshot } from '../shared/protocol.js';
 import { fk, onPart } from '../shared/rig.js';
 import { Sim } from '../shared/sim.js';
 import { SKIN, airTo } from '../shared/touch.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { BRUISE, HOLE, LINE, STUMP, lookOf, newLook, worldOf } from '../shared/wounds.js';
-import { perform, rehearse, sceneOf } from '../tools/contact.mjs';
+import { SCENES, perform, rehearse, sceneOf } from '../tools/contact.mjs';
 
 const STEP = 1000 / 60;
 const DEG = 180 / Math.PI;
@@ -393,7 +394,11 @@ test('of a jab and the cross behind it the fist stops that has just come, and it
   let was = null;
   let air = 9;
   watch('jab', (ms, { a, b }, p) => {
-    const [jab, cross] = [p.a.t === 0 && p.a.mode !== 0, onPart(a.pos, a.rot, PART.FORE_R, HAND, [0, 0, 0])];
+    const real = truthOf(p.a);
+    // Where the fist is, seen from where the rules have it: a fast punch may go fast, what the drawing adds may not leap.
+    const jab = p.a.t === 0 && p.a.mode !== 0;
+    const [seen, meant] = [a, real].map((f) => onPart(f.pos, f.rot, PART.FORE_R, HAND, [0, 0, 0]));
+    const cross = seen.map((v, k) => v - meant[k]);
     if (jab || (p.a.mode !== 0 && p.a.t < 0.017 && ms > 300)) arms.push(p.a.arm);
     if (was && ms > 350 && ms < 450) worst = Math.max(worst, far(cross, was));
     was = cross;
@@ -401,8 +406,59 @@ test('of a jab and the cross behind it the fist stops that has just come, and it
     if (ms > 395 && ms < 405) air = airTo(onPart(a.pos, a.rot, PART.FORE_R, [0, HAND[1] - 0.05, 0], [0, 0, 0]), [0, 0, 0, 1], 0, 0, p.a.thick, b.pos, b.rot, PART.HEAD);
   });
   assert.equal(arms[arms.length - 1], 0, `the right one lands last: ${arms.join(' ')}`);
-  assert.ok(worst < 0.14, `${(worst * 100).toFixed(1)} cm from one picture to the next`);
+  if (process.env.SAY) console.log('SAY', (worst * 100).toFixed(1), (air * 100).toFixed(1));
+  assert.ok(worst < 0.1, `${(worst * 100).toFixed(1)} cm more from one picture to the next`);
   assert.ok(Math.abs(air) < 0.03, `the cross stops ${(air * 100).toFixed(1)} cm from the face that one sees`);
+});
+
+test('a forearm that breaks lets go and hangs: down from the elbow, away from the weapon', () => {
+  const drops = [];
+  watch('bat-forearm', (ms, { b }) => {
+    if (ms < 600 || !b.alive || b.down) return;
+    const elbow = onPart(b.pos, b.rot, FORE_L, [0, 0.12, 0], [0, 0, 0]);
+    const hand = onPart(b.pos, b.rot, FORE_L, HAND, [0, 0, 0]);
+    drops.push((elbow[1] - hand[1]) / far(elbow, hand));
+  }, 1.2);
+  const least = Math.min(...drops);
+  if (process.env.SAY) console.log('SAY', drops.length, least.toFixed(2));
+  assert.ok(drops.length > 20 && least > 0.6, `it still points ${(90 - Math.asin(least) * DEG).toFixed(0)} degrees away from straight down`);
+});
+
+test('an axe that takes an arm off goes on through it, it does not stop in the air where the bone was', () => {
+  let most = 0;
+  watch('axe-arm', (ms, { a }, p) => {
+    // From a moment after the blow until the axe is on its way home: as far from where the rules have it as it is drawn.
+    if (ms > 60 && ms < 260) most = Math.max(most, far(a.wp, truthOf(p.a).wp));
+  }, 0.4);
+  if (process.env.SAY) console.log('SAY', (most * 100).toFixed(1));
+  assert.ok(most < 0.12, `held back by ${(most * 100).toFixed(1)} cm`);
+});
+
+test('nobody swings a weapon through their own head', () => {
+  let worst = 0;
+  let where = '';
+  for (const { key, arms } of SCENES) {
+    if (arms[0] === 'fists' || arms[0] === 'pistol') continue;
+    watch(key, (ms, who) => {
+      for (const f of [who.a, who.b]) {
+        if (!f.w || f.hand === 0 || !f.alive || f.down || f.off & 1) continue;
+        const w = WEAPON_LIST[f.w];
+        const [from, to] = [0.12, w.tip].map((z) => f.wp.map((v, k) => v + forwards(f.wq)[k] * z));
+        const deep = 0.13 - apart(from, to, at(f.pos, HEAD), at(f.pos, HEAD).map((v, k) => v + (k === 1 ? 0.001 : 0)));
+        if (deep > worst) [worst, where] = [deep, `${w.key} in ${key} at ${ms.toFixed(0)} ms`];
+      }
+    }, 0.8);
+  }
+  if (process.env.SAY) console.log('SAY', (worst * 100).toFixed(1), where);
+  assert.ok(worst < 0.09, `${(worst * 100).toFixed(1)} cm deep: ${where}`);
+});
+
+test('a tendon that is cut opens two fingers, and the hand still holds on', () => {
+  const torn = [];
+  watch('sword-forearm', (ms, { b }, p) => {
+    if (ms > 500) torn.push([...p.b.feel.torn, b.hand]);
+  }, 0.7);
+  assert.ok(torn.length > 5 && torn.every(([r, l, hand]) => r === 1 && l === 0 && hand !== 0), JSON.stringify(torn[0]));
 });
 
 test('an elbow never leaps: neither that of the off hand on a bat nor that of an arm held against the body', () => {

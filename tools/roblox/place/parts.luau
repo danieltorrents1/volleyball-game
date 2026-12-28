@@ -142,6 +142,16 @@ function Parts.group(name: string, list, parent)
 	return group
 end
 
+--- The parts of a crossbow bolt, from its nock forward, `long` metres of it: the same in the air as in somebody's leg.
+function Parts.bolt(long: number)
+	local list: any = { { "rod", { 0, 0, long / 2 }, { 0.015, 0.015, long }, Parts.color("#ffd21f"), { along = "z", shadow = false } } }
+	for i, turn in { 0, -120, 120 } do
+		local a = math.rad(turn)
+		list[i + 1] = { "block", { -math.sin(a) * 0.017, math.cos(a) * 0.017, 0.07 }, { 0.004, 0.028, 0.09 }, Parts.color("#ff4f9a"), { shadow = false, turn = { 0, 0, turn } } }
+	end
+	return list
+end
+
 function Parts.carry(group, to: CFrame)
 	for i, part in group.parts do
 		Parts.move(part, to * group.at[i])

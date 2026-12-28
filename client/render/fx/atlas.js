@@ -111,7 +111,7 @@ function feather(c, w, h) {
   c.stroke();
 }
 
-/** A crossbow bolt flying to the right: steel point, black shaft, plastic vanes. */
+/** A crossbow bolt flying to the right, the one of drawBolt in weapons.js: steel point, yellow shaft, pink vanes. */
 function quarrel(c, w, h) {
   const m = h * 0.5;
   const shape = (points, color) => {
@@ -121,11 +121,11 @@ function quarrel(c, w, h) {
     c.fillStyle = color;
     c.fill();
   };
-  shape([[0.04, -0.07], [0.84, -0.07], [0.84, 0.07], [0.04, 0.07]], '#24262b');
-  shape([[0.04, -0.07], [0.84, -0.07], [0.84, -0.03], [0.04, -0.03]], '#5a5e66');
+  shape([[0.04, -0.07], [0.84, -0.07], [0.84, 0.07], [0.04, 0.07]], '#ffd21f');
+  shape([[0.04, 0.03], [0.84, 0.03], [0.84, 0.07], [0.04, 0.07]], '#c99a12');
   shape([[0.82, -0.14], [0.97, 0], [0.82, 0.14]], '#aab2bb');
-  shape([[0.05, -0.32], [0.2, -0.32], [0.28, -0.06], [0.08, -0.06]], '#b4b83a');
-  shape([[0.05, 0.32], [0.2, 0.32], [0.28, 0.06], [0.08, 0.06]], '#8d9130');
+  shape([[0.05, -0.32], [0.2, -0.32], [0.28, -0.06], [0.08, -0.06]], '#ff4f9a');
+  shape([[0.05, 0.32], [0.2, 0.32], [0.28, 0.06], [0.08, 0.06]], '#d33a7c');
 }
 
 /** A sheet of water thrown up: broad at the left, torn into drops at the right. */

@@ -760,7 +760,7 @@ function arm(f, out, me, k, dt) {
   } else put(out, A.lower, axes(EL, V, QW), E);
   whole(f, out, me, k * 2 + 1, A.lower);
 
-  shape(f, A, h, grip, doing, dt, me.fresh);
+  shape(f, A, h, grip, doing, dt, me.fresh, feel ? feel.torn[k] : 0);
   fingers(out, A, h, W, QHAND);
 }
 /** What a wrist, a forearm and an elbow out of place feel like: nothing within their limits, then more and more. */
@@ -995,7 +995,7 @@ function settle(h, mode, dt) {
 }
 
 /** How the fingers want to be, and how far they have got. */
-function shape(f, A, h, grip, doing, dt, fresh) {
+function shape(f, A, h, grip, doing, dt, fresh, torn) {
   const { side } = A;
   const t = A.thumb;
   let quick = 24;
@@ -1004,6 +1004,8 @@ function shape(f, A, h, grip, doing, dt, fresh) {
     for (let n = 0; n < 4; n++) {
       const F = A.fingers[n];
       wrap(F, IN[0], IN[1] - (F.z - IN[2]) * tan, grip.r, tan, BEND, n * 3);
+      // With its tendon cut a hand still holds on, but only with half of it: first the little finger opens, then the next one.
+      if (torn > 0 && n > 1) for (let i = 0; i < 3; i++) BEND[n * 3 + i] *= 1 - 0.62 * smooth(torn * 1.6 - (3 - n) * 0.6);
     }
     thumb(t, IN[0], IN[1], IN[2], tan, grip.r, 0.014, TIPS);
     let pull = 0;

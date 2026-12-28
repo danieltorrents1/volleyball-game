@@ -854,8 +854,7 @@ function Person:_mood()
 		return
 	end
 	local face = self.state.face -- aside, up, left lid, right lid, jaw, brows, pain, teeth, slack, squint
-	want[1] = math.max(face[2], face[9] * 0.35)
-	want[2] = math.max(face[3], face[9] * 0.35)
+	want[1], want[2] = face[2], face[3] -- less than 0: wide open
 	want[3] = math.min(1, face[4] + face[8] * 0.35)
 	want[4], want[5], want[6] = face[5], face[6], face[7]
 	want[7] = math.clamp(face[0] / 0.6, -1, 1)

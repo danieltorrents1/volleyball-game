@@ -151,12 +151,13 @@ export const lever = (w) => w.tip - (w.slide ? w.slide[1] : w.grip || 0);
 /**
  * What bare hands can do. The stroke says which punch it is: a tap is a straight, first the left and then the right
  * (one, two); a flick across is a hook with the hand it starts from; upwards is an uppercut, which goes through a high
- * guard; downwards is an overhand. Fields as above, and `reach`: how far from the shoulder it is meant to land;
+ * guard; downwards is an overhand. Fields as above, and `reach`: how far from the shoulder what it is meant for may be (the
+ * step in ends there, and a straight has to land with a straight arm, not with the bellies touching);
  * `speed`: of the fist (m/s) when it is thrown from the right distance.
  */
 export const PUNCHES = {
-  jab: { dmg: 6, stab: 6, heavy: 2.6, windup: 0.19, strike: 0.14, recover: 0.18, knock: 1.6, lunge: 0.6, cut: 1, stamina: 6, reach: 0.6, speed: 6.5 },
-  cross: { dmg: 12, stab: 12, heavy: 2.8, windup: 0.28, strike: 0.16, recover: 0.26, knock: 3, lunge: 0.6, cut: 1, stamina: 11, reach: 0.6, speed: 8 },
+  jab: { dmg: 6, stab: 6, heavy: 2.6, windup: 0.19, strike: 0.14, recover: 0.18, knock: 1.6, lunge: 0.6, cut: 1, stamina: 6, reach: 0.92, speed: 6.5 },
+  cross: { dmg: 12, stab: 12, heavy: 2.8, windup: 0.28, strike: 0.16, recover: 0.26, knock: 3, lunge: 0.6, cut: 1, stamina: 11, reach: 0.92, speed: 8 },
   hook: { dmg: 13, stab: 13, heavy: 2.8, windup: 0.32, strike: 0.18, recover: 0.28, knock: 3.2, lunge: 0.42, cut: 1, stamina: 13, reach: 0.56, speed: 13.5 },
   uppercut: { dmg: 15, stab: 15, heavy: 2.8, windup: 0.36, strike: 0.18, recover: 0.34, knock: 3.4, lunge: 0.45, cut: 1, stamina: 15, reach: 0.44, speed: 5.8 },
   overhand: { dmg: 16, stab: 16, heavy: 2.8, windup: 0.42, strike: 0.19, recover: 0.38, knock: 3.8, lunge: 0.5, cut: 1, stamina: 16, reach: 0.58, speed: 14 },

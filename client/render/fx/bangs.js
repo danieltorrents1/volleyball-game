@@ -182,8 +182,7 @@ export function muzzle(box, e, f) {
   box.sprites.add(shape, p[0] + d[0] * reach, p[1] + d[1] * reach, p[2] + d[2] * reach, 0, 0, 0, size * box.range(0.9, 1.15)).aim(d[0], d[1], d[2]);
   contact(box, p, size * 1.5);
   box.spray(LOOK.wisp, puffs, p, flat(d, d[1] + 0.12), 0.16, 1, 4, thick);
-  if (w.key === 'shotgun') box.spray(SPARK, 9, p, d, 0.2, 5, 11, 0.9);
-  if (w.key === 'smg' || w.key === 'shotgun') eject(box, p, d, f, w);
+  if (w.key === 'smg') eject(box, p, d, f, w); // the sawn-off keeps its cases until somebody opens it
 }
 
 /** A spent case hops out of the right-hand side. */
@@ -197,10 +196,9 @@ function eject(box, p, d, f, w) {
   D[1] = 0.8;
   D[2] = d[0] * side * 0.7;
   box.under(P);
-  const big = w.key === 'shotgun';
   const c = box.cone(D, 0.22);
   const v = box.range(2, 3);
-  box.chips.add(big ? CHIP.shell : CHIP.brass, P[0], P[1], P[2], c[0] * v, c[1] * v, c[2] * v, 1, (big ? CARTRIDGE : BRASS).light, box.floor.y, box.floor.index);
+  box.chips.add(CHIP.brass, P[0], P[1], P[2], c[0] * v, c[1] * v, c[2] * v, 1, BRASS.light, box.floor.y, box.floor.index);
 }
 
 /** Something hit the scenery: chips and dust along the normal n, and a mark. */

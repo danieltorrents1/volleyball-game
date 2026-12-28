@@ -99,6 +99,21 @@ export class Timeline {
     for (const e of events) this.queue.push({ at: tick * STEP, e });
   }
 
+  /** How far a shot still flies that the next snapshot does not have any more: what it meets is in the news of right now, or in those about to come. */
+  #ends(shot) {
+    let end = 99;
+    for (let i = 0; i < this.news.length + this.queue.length; i++) {
+      const e = i < this.news.length ? this.news[i] : this.queue[i - this.news.length].e;
+      if (e.kind !== 'shot' || (e.k !== 'hit' && e.k !== 'spark')) continue;
+      const x = e.p[0] - shot.p[0];
+      const y = e.p[1] - shot.p[1];
+      const z = e.p[2] - shot.p[2];
+      const along = x * shot.d[0] + y * shot.d[1] + z * shot.d[2];
+      if (along > 0 && along < end && x * x + y * y + z * z - along * along < 0.12) end = along;
+    }
+    return end;
+  }
+
   /** What somebody wears from now on: the ten numbers of an outfit, or null for the clothes of their look. */
   dress(id, outfit) {
     if (outfit === null) this.wears.delete(id);
@@ -204,7 +219,11 @@ export class Timeline {
       const sb = b.shots.find((o) => o.id === sa.id);
       const far = sa.v * k * span * a.slow;
       if (sb) mix3(sa.p, sb.p, k, s.p);
-      else for (let i = 0; i < 3; i++) s.p[i] = sa.p[i] + sa.d[i] * far; // about to hit something
+      else {
+        // About to hit something: there it ends, and not behind the back of whoever it is.
+        if (far > this.#ends(sa)) continue;
+        for (let i = 0; i < 3; i++) s.p[i] = sa.p[i] + sa.d[i] * far;
+      }
       s.d = sa.d;
       s.age += view.dt;
       view.shots.push(s);

@@ -6,10 +6,13 @@ What only Roblox Studio can answer stands in `docs/ROBLOX-BUILD.md`, "Try first 
 ## Never tried by anybody
 A real graphics card, a real phone, a real gamepad, any browser but Chromium, the sounds by ear, Roblox Studio. All pictures and all frame times so far come from a machine without a graphics card.
 
-## The blow (`shared/contact.js`, `landing.js`, `touch.js`, `fall.js`; pictures: `tools/contact.mjs`)
-Open:
-- Small leaps in the picture right after a blow: sword on forearm and chest at 83 ms, bat on forearm at 250 ms, trimmer on arm just before it, the shin of whoever is dropkicked at 117 ms. In the rules, not in the look: the knife's arm jumps 10 cm in one step of a wind-up, a jab 7 cm in its first.
-- A fist stops 3 cm short of a bare jaw: the hull of the head (`SKIN` in `touch.js`) was measured with a hood on. A second, tighter one for the lower half of a face would close it.
+## The blow (`shared/contact.js`, `strike.js`, `landing.js`, `touch.js`, `fall.js`; pictures: `tools/contact.mjs`)
+Somebody who did not know the code judged every scene harshly on 26 December. Bat on forearm, axe, sword on forearm, punches, dead eyes and faces in pain are mended since. Still open, what is seen most first:
+- Bat on the knee: they stand on both flat feet on the broken leg, and the hips slide 60 cm without dropping. Bat on the ribs: the whole person flies back upright.
+- Block and parry: whoever blocks gives no answer in arms and shoulders, and the flash is up to 20 cm beside the metal.
+- Shots: a yellow ball that crawls, golden beams out of the back, the case flies while the barrel still fires. Crossbow: the bolt in the air is not the one in the leg, and the thigh twists by 60 degrees.
+- Trimmer on the arm: the arm stays in the disc for 0.8 s. Everybody answers alike: whatever hits, the weapon stays up.
+- Small leaps in the picture right after a blow: sword on forearm and chest at 83 ms, trimmer on arm just before it, the shin of whoever is dropkicked at 117 ms. In the rules, not in the look: the knife's arm jumps 10 cm in one step of a wind-up, a jab 7 cm in its first.
 - Whoever dies standing sinks with the face past the blade that is being drawn back (300 ms).
 - Blood on the thighs of a long loose coat can lie up to 5 cm beside it; a leg cut off under the checked cotton of `macawiis` leaves a small gap at the hip.
 
@@ -17,6 +20,7 @@ Learned:
 - Measure what is seen to move, not the gap between what is shown and what the rules say: that one leaps on purpose when a hit holds somebody still.
 - What is drawn may be up to 12 cm away from the truth for 0.3 s. The truth: `timeline.contact.people[..].now`.
 - `p.part` is -1 for a blow that a guard has stopped. The event of a hit comes while the fist is still 10 to 20 cm away.
+- Arms are short (59 cm to the middle of the hand) and heads big: how far away a blow is thrown from decides whether it looks like one (`reach` of `PUNCHES`; below 0.9 a jab lands with the elbow at a right angle and the bellies touch).
 
 ## Walking (`shared/fighter.js`, `gait.js`)
 Open: knees bend too fast going up the footbridge (the hips probably stand 2 to 3 cm too high there); two people who run into each other still jolt their heads; at edges of boats and kerbs a foot is under the ground now and then (worst 20 cm);
@@ -78,7 +82,7 @@ Learned:
 - A mesh with colours at its corners must not wear a `SurfaceAppearance`. `TextSize` stops at 100, and letters are as high as it says with their line, 0.84 of a browser's (`px()` in `boards.luau`).
 - At the top of a phone there is one hand's breadth between purse and thumbs: whatever hangs there in a fight covers heads, so gossip waits (`waits` in `shared/boards.js`).
 - A frame lets clicks through to the button behind it: a panel over a button has to be a button itself. What is turned is not cut off by a scrolling frame.
-- In Luau nothing tells a list from an object, `undefined < 0` breaks, and a module has room for 200 names: `check.mjs` does not see that, `test/place.test.js` does.
+- In Luau nothing tells a list from an object, `undefined < 0` breaks, and a module has room for 200 names, imports included (`check.mjs` says so ten names before): cut it in two at a seam then.
 - Two modules cannot have the same name, `shared/` and `client/` together. A new file in `place/` first gets its name in `place.mjs`.
 - The stand-in: its clock stands still without `MOCK.pass`, a script's first line runs before `MOCK` is there, warnings are in `MOCK.warnings`, and only the folders named in `mock-meshes.luau` (`TRAVELS`) reach the players.
 - More light on people washes the street out: the painted town needs an almost white night.

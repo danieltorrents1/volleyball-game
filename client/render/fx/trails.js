@@ -8,13 +8,13 @@ const STEP = 0.13; // radians between two joints of a swing: fine enough to look
 const ITEM = 1e6; // ribbon numbers: fighters use their id, items and shots start further up
 const SHOT = 2e6;
 
-/** How each gun's shot looks: size of the bright head, length and width of the streak behind it. */
+/** How each gun's shot looks: length and width of the streak. Thin and pale: something fast in the air, no firework. */
 const TRACER = {
-  pistol: [0.17, 1.2, 0.075],
-  shotgun: [0.11, 0.6, 0.05],
-  smg: [0.13, 0.95, 0.055],
+  pistol: [0.85, 0.042],
+  shotgun: [0.4, 0.026],
+  smg: [0.7, 0.034],
 };
-const HOT = tint('#ffb52e');
+const PALE = tint('#ffe9c4');
 const SMEAR = tint('#c9ccd0');
 
 const A = [0, 0, 0];
@@ -150,20 +150,19 @@ export class Trails {
     const { box } = this;
     for (const s of view.shots) {
       const w = WEAPON_LIST[s.w];
-      const [head, long, wide] = TRACER[w.key] || TRACER.pistol;
+      const [long, wide] = TRACER[w.key] || TRACER.pistol;
       const [x, y, z] = s.p;
       const [dx, dy, dz] = s.d;
-      const length = Math.min(long, 0.1 + s.v * s.age * 0.9);
+      const length = Math.min(long, s.v * s.age * 0.9);
       if (w.key === 'musket') {
         // A crossbow bolt: no light of its own, only itself and a thin line through the air.
         const long = Math.min(BOLT, 0.16 + s.v * s.age);
-        box.sprites.add(LOOK.quarrel, x - dx * long * 0.4, y - dy * long * 0.4, z - dz * long * 0.4, 0, 0, 0, 1, WHITE.screen).aim(dx, dy, dz).shape(0.15, long, 1);
+        box.sprites.add(LOOK.quarrel, x - dx * long * 0.4, y - dy * long * 0.4, z - dz * long * 0.4, 0, 0, 0, 1, WHITE.screen).aim(dx, dy, dz).shape(0.11, long, 1);
         box.ribbons.feed(SHOT + s.id, RIBBON.musket, x - dx * long, y - dy * long, z - dz * long, x - dx * long, y - dy * long, z - dz * long, WHITE.screen, 1);
       } else {
-        box.sprites.add(LOOK.tracer, x - dx * length * 0.5, y - dy * length * 0.5, z - dz * length * 0.5, 0, 0, 0, 1, HOT.screen).aim(dx, dy, dz).shape(wide * 1.7, length, 0.95);
-        box.sprites.add(LOOK.tracer, x - dx * length * 0.3, y - dy * length * 0.3, z - dz * length * 0.3, 0, 0, 0, 1, WHITE.screen).aim(dx, dy, dz).shape(wide * 0.8, length * 0.6, 1);
-        box.sprites.add(LOOK.slug, x, y, z, 0, 0, 0, 1, HOT.screen).shape(head * 2.4, head * 2.4, 0.9);
-        box.sprites.add(LOOK.slug, x, y, z, 0, 0, 0, 1, WHITE.screen).shape(head, head, 1);
+        box.sprites.add(LOOK.tracer, x - dx * length * 0.5, y - dy * length * 0.5, z - dz * length * 0.5, 0, 0, 0, 1, PALE.screen).aim(dx, dy, dz).shape(wide, length, 0.8);
+        // Whoever it comes at sees no streak, only a small point that stays where it is.
+        box.sprites.add(LOOK.slug, x, y, z, 0, 0, 0, 1, WHITE.screen).shape(wide * 2, wide * 2, 0.9);
       }
     }
   }
@@ -195,4 +194,4 @@ export class Trails {
 }
 
 const OFF_DISC = [0, 0.8, 0.5]; // which way a disc cutter throws its sparks
-const BOLT = 0.62; // metres
+const BOLT = 0.5; // metres, as in weapons.js

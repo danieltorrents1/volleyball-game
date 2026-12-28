@@ -8,6 +8,7 @@
 local Shared = script.Parent.Parent.Shared
 local Constants = require(Shared.constants)
 local JS = require(Shared.runtime)
+local WEAPONS = require(Shared.weapons).WEAPON_LIST
 local Armoury = require(script.Parent.armoury)
 local Body = require(script.Parent.body)
 local Parts = require(script.Parent.parts)
@@ -30,6 +31,11 @@ local Folk = {}
 Folk.__index = Folk
 
 --- parent: where everything goes, gore: "off", "mild" or "real" (see settings).
+local GLOWS = { shadow = false, material = Enum.Material.Neon }
+local LINE = { { "rod", { 0, 0, -0.3 }, { 0.013, 0.013, 0.6 }, Parts.color("#ffe9c4"), { along = "z", shadow = false, material = Enum.Material.Neon } } }
+local FIRE = { { "ball", { 0, 0, 0.15 }, { 0.09, 0.09, 0.3 }, Parts.color("#ffab45"), GLOWS }, { "ball", { 0, 0, 0.09 }, { 0.055, 0.055, 0.18 }, Parts.color("#fff4dc"), GLOWS } }
+local BEHIND = { line = CFrame.new(), bolt = CFrame.new(0, 0, -0.5 * STUDS) }
+
 function Folk.new(parent, gore: string)
 	Body.start(gore)
 	if Tailor then
@@ -38,7 +44,7 @@ function Folk.new(parent, gore: string)
 		end)
 	end
 	Armoury.start()
-	return setmetatable({ parent = parent, gore = gore, turn = 0, people = {}, held = {}, loose = {}, birds = {}, shots = {} }, Folk)
+	return setmetatable({ parent = parent, gore = gore, turn = 0, people = {}, held = {}, loose = {}, birds = {}, shots = { line = {}, bolt = {} }, bangs = {}, nextBang = 0 }, Folk)
 end
 
 --- All of what figure.js remembers of somebody once more: two bodies cannot go on from the same.
@@ -288,27 +294,58 @@ function Folk:update(view, dt: number, camera)
 	end
 	self:_sweep(self.birds, dropGroup)
 
-	-- Bullets: short lines of light.
-	local n = 0
+	-- Shots: a thin pale line for something fast in the air, no firework, and bolts as they are.
+	local flying = { line = 0, bolt = 0 }
 	for _, s in JS.each(view.shots) do
-		n += 1
-		local streak = self.shots[n]
-		if streak == nil then
-			streak = Parts.group("shot", { { "rod", { 0, 0, 0 }, { 0.022, 0.022, 0.7 }, Parts.color("#ffe6a0"), { along = "z", material = Enum.Material.Neon, shadow = false } } }, self.parent)
-			self.shots[n] = streak
+		local kind = if WEAPONS[s.w].key == "musket" then "bolt" else "line"
+		local list = self.shots[kind]
+		local n = flying[kind] + 1
+		flying[kind] = n
+		if list[n] == nil then
+			list[n] = Parts.group("shot", if kind == "bolt" then Parts.bolt(0.5) else LINE, self.parent)
 		end
-		Parts.show(streak, true)
-		local at = Vector3.new(s.p[0], s.p[1], s.p[2]) * STUDS
-		local way = Vector3.new(s.d[0], s.d[1], s.d[2])
-		Parts.carry(streak, CFrame.lookAt(at - way * 0.35 * STUDS, at + way))
+		Parts.show(list[n], true)
+		local at, way = Vector3.new(s.p[0], s.p[1], s.p[2]) * STUDS, Vector3.new(s.d[0], s.d[1], s.d[2])
+		Parts.carry(list[n], CFrame.lookAt(at, at - way) * BEHIND[kind])
 	end
-	for i = n + 1, #self.shots do
-		Parts.show(self.shots[i], false)
+	for kind, list in self.shots do
+		for i = flying[kind] + 1, #list do
+			Parts.show(list[i], false)
+		end
 	end
+	-- Burning powder in front of a barrel, for two or three pictures.
+	for _, o in self.bangs do
+		if o.left > 0 then
+			o.left -= dt
+			if o.left <= 0 then
+				Parts.show(o.group, false)
+			end
+		end
+	end
+end
+
+--- A gun goes off: fire in front of it, and whatever stands near is lit for as long.
+function Folk:_bang(e)
+	self.nextBang = self.nextBang % 3 + 1
+	local o = self.bangs[self.nextBang]
+	if o == nil then
+		o = { group = Parts.group("bang", FIRE, self.parent), left = 0 }
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness, light.Shadows = Parts.color("#ffc27a"), 14, 5, false
+		light.Parent = o.group.parts[1]
+		self.bangs[self.nextBang] = o
+	end
+	o.left = 0.045
+	local at = Vector3.new(e.p[0], e.p[1], e.p[2]) * STUDS
+	Parts.show(o.group, true)
+	Parts.carry(o.group, CFrame.lookAt(at, at - Vector3.new(e.d[0], e.d[1], e.d[2])))
 end
 
 --- A blow that drew blood leaves its mark on whom it hit.
 function Folk:event(e, _view)
+	if e.k == "shot" and WEAPONS[e.w].key ~= "musket" then
+		self:_bang(e)
+	end
 	local one = self.people[e.f]
 	if e.k == "hit" and one and e.kind ~= "blunt" and e.w ~= 0 then
 		(one.real or one.plain):stain(e.part, e.p, e.dmg)

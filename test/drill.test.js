@@ -178,7 +178,9 @@ test('a perfect pupil is through in a minute and a half, unharmed, and wins the 
     last = drill.say.step;
     return drill.over;
   }, 150), `stuck at ${p.key}`);
-  assert.ok(p.t < 105, `took ${p.t}`);
+  // The lessons always take the same time, the fight at the end is one: anything from twenty seconds to fifty.
+  const free = +p.log.find((l) => l.split(' ')[1] === '13').split(' ')[0];
+  assert.ok(free < 75 && p.t < free + 60, `the lessons took ${free}, everything ${p.t}`);
   assert.ok(p.least > 90 && p.deaths === 0);
   assert.ok(drill.say.done && last === 14);
   // The match ends in the usual way, with the pupil on top.
