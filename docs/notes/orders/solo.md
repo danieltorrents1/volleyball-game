@@ -1,3 +1,0 @@
-# Task `solo`, the rest
-The order is `scratchpad/tasks11/solo.md` (read it). The one before you had read everything and was working in a copy, `scratchpad/solo/w` (made at 12:42): there `client/net/line.js` (the delay of Roblox, repeatable), a small `client/net/session.js` and half a rework of `client/main.js` (script `scratchpad/solo/edit_main.py`) exist. Look at the difference to the main folder (`diff -rq`, then only those files), take what is good over to
-the main folder and finish the task there. `client/net/timeline.js` belongs to `feet`: do not touch it. `client/main.js`, `ui.js` and `title.js` first: the next helper (`eyes`) waits for them.

@@ -1,4 +1,0 @@
-# Task `cage`, the rest
-The order is `scratchpad/tasks10/cage.md` (read it), the contract `docs/STREETS.md`, sections "Safe, road, Cage" and "The Cage". What exists: `shared/regulars.js` (the eight regulars, done), `shared/cage.js` (first half of the rules, loads). The one before you wanted to split numbers, words and corner work into `shared/ring.js` and finish the class.
-Your files: `shared/{cage,ring,regulars}.js`, `test/cage.test.js`, and the one place in `shared/streets.js` where `this.cage` is made and asked (`grep -n "cage" shared/streets.js`): `rules` works in that file at the same time, so make tiny edits by exact replacement and test at once.
-Finish the rules, hook them in, tests as the order says, `MODULES`, Luau the same. Everything a screen has to know comes as plain data (list of calls, bout, purse, champion, one's own record), because the page and Roblox draw it from that.

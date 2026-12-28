@@ -1,6 +1,0 @@
-# Task `feet`, the rest
-The order was `scratchpad/tasks9/feet.md` (skim it); what exists: `scratchpad/town/feet/API.md`. Your files: `shared/{fighter,sim,pose,protocol,gait,maps,physics}.js` as far as walking goes, `client/net/timeline.js`, `test/walk.test.js`, `tools/roblox/{check.mjs,fights.js}` (only the comparison of the town).
-1. `test/walk.test.js` was written in the last minute: 5 of its tests fail (2, 5, 12, 15, 33: `told at once, not later`; `in the air`; `r.b.protect === 0`; speed of armed people; `they stand` in front of a wall). Find out for each whether the test or the game is wrong and mend the right one: the promises are those in `API.md` and in the order. Print failures only.
-2. Whole suite green (`node --test test/*.test.js`, split into halves side by side), Luau comparison the same, one minute of `node tools/tourney.mjs --suite levels` as before within the noise (nobody's fight may have changed).
-3. A harsh look at the walk itself with the real characters (`scratchpad/town/feet/walk.html`, `shot.mjs`): five styles standing, strolling, jogging, turning on the spot, stopping, up the kerb, drawing and putting away: feet that slide, knees that snap, arms through the coat, heads that jerk. Mend what is wrong in `shared/gait.js` and `pose.js`.
-4. `API.md` true in every line. `PROTOCOL` is 5.
