@@ -1,0 +1,4 @@
+{
+  // Offered when the folder is opened: Claude beside the code, and colours and help for Luau, the language of Roblox.
+  "recommendations": ["anthropic.claude-code", "johnnymorganz.luau-lsp"]
+}

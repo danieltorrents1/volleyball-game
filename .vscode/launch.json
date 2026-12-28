@@ -1,0 +1,25 @@
+{
+  // F5. The red square (Shift+F5) ends it.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Play in the browser",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.js",
+      "args": ["--open"],
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      // Edge is on every Windows PC. A red dot beside a line in client/ or shared/ stops the game there.
+      "name": "Play in Edge, with breakpoints",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.js",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "serverReadyAction": { "action": "debugWithEdge", "pattern": "is open: (http://127\\.0\\.0\\.1:[0-9]+/)", "uriFormat": "%s", "webRoot": "${workspaceFolder}" }
+    }
+  ]
+}

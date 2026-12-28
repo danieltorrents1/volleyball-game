@@ -52,7 +52,8 @@ opens it. At the top left choose "Test", press F5, and click STEP OUT on the tit
 
 ## For developers
 
-Start with [CLAUDE.md](CLAUDE.md) and [docs/STATUS.md](docs/STATUS.md): what the game wants to be, where everything is, what is done and what is next. In short:
+Start with [CLAUDE.md](CLAUDE.md) and [docs/STATUS.md](docs/STATUS.md): what the game wants to be, where everything is, what is done and what is next. In VS Code F5 plays it and
+Ctrl+Shift+B opens it in Roblox Studio. In short:
 
 | | |
 |---|---|

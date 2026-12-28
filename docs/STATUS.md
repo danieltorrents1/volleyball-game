@@ -44,17 +44,17 @@ After every change of a weapon: `node tools/balance.mjs` (45 to 55% on average f
 - Never tried: changing the enemy with wheel and Q/Tab against a person, first aid by touch, a real gamepad.
 
 ## Onto your own PC
-**Only to see it:** Roblox Studio and the parcel, or a double click on `Roblox on Windows` (`docs/ROBLOX.md`, "The first evening").
-**To go on with it with an AI**, in this order:
-1. Install Git (https://git-scm.com/install/windows, "Next" until it is done), Node.js (https://nodejs.org, "Get Node.js", then "Windows Installer (.msi)"; 22.15 or newer) and Claude
-   (https://claude.com/download; Claude Code is its "Code" tab and needs no command window). After Claude Roblox Studio (https://create.roblox.com/docs/studio/setup): open it once, sign in, close it. It only offers to connect
-   to what was there before it started.
-2. Windows key, type `cmd`, Enter, then `git clone -b claude/amazing-planck-f77q3c https://github.com/danieltorrents1/volleyball-game`. The folder `volleyball-game` lies in your own folder then (`C:\Users\your name`).
-   If a window asks you to sign in to GitHub, do it there: a private repository wants that once. A ZIP from GitHub is enough to play, but without Git nothing can be saved or undone.
-3. In that folder double-click `Roblox on Windows`: Studio opens with the game. (`Play on Windows` is the page.)
-4. In Studio: "Assistant" at the right end of the bar at the top, "...", "Manage MCP Servers", switch on "Enable Studio as MCP server"; there under "Quick connect" choose Claude Code (or Claude Desktop).
-5. Quit Claude, open it anew, "Code", "Open folder...", `volleyball-game`, and say: "Read CLAUDE.md, docs/STATUS.md and docs/ROBLOX-BUILD.md. London.rbxlx is open in Studio and you are connected to it: play it
-   and mend what is different there." A green light under "Manage MCP Servers" says that the connection stands. From then on Claude opens the game there, plays it, takes pictures of it and mends it by itself.
+**Only to see it:** Roblox Studio, and a double click on `Roblox on Windows` (`docs/ROBLOX.md`, "The first evening").
+**To go on with it**, with VS Code and Claude in it. The folder on the PC is the master copy and GitHub its safe; Roblox stores and runs what is built from it, so nothing is written in Studio by hand.
+1. Programs, in PowerShell: `winget install -e --id Git.Git --source winget`, the same with `OpenJS.NodeJS.LTS` and `Microsoft.VisualStudioCode`. Then Roblox Studio (https://create.roblox.com/docs/studio/setup): open it once, sign in.
+2. Say to Claude in VS Code: "Clone https://github.com/danieltorrents1/volleyball-game, branch claude/amazing-planck-f77q3c, into dev/london-simulator in my user folder and open it in its own window." Not onto the Desktop: OneDrive often
+   keeps that one, and gets in the way of Git. If a window asks you to sign in to GitHub, do it there: a private repository wants that once.
+3. Was Node.js installed while VS Code was open? Close all its windows once and open the folder again, or it does not find it. Then "Install" when VS Code offers two extensions. F5 plays the page, Ctrl+Shift+B writes the place and opens it in Studio, F1 "Tasks: Run Task" has the tests (all in `.vscode/`).
+4. In Studio: "Assistant" at the right end of the bar at the top, "...", "Manage MCP Servers", switch on "Enable Studio as MCP server". Claude knows the way there from `.mcp.json` and asks once whether it may
+   (on a Mac choose Claude Code there under "Quick connect" instead).
+5. A new conversation with Claude in that window: "Read CLAUDE.md, docs/STATUS.md and docs/ROBLOX-BUILD.md. London.rbxlx is open in Studio and you are connected to it: play it and mend what is different there."
+   A green light under "Manage MCP Servers" says that the connection stands. From then on Claude opens the game there, plays it, takes pictures of it and mends it by itself.
+The same with the Claude program (https://claude.com/download) in place of VS Code: its "Code" tab, "Open folder...".
 
 Is there already a folder out of a ZIP, with changes of your own in it? In that folder: `git init -b claude/amazing-planck-f77q3c`, `git remote add origin https://github.com/danieltorrents1/volleyball-game`,
 `git fetch origin claude/amazing-planck-f77q3c`, `git reset origin/claude/amazing-planck-f77q3c`, `git branch -u origin/claude/amazing-planck-f77q3c`. What you have changed stays.

@@ -1,0 +1,7 @@
+{
+  "files.eol": "\n",
+  // Models, fonts and packed pictures: nothing to find in there.
+  "search.exclude": { "client/vendor": true, "client/assets": true, "client/fonts": true, "tools/roblox/out": true, "**/boardart.luau": true, "*.rbxlx": true },
+  // Only for people who work with Rojo. Without this it complains that there is no project file.
+  "luau-lsp.sourcemap.enabled": false
+}

@@ -1,0 +1,31 @@
+{
+  // Ctrl+Shift+B does the first one. The others: F1, "Run Task".
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Open in Roblox Studio",
+      "detail": "Writes London.rbxlx anew and opens it. Close the old one in Studio first, without saving.",
+      "type": "process",
+      "command": "node",
+      "args": ["tools/roblox/evening.mjs"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "All tests",
+      "type": "process",
+      "command": "node",
+      "args": ["--test", "test/*.test.js"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Does Roblox play the same fight?",
+      "detail": "After every change in shared/",
+      "type": "process",
+      "command": "node",
+      "args": ["tools/roblox/check.mjs"],
+      "problemMatcher": []
+    }
+  ]
+}
