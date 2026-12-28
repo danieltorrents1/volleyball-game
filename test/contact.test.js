@@ -35,7 +35,7 @@ function truthOf(p) {
   return { pos, rot: p.now.rot, wp: p.now.wp, wq: p.now.wq };
 }
 
-/** Plays a scene of the bench and calls see(ms since the blow, { a, b }, { a, b } of contact.js, view, sim's B). */
+/** Plays a scene of the bench and calls see(ms since the blow, { a, b }, { a, b } of contact.js, view, sim's B, what happens in this frame). */
 const TAPES = new Map();
 function watch(key, see, until = 1.4) {
   if (!TAPES.has(key)) {
@@ -62,7 +62,7 @@ function watch(key, see, until = 1.4) {
     const view = line.frame(now, 1 / 60);
     const [a, b] = [told.a, told.b].map((id) => view.fighters.find((f) => f.id === id));
     const [pa, pb] = [told.a, told.b].map((id) => line.contact.people.find((p) => p.id === id));
-    see((i - told.zero) * STEP, { a, b }, { a: pa, b: pb }, view, steps[i]);
+    see((i - told.zero) * STEP, { a, b }, { a: pa, b: pb }, view, steps[i], line.news);
   }
 }
 
@@ -585,6 +585,35 @@ test('it lies on the cloth, not in the middle of the body, and goes wherever tha
         assert.ok(Math.abs(l - 1) < 1e-6);
       }
     });
+  }
+});
+
+test('a stopped blow flashes where the metal meets; who parries goes to meet it, who blocks takes it in arms and shoulders', () => {
+  const rod = (f) => {
+    const n = forwards(f.wq);
+    return [0, WEAPON_LIST[f.w].tip].map((l) => n.map((v, k) => f.wp[k] + v * l));
+  };
+  for (const [key, bows] of [['block', 4], ['parry', 0]]) {
+    let flash = null;
+    let beside = 9;
+    let apartMost = 9;
+    let gave = 0;
+    let bent = 0;
+    watch(key, (ms, who, p, view, step, news) => {
+      const [a, b] = [rod(who.a), rod(who.b)];
+      for (const e of news) if (e.k === key) {
+        flash = ms;
+        beside = apart(a[0], a[1], e.p, e.p.map((v) => v + 1e-4));
+      }
+      if (flash === null || ms > flash + 300) return;
+      if (ms < flash + 60) apartMost = Math.min(apartMost, apart(a[0], a[1], b[0], b[1]));
+      gave = Math.max(gave, far(who.b.wp, p.b.now.wp));
+      bent = Math.max(bent, turned(who.b.rot, p.b.now.rot, CHEST));
+    });
+    assert.ok(beside < 0.04, `${key}: it flashes ${(beside * 100).toFixed(1)} cm beside the blade`);
+    assert.ok(apartMost < 0.08, `${key}: ${(apartMost * 100).toFixed(1)} cm of air between the two weapons`);
+    assert.ok(gave > 0.07, `${key}: the weapon in the way moves ${(gave * 100).toFixed(1)} cm`);
+    assert.ok(bent >= bows, `${key}: the shoulders turn by ${bent.toFixed(1)} degrees`);
   }
 });
 

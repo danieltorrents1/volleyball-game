@@ -66,7 +66,7 @@ export const newPerson = (id) => ({
   lag: [0, 0, 0], drift: [0, 0, 0], soles: [[0, 0, 0], [0, 0, 0]], delay: 0,
   blows: Array.from({ length: BLOWS }, newBlow), next: 0,
   ouch: 0, gave: 0, // how far the weapon in their hands is beaten back
-  way: [0, 0, 0], beaten: 99,
+  way: [0, 0, 0], beaten: 99, snaps: false, // and whether it goes to meet what comes
   // Their own last blow.
   mode: 0, t: 0, foe: -1, part: 0, dmg: 0, ago: 0, steel: false, arm: 0, lo: 0, hi: 0, thick: 0, deep: 0, back: 1, freed: false,
   n: [0, 0, 0], touch: newPlace(), spring: newPlace(), rel: newPlace(), at: newPlace(), home: 0, last: 0, wound: 0,
@@ -564,9 +564,25 @@ function parried(p, f, v, g, e, clash) {
   const stand = clash ? 0.04 : e.h ? 0.058 : 0.042;
   hold(v, v.base, stand, -1, 0.1);
   v.beaten = 0;
-  v.gave = e.k === 'guard' ? 0.14 : e.k === 'parry' ? 0.03 : e.h ? 0.12 : e.s ? 0.07 : 0.09;
+  v.snaps = e.k === 'parry';
+  // Beaten back towards whoever holds it; who parries beats back.
+  v.gave = e.k === 'guard' ? 0.17 : e.k === 'parry' ? -0.07 : e.h ? 0.15 : e.s ? 0.09 : 0.12;
   if (clash) return hold(p, p.base, stand, -1, 0.1);
   set(v.way, e.d ? e.d[0] : -Math.sin(g.yaw), e.d ? Math.min(0, e.d[1]) : 0, e.d ? e.d[2] : -Math.cos(g.yaw));
+  if (e.k !== 'parry') {
+    // Arms, shoulders and knees take what the weapon does not: see `wave` in contact.js.
+    const b = v.blows[v.next];
+    v.next = (v.next + 1) % BLOWS;
+    b.t = 0;
+    b.force = e.k === 'guard' ? 1.25 : e.h ? 1.1 : e.s ? 0.6 : 0.85;
+    b.part = -1;
+    b.by = e.by;
+    b.kind = 'guard';
+    b.load = 1;
+    b.neck = 0;
+    set(b.d, v.way[0], v.way[1], v.way[2]);
+    set(b.p, 0, 0, 0);
+  }
   const w = WEAPON_LIST[f.w];
   const o = WEAPON_LIST[g.w];
   p.mode = STOP;
@@ -615,6 +631,17 @@ function parried(p, f, v, g, e, clash) {
     }
     a = b;
     copy(a, HELD);
+  }
+  const gap = g.w > 0 ? air(HELD) : 9;
+  if (gap < 0.45) {
+    // It flashes where the two are drawn, not where the rules had them; and who parries goes to meet the blade.
+    const meets = e.k === 'parry' && gap > 0.04;
+    if (meets) {
+      sub(A, B, v.way);
+      norm(v.way, v.way, FRONT);
+      v.gave = Math.min(0.3, gap);
+    }
+    for (let k = 0; k < 3; k++) e.p[k] = meets ? A[k] : (A[k] + B[k]) / 2;
   }
   tipOf(p, HELD, p.touch);
   tipOf(p, p.past[Math.min(1, Math.max(0, p.full - 1))], p.spring);

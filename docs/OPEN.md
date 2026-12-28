@@ -8,8 +8,7 @@ A real graphics card, a real phone, a real gamepad, any browser but Chromium, th
 
 ## The blow (`shared/contact.js`, `strike.js`, `landing.js`, `touch.js`, `fall.js`; pictures: `tools/contact.mjs`)
 Somebody who did not know the code judged every scene harshly on 26 December. Bat on forearm, axe, sword on forearm, punches, dead eyes and faces in pain are mended since. Still open, what is seen most first:
-- Bat on the knee: they stand on both flat feet on the broken leg, and the hips slide 60 cm without dropping. Bat on the ribs: the whole person flies back upright.
-- Block and parry: whoever blocks gives no answer in arms and shoulders, and the flash is up to 20 cm beside the metal.
+- Bat on the ribs, and in the first quarter of a second on the knee: the whole person slides back upright, 60 cm.
 - Shots: the thigh twists by 60 degrees with the crossbow, a shot shoulder is hardly thrown back, blood comes as a loose cloud.
 - Trimmer on the arm: the arm stays in the disc for 0.8 s. Everybody answers alike: whatever hits, the weapon stays up.
 - Small leaps in the picture right after a blow: sword on forearm and chest at 83 ms, trimmer on arm just before it, the shin of whoever is dropkicked at 117 ms. In the rules, not in the look: the knife's arm jumps 10 cm in one step of a wind-up, a jab 7 cm in its first.

@@ -16,11 +16,11 @@
 import { ANKLE, HAND, PART, PARTS, PART_COUNT, clamp, smooth } from './constants.js';
 import { WOUND } from './injury.js';
 import { BONES, BUTT, CUT, FAR, KICK, ONE, SAW, broken, copy, earlier, newPerson, personOf, remember, told } from './landing.js';
-import { dot, len, mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, set, setQ, sub, vectorQ } from './math3.js';
+import { cross, dot, len, mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, set, setQ, sub, vectorQ } from './math3.js';
 import { FOREARM, SHIN, THIGH, UPPER_ARM, fk, onPart, partQ } from './rig.js';
 import { armTo, aside, boots, carry, grip, held2, pastHead, strike } from './strike.js';
 import {
-  A, ARMS, B, C, D, FRONT, LEGS, LIMBS, N, P0, P1, Q, R, S0, S1, SKIN, UP, about, airTo, apart, between, far1, limb, newPlace, putQ, swell, turnPart, wide,
+  A, ARMS, B, C, D, FRONT, LEGS, LIMBS, LONG, N, P0, P1, Q, R, S0, S1, SKIN, UP, Z, about, airTo, apart, between, far1, limb, newPlace, putQ, swell, turnPart, wide,
 } from './touch.js';
 import { BRUISE, leave, newMarks } from './wounds.js';
 
@@ -85,6 +85,16 @@ function wave(p, f) {
     // Everybody: eyes shut, head down, shoulders up.
     feel.shut = Math.max(feel.shut, swell(t - 0.015, 0.03, 0.14, 0.2) * (0.6 + force * 0.4));
     feel.shrug = Math.max(feel.shrug, swell(t - 0.05, 0.06, 0.12, 0.4) * Math.min(1, 0.35 + force * 0.6));
+    if (kind === 'guard') {
+      // Stopped with what they hold: the elbows fold, the shoulders take the rest, the knees give a little and the chin goes down.
+      const e = swell(t - 0.02, 0.06, 0.05, 0.3) * force;
+      tip(FOLD, A, 9 * DEG * e);
+      mad(LEAN, A, 0.05 * e, LEAN);
+      WHIP[0] += 9 * DEG * e;
+      drop += 0.04 * e;
+      if (f.w === 0) for (let n = 0; n < 2; n++) mad(DENT[n], A, 0.05 * e, DENT[n]);
+      continue;
+    }
     if (part === HEAD && (!b.neck || kind === 'punch' || kind === 'blunt' || kind === 'kick')) {
       partQ(p.base.rot, HEAD, R);
       qRotInv(R, d, C);
@@ -434,10 +444,15 @@ function giveWay(p, f, dt) {
   if (p.beaten > 1) return;
   p.beaten += dt;
   if (f.w === 0 || p.mode !== 0) return;
-  const k = p.gave * swell(p.beaten - 0.03, 0.07, 0.03, 0.18);
-  if (k < 0.001) return;
+  const k = p.gave * (p.snaps ? swell(p.beaten, 0.045, 0.06, 0.24) : swell(p.beaten - 0.03, 0.07, 0.03, 0.18));
+  if (Math.abs(k) < 0.001) return;
   mad(f.wp, p.way, k, AT.p);
-  setQ(AT.q, f.wq[0], f.wq[1], f.wq[2], f.wq[3]);
+  // The end nobody holds gives most.
+  qRot(f.wq, LONG, Z);
+  cross(Z, p.way, C);
+  const l = len(C);
+  if (l > 0.05) qMul(about(mad(NIL, C, 1 / l, C), k * 2.2, Q), f.wq, AT.q);
+  else setQ(AT.q, f.wq[0], f.wq[1], f.wq[2], f.wq[3]);
   carry(p, f, AT);
 }
 
