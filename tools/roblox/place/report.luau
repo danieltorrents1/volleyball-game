@@ -11,6 +11,7 @@ local LogService = game:GetService("LogService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
+local Settings = require(script.Parent.settings) :: any
 
 local STUDS = 1 / 0.28 -- in a metre, as in parts.luau
 local LOOKS = 0.25 -- seconds between two looks at whether something has come
@@ -112,7 +113,7 @@ local function quotes(): string
 end
 
 local function write()
-	local out = { `LONDON SIMULATOR, how it runs on {if RunService:IsServer() then "the server" else "this player's machine"}, {math.round(os.clock() - began)} s after the start. Copy all of this for whoever goes on with it:` }
+	local out = { `LONDON SIMULATOR, how it runs on {if RunService:IsServer() then "the server" else "this player's machine"}, {math.round(os.clock() - began)} s after the start, version {Settings.made or "unknown"}. Copy all of this for whoever goes on with it:` }
 	for _, l in lines do
 		local ok, text = pcall(l.say)
 		table.insert(out, `  {l.name}: {if ok then text else `CANNOT SAY, {text}`}`)

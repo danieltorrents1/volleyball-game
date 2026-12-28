@@ -9,6 +9,7 @@
 // client/, the scripts of this place in tools/roblox/place/, and the real people and weapons as numbers (pack.mjs). Until those are
 // unpacked, and wherever Roblox refuses one, people and weapons are put together from plain parts, as places are.
 // How to try it, and what one should see: docs/ROBLOX.md, "The first evening".
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -330,9 +331,20 @@ export function asked(args) {
   return o;
 }
 
+/** Which state of the project the file comes from: report.luau says it in Studio, so that whoever reads that knows what was played. */
+function version() {
+  const git = (...words) => execFileSync('git', words, { cwd: HERE, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  try {
+    return `${git('log', '-1', '--format=%h of %cs')}${git('status', '--porcelain', '--untracked-files=no', ':/') === '' ? '' : ', changed since'}`;
+  } catch {
+    return 'unknown'; // no Git, or a folder out of a ZIP
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { out, folder, settings, models } = asked(process.argv.slice(2));
+    settings.made = version();
     const real = models.people?.length !== 0 || models.weapons?.length !== 0;
     if (real) console.log('Packing the real people and weapons: about a minute ...');
     const packed = real ? await pack({ ...models, fox: !!settings.town }) : null;

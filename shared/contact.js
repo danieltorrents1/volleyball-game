@@ -119,11 +119,14 @@ function wave(p, f) {
       qRotInv(R, d, C);
       const front = -C[2]; // 1 = straight from the front
       const slow = kind === 'stab' || kind === 'shot';
-      let e = slow ? 0.45 * swell(t - 0.02, 0.07, 0.1, 0.3) + 0.55 * swell(t - 0.08, 0.16, belly ? 0.35 : 0.12, 0.55) : swell(t - 0.01, 0.075, 0.06, 0.4);
+      const round = belly || b.neck ? 0 : kind === 'blunt' ? 1 : kind === 'punch' ? 0.5 : 0;
+      let e = slow ? 0.45 * swell(t - 0.02, 0.07, 0.1, 0.3) + 0.55 * swell(t - 0.08, 0.16, belly ? 0.35 : 0.12, 0.55) : swell(t - 0.01, 0.075, 0.06 + 0.18 * round, 0.4 + 0.1 * round);
       e += (swell(t - 0.01, 0.09, 0.75, 0.7) - e) * load;
-      const much = (belly ? (slow ? 21 : sharp ? 11 : 17) : b.neck ? 6 : slow ? (kind === 'shot' ? 10 : 7) : sharp ? 8 : kind === 'punch' ? 10 : 14) + load * (belly ? 14 : 9);
+      const much = (belly ? (slow ? 21 : sharp ? 11 : 17) : b.neck ? 6 : slow ? (kind === 'shot' ? 10 : 7) : sharp ? 8 : kind === 'punch' ? 17 : round ? 26 : 14) + load * (belly ? 14 : 9);
       tip(FOLD, B, much * DEG * Math.min(1.15, 0.45 + force * 0.6) * e);
       mad(LEAN, A, (belly ? 0.1 + 0.03 * load : kind === 'blunt' || kind === 'kick' ? 0.045 : 0.03) * Math.min(1.1, 0.4 + force * 0.65) * e, LEAN);
+      // Ribs under a bat or a fist: hips and head stay behind, so the trunk bends round it like a C, and stays bent while they stumble away.
+      if (round > 0) tip(TIP, A, 14 * round * DEG * Math.min(1.1, 0.45 + force * 0.6) * e);
       // The head stays behind and looks at it.
       const late = swell(t, 0.05, 0.03, 0.13);
       tip(TILT, B, 11 * DEG * force * late);
@@ -133,7 +136,7 @@ function wave(p, f) {
       FOLD[1] += clamp((b.p[2] * C[0] - b.p[0] * C[2]) * 90, -11, 11) * DEG * force * swell(t - 0.01, 0.07, 0.06, 0.35);
       // The knees go soft, and with them the arms.
       if (belly) drop += (0.045 * Math.min(1, 0.5 + force * 0.5) + 0.06 * load) * e;
-      else drop += (0.02 * force + 0.04 * load) * e;
+      else drop += ((0.02 + 0.03 * round) * force + 0.04 * load) * e;
       if (belly && !p.busy) for (let n = 0; n < 2; n++) DENT[n][1] -= (0.05 + 0.05 * load) * Math.min(1, force) * e;
       continue;
     }

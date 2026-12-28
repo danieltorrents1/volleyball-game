@@ -559,7 +559,7 @@ function Hud:_pointer(o: any, touch: boolean)
 		if shows_ then
 			-- To the right of the ring; at the edge of the screen to the left of it.
 			local long = wide(o.mark.name, px(16 * u), BOLD)
-			at(self.aimed, if controls.x + 20 * u + long > self.w then controls.x - 16 * u - long else controls.x + 16 * u, controls.y - 10 * u)
+			at(self.aimed, if controls.x + 20 * u + long > self.w then controls.x - 16 * u - long else controls.x + 16 * u, math.clamp(controls.y - 10 * u, 0, self.h - 22 * u))
 		else
 			at(self.aimed, self.w / 2 - 40 * u, self.h * 0.2)
 		end

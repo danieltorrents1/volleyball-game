@@ -21,6 +21,7 @@ function both(st) {
   for (const t of all) assert.doesNotMatch(t, /CANNOT SAY|it does not tell|\bnil\b|\bnan\b|\binf\b/, t);
   assert.match(ours, /our scripts in a frame: \d+\.\d\d ms on average/);
   assert.match(ours, /frames: 60 a second/);
+  assert.match(ours, /after the start, version unknown\./); // place.mjs writes it in when it writes a file
   assert.match(ours, /the server has answered: after \d/);
   assert.match(ours, /people in sight: 0 real, BUT \d+ of plain parts/); // there are no real ones in these places
   assert.match(theirs, /our rules in a frame: \d+\.\d\d ms on average/);

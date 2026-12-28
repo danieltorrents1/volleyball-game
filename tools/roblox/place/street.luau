@@ -481,7 +481,7 @@ local function frame(dt: number)
 	if saidAt <= 0 or said == nil then
 		saidAt = SAYS
 		said = hudOf(view, me, {
-			target = target, grab = grab, verdict = if outing.see.beaten then nil else verdict:now(view, me), touch = touch, brave = controls.brave, players = none, streets = true,
+			target = target, grab = grab, verdict = if outing.see.beaten or outing.see.me.floor > 0 then nil else verdict:now(view, me), touch = touch, brave = controls.brave, players = none, streets = true,
 			keys = { grab = controls:cap("grab"), strike = controls:cap("strike"), hype = controls:cap("hype") }, helps = not touch and not outing.usable, coat = coat(), watching = "", before = said,
 		})
 	end

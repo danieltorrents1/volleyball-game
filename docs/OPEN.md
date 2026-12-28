@@ -8,7 +8,7 @@ A real graphics card, a real phone, a real gamepad, any browser but Chromium, th
 
 ## The blow (`shared/contact.js`, `strike.js`, `landing.js`, `touch.js`, `fall.js`; pictures: `tools/contact.mjs`)
 Somebody who did not know the code judged every scene harshly on 26 December. Bat on forearm, axe, sword on forearm, punches, dead eyes and faces in pain are mended since. Still open, what is seen most first:
-- Bat on the ribs, and in the first quarter of a second on the knee: the whole person slides back upright, 60 cm.
+- Bat on the knee: in the first quarter of a second the whole person slides back, 60 cm.
 - Shots: the blood comes as a loose cloud beside the wound instead of out of it.
 - Trimmer on the arm: the arm stays in the disc for 0.8 s. Everybody answers alike: whatever hits, the weapon stays up.
 - Small leaps in the picture right after a blow: sword on forearm and chest at 83 ms, trimmer on arm just before it, the shin of whoever is dropkicked at 117 ms. In the rules, not in the look: the knife's arm jumps 10 cm in one step of a wind-up, a jab 7 cm in its first.
@@ -71,7 +71,7 @@ Learned: in the page `window.game` is only there with `?debug`; `game.stage.draw
 Open:
 - The bronze is life size (page: 1.14 times). Whoever stands in view when one arrives stays away until one looks aside.
 - `folk` 0.8 ms, `passers` 0.5, `timeline` 0.5, camera 0.3 of a player's frame in plain Luau: `timeline.js` could work out hidden people more simply. Should eight fighters cost too much: `SLOW` in `body.luau` from 8 m on.
-- Played with real hands on the stand-in (`place/street.mjs`, `test/street.test.js`): title, walking, shop, talk, a fight on the road, a life lost, a bout in the Cage, a crew, painting a wall, throwing a weapon and picking it up, letting somebody go, a doner run. Not yet: a bout for keeps, the trolley, one's own bando (their boards are pressed one by one in `test/boards-place.test.js`). "Invert camera" of Roblox's settings is not asked for.
+- Played with real hands on the stand-in (`place/street.mjs`, `test/street.test.js`, `test/home-place.test.js`): title, walking, shop, talk, a fight on the road, a life lost, bouts in the Cage, also for keeps, a crew, painting a wall, throwing a weapon and picking it up, letting somebody go, a doner run, the trolley, one's own bando. Not yet: training, trading trainers, mending, a home shared with a crew (their boards are pressed one by one in `test/boards-place.test.js`). "Invert camera" of Roblox's settings is not asked for.
   Trial in which nobody has to play: `node tools/trials/roblox.mjs [seed] [minutes] [people]`, two players who press everything everywhere; it says what breaks and which words leave the screen or lie on others. Every new seed finds something small.
 - Bolts, the icon of a weapon and the skull in the news are plain frames and words. More than eight wounded nearby: the rest has flat stains.
 - Faces hang on 16 bones: with 24 a snarl would be twice as exact.
