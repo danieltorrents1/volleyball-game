@@ -280,6 +280,13 @@ test('the same with the real people and weapons: from plain to real without anyb
   assert.equal(got.unseen, 0, `somebody was not to be seen in ${got.unseen} of ${got.frames} frames`);
   assert.deepEqual(got.changes, Array(4).fill('plain, plainreal, real'), 'how everybody changed');
   const { moved, bones, written } = perFrame(before, st.get(COUNTED));
+  // And the report that Studio's Output gets of it (report.luau) says the same.
+  st.run('MOCK.server.workspace:SetAttribute("Report", 1); MOCK.pass(1)');
+  const report = st.get('return MOCK.printed').join('\n');
+  assert.match(report, /people in sight: 4 real; 0 in clothes of their own/);
+  assert.match(report, /from hand to weapon: \d+ cm on average, at most \d+ \(up to 25 is right\); (\d+) of \1 meshes follow the bones/);
+  assert.match(report, /room for pictures: LITTLE/);
+  assert.doesNotMatch(report, /CANNOT SAY|it does not tell|\bnil\b|\bnan\b/);
   const loose = got.grips.filter((d) => d > 0.25).length;
   console.log(`# real: worst ${worst.toFixed(3)} m, heads ${far.toFixed(3)} m; per frame ${bones.toFixed(0)} bones, ${moved.toFixed(0)} parts moved, ${written.toFixed(1)} other writes; ${got.heads.real} heads looked at, ${loose} of ${got.grips.length} weapons out of hand`);
   assert.ok(got.heads.real > 100 && got.grips.length > 50);

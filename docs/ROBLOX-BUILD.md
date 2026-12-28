@@ -10,6 +10,9 @@ How the owner sets it up, in five steps: `docs/STATUS.md`, "Onto your own PC".
 **If you are that AI:** you are connected when you have tools such as `list_roblox_studios`, `open_place`, `start_stop_play`, `get_console_output`, `screen_capture`. If not, give the owner the clicks of that list and say that Claude has
 to be started anew. One round: `start_stop_play` to stop, `close_place` (nothing in Studio is worth saving; if Studio asks, the owner has to answer within a minute), `node tools/roblox/place.mjs London.rbxlx --town`,
 `open_place` with the whole path of the file, `start_stop_play`, then `get_console_output` and `screen_capture`. On the title click STEP OUT with `user_mouse_input`, walk with `user_keyboard_input`.
+**Read the report before you look at anything:** half a minute after STEP OUT `get_console_output` holds two blocks `LONDON SIMULATOR, how it runs ...` (`place/report.luau`): what came when and what did not, whether the bones move
+the meshes, frames, draw calls and triangles as Roblox counts them. Words in capitals are what is wrong. For another one run `workspace:SetAttribute("Report", os.clock())` on the server. Right would be: 60 frames,
+fewer than 150 draw calls and 250,000 triangles, our rules under 4 ms with sixteen people and our scripts under 6 (both measured here, on one core), the town after 5 s, everybody real after 20.
 `character_navigation` moves a Roblox figure; ours is one invisible part without a `Humanoid`, so it probably does nothing (not tried).
 Studio also runs a script without anybody clicking, with the rights of its command bar: `RobloxStudioBeta.exe --task RunScript --localPlaceFile <place> --runScriptFile <script> --outputFile <log> --quitAfterExecution` [2].
 

@@ -17,6 +17,8 @@ const MAIN = 0.88;
 export const COLOURS = {
   main: dyed(MAIN), mainHi: dyed(1), mainSoft: dyed(0.76, 0.75, 0.77), mainMid: dyed(0.6, 0.58, 0.63), mainLo: dyed(0.3, 0.28, 0.35), mainLine: dyed(0.13, 0.12, 0.17),
   mainLeg: dyed(0.5, 0.49, 0.54), mainLegLo: dyed(0.36, 0.35, 0.4),
+  // Suede takes a colour only in part, so that a red coat with white fleece is a coat out of a shop and not one for Christmas.
+  suede: { rgb: [0.44, 0.33, 0.23], dye: 0.7, skin: 0 }, suedeMid: { rgb: [0.29, 0.215, 0.15], dye: 0.7, skin: 0 },
   own: dyed(MAIN), ownMid: dyed(0.6, 0.58, 0.63), ownLo: dyed(0.3, 0.28, 0.35), ownHi: dyed(1),
   skin: skinned(1), skinHi: skinned(1.16, 1.14, 1.12), skinLo: skinned(0.62, 0.52, 0.52), skinLid: skinned(0.8, 0.7, 0.7), skinMid: skinned(0.86, 0.79, 0.78),
   nose: skinned(1.08, 0.86, 0.82), blush: skinned(1.1, 0.8, 0.76), lip: skinned(0.92, 0.56, 0.56), palm: skinned(1.12, 0.98, 0.94), nail: skinned(1.3, 1.16, 1.14), shaved: skinned(0.62, 0.6, 0.62), stubble: skinned(0.74, 0.72, 0.74),

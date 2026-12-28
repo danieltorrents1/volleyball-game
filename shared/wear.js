@@ -228,7 +228,7 @@ const TABLE = [
   { key: 'abaya', slot: TOP, faith: true, needs: 'abayaSkirt', name: 'Abaya', colors: ABAYA, cut: 'gown', stuff: 'jersey',
     how: 'street cut: wide, big square pockets, over trainers', text: 'Cut for the city: wide, with pockets that hold a book.' },
   { key: 'adeer', slot: TOP, faith: true, name: 'Shirt, Jacket and Scarf', colors: 'main green red navy', cut: 'jacket', stuff: 'wool',
-    how: 'white shirt, brown jacket, the scarf over one shoulder', text: 'How the uncles do it. They have done it longer.' },
+    how: 'white shirt, grey jacket, the scarf over one shoulder', text: 'How the uncles do it. They have done it longer.' },
   { key: 'narrow', slot: LEGS, faith: true, name: 'Narrow Cottons', colors: 'cream white black', cut: 'narrow', stuff: 'cotton',
     how: 'gathered in small folds at the ankle', text: 'Belong under a kurta, go with anything.' },
   { key: 'shalwar', slot: LEGS, faith: true, name: 'Shalwar', colors: 'cream white main', cut: 'shalwar', stuff: 'cotton',

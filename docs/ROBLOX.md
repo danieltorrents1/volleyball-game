@@ -27,6 +27,8 @@ whatever is different from what is said here.
 3. Studio shows **an empty world**. That is right: streets and people are only put together when the game runs.
 4. **At the top left choose "Test" in the list beside the Play button and press Play** (F5). Shift+F5 stops it again. Studio may ask whether to save when you close it: no need.
 5. "Putting the streets up ..." stands there for some seconds, then comes the title. Choose with the arrows who you are and click **STEP OUT**.
+6. **Half a minute later the game has written down how it runs on your computer**: menu Window, **Output**, two blocks that begin with `LONDON SIMULATOR, how it runs`, one from the server and one from
+   your machine. Copy both and give them to the AI that goes on with it: frames a second, draw calls, what came when, what Roblox refused. Three minutes later there are two more, those count for a fight.
 
 **What you should see:** you stand in Camlock with 40 Ps and a kitchen knife in your coat. W A S D walk, the mouse looks round, E does what the sign in front of you says, M is the phone (map, work, crew,
 your things), T says something, X takes the weapon out. A green sign means nobody can touch you, a red one that anybody can. Sixteen who live there walk about with you. For the first seconds windows are dark, and people
@@ -88,6 +90,7 @@ whoever comes too many only watches until somebody leaves. In a fight everybody 
 | `body`, `armoury`, `pack` | The real people and weapons: unpacked on the server (`pack`), dressed, posed and cut on every player's machine. `publish.luau`: gives them numbers for good (`docs/ROBLOX-BUILD.md`) |
 | `wounds` | Cuts, blood and bruises, painted dot by dot into a picture of one's own; bolts that stick, wet blades. Same marks as in the page (`shared/wounds.js`), sums in `client/render/blood/brush.js` |
 | `people`, `arms`, `arena`, `drops`, `parts` | The same out of plain parts, posed by `shared/figure.js` like on the page; the arenas, blood and sparks |
+| `report.luau` | In Studio only: writes into the Output how it really runs, see "The first evening". Another block at any time: `workspace:SetAttribute("Report", os.clock())` in the command bar |
 | `mock*.luau`, `stage.mjs`, `picture.mjs` | Play the place without Studio and take pictures of it (never part of the place): `node tools/roblox/place/picture.mjs out.png --map shop --at 8`. What the stand-in allows comes from the official reference (`reference.json`, fetched anew by `reference.mjs`) |
 
 Now and then the Luau that our tests run in (built for browsers, not Roblox's own) falls over with the word `unreachable`, mostly on a busy computer, and then everything after it in the same file fails as well.

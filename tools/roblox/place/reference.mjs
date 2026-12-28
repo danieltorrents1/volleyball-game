@@ -18,12 +18,12 @@ ColorCorrectionEffect PointLight RemoteEvent UnreliableRemoteEvent ReplicatedSto
 ServerStorage Bone WeldConstraint Humanoid SurfaceAppearance EncodingService HttpService EditableMesh EditableImage
 ScrollingFrame ImageLabel ViewportFrame WorldModel TextService
 Sound SoundGroup EqualizerSoundEffect CompressorSoundEffect Attachment ContentProvider AudioTextToSpeech AudioDeviceOutput Wire MaterialService
-DataStoreService DataStore DataStoreKeyInfo MessagingService`.split(/\s+/);
+DataStoreService DataStore DataStoreKeyInfo MessagingService Stats LogService`.split(/\s+/);
 const ENUMS = `PartType MeshType Material BulkMoveMode MouseBehavior CoreGuiType KeyCode UserInputType UserInputState RenderPriority ScreenInsets CameraType SurfaceType NormalId
 ZIndexBehavior TextXAlignment TextYAlignment TextTruncate AutomaticSize Font ApplyStrokeMode LineJoinMode HighlightDepthMode SurfaceGuiSizingMode RunContext SignalBehavior
 LightingStyle Technology DevComputerMovementMode DevTouchMovementMode DevComputerCameraMovementMode DevTouchCameraMovementMode CollisionFidelity RenderFidelity ChatVersion
 AlphaMode MeshAttribute CreateContentResult CompressionAlgorithm ContentSourceType HumanoidDisplayDistanceType HumanoidHealthDisplayType AssetType AssetCreatorType
-RollOffMode ReverbType AssetFetchStatus CloseReason DataStoreRequestType ScrollingDirection ScrollBarInset ElasticBehavior ScaleType PreferredTextSize`.split(/\s+/);
+RollOffMode ReverbType AssetFetchStatus CloseReason DataStoreRequestType ScrollingDirection ScrollBarInset ElasticBehavior ScaleType PreferredTextSize MessageType`.split(/\s+/);
 
 const [folder] = process.argv.slice(2);
 

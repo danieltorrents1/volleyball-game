@@ -484,6 +484,7 @@ ASSETS.CreateMeshPartAsync = function(self, what, o)
 	local values = DATA[part].values
 	values.Size = v3(b[1] - a[1], b[2] - a[2], b[3] - a[3])
 	values.CFrame = CFrame.new()
+	values.HasSkinnedMesh = #m.Bone > 0
 	values.MeshContent = what
 	-- The engine puts the origin of a part into the middle of its box. Whoever builds a mesh round another point is told here.
 	DATA[part].off = math.max(math.abs(a[1] + b[1]), math.abs(a[2] + b[2]), math.abs(a[3] + b[3])) / 2
@@ -626,6 +627,7 @@ local function boneAt(b)
 	return on * (d.values.CFrame or CFrame.new()) * (d.values.Transform or CFrame.new())
 end
 Mock.bone = boneAt
+GETTERS.TransformedWorldCFrame = boneAt
 
 --- All parts that hang together with this one by welds inside the same model: a skeleton in one of them moves them all.
 local function island(part)

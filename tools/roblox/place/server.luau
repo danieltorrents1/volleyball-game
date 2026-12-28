@@ -16,6 +16,7 @@ local MatchModule = require(Shared.match)
 local Protocol = require(Shared.protocol)
 local JS = require(Shared.runtime)
 local Pack = require(ReplicatedStorage.Place.pack)
+local Report = require(ReplicatedStorage.Place.report)
 
 local Line = ReplicatedStorage.Line
 local Input: UnreliableRemoteEvent = Line.Input
@@ -435,7 +436,7 @@ local function safely(f: () -> ()): boolean
 	return ok
 end
 
-RunService.Heartbeat:Connect(function(dt: number)
+RunService.Heartbeat:Connect(Report.timed("our rules in a frame", function(dt: number)
 	if people() == 0 then
 		owed = 0 -- the fight waits until somebody is watching
 	elseif match == nil then
@@ -453,7 +454,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if dirty then
 		tell()
 	end
-end)
+end))
 
 -- ---------------------------------------------------------------- what players send. Nothing of it is believed.
 
@@ -579,4 +580,8 @@ task.spawn(Pack.serve, function()
 		keys[i] = Constants.HATS[g.hat].key
 	end
 	return keys
+end)
+
+Report.server(false, function()
+	return `{people()} played by somebody, {#guests} in the fight`
 end)

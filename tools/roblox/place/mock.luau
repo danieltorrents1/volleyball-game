@@ -1037,7 +1037,7 @@ METHODS.RunService = {
 		return DATA[self].world.side == "client"
 	end,
 	IsStudio = function()
-		return true
+		return OPTIONS.game ~= true
 	end,
 	BindToRenderStep = function(self, name, priority, f)
 		local world = DATA[self].world
@@ -1061,6 +1061,27 @@ METHODS.RunService = {
 		end
 	end,
 }
+--- How it runs: report.luau reads these.
+METHODS.Stats = {
+	GetTotalMemoryUsageMb = function()
+		return 512
+	end,
+}
+METHODS.LogService = {
+	GetLogHistory = function(self)
+		local list, side = {}, `{DATA[self].world.side}: `
+		for _, text in Mock.warnings do
+			if string.sub(text, 1, #side) == side then
+				table.insert(list, { message = string.sub(text, #side + 1), messageType = Enum.MessageType.MessageWarning, timestamp = 0 })
+			end
+		end
+		for _, text in Mock.errors do
+			table.insert(list, { message = text, messageType = Enum.MessageType.MessageError, timestamp = 0 })
+		end
+		return list
+	end,
+}
+
 METHODS.Players = {
 	GetPlayers = function(self)
 		local list = {}

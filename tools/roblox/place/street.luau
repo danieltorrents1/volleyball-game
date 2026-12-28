@@ -34,6 +34,8 @@ local Signs = require(Place.signs)
 local Boards = require(Place.boards)
 local Glass = require(Place.glass)
 local Sounds = require(Place.sounds)
+local Pack = require(Place.pack)
+local Report = require(Place.report)
 
 local JS = require(Shared.runtime)
 local Constants = require(Shared.constants)
@@ -508,5 +510,17 @@ GuiService.AutoSelectGuiEnabled = false -- on a gamepad that button is the phone
 for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
 	StarterGui:SetCoreGuiEnabled(kind, false)
 end
-RunService:BindToRenderStep("London", Enum.RenderPriority.Camera.Value, frame)
+RunService:BindToRenderStep("London", Enum.RenderPriority.Camera.Value, Report.timed("our scripts in a frame", frame))
 Line.Say:FireServer({ m = "hello" })
+Report.player({
+	town = true, folk = folk, sounds = sounds, pictures = Pack.tight,
+	here = function()
+		return room ~= nil
+	end,
+	stands = function()
+		return stands
+	end,
+	inside = function()
+		return inside
+	end,
+})

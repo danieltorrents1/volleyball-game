@@ -24,10 +24,11 @@ together over Wi-Fi is commit `56f0d2a`.
 - **Camlock on Roblox** (`place.mjs --town`): the whole town as meshes, walking, shops, talk, jobs, crews, the Cage, one's own bando, the statue, one's clothes, from the title to the end of a life, for sixteen on one server
   (`place/camlock.luau`, attacked in `test/camlock.test.js`: lies, floods, pulled plugs). **Saving that neither loses nor doubles a thing** (`place/keep.luau`, 68 attacks).
 - **Sound on Roblox**: five recordings of everything our code makes, a player for them, echo by place, music, an announcer with a British voice (`tools/roblox/sounds.mjs`, `place/sounds.luau`).
-- **One double click** from the folder to Studio: `Roblox on Windows.bat`, `Roblox on Mac.command` (`tools/roblox/evening.mjs`).
+- **One double click** from the folder to Studio: `Roblox on Windows.bat`, `Roblox on Mac.command` (`tools/roblox/evening.mjs`). Half a minute later the game writes into Studio's Output how it runs there
+  (`place/report.luau`): that block is the first thing an AI needs.
 
 ## Next
-1. Open the place in Studio and mend what is different there: the list "Try first in Studio" in `docs/ROBLOX-BUILD.md`.
+1. Open the place in Studio, read its report in the Output, and mend what is different there: the list "Try first in Studio" in `docs/ROBLOX-BUILD.md`.
 2. Publish models, pictures and sounds, then the place, private at first; play it with friends (`docs/ROBLOX-BUILD.md`, `docs/MMO.md`).
 3. Speed against the budgets in CLAUDE.md on a real PC and a real phone.
 4. What is left in `docs/OPEN.md`: first the blow, then Roblox.

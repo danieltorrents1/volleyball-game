@@ -25,6 +25,8 @@ local Drops = require(Place.drops)
 local Hands = require(Place.hands)
 local Screen = require(Place.screen)
 local Sounds = require(Place.sounds)
+local Pack = require(Place.pack)
+local Report = require(Place.report)
 
 local JS = require(Shared.runtime)
 local Constants = require(Shared.constants)
@@ -327,5 +329,14 @@ GuiService.TouchControlsEnabled = false -- ours are drawn by screen.luau
 for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
 	StarterGui:SetCoreGuiEnabled(kind, false)
 end
-RunService:BindToRenderStep("London", Enum.RenderPriority.Camera.Value, frame)
+RunService:BindToRenderStep("London", Enum.RenderPriority.Camera.Value, Report.timed("our scripts in a frame", frame))
 Line.Say:FireServer("hello")
+Report.player({
+	town = false, folk = folk, sounds = sounds, pictures = Pack.tight,
+	here = function()
+		return room ~= nil
+	end,
+	inside = function()
+		return inside
+	end,
+})

@@ -22,6 +22,7 @@ local Street = require(Place.streetwire)
 local Pack = require(Place.pack)
 local Tailor = require(Place.tailor)
 local Scenery = require(Place.scenery)
+local Report = require(Place.report)
 local Constants = require(Shared.constants)
 local Jobs = require(Shared.jobs)
 local Protocol = require(Shared.protocol)
@@ -787,7 +788,7 @@ for _, player in Players:GetPlayers() do
 	arrive(player)
 end
 Say.OnServerEvent:Connect(spoken)
-RunService.Heartbeat:Connect(beat)
+RunService.Heartbeat:Connect(Report.timed("our rules in a frame", beat))
 
 -- The real people and weapons, a little in every frame, and first of all those who are about. Until then everybody sees plain ones.
 task.spawn(Pack.serve, function()
@@ -836,3 +837,7 @@ end)
 local memory = Word.fitTown(nil, Jobs.newWalls())
 keep:town("Camlock", memory, 5)
 town = memory
+
+Report.server(true, function()
+	return `{#Players:GetPlayers()} played by somebody, {if match then JS.len(match.seats) else 0} in the streets altogether`
+end)

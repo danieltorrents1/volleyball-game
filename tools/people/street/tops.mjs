@@ -353,7 +353,7 @@ export const TOPS = {
   // Sheepskin, one careful owner: buttoned over a polo neck.
   sheepskin(c) {
     const G = new Form([[0.7, 0.222, 0.186, 0.19, 2.6], [0.8, 0.214, 0.178, 0.182, 2.6], ...STOUT.rings.slice(1).map(([y, w, f, b, n]) => { const d = y < 1.4 ? 0.01 : 0.004; return [y, w + d, f + d, b + d, n]; })]);
-    gown(c, 'main', { form: G, hem: 0.745, low: 'mainMid', waves: 0.002, lining: 'creamLo', fold: folds([1.02, 0.004, 1.0, 0.4, 0.05]), name: 'coat' });
+    gown(c, 'suede', { form: G, hem: 0.745, low: 'suedeMid', waves: 0.002, lining: 'creamLo', fold: folds([1.02, 0.004, 1.0, 0.4, 0.05]), name: 'coat' });
     fleece(c, G, 0.732, 0.79, { bone: 'skirt', lift: 0.012, seg: 18 });
     c.on('trunk', () => {
       c.loft([[1.44, 0.092, 0.09, 0.096], [1.49, 0.078, 0.082, 0.086], [1.52, 0.081, 0.086, 0.09], [1.548, 0.081, 0.086, 0.09], [1.552, 0.07]], 'knit', { to: 'knitHi', seg: 12, base: null, name: 'polo neck' });
@@ -367,8 +367,8 @@ export const TOPS = {
     });
     lapels(c, G, 1.175, 'creamLo', 'cream', { wide: 0.044, thick: 0.017, x: 0.01, fold: wool, gloss: 0 });
     fleece(c, new Form([[1.42, 0.13, 0.112, 0.12, 2.1, -0.002], [1.452, 0.094, 0.088, 0.098, 2, -0.002], [1.485, 0.077, 0.075, 0.083, 2, 0], [1.54, 0.079, 0.079, 0.085, 2, 0.002]]), 1.43, 1.53, { lift: 0.04, arc: [0.85, Math.PI * 2 - 0.85] });
-    for (const s of [-1, 1]) pocket(c, G, s > 0 ? 0.062 : -0.168, s > 0 ? 0.168 : -0.062, 0.88, 0.99, { bone: 'skirt', flap: 'creamLo', deep: 0.022 });
-    sleeves(c, 'main', { cuff: null, form: SLEEVE.wider(0.008) });
+    for (const s of [-1, 1]) pocket(c, G, s > 0 ? 0.062 : -0.168, s > 0 ? 0.168 : -0.062, 0.88, 0.99, { bone: 'skirt', color: 'suedeMid', flap: 'creamLo', deep: 0.022 });
+    sleeves(c, 'suede', { low: 'suedeMid', cuff: null, form: SLEEVE.wider(0.008) });
     c.both((s) => c.on(side(s, 'arm'), () => armBand(c, 0.893, 0.952, 0.016, 'creamLo', { to: 'cream', name: 'fleece', fold: wool, sink: 0.012, edge: 0.012, gloss: 0 })));
   },
 
@@ -417,22 +417,22 @@ export const TOPS = {
     sleeves(c, 'main', { cuff: null, form: new Form([[0.9, 0.074, 0.078], [0.98, 0.072, 0.076], [1.1, 0.069, 0.071, 0.073], [1.22, 0.067, 0.069], [1.31, 0.069, 0.072], ...SLEEVE.rings.filter((r) => r[0] > 1.35)]), fold: folds([1.14, 0.005, 1.1, 0.9, 0.06], [0.98, 0.004, 1.3, 0.3, 0.05], [1.3, 0.003, 0.9, -0.8, 0.05]) });
   },
 
-  // White shirt, brown jacket, a scarf in their own colour.
+  // White shirt, grey jacket, a scarf in their own colour.
   adeer(c) {
     const J = TOP.wider(0.004);
     // It hangs over the hips, so it moves with whatever is wrapped round them.
-    c.on('skirt', () => top(c, '#7d6a54', { form: J, hem: 0.915, low: '#5f4f3f', name: 'jacket' }));
+    c.on('skirt', () => top(c, '#5f6779', { form: J, hem: 0.915, low: '#464d5d', name: 'jacket' }));
     c.on('skirt', () => {
       c.patch(J, [[-0.012, 1.12, 0.012, 1.12], [-0.045, 1.27, 0.045, 1.27], [-0.075, 1.4, 0.075, 1.4], [-0.08, 1.462, 0.08, 1.462]], 'white', { to: 'white', lift: 0.006, across: 4 });
-      c.stroke(J, [[0.004, 0.93], [0.004, 1.03], [0.006, 1.12]], 0.006, '#463a2e');
+      c.stroke(J, [[0.004, 0.93], [0.004, 1.03], [0.006, 1.12]], 0.006, '#333947');
       for (const y of [1.02, 1.1]) c.button(J, -0.008, y, 0.0105, 'leather', { lift: 0.004, fine: 0.8 });
-      for (const s of [-1, 1]) c.patch(J, [[s * 0.07, 0.985, s * 0.155, 0.985], [s * 0.07, 1.008, s * 0.155, 1.008]], '#5f4f3f', { lift: 0.007 });
-      c.stroke(J, [[0, 0.93], [0, 1.15], [0, 1.43]], 0.005, '#463a2e', { back: true });
+      for (const s of [-1, 1]) c.patch(J, [[s * 0.07, 0.985, s * 0.155, 0.985], [s * 0.07, 1.008, s * 0.155, 1.008]], '#464d5d', { lift: 0.007 });
+      c.stroke(J, [[0, 0.93], [0, 1.15], [0, 1.43]], 0.005, '#333947', { back: true });
     });
-    lapels(c, J, 1.12, '#6b5a47', '#7d6a54', { wide: 0.03, thick: 0.007 });
-    collar(c, '#6b5a47', { to: '#7d6a54', y0: 1.44, y1: 1.496, lift: 0.024, gap: 0.8, flare: 0.006 });
+    lapels(c, J, 1.12, '#525a6b', '#5f6779', { wide: 0.03, thick: 0.007 });
+    collar(c, '#525a6b', { to: '#5f6779', y0: 1.44, y1: 1.496, lift: 0.024, gap: 0.8, flare: 0.006 });
     scarf(c, J);
-    sleeves(c, '#7d6a54', { low: '#5f4f3f', cuff: null });
+    sleeves(c, '#5f6779', { low: '#464d5d', cuff: null });
     c.both((s) => c.on(side(s, 'arm'), () => armBand(c, 0.888, 0.905, -0.006, 'white', { sink: 0.012, name: 'cuff', fine: 0.6 })));
   },
 };

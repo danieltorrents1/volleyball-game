@@ -478,6 +478,11 @@ local function short(): boolean
 	return coarse :: boolean
 end
 
+--- What has come out of that, for report.luau: true = there is little room, nil = nobody has had to know yet.
+function Pack.tight(): boolean?
+	return coarse
+end
+
 --- One of the lumps of pixels as something a SurfaceAppearance takes; half as wide and high where there is little room.
 function Pack.image(pack, lump)
 	local px, bytes = lump.px, Pack.read(pack, lump)

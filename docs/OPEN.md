@@ -56,7 +56,6 @@ Learned:
 
 ## People and clothes (`tools/people/`, `client/assets/wear/`, `shared/wear.js`)
 Open:
-- Adeer's brown jacket looks like a bare back from behind in the evening light: another cloth colour. Big Kev in red with white fur trim looks like Father Christmas.
 - Long gowns and cargo pockets come up to 4 cm through long coats at the lower edge (rare pairs, `test/fit.test.js` knows them). From far away: two spots of skin on the balaclava, the strap on the yellow tracksuit, a dark triangle in a white sock.
 - Labels of injuries overlap on a phone. The bench of screens can show a vest in another colour than the swatch.
 
