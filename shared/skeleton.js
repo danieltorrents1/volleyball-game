@@ -1,4 +1,4 @@
-// The bones of a person, in the order of the meshes in client/assets/people. Written by tools/people/build.mjs: change it there.
+// The bones of a person, in the order of the meshes in client/assets/wear. Written by tools/people/build.mjs: change it there.
 //   parent   index of the bone it hangs on, or -1        segment  index of the bone that carries the R15 segment it belongs to
 //   part     which of the eleven physical parts          rest     where it begins in the rest pose, feet on y = 0, facing +z
 //   q        its rotation in the rest pose: -y runs along the limb or finger, +z to the front (hands and fingers: to the thumb side)

@@ -3,7 +3,7 @@
 // the sparks, threads, dust and blood it throws, and felt in the camera.
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import { qRot } from '../../../shared/math3.js';
-import { BRASS, CARTRIDGE, CHIP, HAIR, LOOK, PAPER, SOOT, STEEL, TIN } from './looks.js';
+import { BRASS, CHIP, HAIR, LOOK, PAPER, SOOT, STEEL, TIN } from './looks.js';
 import { look } from './sprites.js';
 
 const UP = [0, 1, 0];

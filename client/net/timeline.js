@@ -44,14 +44,6 @@ export class Timeline {
     };
   }
 
-  /** A new line, perhaps to a host that has started again: forget what time it was over there. */
-  reset() {
-    this.snaps.length = this.queue.length = 0;
-    this.offset = null;
-    this.newest = 0;
-    this.serial = -1;
-  }
-
   /** The room has changed. Returns true when a new round has begun. */
   setRoom(room, meId) {
     this.meId = meId;

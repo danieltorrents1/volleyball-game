@@ -20,7 +20,6 @@ export const BLOOD = tint('#e3141f');
 export const DARK_BLOOD = tint('#b00e1c');
 export const WATER = tint('#d4f0fb');
 export const BRASS = tint('#ffc24a');
-export const CARTRIDGE = tint('#e23a34');
 export const TIN = tint('#c3ccd8');
 export const STEEL = tint('#dfeaf5');
 export const GOLD = tint('#ffd451');
@@ -104,7 +103,6 @@ export const CHIP = {
   hair: solid({ life: [0.8, 1.4], size: [0.01, 0.01, 0.09], vary: 0.4, fall: 3.2, drag: 3, sway: 1.2, spin: 9, bounce: 0 }),
   link: solid({ life: [0.7, 1.3], size: [0.034, 0.012, 0.034], vary: 0.2, spin: 20, bounce: 0.4 }),
   brass: solid({ life: [1.4, 2.2], size: [0.026, 0.026, 0.066], vary: 0.05, spin: 24, bounce: 0.46 }),
-  shell: solid({ life: [1.6, 2.4], size: [0.042, 0.042, 0.09], vary: 0.05, spin: 18, bounce: 0.42 }),
 };
 
 /** What the eye sees of something fast: a smear of grey, never a colour. */
