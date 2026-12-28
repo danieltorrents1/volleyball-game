@@ -11,7 +11,7 @@
 // Nothing here is recorded from anywhere: all of it is made by our own code, in the browser, through tools/audio.html.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -138,23 +138,31 @@ async function make() {
 
 /** Where Studio looks for `rbxasset://sounds/london/...`: beside its own sounds. An update of Studio brings a new folder: then once more. */
 const INSIDE = 'london';
-function studios() {
+/** Every Roblox Studio on this computer, the newest last: where its sounds lie, and what starts it (https://create.roblox.com/docs/studio/cli). */
+export function studios() {
   const list = [];
-  const versions = process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Roblox', 'Versions');
-  if (versions && existsSync(versions)) for (const v of readdirSync(versions)) if (existsSync(path.join(versions, v, 'RobloxStudioBeta.exe'))) list.push(path.join(versions, v, 'content', 'sounds'));
-  for (const app of ['/Applications', path.join(os.homedir(), 'Applications')]) {
-    const sounds = path.join(app, 'RobloxStudio.app', 'Contents', 'Resources', 'content', 'sounds');
-    if (existsSync(sounds)) list.push(sounds);
+  for (const home of [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']]) {
+    const versions = home && path.join(home, 'Roblox', 'Versions');
+    if (!versions || !existsSync(versions)) continue;
+    for (const v of readdirSync(versions)) {
+      const program = path.join(versions, v, 'RobloxStudioBeta.exe');
+      if (existsSync(program)) list.push({ sounds: path.join(versions, v, 'content', 'sounds'), program, made: statSync(program).mtimeMs });
+    }
   }
-  return list;
+  for (const home of ['/Applications', path.join(os.homedir(), 'Applications')]) {
+    const program = path.join(home, 'RobloxStudio.app');
+    const sounds = path.join(program, 'Contents', 'Resources', 'content', 'sounds');
+    if (existsSync(sounds)) list.push({ sounds, program, made: statSync(program).mtimeMs });
+  }
+  return list.sort((a, b) => a.made - b.made);
 }
 function toStudio() {
   const list = studios();
   if (!list.length) throw new Error('Roblox Studio was not found on this computer.');
-  for (const folder of list) {
-    mkdirSync(path.join(folder, INSIDE), { recursive: true });
-    for (const f of readdirSync(FOLDER)) if (f.endsWith('.ogg')) copyFileSync(path.join(FOLDER, f), path.join(folder, INSIDE, f));
-    console.log(`laid into ${path.join(folder, INSIDE)}`);
+  for (const { sounds } of list) {
+    mkdirSync(path.join(sounds, INSIDE), { recursive: true });
+    for (const f of readdirSync(FOLDER)) if (f.endsWith('.ogg')) copyFileSync(path.join(FOLDER, f), path.join(sounds, INSIDE, f));
+    console.log(`laid into ${path.join(sounds, INSIDE)}`);
   }
 }
 
@@ -172,7 +180,14 @@ export function soundtable(ids = {}) {
     ...Object.entries(tracks).map(([key, t]) => `\t\t${key} = { file = "${t.file}", ${place(t.at)} },`), '\t},', '}', ''].join('\n');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv.includes('--studio')) toStudio();
-  else await make();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!process.argv.includes('--studio')) await make();
+  else {
+    try {
+      toStudio();
+    } catch (e) {
+      console.error(e.message);
+      process.exitCode = 1;
+    }
+  }
 }
