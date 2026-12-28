@@ -1,6 +1,6 @@
 // Does the mouse turn the view just as far with a key held down as without, also when the page is slow and movements come bundled? node looks.mjs
 // Both lines have to say about the same, 13 to 15 degrees (a made-up mouse loses a step whenever the browser puts it back). How Firefox and Safari tell it: test/input.test.js.
-import { open } from './drive.mjs';
+import { open, verdict } from './drive.mjs';
 const { page, wrong, close } = await open({ w: 640, h: 360, quality: 'low', query: '' });
 try {
   await page.waitForTimeout(1500);
@@ -46,6 +46,6 @@ try {
 } catch (e) {
   console.log('FAILED', e.message.slice(0, 400));
 } finally {
-  console.log('WRONG', [...new Set(wrong)].filter((s) => !/ReadPixels|parallel_shader|requestFullscreen/.test(s)).join('\n').slice(0, 400));
+  verdict(wrong);
   await close();
 }

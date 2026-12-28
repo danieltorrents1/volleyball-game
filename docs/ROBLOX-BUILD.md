@@ -6,25 +6,31 @@ does what, and in which order. Read in the official documentation on 25 December
 ## The most important thing first: on a PC, Claude Code can see and play it in Studio
 Roblox Studio has a door for AI tools built in (an "MCP server", "Quick connect" knows Claude Code) [1]. Through it Claude opens the place file, presses Play, moves, clicks, takes pictures and
 films, reads the errors and runs Luau. So from the first day on the PC on, everything below can be checked and mended by Claude itself:
-1. Install Roblox Studio and log in. 2. Studio: Assistant > ... > Manage MCP Servers > "Enable Studio as MCP server"; Assistant Settings > MCP Servers > Quick connect > Claude Code.
-3. In the project's folder: `claude`, then: "read CLAUDE.md, docs/STATUS.md and docs/ROBLOX-BUILD.md, write the place file, open it in Studio, play it and mend what you see".
+How the owner sets it up, in five steps: `docs/STATUS.md`, "Onto your own PC".
+**If you are that AI:** you are connected when you have tools such as `list_roblox_studios`, `open_place`, `start_stop_play`, `get_console_output`, `screen_capture`. If not, give the owner the clicks of that list and say that Claude has
+to be started anew. One round: `start_stop_play` to stop, `close_place` (nothing in Studio is worth saving; if Studio asks, the owner has to answer within a minute), `node tools/roblox/place.mjs London.rbxlx --town`,
+`open_place` with the whole path of the file, `start_stop_play`, then `get_console_output` and `screen_capture`. On the title click STEP OUT with `user_mouse_input`, walk with `user_keyboard_input`.
+`character_navigation` moves a Roblox figure; ours is one invisible part without a `Humanoid`, so it probably does nothing (not tried).
 Studio also runs a script without anybody clicking, with the rights of its command bar: `RobloxStudioBeta.exe --task RunScript --localPlaceFile <place> --runScriptFile <script> --outputFile <log> --quitAfterExecution` [2].
 
 ## Try first in Studio: no page answers these, and decisions below hang on them
 1. One packed person in Play: do all pieces follow the bones that lie in the body's mesh (`HasSkinnedMesh` is true)? Does anything flicker when a piece is made invisible while the person moves (DF/2474572)?
 2. A weapon tied to the hand bone with a `RigidConstraint` while the body is anchored: in the hand, in the same frame? If not, set its `CFrame` from our own pose.
 3. One mesh with bones published by the script: is its number in the log, and are the bones still in it?
-4. `TintMask` with pictures that were never uploaded: an `EditableImage`, and a packed one (that needs a beta feature of Studio [21]).
+4. `TintMask` with pictures that were never uploaded (`EditableImage`). And does a copy of such a look keep them (`look.skin:Clone()` in `place/body.luau`)? White people would mean no: then make a look for each.
 5. Sixteen people walking, each with a sleeping `Humanoid`, then without: `stepHumanoid`, `updateInvalidatedFastClusters` and rays in the MicroProfiler (a fault of 2025 made moved sleepers shoot rays; way round it: DF/3841423).
 6. `Player.Character` as one invisible part without a `Humanoid`: do chat bubbles, voice and streaming work?
-7. A private published place on the weakest phone there is: seconds to join, memory, how many wound pictures fit. Studio has none of these limits and proves nothing here.
+7. A private published place on the weakest phone there is: seconds to join, memory, how many pictures fit. We want room for 64 MB (`ENOUGH` in `place/pack.luau`); where there is less, all of them are made half as wide and high. Roblox
+   says nowhere how much there is, and contradicts itself on whether Studio has a limit too ([11] against DF/3469104, post 4).
 8. The light the written file asks for, and the label the questionnaire gives for lost limbs.
-9. The town (`--town`): does it stand there after some seconds, and how many? Then five things no page answers: do colours of corners tint the built-in materials (brick, concrete, asphalt), `Neon`, and a part's own picture (`TextureContent`);
-   do pictures which the server has made reach the players; is `GLOW` in `place/scenery.luau` right for lit windows; is the night (`WEATHER.night` in `place/arena.luau`) as dark as in the page, without any glare on the ground.
+9. The town (`--town`): does it stand there after some seconds, and how many? Then what no page answers: do colours of corners tint the built-in materials (brick, concrete, asphalt), `Neon`, and a part's own picture (`TextureContent`);
+   do lights, leaves, wire and soft shadows come a moment after the houses (`Scenery.light`); is `GLOW` in `place/scenery.luau` right for lit windows; are soft shadows soft and not in bands (kind `soft`); is the night
+   (`WEATHER.night` in `place/arena.luau`) as dark as in the page, without any glare on the ground.
 10. Clothes and wounds: how long does the server need for a bought outfit (`place/tailor.luau`); does the mirror (`place/glass.luau`) show anybody in its `ViewportFrame`; what does `WritePixelsBuffer` cost for the wounds (`place/wounds.luau`), are eight
    pictures granted, and does anybody blink when they get theirs?
 11. Does `Model:ScaleTo(1.14)` hold for a body with bones (the bronze statue)? Is skin too dark? It comes out 10 to 20% darker on the stand-in than in the page: a little more `Lighting.Ambient`, or lighter `tones` in `tools/roblox/pack.mjs`.
-12. The mouse: locked while walking and free over a board? The notch of a phone, how wide letters run, `F9` for the server and the MicroProfiler with everybody in sight: 7 keepers, 6 onlookers, 12 passers-by, 8 fighters.
+12. The mouse: locked while walking and free over a board? Do the keys work as soon as the title is gone, and after somebody has written in the chat (`GuiService.MenuIsOpen` must be false then)? The notch of a phone, how wide letters run, `F9` for the server and the MicroProfiler with everybody in sight: 7 keepers, 6 onlookers, 12 passers-by, 8 fighters.
+13. Does the hand stay on the weapon in a fast blow, or do the limbs lag a frame behind? `Bone.Transform` may only count after `PreSimulation`: then set the bones there, or move body and weapon a frame later (`place/body.luau`, `place/client.luau`).
 
 ## Decisions
 **One command writes the place, nobody builds anything by hand in Studio.** `node tools/roblox/place.mjs <file.rbxlx>` puts the translated rules, our scripts and the models into one file. What was changed in
@@ -34,7 +40,7 @@ Studio is lost at the next writing: change it here.
 1. *Plain parts*: balls, cylinders, blocks in the right colours. Always works, stays as the fallback and for people far away.
 2. *Packed in the file*: the real models as numbers in scripts (18 people, all levels: 1.5 MB of text, their pictures 7 MB). At the start the **server** makes them into meshes with `EditableMesh` and
    `CreateDataModelContentAsync` [3][4], once, bones included, and puts finished templates into `ReplicatedStorage`; players only copy them. The numbers lie in `ServerStorage`, or everybody waits for them when joining. There is
-   room for 200 MB [5]: the town's 47 pictures alone are 193, so pack them at half size. In a local file nothing has to be switched on, in a place saved at Roblox it has ("What only the owner can do").
+   room for 200 MB [5]. In a local file nothing has to be switched on, in a place saved at Roblox it has ("What only the owner can do").
    Only for trying out in Studio: Roblox does not want models or pictures in published games to come from source code or strings [5].
 3. *Real assets*: a script that Studio runs by command (above; never in Play or in a game) publishes every mesh and every picture with a call of its own to `CreatePlatformContentAsync` [4][6], because a whole model gives back only
    one number; at most 200 a minute. It notes each number in `tools/roblox/assets.json` at once (a second run makes second assets, every change a new number) and throws the packed data out of the place. It needs the owner's
@@ -65,7 +71,7 @@ Built (`place/wounds.luau`, `test/brush.test.js`): each dot is reckoned once, wi
 Set in it, for everybody together: 1.6 ms a frame for a quarter of a second after a blow, 0.6 ms for two seconds, then 0.3 ms. Six people get their picture before anybody looks, because a skinned model
 blinks when its look changes, two more when they are hurt. Only a real machine can tell what sending the squares costs its graphics card, and whether eight pictures are granted.
 
-**The town** is meshes only to look at (`Anchored`, no collisions, `CanQuery` off): walls and floors that stop anybody are the boxes in `shared/town.js`. `tools/roblox/town.mjs` takes them out of the page as it draws them: 52 meshes, 130,000 triangles, five sheets of
+**The town** is meshes only to look at (`Anchored`, no collisions, `CanQuery` off): walls and floors that stop anybody are the boxes in `shared/town.js`. `tools/roblox/town.mjs` takes them out of the page as it draws them: 54 meshes, 130,000 triangles, five sheets of
 pictures; on average about 33 draw calls and 82,000 triangles in view, at worst 56 and 131,000. What people change (fronts, rooms) comes on top, `docs/ROBLOX.md`, "Camlock". The lamplight lies in the colours of the corners, which multiply with the colour of the part (DF/3050119) but not under a `SurfaceAppearance` (DF/3981469): there it is in the
 picture. What shines has an `EmissiveMask` (DF/4357705). No mirrors, no shadows in the street: frame rate first. The server makes it all, in a few seconds, and what it makes with `CreateDataModelContentAsync` travels to the players, pictures as well [4].
 It is 370 x 300 studs and lies whole inside the streaming distance [12]. Budget as in `CLAUDE.md`; Roblox's guide figure for weak phones is 500 draw calls and 500,000 triangles altogether [13].

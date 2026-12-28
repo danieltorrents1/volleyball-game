@@ -1,7 +1,7 @@
 // An evening in the streets in one go, on the real page: every shop three times (skint, rich, skint), home, phone, talk, a crew, calls, the Cage, the floor, the end of a life, then
 // somebody who presses whatever there is. Looks at every board that comes up: words cut off, over one another or off the screen, undefined, too small to read or to touch.
 // node tools/trials/boards.mjs [1366x768 | 844x390t (t = a phone)] [minutes of the town] [seed]      20 minutes of the town take 2 of ours; no pictures, only the list of what is wrong
-import { handy, open } from './drive.mjs';
+import { handy, open, verdict } from './drive.mjs';
 const [size = '1366x768', minutes = '20', seed = '1'] = process.argv.slice(2);
 const touch = size.endsWith('t');
 const [w, h] = size.replace('t', '').split('x').map(Number);
@@ -192,7 +192,6 @@ try {
   const found = await page.evaluate(() => ({ found: Object.values(globalThis.found || {}), states: globalThis.states, pressed: globalThis.pressed, secs: globalThis.secs })).catch(() => ({ found: [] }));
   console.log(`FOUND ${found.found.length} in ${found.states} different states, ${found.pressed} buttons, ${(found.secs / 60).toFixed(1)} minutes of the town`);
   for (const f of found.found.slice(0, 60)) console.log(`${String(f.n).padStart(4)}x ${f.what}   [${f.where}, ${f.at} s]`);
-  const list = {}; for (const x of wrong) if (!/ReadPixels|parallel_shader|requestFullscreen|pointer lock/i.test(x)) list[x] = (list[x] || 0) + 1;
-  console.log('WRONG', Object.entries(list).map(([k, n]) => `${n}x ${k}`).join('\n').slice(0, 2500));
+  verdict(wrong);
   await close();
 }

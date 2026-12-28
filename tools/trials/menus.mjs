@@ -1,5 +1,5 @@
 // The menu, the options and the help, out in the streets and from the title. node menus.mjs [phone]
-import { OUT, handy, open } from './drive.mjs';
+import { OUT, handy, open, verdict } from './drive.mjs';
 const phone = process.argv[2] === 'phone';
 const tag = phone ? 'mp' : 'm';
 const { page, wrong, close } = await open(phone ? { w: 844, h: 390, touch: true } : { w: 1280, h: 720, quality: 'low' });
@@ -28,4 +28,4 @@ try {
   await shot('help'); console.log('help:', await buttons());
   await page.evaluate(() => { const s = [...document.querySelectorAll('*')].find((e) => e.offsetParent && e.scrollHeight > e.clientHeight + 40 && getComputedStyle(e).overflowY !== 'visible' && e.clientHeight > 150 && e.tagName !== 'BODY' && e.tagName !== 'HTML'); if (s) s.scrollTop = 9999; pass(0.2); });
   await shot('help-below');
-} catch (e) { console.log('FAILED', (e.stack || e.message).slice(0, 700)); } finally { console.log('WRONG', [...new Set(wrong)].filter((s) => !/ReadPixels|parallel_shader/.test(s)).join('\n').slice(0, 600)); await close(); }
+} catch (e) { console.log('FAILED', (e.stack || e.message).slice(0, 700)); } finally { verdict(wrong); await close(); }

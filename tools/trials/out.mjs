@@ -1,5 +1,5 @@
 // The very first seconds: title, "Step out of the station", what one sees, then nothing but W (or the thumb) held down. node out.mjs [phone]
-import { OUT, handy, open } from './drive.mjs';
+import { OUT, handy, open, verdict } from './drive.mjs';
 const phone = process.argv[2] === 'phone';
 const { page, wrong, close } = await open(phone ? { w: 844, h: 390, touch: true, query: '' } : { w: 1280, h: 720, quality: 'low', query: '' });
 const tag = phone ? 'outp' : 'out';
@@ -22,4 +22,4 @@ try {
   await page.evaluate((p) => { if (p) { finger(1, 'pointerdown', 140, 270); finger(1, 'pointermove', 140, 200); } else key('KeyW', true); }, phone);
   for (let s = 1; s <= 8; s++) { await page.evaluate(() => pass(0.75)); console.log(`${(s * 0.75).toFixed(2)} s`, await where()); if (s === 2 || s === 5 || s === 8) await shot(`${s}-walk`); }
   await page.evaluate((p) => { if (p) finger(1, 'pointerup', 140, 200); else key('KeyW', false); pass(0.5); }, phone);
-} catch (e) { console.log('FAILED', (e.stack || e.message).slice(0, 700)); } finally { console.log('WRONG', [...new Set(wrong)].filter((s) => !/ReadPixels|parallel_shader|requestFullscreen/.test(s)).join('\n').slice(0, 600)); await close(); }
+} catch (e) { console.log('FAILED', (e.stack || e.message).slice(0, 700)); } finally { verdict(wrong); await close(); }

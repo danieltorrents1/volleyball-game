@@ -13,8 +13,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as acorn from 'acorn';
-import * as walk from 'acorn-walk';
+
+// The two helpers come with npm. Whoever has not fetched them yet is told so in plain words.
+const [acorn, walk] = await Promise.all([import('acorn'), import('acorn-walk')]).catch(() => {
+  console.error('Two helpers are still missing. Type this once, in the folder with README.md in it:\n\n  npm install --prefix tools/roblox\n');
+  process.exit(1);
+});
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '../..');

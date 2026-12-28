@@ -1,5 +1,5 @@
 // Somebody who presses everything, everywhere, for many minutes: does anything break, stick or grow? node monkey.mjs [seed] [minutes of play] [phone]
-import { handy, open } from './drive.mjs';
+import { handy, open, verdict } from './drive.mjs';
 const seed = +(process.argv[2] || 1);
 const minutes = +(process.argv[3] || 6);
 const phone = process.argv[4] === 'phone';
@@ -60,7 +60,6 @@ try {
   }
   console.log(JSON.stringify(await page.evaluate(() => log)));
 } catch (e) { console.log('FAILED', (e.stack || e.message).slice(0, 900)); } finally {
-  const list = {}; for (const w of wrong) if (!/ReadPixels|parallel_shader|requestFullscreen|pointer lock/i.test(w)) list[w] = (list[w] || 0) + 1;
-  console.log('WRONG', Object.entries(list).map(([k, n]) => `${n}x ${k}`).join('\n').slice(0, 3000));
+  verdict(wrong);
   await close();
 }

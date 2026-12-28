@@ -15,9 +15,10 @@ person against bots, to try, see and tune everything. Made for a PC with mouse a
 
 ## Start it
 
-1. Install [Node.js](https://nodejs.org) if the computer does not have it. It is free, and the only thing the game needs.
-2. Download this game and unpack it: on GitHub choose the branch `claude/amazing-planck-f77q3c` first (the menu to the left above the files, as long as
-   `main` is still empty), then the green button "Code" and "Download ZIP".
+1. Install [Node.js](https://nodejs.org) if the computer does not have it ("Get Node.js", then "Windows Installer (.msi)"). It is free, and the only thing the game needs.
+2. Download this game: [as a ZIP file](https://github.com/danieltorrents1/volleyball-game/archive/refs/heads/claude/amazing-planck-f77q3c.zip). (On GitHub that is the branch `claude/amazing-planck-f77q3c`, then the green
+   button "Code" and "Download ZIP"; `main` is still empty.) On Windows right-click the ZIP file, "Properties", tick "Unblock" at the bottom, OK: otherwise Windows may refuse to start what comes out of it. Then right-click it
+   again and choose "Extract All".
 3. Double-click **Play on Windows** or **Play on Mac**. On Linux, run `./play.sh`.
 
 A small window opens, and the game in your browser. Keep the small window open while you play. It works without internet, and nobody but this computer can see it.
@@ -44,16 +45,10 @@ the weapon falls with it; to pick it up you have to bend down, with your back op
 **How to win against somebody better:** wait. A parry in the last tenth of a second beats any attack, a cut towards the side it comes from beats it too,
 and a step aside at the last moment makes your answer faster. All of it is timing, none of it is chance.
 
-## Try it in Roblox Studio
+## See it in Roblox Studio
 
-Two lines in a command window in this folder write a place file with the streets in it; the first is only needed once:
-
-```
-npm install --prefix tools/roblox
-node tools/roblox/place.mjs London.rbxlx --town
-```
-
-Double-click `London.rbxlx`, press Play, and Camlock stands in Roblox. Without `--town` it is a fight at once, as in the page. What to look at first: [docs/ROBLOX.md](docs/ROBLOX.md), "The first evening".
+Install [Roblox Studio](https://create.roblox.com/docs/studio/setup), open it once and sign in. Then double-click **Roblox on Windows** or **Roblox on Mac**: it writes the place (about a minute), lays the sounds into Studio and
+opens it. At the top left choose "Test", press F5, and click STEP OUT on the title. Step by step, and what to do if something looks different: [docs/ROBLOX.md](docs/ROBLOX.md), "The first evening".
 
 ## For developers
 

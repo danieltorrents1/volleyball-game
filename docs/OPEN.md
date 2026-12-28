@@ -9,6 +9,7 @@ A real graphics card, a real phone, a real gamepad, any browser but Chromium, th
 ## The blow (`shared/contact.js`, `strike.js`, `landing.js`, `touch.js`, `fall.js`; pictures: `tools/contact.mjs`)
 Somebody who did not know the code judged every scene harshly on 26 December. Bat on forearm, axe, sword on forearm, punches, dead eyes and faces in pain are mended since. Still open, what is seen most first:
 - Bat on the ribs, and in the first quarter of a second on the knee: the whole person slides back upright, 60 cm.
+- Shots: the blood comes as a loose cloud beside the wound instead of out of it.
 - Trimmer on the arm: the arm stays in the disc for 0.8 s. Everybody answers alike: whatever hits, the weapon stays up.
 - Small leaps in the picture right after a blow: sword on forearm and chest at 83 ms, trimmer on arm just before it, the shin of whoever is dropkicked at 117 ms. In the rules, not in the look: the knife's arm jumps 10 cm in one step of a wind-up, a jab 7 cm in its first.
 - Whoever dies standing sinks with the face past the blade that is being drawn back (300 ms).
@@ -78,7 +79,8 @@ Open:
 
 Learned:
 - Never destroy a part in the frame in which it was given to `Parts.move`. Never change `Transparency`, `Size` or `Parent` of a person in play: Roblox shows nothing of them for a moment. They are parked 6000 studs up instead.
-- A mesh with colours at its corners must not wear a `SurfaceAppearance`. `TextSize` stops at 100, and letters are as high as it says with their line, 0.84 of a browser's (`px()` in `boards.luau`).
+- A mesh with colours at its corners must not wear a `SurfaceAppearance`. A `Decal` is no way round it: on a `MeshPart` it is laid on side by side and does not follow our picture. A part that is not clear at all shows
+  half-transparent dots as a grid: shadows that fade need 0.011 or more (`soft` in `scenery.luau`). `TextSize` stops at 100, and letters are as high as it says with their line, 0.84 of a browser's (`px()` in `boards.luau`).
 - At the top of a phone there is one hand's breadth between purse and thumbs: whatever hangs there in a fight covers heads, so gossip waits (`waits` in `shared/boards.js`).
 - A frame lets clicks through to the button behind it: a panel over a button has to be a button itself. What is turned is not cut off by a scrolling frame.
 - In Luau nothing tells a list from an object, `undefined < 0` breaks, and a module has room for 200 names, imports included (`check.mjs` says so ten names before): cut it in two at a seam then.

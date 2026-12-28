@@ -119,6 +119,14 @@ export async function handy(page) {
   });
 }
 
+/** The last words of every trial: what the page complained about, the same thing only once, or that there was nothing. */
+export function verdict(wrong) {
+  const list = {};
+  for (const w of wrong) if (!/ReadPixels|parallel_shader|requestFullscreen|pointer lock/i.test(w)) list[w] = (list[w] || 0) + 1;
+  const said = Object.entries(list).map(([k, n]) => `${n}x ${k}`);
+  console.log(said.length ? `WRONG\n${said.join('\n').slice(0, 3000)}` : 'all good');
+}
+
 /** The biggest jumps of the camera between two pictures: how far it moved more than the player did, and how far it turned. */
 export function jumps(list, fps = 60) {
   let worst = { by: 0 };

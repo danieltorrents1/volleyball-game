@@ -3,3 +3,5 @@ node_modules/
 *.log
 tools/roblox/out/
 *.rbxlx
+*.rbxlx.lock
+*.rbxl.lock

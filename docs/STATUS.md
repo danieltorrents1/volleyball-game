@@ -41,6 +41,16 @@ After every change of a weapon: `node tools/balance.mjs` (45 to 55% on average f
 - Never tried: changing the enemy with wheel and Q/Tab against a person, first aid by touch, a real gamepad.
 
 ## Onto your own PC
-1. Install Node 22 and Git. 2. `git clone -b claude/amazing-planck-f77q3c https://github.com/danieltorrents1/volleyball-game`
-3. Double-click `Play on Windows` for the page, `Roblox on Windows` for Roblox Studio (it says what is missing). 4. Open Claude Code in that folder and say "read CLAUDE.md and docs/STATUS.md and go on".
-5. Let Claude Code into Studio (three clicks, `docs/ROBLOX-BUILD.md`, first section). From then on Claude can open the game there, play it, take pictures of it and mend it by itself.
+**Only to see it:** Roblox Studio and the parcel, or a double click on `Roblox on Windows` (`docs/ROBLOX.md`, "The first evening").
+**To go on with it with an AI**, in this order:
+1. Install Git (https://git-scm.com/install/windows, "Next" until it is done), Node.js (https://nodejs.org, "Get Node.js", then "Windows Installer (.msi)"; 22.15 or newer) and Claude
+   (https://claude.com/download; Claude Code is its "Code" tab and needs no command window). Claude before the next start of Studio: Studio only offers what is there already.
+2. Windows key, type `cmd`, Enter, then `git clone -b claude/amazing-planck-f77q3c https://github.com/danieltorrents1/volleyball-game`. The folder `volleyball-game` lies in your own folder then (`C:\Users\your name`).
+   A ZIP from GitHub is enough to play, but without Git nothing can be saved or undone.
+3. In that folder double-click `Roblox on Windows`: Studio opens with the game. (`Play on Windows` is the page.)
+4. In Studio: "Assistant" at the right end of the bar at the top, "...", "Manage MCP Servers", switch on "Enable Studio as MCP server"; there under "Quick connect" choose Claude Code (or Claude Desktop).
+5. Quit Claude, open it anew, "Code", "Open folder...", `volleyball-game`, and say: "Read CLAUDE.md, docs/STATUS.md and docs/ROBLOX-BUILD.md. London.rbxlx is open in Studio and you are connected to it: play it
+   and mend what is different there." A green light under "Manage MCP Servers" says that the connection stands. From then on Claude opens the game there, plays it, takes pictures of it and mends it by itself.
+
+Is there already a folder out of a ZIP, with changes of your own in it? In that folder: `git init -b claude/amazing-planck-f77q3c`, `git remote add origin https://github.com/danieltorrents1/volleyball-game`,
+`git fetch origin claude/amazing-planck-f77q3c`, `git reset origin/claude/amazing-planck-f77q3c`, `git branch -u origin/claude/amazing-planck-f77q3c`. What you have changed stays.

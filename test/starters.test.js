@@ -26,6 +26,7 @@ test('a Mac and Linux may start their files, and find no Windows line ends in th
 test('one double click fetches the translator, writes the streets, brings the sounds and opens the newest Studio', async () => {
   const done = [];
   const hands = (over) => ({
+    node: () => '22.15.0',
     ready: () => true,
     studios: () => [{ program: 'old Studio' }, { program: 'new Studio' }],
     say: () => {},
@@ -50,4 +51,6 @@ test('one double click fetches the translator, writes the streets, brings the so
   // Nothing goes on after something that failed.
   assert.deepEqual(await steps([], { ready: () => false, fetch: () => false }), ['wrong']);
   assert.deepEqual(await steps([], { tool: () => false }), ['wrong']);
+  assert.deepEqual(await steps([], { node: () => '22.14.0' }), ['wrong']);
+  assert.deepEqual((await steps([], { node: () => '26.1.0' })).at(-1), opened);
 });

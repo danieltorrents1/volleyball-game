@@ -1,6 +1,6 @@
 // A whole evening in one go, the way somebody plays it: title, first steps, High Street, a counter, over the border, a fight, the win, the Cage, after it, beaten, the next life.
 // node evening.mjs [low|high] [names of scenes to keep]
-import { OUT, handy, open } from './drive.mjs';
+import { OUT, handy, open, verdict } from './drive.mjs';
 const [w, h] = process.env.PHONE ? [844, 390] : [1280, 720];
 const { page, wrong, close } = await open({ w, h, touch: !!process.env.PHONE, quality: process.argv[2] || 'low', query: '' });
 let i = 0;
@@ -71,7 +71,7 @@ try {
   await page.evaluate(() => pass(5));
   await shot('beaten-later'); await say('beaten later');
 } catch (e) { console.log('FAILED', (e.stack || e.message).slice(0, 900)); } finally {
-  console.log('WRONG', JSON.stringify([...new Set(wrong)].filter((s) => !/ReadPixels|parallel_shader|requestFullscreen/.test(s))).slice(0, 1500));
+  verdict(wrong);
   console.log(names.join(' '));
   await close();
 }

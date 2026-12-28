@@ -26,7 +26,7 @@ goto :stay
 echo.
 echo   London Simulator runs on Node.js, and this computer does not have it yet. It is free.
 echo.
-echo   1. Go to https://nodejs.org and download it for Windows.
+echo   1. Go to https://nodejs.org, press "Get Node.js", then the button "Windows Installer (.msi)".
 echo   2. Open the download and press Next until it is done.
 echo   3. Double-click "Play on Windows" again.
 goto :stay

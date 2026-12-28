@@ -67,7 +67,9 @@ node --test test/*.test.js         all tests (split them up and run the parts si
 node tools/smoke.mjs [folder]      does the page really run? Title, a fight, One Life (before every push of the page)
 node tools/trials/monkey.mjs 1 6    somebody who presses everything everywhere for six minutes; beside it a whole evening, fights all over town and more (first line of each)
 node tools/roblox/check.mjs        the game logic in Luau against the same in JavaScript
-node tools/roblox/place.mjs London.rbxlx   writes the place for Roblox Studio: double click, Play (docs/ROBLOX.md, "The first evening"); with --town the streets
+node tools/roblox/place.mjs London.rbxlx --town   writes the place for Roblox Studio with the streets, without --town a fight at once (docs/ROBLOX.md, "The first evening";
+                                   "Roblox on Windows" and "Roblox on Mac" do all of it with a double click: tools/roblox/evening.mjs)
+node tools/trials/roblox.mjs 1 4     two people, one with a mouse and one with thumbs, who press everything in the streets for four minutes, on our stand-in for Roblox
 node tools/roblox/town.mjs         packs the town anew for Roblox after it looks different in the page (2 minutes, needs Playwright)
 node tools/tourney.mjs             bots fight bots: is it fair, does skill win?
 node tools/balance.mjs             every weapon against every other one
@@ -90,6 +92,7 @@ for whatever takes pictures. The game itself needs only Node.
 | `docs/OPEN.md` | the part you are about to touch: what is still open there, and what we learned the hard way |
 | `docs/STREETS.md` | before touching the open district: map, shops, jobs, crews, bando, status |
 | `docs/ROBLOX.md` | before touching anything that has to be ported, and for the port itself |
+| `docs/ROBLOX-BUILD.md` | before the first hour in Studio: how an AI gets into it, what to try first, what is decided, the order of work |
 | `docs/MMO.md` | servers, saving, fairness and safety once strangers play |
 | `docs/BALANCE.md` | before changing any number of a weapon, armour, stamina or the grind |
 | `README.md` | how to start it |
