@@ -47,7 +47,8 @@ After every change of a weapon: `node tools/balance.mjs` (45 to 55% on average f
 **Only to see it:** Roblox Studio and the parcel, or a double click on `Roblox on Windows` (`docs/ROBLOX.md`, "The first evening").
 **To go on with it with an AI**, in this order:
 1. Install Git (https://git-scm.com/install/windows, "Next" until it is done), Node.js (https://nodejs.org, "Get Node.js", then "Windows Installer (.msi)"; 22.15 or newer) and Claude
-   (https://claude.com/download; Claude Code is its "Code" tab and needs no command window). Claude before the next start of Studio: Studio only offers what is there already.
+   (https://claude.com/download; Claude Code is its "Code" tab and needs no command window). After Claude Roblox Studio (https://create.roblox.com/docs/studio/setup): open it once, sign in, close it. It only offers to connect
+   to what was there before it started.
 2. Windows key, type `cmd`, Enter, then `git clone -b claude/amazing-planck-f77q3c https://github.com/danieltorrents1/volleyball-game`. The folder `volleyball-game` lies in your own folder then (`C:\Users\your name`).
    If a window asks you to sign in to GitHub, do it there: a private repository wants that once. A ZIP from GitHub is enough to play, but without Git nothing can be saved or undone.
 3. In that folder double-click `Roblox on Windows`: Studio opens with the game. (`Play on Windows` is the page.)
