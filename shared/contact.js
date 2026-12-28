@@ -16,7 +16,7 @@
 import { ANKLE, HAND, PART, PART_COUNT, PARTS, clamp, smooth } from './constants.js';
 import { WOUND } from './injury.js';
 import { BONES, BUTT, CUT, KICK, ONE, SAW, SOLE, STAB, STOP, broken, copy, earlier, fighterOf, newPerson, personOf, remember, thickOf, tipOf, told } from './landing.js';
-import { cross, dot, len, mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, set, setQ, sub } from './math3.js';
+import { cross, dot, len, mad, mix, norm, qConj, qFromTo, qMix, qMul, qRot, qRotInv, set, setQ, sub } from './math3.js';
 import { FOREARM, SHIN, THIGH, UPPER_ARM, fk, onPart, partQ } from './rig.js';
 import {
   A, ARMS, B, C, D, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, P0, P1, POS, Q, R, S0, S1, SKIN, UP, X, Y, Z, about, airTo, apart, between, entryOf, far1, limb,
@@ -657,15 +657,17 @@ function strike(p, f, fighters, dt) {
     return;
   }
   // Back a little way, then home without going through anybody.
-  const begin = mode === STAB ? p.last : stand + 0.05;
+  // Steel that is wrenched out of a bone goes straight home: waiting where it sprang back to, it would hang in the air.
+  const steel = mode === STOP && p.steel;
+  const begin = mode === STAB ? p.last : stand + (steel ? 0 : 0.05);
   if (mode === STAB) place(p.spring, p.spring, 0, AT);
   else {
-    const out = smooth((t - stand) / 0.075);
+    const out = smooth((t - stand) / 0.075) * (steel ? 0.3 : 1);
     place(p.touch, p.spring, out, AT);
     if (p.arm < 0) shock(p, t);
   }
   if (p.home <= 0) place(AT, AT, 0, p.at);
-  const want = Math.max(smooth((t - begin) / (mode === STAB ? 0.17 : 0.3)), anew);
+  const want = Math.max(smooth((t - begin) / (mode === STAB ? 0.17 : steel ? 0.2 : 0.3)), anew);
   let k = want;
   if (t < 0.36 && !anew) {
     let free = false;
@@ -737,7 +739,7 @@ function aside(p, f, fighters, dt) {
   const { turned } = p;
   let deepest = 0;
   set(TIP, 0, 0, 0);
-  const passes = (p.mode === CUT && p.t < p.stand + 0.07) || (p.mode === STAB && !p.freed) || (p.mode === 0 && f.strike);
+  const passes = (p.mode === CUT && (p.steel || p.t < p.stand + 0.07)) || (p.mode === STAB && !p.freed) || (p.mode === 0 && f.strike);
   if (f.w > 0 && f.hand !== 0 && f.alive && !f.down && !passes) {
     const w = WEAPON_LIST[f.w];
     const thick = thickOf(w);
@@ -823,6 +825,52 @@ function aside(p, f, fighters, dt) {
   }
   follow(p, passes, k, dt);
   turnedBy(p.wrist, f, 1, AT);
+  carry(p, f, AT);
+}
+
+const SKULL = 0.145; // half as wide as a head, less what a weapon that leans on a hood may be in it
+/** A weapon goes round the head of whoever holds it, never through it: on its way back from a blow a bat would. Between two pictures it never jumps. */
+function pastHead(p, f) {
+  const w = WEAPON_LIST[f.w];
+  const tip = w.tip - f.slide; // so far it reaches from the hand
+  if (f.w === 0 || f.hand === 0 || !f.alive || f.down || f.off & (1 << HEAD)) {
+    p.past1 = 0;
+    return;
+  }
+  qRot(f.wq, LONG, Z);
+  mad(f.wp, Z, f.slide, SHOULDER); // the hand
+  onPart(f.pos, f.rot, HEAD, set(C, 0, 0.02, 0), S0);
+  sub(S0, SHOULDER, S1);
+  const d = len(S1);
+  const r = SKULL + thickOf(w);
+  if (d < r + 0.02 || d - r > tip) {
+    p.past1 = 0;
+    return;
+  }
+  mad(NIL, S1, 1 / d, S1); // to the middle of the head
+  // The angle at which it only just touches: along its side, or with its tip if it is too short for that.
+  const far = Math.sqrt(d * d - r * r);
+  const least = far <= tip ? far / d : (tip * tip + d * d - r * r) / (2 * tip * d);
+  const c = dot(Z, S1);
+  if (c <= least || c > 0.9999) {
+    if (c <= least) p.past1 = 0;
+    return;
+  }
+  const sin = Math.sqrt(1 - least * least);
+  mad(Z, S1, -c, X); // to which side of the middle it points
+  const off = len(X) / sin;
+  set(Y, Math.sin(f.yaw), 0, Math.cos(f.yaw));
+  mad(Y, S1, -dot(Y, S1), Y);
+  norm(Y, Y, UP);
+  // In front of the face or behind the head, whichever it has begun with.
+  if (p.past1 === 0) p.past1 = dot(X, Y) < -0.02 ? -1 : 1;
+  mad(NIL, X, 1 / sin, X);
+  mad(X, Y, p.past1 * (1 - off), X);
+  norm(X, X, Y);
+  mad(NIL, S1, least, C);
+  mad(C, X, sin, C);
+  qMul(qFromTo(Z, C, Q), f.wq, AT.q);
+  mad(SHOULDER, C, -f.slide, AT.p);
   carry(p, f, AT);
 }
 
@@ -1100,6 +1148,25 @@ function nurse(p, f, dt, busy) {
   fk(f.pos, f.rot, f.off);
 }
 
+const DANGLES = [0.32, -0.4, 0.2]; // from the middle of the chest: to the side of that arm, up, ahead
+/** A forearm that is broken is not carried: the elbow opens and the arm hangs, away from the body, so that everybody sees where it bends. */
+function dangle(p, f, dt) {
+  for (let k = 0; k < 2; k++) {
+    const { hung } = p;
+    const holds = f.hand !== 0 && (f.hand < 0 ? 1 : 0) === k && f.w > 0;
+    const free = f.alive && !f.down && !f.kick && !holds && p.rest[k * 2 + 1] > 0 && !(f.mended & (k ? WOUND.BONE_ARM_L : WOUND.BONE_ARM_R)) && !(p.sore.arm === k && p.sore.k > 0);
+    hung[k] = clamp(hung[k] + (free && p.crack[k * 2 + 1] > 0.07 ? dt / 0.22 : -dt / 0.2), 0, 1);
+    if (hung[k] <= 0 || f.off & ((1 << ARMS[k][0]) | (1 << ARMS[k][1]))) continue;
+    onPart(f.pos, f.rot, ARMS[k][1], HAND, GOAL);
+    const c = Math.cos(f.yaw);
+    const s = Math.sin(f.yaw);
+    const x = (k ? 1 : -1) * DANGLES[0];
+    set(S0, f.pos[CHEST * 3] + x * c + DANGLES[2] * s, f.pos[CHEST * 3 + 1] + DANGLES[1], f.pos[CHEST * 3 + 2] - x * s + DANGLES[2] * c);
+    armTo(p, f, k, mix(GOAL, S0, smooth(hung[k]), GOAL));
+    fk(f.pos, f.rot, f.off);
+  }
+}
+
 /** Broken bones: how far each is bent at this moment. */
 function bones(p, f, dt) {
   const { feel, crack, rest } = p;
@@ -1122,20 +1189,27 @@ function bones(p, f, dt) {
   for (let i = 0; i < 8; i++) {
     if (rest[i] === 0) {
       feel.bend[i] = 0;
+      feel.loose[i] = 0;
       continue;
     }
     crack[i] += dt;
     const c = crack[i];
-    const bound = f.mended & (WOUND.BONE_ARM_R << (i >> 1)) ? 0.13 : 1;
-    // Round what hits it, back, and it swings out.
-    const over = i < 4 ? 20 * DEG : 16 * DEG;
-    const at = smooth(c / 0.032) * (rest[i] + over * Math.exp(-Math.max(0, c - 0.05) * 13) * Math.cos(Math.max(0, c - 0.05) * 27));
-    feel.bend[i] += (at * bound - feel.bend[i]) * (c < 0.5 ? 1 : 1 - Math.exp(-5 * dt));
-    // First it goes the way it was struck. Then what is below the break hangs from it: the break is its highest place. A leg that is stood on stays as it is.
+    const mended = (f.mended & (WOUND.BONE_ARM_R << (i >> 1))) !== 0;
+    const bound = mended ? 0.13 : 1;
     const part = LIMBS[i >> 1][i & 1];
     partQ(f.rot, part, R);
+    qRot(R, UP, C);
+    // A splint, or a leg that is stood on, holds what is below the break. A forearm that nobody holds swings from it.
+    const lower = i === 1 || i === 3;
+    const hangs = lower ? smooth((c - 0.055) / 0.11) : 0;
+    feel.loose[i] = mended ? 0 : hangs;
+    // Round what hits it, back, and it swings out.
+    const over = i < 4 ? 20 * DEG : 16 * DEG;
+    const at = smooth(c / 0.032) * (rest[i] + over * Math.exp(-Math.max(0, c - 0.05) * (lower ? 6 : 13)) * Math.cos(Math.max(0, c - 0.05) * (lower ? 17 : 27)));
+    feel.bend[i] += (at * bound - feel.bend[i]) * (c < 0.5 ? 1 : 1 - Math.exp(-5 * dt));
+    // It breaks the way it was struck, and stays like that: a bend to where no elbow bends. What is below it also sinks, so the break is its highest place.
     qRot(R, set(C, p.driven[i * 3], 0, p.driven[i * 3 + 2]), D);
-    const sag = i < 4 ? smooth((c - 0.06) / 0.16) * 3.2 : 0;
+    const sag = i < 4 ? smooth((c - 0.06) / 0.16) * (lower ? 1.1 : 3.2) : 0;
     qRot(R, UP, C);
     mad(D, UP, sag, D);
     mad(D, C, -dot(D, C), D);
@@ -1254,7 +1328,9 @@ export function contact(state, fighters, news, dt) {
     else if (f.kick) boots(f, fighters);
     giveWay(p, f, dt);
     aside(p, f, fighters, dt);
+    pastHead(p, f);
     nurse(p, f, dt, p.busy || p.mode !== 0 || pinned(state, f));
+    dangle(p, f, dt);
     for (let k = 0; k < 2; k++) {
       if (p.armed[k] || p.fold[k] <= 0) continue;
       if (f.off & ((1 << ARMS[k][0]) | (1 << ARMS[k][1]))) p.fold[k] = 0;

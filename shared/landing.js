@@ -5,7 +5,7 @@ import { WOUND } from './injury.js';
 import { mad, mix, norm, qConj, qMix, qMul, qRot, qRotInv, set, setQ, sub } from './math3.js';
 import { fk, onPart, partQ } from './rig.js';
 import {
-  A, B, airTo, apart, between, C, entryOf, far1, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, nearest, newPlace, onPlace, P0, P1, place, POS, Q, R, S0, S1,
+  A, about, B, airTo, apart, between, C, entryOf, far1, FRONT, HALF, LEGS, LIMBS, LONG, N, NEAR, nearest, newPlace, onPlace, P0, P1, place, POS, Q, R, S0, S1,
   seenBy, standAs, X, Z,
 } from './touch.js';
 import { WEAPON_LIST } from './weapons.js';
@@ -46,6 +46,7 @@ const newFeel = () => ({
   shrug: 0, // shoulders pulled up
   /** Eight bones that can be broken, right arm, left arm, right leg, left leg, upper half of the limb first: how far bent (radians), and to which side of the world the break sticks out. */
   bend: new Float64Array(8), side: new Float64Array(24),
+  loose: new Float64Array(8), // and how freely what is below the break hangs from it: 0 = both ends still are on their joints, 1 = the lower one goes where it falls
   /** Right and left hand: how much of it lies on a wound, and which way the palm looks then. */
   press: [0, 0], palm: [[0, 0, 0], [0, 0, 0]],
   marks: null, // what blows have left on them, see wounds.js
@@ -63,7 +64,7 @@ export const newPerson = (id) => ({
   ouch: 0, gave: 0, // how far the weapon in their hands is beaten back
   way: [0, 0, 0], beaten: 99,
   // Their own last blow.
-  mode: 0, t: 0, foe: -1, part: 0, steel: false, arm: 0, lo: 0, hi: 0, thick: 0, deep: 0, back: 1, freed: false,
+  mode: 0, t: 0, foe: -1, part: 0, dmg: 0, ago: 0, steel: false, arm: 0, lo: 0, hi: 0, thick: 0, deep: 0, back: 1, freed: false,
   n: [0, 0, 0], touch: newPlace(), spring: newPlace(), rel: newPlace(), at: newPlace(), home: 0, last: 0, wound: 0,
   /** What a cut has gone through: which parts, how deep, and out to which side. */
   slits: Array.from({ length: SLITS }, () => ({ part: -1, thin: false, deep: 0, n: [0, 0, 0] })),
@@ -73,6 +74,8 @@ export const newPerson = (id) => ({
   busy: false, bones: 0, gone: true, driven: new Float64Array(24), stoop: [0, 0, 0, 0], struck: { part: -1, d: [0, 0, 0], heavy: 0 }, crack: new Float64Array(8), rest: new Float64Array(8),
   // How much of them stands (0 lying, 1 on their feet), how far each elbow has gone down and out, and whether it has been put up in this picture.
   tall: 1, dt: 0, fold: [0, 0], folded: [0, 0], armed: [false, false], touched: [false, false],
+  hung: [0, 0], // how far each arm hangs because its forearm is broken
+  past1: 0, // on which side of its owner's head the weapon goes past it: 1 before the face, -1 behind, 0 it is nowhere near
   // What was drawn a picture ago, and how far weapon and hips really went since: see `steady` in contact.js.
   drawn: newPose(), reach: [[0, 0, 0], [0, 0, 0]], holds: -1, pace: 0, spin: 0, stride: 0,
   // How far the weapon was shown from where the rules had it, and how it was turned against that.
@@ -194,9 +197,10 @@ function land(p, f, foe, v, e) {
     return;
   }
   if (p.mode !== 0 && p.mode !== SAW && p.t < 0.14 && p.foe === v.id) {
-    // The same blow goes on into the next part. A point that has only gone past an arm is still on its way.
+    // The same blow goes on into the next part. A point that has only gone past an arm is still on its way, and an axe stands in what it has hit hardest.
     if (p.mode === CUT && kind === 'cut') slit(p, w, e);
-    if (p.mode !== CUT || kind !== 'stab') return;
+    const harder = p.mode === STOP && p.steel && kind === 'cut' && p.t === 0 && e.dmg > p.dmg * 1.5;
+    if (!harder && (p.mode !== CUT || kind !== 'stab')) return;
   }
   const steel = p.steel = kind === 'cut' && (w.key === 'axe' || (w.key === 'machete' && (BONY & (1 << part)) !== 0));
   const sharp = kind === 'cut' && !steel;
@@ -204,6 +208,7 @@ function land(p, f, foe, v, e) {
   p.t = 0;
   p.foe = v.id;
   p.part = part;
+  p.dmg = e.dmg;
   p.home = 0;
   p.freed = false;
   p.wound = 0;
@@ -264,6 +269,7 @@ function land(p, f, foe, v, e) {
     if (i === p.full - 1 || i === most - 1) copy(a, HELD);
   }
   if (p.full === 0) copy(p.now, HELD);
+  p.ago = ago;
   if (p.mode === CUT) {
     p.delay = ago;
     p.backed = 0;
@@ -328,8 +334,34 @@ function land(p, f, foe, v, e) {
     if (gone >= far) break;
   }
   mad(p.spring.p, p.n, 0.03, p.spring.p);
+  if (kind === 'blunt') {
+    // Wood jumps up as well as back, unless it came from above anyway: what it has done can be seen at once.
+    qRot(p.spring.q, LONG, Z);
+    set(X, -Z[2], 0, Z[0]); // Z x up
+    if (Math.abs(p.spring.p[1] + Z[1] * at - p.touch.p[1] - Z[1] * at) < 0.12 && Math.abs(Z[1]) < 0.8) {
+      norm(X, X);
+      mad(p.spring.p, Z, f.slide, P0);
+      about(X, 0.4, Q);
+      sub(p.spring.p, P0, C);
+      qRot(Q, C, C);
+      set(p.spring.p, P0[0] + C[0], P0[1] + C[1], P0[2] + C[2]);
+      qMul(Q, p.spring.q, p.spring.q);
+    }
+  }
   if (back > 0) for (const o of [p.touch, p.spring]) mad(o.p, qRot(o.q, LONG, Z), -back, o.p);
   hold(p, HELD, p.stand, -1, steel ? 0.2 : 0.16);
+}
+
+/** A limb has come off: what has gone through it is not stopped by it, it goes on into what is behind. */
+function through(p, v, e) {
+  if (p.mode !== STOP || !p.steel || p.foe !== v.id || p.part !== e.part || p.t > 0.05) return;
+  p.mode = CUT;
+  p.stand = 0.034;
+  p.since = 99; // they do not stand still either
+  p.delay = p.ago;
+  p.backed = 0;
+  for (const s of p.slits) s.part = -1;
+  slit(p, WEAPON_LIST[e.w], e);
 }
 
 /** An edge has come to part e.part: it goes in from where it is, and no deeper than an edge goes. */
@@ -484,7 +516,7 @@ export function broken(p, limb4) {
   const leg = limb4 >= 2;
   p.crack[i] = 0;
   // More than in life: limbs are short and sleeves wide, and it has to be seen from the other side of the street.
-  p.rest[i] = (leg ? 22 : (lower ? 60 : 44) + (s.heavy ? 8 : 0)) * DEG;
+  p.rest[i] = (leg ? 22 : (lower ? 68 : 44) + (s.heavy ? 6 : 0)) * DEG;
   const { driven } = p;
   // The side that it was driven to, square to the bone, in the part's space.
   let x = s.d[0];
@@ -594,6 +626,10 @@ export function told(state, fighters, news) {
       const f = p ? fighterOf(fighters, e.by) : null;
       const near = e.kind === 'cut' || e.kind === 'stab' || e.kind === 'blunt' || e.kind === 'punch' || e.kind === 'kick' || e.kind === 'butt' || e.kind === 'saw';
       if (f && near && (e.kind === 'punch' || e.kind === 'kick' || e.kind === 'butt' || e.w === f.w) && far1(f.wp, e.p) < 3) land(p, f, g, v, e);
+    } else if (k === 'sever') {
+      const v = personOf(state, e.f);
+      const p = e.by >= 0 ? personOf(state, e.by) : null;
+      if (v && p) through(p, v, e);
     } else if (k === 'injury') {
       const v = personOf(state, e.f);
       const g = fighterOf(fighters, e.f);

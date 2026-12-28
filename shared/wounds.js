@@ -53,6 +53,7 @@ const newMark = () => ({
   bolt: false, // a bolt of a crossbow sticks in it, its nock towards `along`
   down: [0, -1, 0], // which way is down, seen from the part
   from: { t: -1, o: [0, 0, 0], z: [0, 0, 0] }, // where the blade was a picture ago, while it goes on
+  hit: [0, 0, 0], // where the rules say that it went in
 });
 export const newMarks = () => ({
   list: [], no: 0,
@@ -318,6 +319,12 @@ function follow(p, f, g, v, dt) {
     if (!m) continue;
     // Once it is drawn out nothing more is cut.
     if (p.t > p.stand + 0.07 || g.off & (1 << i)) {
+      if (m.n === 0) {
+        // As it was drawn the edge has not come this far: then the cut is where the rules have it.
+        bladeIn(f, g, i);
+        across(m, [m.hit[0], m.hit[1], m.hit[2]], [Z[0], Z[1], Z[2]], Math.min(CHOP[w.key] ?? 0.05, skinOf(m)[2] * 1.1));
+        m.wide = edge[0] * clamp(0.75 + m.strong * 0.5, 0.8, 1.4);
+      }
       m.going = false;
       m.held = false;
       continue;
@@ -400,6 +407,10 @@ function landed(p, f, g, v, e) {
     m.rough = edge[1];
     if (!slit.thin) {
       m.going = true;
+      // On the side that it came from.
+      toPart(g, part, e.p, P);
+      turnToPart(g, part, e.d, D);
+      set(m.hit, P[0] * 0.5 - D[0] * 0.15, P[1], P[2] * 0.5 - D[2] * 0.15);
       return m;
     }
     // Across a limb: from where the edge touches it as far round as it goes deep.

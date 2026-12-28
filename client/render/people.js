@@ -457,8 +457,8 @@ export class PersonView {
     const want = WANT.fill(0);
     if (this.level < LEVELS - 1) {
       const { face } = this.state; // aside, up, left lid, right lid, jaw, brows, pain, teeth, slack, squint
-      want[0] = Math.max(face[2], face[9] * 0.35);
-      want[1] = Math.max(face[3], face[9] * 0.35);
+      want[0] = face[2]; // less than 0: wide open
+      want[1] = face[3];
       want[2] = Math.min(1, face[4] + face[8] * 0.35);
       want[3] = face[5];
       want[4] = face[6];

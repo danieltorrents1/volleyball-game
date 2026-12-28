@@ -137,7 +137,7 @@ export class Visitor {
   strike(name) {
     const now = this.sees();
     const at = now.people.find((p) => p.name === name);
-    if (at) this.st.run(`MOCK.mouse(${this.world}, ${at.px - now.x}, ${at.py - now.y})`);
+    if (at?.px !== undefined) this.st.run(`MOCK.mouse(${this.world}, ${at.px - now.x}, ${at.py - now.y})`); // nobody can point at what is behind them
     this.st.pass(0.05);
     this.key('MouseButton1');
   }
