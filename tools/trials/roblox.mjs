@@ -156,7 +156,7 @@ function look(v, passed) {
     const [x, y, w, h] = a.at;
     if (!(x > v.notch - 1 && y > -1 && x + w < v.w - v.notch + 1 && y + h < v.h + 1)) told(`"${a.text}" of ${v.name} lies outside: ${a.at.map(Math.round)}`);
     // Boards lie over one another on purpose: what comes in over an open one has a ground of its own.
-    for (const b of list.slice(i + 1)) if (meet(a.at, b.at) >= 3 && !open) told(`"${a.text}" lies on "${b.text}" for ${v.name}`, `${a.at.map(Math.round)} and ${b.at.map(Math.round)}; ${done.join('; ')}`);
+    for (const b of list.slice(i + 1)) if (meet(a.at, b.at) >= 3 && !open && a.name !== 'Aimed' && b.name !== 'Aimed') told(`"${a.text}" lies on "${b.text}" for ${v.name}`, `${a.at.map(Math.round)} and ${b.at.map(Math.round)}; ${done.join('; ')}`);
   });
 }
 

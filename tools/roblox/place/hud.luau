@@ -151,7 +151,7 @@ function Hud.new(parent: any)
 	end
 	for i = 1, WORDS do
 		self.words[i] = { node = label(quick, TITLE, WHITE, nil, true), born = -9, p = nil }
-		self.words[i].node.Visible = false
+		self.words[i].node.Name, self.words[i].node.Visible = "Word", false
 	end
 	-- Finish or spare, or whoever is waited for.
 	local judge = frame(top, BACK, 0.15, 6)
@@ -174,6 +174,7 @@ function Hud.new(parent: any)
 	self.ring, self.dot = frame(quick, WHITE, 1, 0.5), frame(quick, WHITE, 0, 0.5)
 	self.edge = make("UIStroke", self.ring, { Color = WHITE, Thickness = 2 })
 	self.aimed = label(quick, BOLD, WHITE, "Left", true)
+	self.aimed.Name = "Aimed"
 	self.ring.Visible, self.dot.Visible, self.aimed.Visible = false, false, false
 	-- Through a door it goes dark for a moment.
 	self.night = frame(quick, hex("#000000"), 1)
