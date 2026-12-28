@@ -17,7 +17,7 @@ StarterGui PlayerGui InputObject UserInputService GuiService ScreenGui SurfaceGu
 ColorCorrectionEffect PointLight RemoteEvent UnreliableRemoteEvent ReplicatedStorage ServerScriptService AssetService SoundService Highlight TextChatService
 ServerStorage Bone WeldConstraint Humanoid SurfaceAppearance EncodingService HttpService EditableMesh EditableImage
 ScrollingFrame ImageLabel ViewportFrame WorldModel TextService
-Sound SoundGroup EqualizerSoundEffect CompressorSoundEffect Attachment ContentProvider AudioTextToSpeech AudioDeviceOutput Wire
+Sound SoundGroup EqualizerSoundEffect CompressorSoundEffect Attachment ContentProvider AudioTextToSpeech AudioDeviceOutput Wire MaterialService
 DataStoreService DataStore DataStoreKeyInfo MessagingService`.split(/\s+/);
 const ENUMS = `PartType MeshType Material BulkMoveMode MouseBehavior CoreGuiType KeyCode UserInputType UserInputState RenderPriority ScreenInsets CameraType SurfaceType NormalId
 ZIndexBehavior TextXAlignment TextYAlignment TextTruncate AutomaticSize Font ApplyStrokeMode LineJoinMode HighlightDepthMode SurfaceGuiSizingMode RunContext SignalBehavior
@@ -91,6 +91,8 @@ const BY_HAND = {
   'Workspace.FallenPartsDestroyHeight': ['float', 'rs'],
   // "Used to enable and disable touch controls and touch control display UI."
   'GuiService.TouchControlsEnabled': ['boolean', 'rw'],
+  // Only Studio's switch for the materials of 2022 is described there. Under this name it lies in the files that Studio writes.
+  'MaterialService.Use2022MaterialsXml': ['boolean', 's'],
   // "An optional time out parameter."
   'Instance:WaitForChild': [[['childName', 'string'], ['timeOut?', 'double']], 'Instance'],
 };

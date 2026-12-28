@@ -680,11 +680,15 @@ function Tailor.serve(wanted)
 				local ok, message = pcall(function()
 					local about = Pack.about(pack, key)
 					local rest = Pack.joints(pack.index, about)
+					local list = {}
 					for title, what in Pack.pieces(about) do
+						table.insert(list, { title, what })
+					end
+					Pack.each(list, function(piece)
+						local title, what = piece[1], piece[2]
 						local cut = title == "cut"
 						Pack.part(Pack.mesh(if cut then what else about, Pack.read(pack, if cut then about.cuts else about.body), what, about.joints, rest), title).Parent = folder
-						task.wait()
-					end
+					end)
 				end)
 				if not ok then
 					warn(`An outfit nobody will see ({key}): {message}`)

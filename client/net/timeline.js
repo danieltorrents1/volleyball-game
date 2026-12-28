@@ -44,6 +44,14 @@ export class Timeline {
     };
   }
 
+  /** Forget what time it was over there. On Roblox, whenever the server plays another match (place/client.luau). */
+  reset() {
+    this.snaps.length = this.queue.length = 0;
+    this.offset = null;
+    this.newest = 0;
+    this.serial = -1;
+  }
+
   /** The room has changed. Returns true when a new round has begun. */
   setRoom(room, meId) {
     this.meId = meId;

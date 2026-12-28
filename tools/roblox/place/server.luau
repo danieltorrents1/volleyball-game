@@ -537,7 +537,13 @@ end
 
 local function arrive(player: Player)
 	if guestOf(player) == nil then
-		enrol(player, nil).stand = standIn(player)
+		local g = enrol(player, nil)
+		local fine, stand = pcall(standIn, player) -- only speech bubbles and voices hang on it
+		if fine then
+			g.stand = stand
+		else
+			warn(`No speech bubbles and no voices for {player.Name}: {stand}`)
+		end
 	end
 end
 

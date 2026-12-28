@@ -57,7 +57,7 @@ local FORGET = 450 -- ms after which a stroke the server has not confirmed is no
 local EVERY = 15.5 -- ms between two packets
 local SAYS = 0.09 -- seconds between two looks at what the screen has to say: as on the page
 local LOOKS = 0.35 -- seconds between two changes of who we are
-local PATIENCE = 40 -- seconds on the title without a town, at the most
+local PATIENCE = 120 -- seconds on the title without a town, at the most; if Roblox refuses the town nobody waits at all
 
 local player = Players.LocalPlayer
 local paper = player:WaitForChild("PlayerGui")
@@ -68,7 +68,7 @@ world.Parent = workspace
 local gore = Settings.gore or "mild"
 local timeline = Timeline.new()
 local camera, lock, marks, verdict, news = Camera.new(), Lock.new(), Marks.new(), Verdict.new(), News.new()
-local controls, hud, signs, sounds = Controls.new(), Hud.new(paper), Signs.new(paper), Sounds.new(world)
+local controls, hud, signs, sounds = Controls.new(), Hud.new(paper), Signs.new(paper), Parts.guard(Sounds.new, world)
 local eyes, ears = Street.eyes(), Street.ears()
 local none: any = JS.list()
 
@@ -78,7 +78,7 @@ local shake = 0
 local wanted: any = nil -- who we want to be, from a click on the title until the room says so: { hat, color, skin }
 local wantedAt, asked, again = 0, true, 0 -- when we have last said so, whether we have, and how often we have had to say it once more
 local stands = false -- is there a town to see? Nobody should meet the boxes that are there until it has been put up; see waits()
-local came = os.clock()
+local came, asks = os.clock(), 0 -- when we came, and how often we have asked the server once more whether it is there
 local inside = false -- has clicked the title away; until then one sees the town behind it, and nothing is written over it
 
 local function now(): number
@@ -102,7 +102,7 @@ local boards = Boards.new(paper, {
 	end,
 	-- Oneself in what one tries on.
 	mirror = function(pane)
-		return Glass.new(pane, function()
+		return Parts.guard(Glass.new, pane, function()
 			for _, p in JS.each(if room then room.players else {}) do
 				if p.id == meId then
 					return p
@@ -115,14 +115,14 @@ local boards = Boards.new(paper, {
 outing.paper = {
 	draw = function(see)
 		if inside then
-			boards:draw(see)
+			Parts.try(boards.draw, boards, see)
 		end
 	end,
 }
 
-local arena: any = nil
+local arena: any, where: any = nil, nil
 local told: any = nil -- the arena that has heard everything
-local folk, drops, passers = Folk.new(world, gore), Drops.new(world, gore), Passers.new(world, gore)
+local folk, drops, passers = Parts.guard(Folk.new, world, gore), Parts.guard(Drops.new, world, gore), Parts.guard(Passers.new, world, gore)
 -- Everything that shows or sounds, in the order in which every frame goes through it: event(e, view) for whatever has just happened, update(view, dt, camera) for
 -- every frame, clear() when the streets have been opened anew.
 local scene: { any } = { folk, drops, passers, sounds }
@@ -138,11 +138,11 @@ local function ourselves(): any
 end
 
 local function ground(view: any)
-	if arena == nil or arena.key ~= view.map then
+	if arena == nil or where ~= view.map then
 		if arena then
 			arena:destroy()
 		end
-		arena = Arena.new(view.ground.map, world)
+		where, arena = view.map, Parts.guard(Arena.new, view.ground.map, world)
 	end
 	local us = ourselves()
 	local says = outing:changes(arena ~= told, timeline, if us then us.color else 0) -- the bench in our room wears our colour
@@ -261,7 +261,7 @@ end
 --- The town is put up when a server starts: some seconds in which the title is dark. Whoever comes later finds it there. If Roblox refuses a piece of it, everybody walks
 --- among the boxes, and if nobody says so, after a while all the same.
 local function waits()
-	stands = arena ~= nil and (not arena.awaits or workspace:GetAttribute("Plain") == true or os.clock() - came > PATIENCE)
+	stands = arena ~= nil and (arena.awaits ~= true or workspace:GetAttribute("Plain") == true or os.clock() - came > PATIENCE)
 	return not stands
 end
 
@@ -406,6 +406,12 @@ local function frame(dt: number)
 	hud:layout(size.w, size.h, size.side, controls.device == "touch")
 	controls:layout(size.w, size.h, hud.gui.AbsolutePosition, size.side)
 	if room == nil then
+		local since = os.clock() - came
+		if since > 5 + asks * 10 then -- not oftener than HELLOS in camlock.luau allows
+			asks += 1
+			Line.Say:FireServer({ m = "hello" })
+		end
+		hud.cover.about.Text = Parts.waiting(since)
 		return
 	end
 	dt = math.min(dt, 0.1)

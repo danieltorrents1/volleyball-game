@@ -166,4 +166,58 @@ function Parts.show(group, yes: boolean)
 	end
 end
 
+-- ---------------------------------------------------------------- when something goes wrong
+
+local wrong: { [string]: boolean } = {}
+local wrongs = 0
+
+--- Calls something that is only there to be seen or heard. What Roblox refuses in it stands in the Output once, and everything else goes on: camera, keys and screen
+--- do not stand still because a lamp is missing. Gives back whether it went well, and its answer.
+function Parts.try(f: any, ...: any): (boolean, any)
+	local ok, answer = xpcall(f, function(why)
+		return debug.traceback(tostring(why))
+	end, ...)
+	if not ok and not wrong[answer] and wrongs < 50 then
+		wrongs += 1
+		wrong[answer] = true
+		warn(`Something went wrong, and the game goes on without it: {answer}`)
+	end
+	return ok, answer
+end
+
+--- The same for a thing with methods, from its making on: Parts.guard(Sounds.new, world) instead of Sounds.new(world). What has failed is tried again a second later and
+--- not in every frame, for it may leave something behind each time.
+function Parts.guard(new: any, ...: any): any
+	local made, thing = Parts.try(new, ...)
+	local calls: { [any]: any } = {}
+	return setmetatable({}, { __index = function(_, key)
+		local f = if made then thing[key] else nil
+		if made and type(f) ~= "function" then
+			return f
+		end
+		if calls[key] == nil then
+			local rest = 0
+			calls[key] = function(_, ...)
+				if not made or os.clock() < rest then
+					return nil
+				end
+				local fine, answer = Parts.try(thing[key], thing, ...)
+				if not fine then
+					rest = os.clock() + 1
+				end
+				return if fine then answer else nil
+			end
+		end
+		return calls[key]
+	end })
+end
+
+--- What stands under the title until the server has answered. since: seconds that has taken.
+function Parts.waiting(since: number): string
+	if since < 12 then
+		return if since > 3 then "Waiting for the server ..." else ""
+	end
+	return if game:GetService("RunService"):IsStudio() then "No word from the server. In Studio: Window, Output. The first red line there says why." else "No word from the server. Leave and join once more."
+end
+
 return Parts

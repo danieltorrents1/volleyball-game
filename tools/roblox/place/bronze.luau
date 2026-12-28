@@ -66,6 +66,7 @@ local function cast(said, parent, real: boolean, key: string)
 	f.name = said.name
 	local holder = Instance.new("Model")
 	holder.Name = "bronze"
+	holder.Parent = parent -- before anything is put into place: a weld that is not in Workspace is asleep, and what hangs on it stays behind
 	local ground = JS.assign({}, Pose.FLOOR) -- as flat as they need it; not the plinth, which their legs know nothing of
 	local floor = ground.boxes[0]
 	ground = { boxes = JS.list(JS.assign({}, floor, { c = JS.list(X, Y - 1, Z) })) }
@@ -99,7 +100,6 @@ local function cast(said, parent, real: boolean, key: string)
 		end
 	end
 	Parts.flush()
-	holder.Parent = parent
 	return holder, arm == nil or not Armoury.stale(arm) and arm.pieces ~= nil
 end
 

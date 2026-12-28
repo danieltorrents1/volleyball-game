@@ -41,7 +41,9 @@ export function scriptsOf(roots) {
 
 /**
  * Opens the place: the server runs from here on. roots: as fromXml() gives them. options = { net: { delay, jitter, loss } in seconds and
- * shares of 1, seed, hiccup: how many frames in a hundredth of one come late, refuse: { name of a call: true } that Roblox refuses }.
+ * shares of 1, seed, hiccup: how many frames in a hundredth of one come late, refuse: { name of a call: true } that Roblox refuses,
+ * mixed: true with the beta feature of Studio that takes pictures which travel into a SurfaceAppearance, slow: true if meshes take as long as others have measured in Studio,
+ * room: millions of bytes a player's machine has for pictures }.
  * run(code) executes Luau with the stand-in in the global MOCK and returns what it returns; get(code) does the same through JSON.
  */
 export async function stage(roots, options = {}) {

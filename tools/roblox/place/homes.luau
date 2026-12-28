@@ -3,9 +3,9 @@
 -- owner has bought, their own things on the rack and their own clothes on the rail. The pieces were drawn by the page and packed one by one
 -- (`pieces` in client/render/arenas/town.js, tools/roblox/town.mjs); here one only chooses, each player for themselves.
 --
---   local homes = Homes.new(parent, pieces)       pieces: the folder of scenery.luau
+--   local homes = Homes.new(parent, pieces)       pieces: the first of them, with the fronts as nobody has touched them; the others follow, see scenery.luau
 --   homes:tell({ houses = ..., room = ... })      see `changes` in client/street/outing.js; what is nil has not changed
---   homes:look(p)                                 where the camera is, in metres: the room goes to whoever is under the street
+--   homes:look(p)                                 every frame: where the camera is, in metres; the room goes to whoever is under the street
 local Shared = script.Parent.Parent.Shared
 local Bando = require(Shared.bando)
 local Constants = require(Shared.constants)
@@ -16,6 +16,7 @@ local Wear = require(Shared.wear)
 local Weapons = require(Shared.weapons)
 local Armoury = require(script.Parent.armoury)
 local Parts = require(script.Parent.parts)
+local Scenery = require(script.Parent.scenery)
 
 local Homes = {}
 Homes.__index = Homes
@@ -47,7 +48,8 @@ end
 
 function Homes.new(parent: Instance, pieces: Instance)
 	local self = setmetatable({
-		pieces = pieces, fronts = {}, stages = {}, here = 0, middle = metres(ROOMS[0][0], ROOMS[0][1], ROOMS[0][2]),
+		pieces = pieces, rest = nil, fronts = {}, stages = {}, here = 0, middle = metres(ROOMS[0][0], ROOMS[0][1], ROOMS[0][2]),
+		houses = nil, told = { house = {}, stash = {}, wardrobe = {}, color = 0 }, -- what has been said, for when the rest of the pieces is here
 		sets = {}, -- what stands in the room: name -> { folder, parts = { { part, at } }, arms = { { group, at } } }
 	}, Homes)
 	self.row = folder("Fronts", parent)
@@ -55,13 +57,16 @@ function Homes.new(parent: Instance, pieces: Instance)
 	for i = 0, JS.len(Town.BANDOS) - 1 do
 		self:_front(i, 0)
 	end
-	self:_furnish({ house = {}, stash = {}, wardrobe = {}, color = 0 })
 	return self
+end
+
+function Homes:_piece(name: string): Instance?
+	return self.pieces:FindFirstChild(name) or self.rest and self.rest:FindFirstChild(name)
 end
 
 --- A piece is put out as it was drawn, or at `to`, `k` times as large and dyed.
 function Homes:_put(set, name: string, to: CFrame?, k: number?, dye: Color3?): boolean
-	local from = self.pieces:FindFirstChild(name)
+	local from = self:_piece(name)
 	if from == nil then
 		return false
 	end
@@ -176,7 +181,7 @@ function Homes:_rack()
 	self.real = Armoury.ready()
 	local list = JS.list()
 	for i, key in JS.each(self.stash) do
-		local f = if i < PLACES[self.shelves] then self.pieces:FindFirstChild(`gear-{key}`) else nil
+		local f = if i < PLACES[self.shelves] then self:_piece(`gear-{key}`) else nil
 		if f then
 			local half = f:GetAttribute("half")
 			JS.push(list, { key = key, slot = f:GetAttribute("slot"), half = JS.list(half.X, half.Y, half.Z) })
@@ -190,7 +195,7 @@ function Homes:_rack()
 		local hung = Bando.hung(self.shelves, list, 0)
 		for _, some in { hung.up, hung.down, hung.long } do
 			for _, t in JS.each(some) do
-				local f = self.pieces[`gear-{t.key}`]
+				local f = self:_piece(`gear-{t.key}`)
 				local to = WALL * CFrame.new(metres(t.x, t.y, t.z)) * CFrame.Angles(0, 0, t.lean) * CFrame.new(f:GetAttribute("grip") * t.k * STUDS) * f:GetAttribute("turn")
 				if t.slot >= 0 then
 					self:_put(set, f.Name, to, t.k)
@@ -239,6 +244,10 @@ end
 -- ---------------------------------------------------------------- all of it
 
 function Homes:tell(state)
+	self.houses, self.told = state.houses or self.houses, state.room or self.told
+	if self.rest == nil then
+		return
+	end
 	if state.houses then
 		for i, stage in JS.each(state.houses) do
 			self:_front(i, stage)
@@ -251,7 +260,14 @@ end
 
 --- All sixteen rooms are alike and nobody ever sees two of them, so there is only one.
 function Homes:look(p)
-	if p[1] > ROOM.y + 9 then
+	if self.rest == nil then
+		self.rest = Scenery.rest()
+		if self.rest then
+			Scenery.wears(self.rest)
+			self:tell({ houses = self.houses, room = self.told })
+		end
+	end
+	if self.rest == nil or p[1] > ROOM.y + 9 then
 		return
 	end
 	local best, near = 0, math.huge

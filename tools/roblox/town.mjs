@@ -8,7 +8,7 @@
 //
 // What decides how it is cut up is the frame rate. Roblox draws every mesh by itself, and leaves out what is out of the picture or
 // behind something. So: one version of everything (the page's `medium`, without the far ones: Roblox makes those itself), cut along the
-// lines in CELLS; and in every cell one mesh for each stuff in STUFF, one for its pictures, one for what shines, one for what has holes.
+// lines in CELLS; and in every cell one mesh for each stuff in STUFF, one for its pictures, one for what shines, one for what has holes, one for what fades.
 //
 // What people change by what they do is not in there but comes piece by piece (`pieces` in the parts of the page's town): the fronts of the eight
 // houses in each of their five stages, everything one can have in one's room at each level, the bronze. Then shows.luau only has to choose.
@@ -61,7 +61,7 @@ async function collect(quality) {
     }
     const map = !water && material.map?.image ? material.map : null;
     if (map && !maps2.has(map)) maps2.set(map, maps2.size);
-    const see = !!(material.transparent || material.alphaTest > 0);
+    const see = material.alphaTest > 0 ? 'holes' : material.transparent ? 'soft' : ''; // cut out, or fading: Roblox draws the two in different ways
     for (let copy = 0; copy < (o.isInstancedMesh ? o.count : 1); copy++) {
       M.copy(o.matrixWorld);
       if (o.isInstancedMesh) {
@@ -79,8 +79,8 @@ async function collect(quality) {
           const [u, v] = [c.map((k) => at.uv.getX(k) * map.image.width), c.map((k) => at.uv.getY(k) * map.image.height)];
           if (Math.max(...u) - Math.min(...u) + Math.max(...v) - Math.min(...v) > 0.01) picture = maps2.get(map);
         }
-        const key = [piece, made, picture, picture >= 0 && see ? 1 : 0, glow > lit ? 1 : 0, hidden ? 1 : 0].join('|');
-        if (!piles.has(key)) piles.set(key, { piece, made, picture, see: picture >= 0 && see, lit: glow > lit, hidden, numbers: [] });
+        const key = [piece, made, picture, picture >= 0 ? see : '', glow > lit ? 1 : 0, hidden ? 1 : 0].join('|');
+        if (!piles.has(key)) piles.set(key, { piece, made, picture, see: picture >= 0 ? see : '', lit: glow > lit, hidden, numbers: [] });
         const { numbers } = piles.get(key);
         for (const k of c) {
           V.fromBufferAttribute(at.position, k).applyMatrix4(M);
@@ -188,12 +188,12 @@ const sheetAt = (piece, x, y, z) => (INSIDE.test(piece) ? 'room' : y < UNDER || 
 
 function kindOf(p, bright) {
   if (p.piece === 'cage-board') return 'flat'; // who holds the Cage is written on it by a script: here it is switched off
-  if (p.picture >= 0) return p.see ? 'holes' : p.lit ? 'shine' : 'picture';
+  if (p.picture >= 0) return p.see || (p.lit ? 'shine' : 'picture');
   return p.lit && bright ? 'lamp' : STUFF[p.made] || 'flat';
 }
 
 /** The same for a small piece of its own: as few meshes as will do. What has no picture can be one with what has one, and only a wall is worth its bricks. */
-const plainer = (piece, kind, drawn) => (kind === 'holes' || (kind === 'brick' && CHOICE.test(piece)) || (kind === 'lamp' && /^room-/.test(piece)) || (kind === 'shine' && /^front-/.test(piece)) ? kind : drawn ? 'picture' : CHOICE.test(piece) ? 'flat' : kind);
+const plainer = (piece, kind, drawn) => (kind === 'holes' || kind === 'soft' || (kind === 'brick' && CHOICE.test(piece)) || (kind === 'lamp' && /^room-/.test(piece)) || (kind === 'shine' && /^front-/.test(piece)) ? kind : drawn ? 'picture' : CHOICE.test(piece) ? 'flat' : kind);
 
 // ---------------------------------------------------------------- pictures
 
@@ -256,7 +256,7 @@ function laid(sizes, side) {
 }
 
 /** Draws the rectangle r of a picture w x h pixels large to (x, y) of a sheet, times `light`, with its rim EDGE pixels wide round it. */
-function copied(sheet, from, r, [x, y], [w, h], light) {
+function copied(sheet, from, r, [x, y], [w, h], light, solid) {
   const [kx, ky] = [(r[2] - r[0]) / w, (r[3] - r[1]) / h];
   const box = new Float64Array(w * h * 4);
   for (let j = 0; j < h; j++) {
@@ -280,7 +280,7 @@ function copied(sheet, from, r, [x, y], [w, h], light) {
       const at = (j * w + i) * 4;
       const whole = box[at + 3];
       for (let c = 0; c < 3; c++) box[at + c] = srgb(Math.min(1, (sum[c] / all) * light[c])) * 255;
-      box[at + 3] = (sum[3] / whole) * 255;
+      box[at + 3] = solid ? 255 : (sum[3] / whole) * 255; // what is clear in a solid picture is black in the page, and nobody knows what it would be in Roblox
     }
   }
   for (let j = -EDGE; j < h + EDGE; j++) {
@@ -344,7 +344,7 @@ function sheetOf(name, tris, pictures) {
     s.at = best.places[i + 1].map((v) => v + EDGE);
     s.size = best.sizes[i];
     // Whatever has its light in its corners keeps it there. A SurfaceAppearance knows no corners: for those it goes into the picture.
-    copied(sheet, pictures[s.picture], s.r, s.at, s.size, s.kind === 'picture' ? [1, 1, 1] : s.light.map((v) => v / s.weight));
+    copied(sheet, pictures[s.picture], s.r, s.at, s.size, s.kind === 'picture' ? [1, 1, 1] : s.light.map((v) => v / s.weight), s.kind === 'picture' || s.kind === 'shine');
     if (!s.lit) return;
     for (let y = Math.floor((s.at[1] - EDGE) / GLOW); y < (s.at[1] + s.size[1] + EDGE) / GLOW; y++) {
       for (let x = Math.floor((s.at[0] - EDGE) / GLOW); x < (s.at[0] + s.size[0] + EDGE) / GLOW; x++) if (x >= 0 && y >= 0 && x < glow.w && y < glow.h) glow.data.fill(255, (y * glow.w + x) * 4, (y * glow.w + x) * 4 + 3);
@@ -395,7 +395,7 @@ function lumpOf(tris, white) {
       const [n, long] = Math.hypot(f[3], f[4], f[5]) > 0.1 ? [f.subarray(3, 6), Math.hypot(f[3], f[4], f[5])] : [flat, Math.hypot(...flat) || 1];
       const normal = [0, 1, 2].map((k) => Math.max(-127, Math.min(127, Math.round((n[k] / long) * 127))));
       // What wears a SurfaceAppearance shows no colours of corners: its light is in the picture.
-      const color = kind === 'holes' || kind === 'shine' ? [255, 255, 255] : p.piece === 'cage-board' ? [16, 18, 26] : [6, 7, 8].map((k) => Math.round(srgb(Math.max(0, Math.min(1, f[k]))) * 255));
+      const color = kind === 'holes' || kind === 'soft' || kind === 'shine' ? [255, 255, 255] : p.piece === 'cage-board' ? [16, 18, 26] : [6, 7, 8].map((k) => Math.round(srgb(Math.max(0, Math.min(1, f[k]))) * 255));
       const spot = (uv ? uv[c] : white || [0, 0]).map((v) => Math.round(v * 65535));
       const key = [...place, ...normal, ...color, ...spot].join();
       let at = seen.get(key);

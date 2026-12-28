@@ -13,22 +13,73 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Pack = {}
 
---- Seconds of a frame that may go into this. While it loads nobody fights yet; a player's machine has the title screen up.
+--- Seconds of a frame that may go into this, for all who build at the same time. While it loads nobody fights yet; a player's machine has the title screen up.
 local SHARE = 0.006
 --- Whatever has not come after so many seconds does not come any more.
-Pack.PATIENCE = 90
+Pack.PATIENCE = 300
+--- How many meshes and pictures Roblox makes at the same time. Each takes a tenth of a second or more, most of it waiting; thirty at once make every one of them far
+--- slower, five do not (measured by others: https://devforum.roblox.com/t/4541898, posts 74 and 148).
+local OVENS = 6
 
 local BYTES = 21 -- of a corner with joints, 13 of one without: see Pool in pack.mjs
 
-local since = 0
---- Goes on with it in the next frame if this one has done enough.
+local spent, since, turn = 0, os.clock(), 0 -- how much of this frame has been used, since when somebody has been at it, and which share that is
+--- Goes on with it in the next frame if this one has done enough. However many build at the same time, all of them get a little further in every frame.
 local function breathe()
-	if os.clock() - since > SHARE then
+	local now = os.clock()
+	spent += now - since
+	since = now
+	if spent > SHARE then
+		local mine = turn
 		task.wait()
+		if turn == mine then
+			turn, spent = turn + 1, 0 -- whoever wakes first in a frame begins its share anew
+		end
 		since = os.clock()
 	end
 end
 Pack.breathe = breathe
+
+local busy = 0
+--- Calls something that Roblox takes its time for, as soon as one of the ovens is free, and gives back its answers.
+local function inTurn(f, ...)
+	while busy >= OVENS do
+		task.wait()
+	end
+	busy += 1
+	local ok, a, b = pcall(f, ...)
+	busy -= 1
+	since = os.clock()
+	if not ok then
+		error(a, 0)
+	end
+	return a, b
+end
+
+--- Does `work` for every one of a list, several at the same time because most of it is waiting for Roblox, and comes back when all are done. What goes wrong first
+--- ends it and is thrown.
+function Pack.each(list, work)
+	local at, left, wrong = 0, 0, nil
+	for _ = 1, math.min(OVENS, #list) do
+		left += 1
+		task.spawn(function()
+			while wrong == nil and at < #list do
+				at += 1
+				local ok, message = pcall(work, list[at])
+				if not ok then
+					wrong = wrong or tostring(message)
+				end
+			end
+			left -= 1
+		end)
+	end
+	while left > 0 do
+		task.wait()
+	end
+	if wrong then
+		error(wrong, 0)
+	end
+end
 
 -- ---------------------------------------------------------------- reading
 
@@ -236,20 +287,25 @@ function Pack.mesh(about, bytes: buffer, what, joints, rest)
 	return mesh
 end
 
+--- Turns a mesh or a picture that was made here into something that lasts and travels to the players; it is not there to be changed any more after that. If Roblox
+--- refuses, that is an error, and what was made is still there.
+function Pack.bake(made, name: string)
+	local result, content = inTurn(function()
+		return AssetService:CreateDataModelContentAsync(Content.fromObject(made))
+	end)
+	if result ~= Enum.CreateContentResult.Success then
+		error(`{name}: {result.Name}`)
+	end
+	made:Destroy()
+	return content
+end
+
 --- A part for a mesh, or for the number of a published one. It weighs nothing and nobody can touch it: the rules know where a body is.
 function Pack.part(mesh, name: string, id: number?): MeshPart
-	local content
-	if id then
-		content = Content.fromAssetId(id)
-	else
-		local result
-		result, content = AssetService:CreateDataModelContentAsync(Content.fromObject(mesh))
-		mesh:Destroy()
-		if result ~= Enum.CreateContentResult.Success then
-			error(`{name}: {result.Name}`)
-		end
-	end
-	local part = AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
+	local content = if id then Content.fromAssetId(id) else Pack.bake(mesh, name)
+	local part = inTurn(function()
+		return AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
+	end)
 	part.Name = name
 	part.Massless = true
 	part.CanCollide = false
@@ -299,7 +355,6 @@ function Pack.serve(wanted)
 			table.insert(wrong, `{name}: too late`)
 			return
 		end
-		since = os.clock()
 		local folder = Instance.new("Folder")
 		folder.Name = name
 		local ok, message = pcall(make, folder)
@@ -316,12 +371,17 @@ function Pack.serve(wanted)
 		local about = Pack.about(pack, name)
 		local bytes = if about.done then nil else Pack.read(pack, about.body)
 		local rest = about.joints and Pack.joints(index, about)
+		local list = {}
 		for title, what in Pack.pieces(about) do
+			table.insert(list, { title, what })
+		end
+		Pack.each(list, function(piece)
+			local title, what = piece[1], piece[2]
 			-- Cuts lie in a lump of their own: they are always made here, also when all the rest has been published.
 			local whole = if title == "cut" then what else about
 			local from = if title == "cut" then Pack.read(pack, about.cuts) else bytes
 			Pack.part(if what.id then nil else Pack.mesh(whole, from, what, about.joints, rest), title, what.id).Parent = folder
-		end
+		end)
 	end
 	-- The weapons first: everybody sees them, and there are few. Then whoever is there, or has come in the meantime.
 	local todo = table.clone(index.people)
@@ -367,9 +427,79 @@ function Pack.picture(px, bytes: buffer)
 	return image
 end
 
---- One of the lumps of pixels as something a SurfaceAppearance takes.
+--- Pictures of 1024 x 1024 dots that there has to be room for: every look, some outfits put together by hand and the wounds need 43 MB, the town 19 more (see
+--- Scenery.wears), these are 64.
+local ENOUGH = 16
+local coarse: boolean? = nil
+--- Has this machine too little room for all that? Roblox tells nobody how much there is ("you can always check if a newly created editable == nil", staff in
+--- https://devforum.roblox.com/t/4541898, post 70), so it has to be tried once.
+local function small(): boolean
+	local list = {}
+	while #list < ENOUGH do
+		local image = AssetService:CreateEditableImage({ Size = Vector2.new(1024, 1024) })
+		if image == nil then
+			break
+		end
+		table.insert(list, image)
+	end
+	for _, image in list do
+		image:Destroy()
+	end
+	return #list < ENOUGH
+end
+
+--- Every second dot of every second row.
+local function halved(px, bytes: buffer)
+	local wide, high = px[1] // 2, px[2] // 2
+	local out = buffer.create(wide * high * 4)
+	for y = 0, high - 1 do
+		for x = 0, wide - 1 do
+			buffer.writeu32(out, (y * wide + x) * 4, buffer.readu32(bytes, (y * px[1] + x) * 8))
+		end
+		if y % 16 == 0 then
+			breathe()
+		end
+	end
+	return { wide, high }, out
+end
+
+local trying = false
+--- Is there little room for pictures here? Tried once; whoever else asks meanwhile waits, because just then there is none left at all.
+local function short(): boolean
+	while trying do
+		task.wait()
+	end
+	if coarse == nil then
+		trying = true
+		coarse = small()
+		task.wait() -- so that what was only tried is really gone
+		trying = false
+	end
+	return coarse :: boolean
+end
+
+--- One of the lumps of pixels as something a SurfaceAppearance takes; half as wide and high where there is little room.
 function Pack.image(pack, lump)
-	return Content.fromObject(Pack.picture(lump.px, Pack.read(pack, lump)))
+	local px, bytes = lump.px, Pack.read(pack, lump)
+	if short() then
+		px, bytes = halved(px, bytes)
+	end
+	return Content.fromObject(Pack.picture(px, bytes))
+end
+
+--- The same out of a picture that has come from the server, which a SurfaceAppearance does not take as it is.
+function Pack.loosened(baked)
+	local image = AssetService:CreateEditableImageAsync(baked)
+	if image == nil then
+		error("no room for another picture")
+	end
+	local size = image.Size
+	if size.X > 256 and short() then
+		local px, bytes = halved({ size.X, size.Y }, image:ReadPixelsBuffer(Vector2.zero, size))
+		image:Destroy()
+		image = Pack.picture(px, bytes)
+	end
+	return Content.fromObject(image)
 end
 
 local asked = os.clock()

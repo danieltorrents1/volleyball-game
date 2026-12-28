@@ -224,7 +224,11 @@ function glovesOn(f, x, y, tone, detail) {
 function garage(f, a, town, detail) {
   const m = mid(a);
   room(f, a, { wall: '#8a5a44', low: '#5a4a40', vault: '#6e4636', floor: '#5c5a56', lowMat: 'brick', floorMat: 'concrete' });
-  for (const [x, z, w, d] of [[-20.4, -31.6, 1.5, 1.1], [-22.6, -29.8, 1.1, 0.8], [-19.3, -33.9, 0.9, 1.2]]) f.disc(0.5, '#232324', { p: [x, 0.012, z], s: [w, 1, d], seg: 14, wet: 1 });
+  // Oil that has soaked in: darkest in the middle.
+  for (const [x, z, w, d] of [[-20.4, -31.6, 1.5, 1.1], [-22.6, -29.8, 1.1, 0.8], [-19.3, -33.9, 0.9, 1.2]]) {
+    f.disc(0.5, '#4e4c49', { p: [x, 0.012, z], s: [w, 1, d], seg: 14 });
+    f.disc(0.5, '#403e3c', { p: [x + 0.06, 0.016, z - 0.04], s: [w * 0.68, 1, d * 0.62], seg: 12 });
+  }
   // The board where every tool has its place, and one of them is always missing.
   f.box(5.3, 1.4, 0.04, '#4a5a5c', { p: [-21.5, 1.76, BACK + 0.02], bevel: 0, mat: 'wood' });
   f.picture('pegs', { p: [-21.5, 1.76, BACK + 0.045], w: 5.2, h: 1.24, glow: 0.24 });

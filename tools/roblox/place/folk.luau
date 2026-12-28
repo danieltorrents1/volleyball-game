@@ -21,7 +21,7 @@ local Trainers = script.Parent:FindFirstChild("trainers") and require(script.Par
 local Tailor = script.Parent:FindFirstChild("tailor") and require(script.Parent.tailor)
 
 local STUDS = Parts.STUDS
-local BOTH = 5 -- frames in which the plain body and the real one are drawn together
+local BOTH = 20 -- frames in which the plain body and the real one are drawn together: Roblox needs a moment to show a mesh for the first time
 local SHADES = 45 -- metres from which on nobody looks for the dark spot under somebody
 local SHOES = 16 -- and from which on nobody looks at their shoes
 

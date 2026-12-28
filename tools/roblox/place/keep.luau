@@ -195,7 +195,7 @@ function Keep.arrive(self: Keep, id: number)
 	self.count += 1
 	local t = self.world.clock()
 	local life: Life = {
-		store = self.world.lives, key = Keep.keyOf(id), ids = { id }, busy = nil, request = 0, failed = 0, next = 0, over = false,
+		store = self.world.lives, key = Keep.keyOf(id), ids = if id > 0 then { id } else nil, busy = nil, request = 0, failed = 0, next = 0, over = false,
 		id = id, stay = `{self.world.name}-{self.count}`, wanted = true,
 		save = nil, fights = {}, n = 0, pages = {}, sent = nil, stored = nil, wished = false, last = t, at = "",
 		holder = "", since = t, heard = t, asked = 0, free = false, asker = nil,

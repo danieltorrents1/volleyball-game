@@ -308,6 +308,9 @@ METHODS.EditableMesh = {
 
 -- ---------------------------------------------------------------- pictures
 
+--- Bytes of the pictures that can be changed, on a player's machine. OPTIONS.room: how many millions there may be; the server has no such limit.
+local painted = 0
+
 METHODS.EditableImage = {
 	WritePixelsBuffer = function(self, at, size, bytes)
 		wants("Vector2", "position", at)
@@ -355,7 +358,11 @@ METHODS.EditableImage = {
 		return copy
 	end,
 	Destroy = function(self)
-		DATA[self].dead = true
+		local d = DATA[self]
+		if not d.dead then
+			painted -= d.bytes
+		end
+		d.dead = true
 	end,
 }
 
@@ -378,9 +385,11 @@ METHODS.HttpService = {
 
 -- ---------------------------------------------------------------- AssetService
 
---- What yields in Roblox yields here, or a caller that cannot bear it would only be found out in Studio.
-local function yields()
-	task.wait(0.02)
+--- What yields in Roblox yields here, or a caller that cannot bear it would only be found out in Studio. With OPTIONS.slow as long as others have measured there:
+--- https://devforum.roblox.com/t/4541898, post 74.
+local SLOW = { bake = 0.1, part = 0.06, look = 1 }
+local function yields(what: string?)
+	task.wait(if OPTIONS.slow and what then SLOW[what] else 0.02)
 end
 --- Tests make Roblox refuse things: Mock.refuse.CreateEditableMesh = true.
 Mock.refuse = OPTIONS.refuse or {}
@@ -406,11 +415,13 @@ ASSETS.CreateEditableImage = function(self, o)
 	if size.X < 1 or size.Y < 1 or size.X > 1024 or size.Y > 1024 or size.X % 1 ~= 0 or size.Y % 1 ~= 0 then
 		error(`a picture of {size.X} x {size.Y}: whole numbers from 1 to 1024`, 2)
 	end
-	if Mock.refuse.CreateEditableImage then
+	local bytes = if DATA[self].world.side == "client" then size.X * size.Y * 4 else 0
+	if Mock.refuse.CreateEditableImage or OPTIONS.room and bytes > 0 and painted + bytes > OPTIONS.room * 1e6 then
 		return nil
 	end
+	painted += bytes
 	local image = make("EditableImage", DATA[self].world, "EditableImage")
-	DATA[image].values.Size = size
+	DATA[image].values.Size, DATA[image].bytes = size, bytes
 	return image
 end
 --- The picture in a content, wherever it comes from: { size, pixels }, or nil.
@@ -441,7 +452,7 @@ end
 ASSETS.CreateDataModelContentAsync = function(_, what, o)
 	wants("Content", "content", what)
 	options("CreateDataModelContentAsync", o, {})
-	yields()
+	yields("bake")
 	if Mock.refuse.CreateDataModelContentAsync then
 		return Enum.CreateContentResult.StorageLimitExceeded, nil
 	end
@@ -460,7 +471,7 @@ end
 ASSETS.CreateMeshPartAsync = function(self, what, o)
 	wants("Content", "meshContent", what)
 	options("CreateMeshPartAsync", o, { CollisionFidelity = "CollisionFidelity", RenderFidelity = "RenderFidelity", FluidFidelity = "FluidFidelity" })
-	yields()
+	yields("part")
 	local m = rawget(what, "mesh") or what.Object and DATA[what.Object].mesh or what.Uri and assets[what.Uri]
 	if m == nil or m.Vertex == nil then
 		error(`no mesh in this content ({tostring(what.Uri)})`, 2)
@@ -478,9 +489,19 @@ ASSETS.CreateMeshPartAsync = function(self, what, o)
 	DATA[part].off = math.max(math.abs(a[1] + b[1]), math.abs(a[2] + b[2]), math.abs(a[3] + b[3])) / 2
 	return part
 end
+--- "Currently, the content parameter only supports EditableImage" (https://devforum.roblox.com/t/4541898, post 130). Pictures that travel need a beta feature of
+--- Studio, https://devforum.roblox.com/t/4977713: OPTIONS.mixed = true stands for having ticked it.
 ASSETS.CreateSurfaceAppearanceAsync = function(self, o)
 	options("CreateSurfaceAppearanceAsync", o, MAPS)
 	yields()
+	for k, c in o do
+		if not c.Object and not OPTIONS.mixed then
+			error(`{k}: only a picture that can still be changed`, 2)
+		end
+	end
+	if OPTIONS.mixed then
+		yields("look")
+	end
 	local look = make("SurfaceAppearance", DATA[self].world, "SurfaceAppearance")
 	DATA[look].values.Color = Color3.new(1, 1, 1)
 	for k, c in o do
@@ -566,7 +587,7 @@ METHODS.Instance.Clone = function(self)
 end
 
 --- What the server has put into these folders since the start comes to every player. Mock.pass() sees to it ten times a second.
-local TRAVELS = { { "ReplicatedStorage", "Models" }, { "ReplicatedStorage", "CamlockPieces" }, { "Workspace", "Camlock" } }
+local TRAVELS = { { "ReplicatedStorage", "Models" }, { "ReplicatedStorage", "CamlockPieces" }, { "ReplicatedStorage", "CamlockRest" }, { "ReplicatedStorage", "CamlockSheets" }, { "Workspace", "Camlock" } }
 Mock.travelled = 0
 function Mock.travel()
 	local find = METHODS.ServiceProvider.GetService

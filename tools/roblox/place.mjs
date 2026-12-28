@@ -73,6 +73,8 @@ export function tree(settings = {}, packed = null, town = null) {
     // After rain, late in the day. arena.luau says the same again when it builds, but the style only a file can set: "Soft" with the
     // quality first means real shadows without the price of "Realistic", and without it blurred blocks of four studs.
     thing('Lighting', 'Lighting', { TimeOfDay: '17:21:00', GeographicLatitude: 51.5, Brightness: 2.2, GlobalShadows: true, LightingStyle: 'Soft', PrioritizeLightingQuality: true }),
+    // Brick, concrete and asphalt as Studio has them in every new place. Without this line a file gets those of before 2022, and no script can change that.
+    thing('MaterialService', 'MaterialService', { Use2022MaterialsXml: true }),
     // Without this line the file would ask for Roblox's old chat, which has been switched off.
     thing('TextChatService', 'TextChatService', { ChatVersion: 'TextChatService' }),
     thing('ReplicatedStorage', 'ReplicatedStorage', {}, [
@@ -223,10 +225,11 @@ export function toFolder(roots, dir) {
     const kind = kindOf(cls, name);
     return REFERENCE.enums[kind] ? { Enum: REFERENCE.enums[kind][v] } : EXPLICIT[kind] ? { [EXPLICIT[kind]]: v } : v;
   };
+  const known = (name) => name.replace(/Xml$/, ''); // Rojo names a property as Studio shows it
   const about = (t, where) => {
     const o = { $className: t.class };
     const props = Object.entries(t.props).filter(([k]) => k !== 'Source');
-    if (props.length) o.$properties = Object.fromEntries(props.map(([k, v]) => [k, value(t.class, k, v)]));
+    if (props.length) o.$properties = Object.fromEntries(props.map(([k, v]) => [known(k), value(t.class, k, v)]));
     for (const k of t.kids) {
       if (k.props.Source !== undefined) {
         const file = [...where, `${k.name}${ENDS[k.class]}`];
@@ -331,7 +334,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const { out, folder, settings, models } = asked(process.argv.slice(2));
     const real = models.people?.length !== 0 || models.weapons?.length !== 0;
-    if (real) console.log('Packing the real people and weapons: about half a minute ...');
+    if (real) console.log('Packing the real people and weapons: about a minute ...');
     const packed = real ? await pack({ ...models, fox: !!settings.town }) : null;
     // In the streets people wear what they have bought, and nobody knows beforehand what that will be.
     if (packed && settings.town) packed.scripts.push(...(await packWear({ px: Math.max(256, models.px) })).scripts);
@@ -349,6 +352,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
       writeFileSync(out, toXml(roots));
       console.log(`${path.resolve(out)}: ${what}.\nDouble click it: Studio opens. Then press Play (F5).`);
+      if (settings.town || packed?.scripts.some(([name]) => !/^(index|wear_index)$|_about$/.test(name))) console.log(`Only for trying out in Studio: the models lie in it as numbers, and Roblox does not want that in anything published. For friends:
+node tools/roblox/place.mjs Friends.rbxlx --people none --weapons none`);
     }
     if (folder) {
       toFolder(roots, folder);

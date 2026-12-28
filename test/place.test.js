@@ -269,7 +269,8 @@ test('the same with the real people and weapons: from plain to real without anyb
   const packed = await packedCrew();
   const roots = probed({ bots: 3, level: 1 }, { Server: SERVER, Client: WATCH }, packed);
   for (const [name, text] of scripts(roots)) assert.ok(text.length > 0 && text.length < LIMIT, `${name}: ${text.length} characters`);
-  const st = await stage(place.fromXml(place.toXml(roots)), LINE);
+  // This machine has less room for pictures than all of them need: then they are made coarser, and nobody goes without.
+  const st = await stage(place.fromXml(place.toXml(roots)), { ...LINE, room: 24 });
   st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
   let before = null;
   const { worst, seen, far } = play(st, 60, (i) => { if (i === 30) before = st.get(COUNTED); });

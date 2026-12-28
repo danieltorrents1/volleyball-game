@@ -58,19 +58,19 @@ local joiner = Wire.joiner()
 -- ---------------------------------------------------------------- what is seen and heard
 
 --- The place itself: another one whenever the server plays somewhere else.
-local ground: any = { arena = nil }
+local ground: any = { arena = nil, map = nil }
 function ground:update(view: any)
-	if self.arena == nil or self.arena.key ~= view.map then
+	if self.arena == nil or self.map ~= view.map then
 		if self.arena then
 			self.arena:destroy()
 		end
-		self.arena = Arena.new(view.ground.map, world)
+		self.map, self.arena = view.map, Parts.guard(Arena.new, view.ground.map, world)
 	end
 	self.arena:update(view)
 end
 
-local folk = Folk.new(world, gore)
-local sounds = Sounds.new(world)
+local folk = Parts.guard(Folk.new, world, gore)
+local sounds = Parts.guard(Sounds.new, world)
 local screen = Screen.new(player:WaitForChild("PlayerGui"), {
 	ui = function(name)
 		sounds:ui(name)
@@ -82,9 +82,10 @@ local screen = Screen.new(player:WaitForChild("PlayerGui"), {
 -- Everything that shows or sounds, in the order in which every frame goes through it. This is the one place where something new (the
 -- streets, say) is started. Each of them has any of these: event(e, view) for every blow and whatever else has just happened,
 -- update(view, dt, camera) for every frame, clear() when another match begins.
-local scene: { any } = { ground, folk, Drops.new(world, gore), sounds }
+local scene: { any } = { ground, folk, Parts.guard(Drops.new, world, gore), sounds }
 
 local room: any = nil
+local came, asks = os.clock(), 0 -- when we came, and how often we have asked the server once more whether it is there
 local meId = -1
 local shake = 0
 
@@ -264,6 +265,12 @@ local function frame(dt: number)
 	screen:layout(size.w, size.h)
 	hands:layout(size.w, size.h, screen.gui.AbsolutePosition)
 	if room == nil then
+		local since = os.clock() - came
+		if since > 5 + asks * 10 then
+			asks += 1
+			Line.Say:FireServer("hello")
+		end
+		screen.aim.Text = Parts.waiting(since)
 		return
 	end
 	local t = now()

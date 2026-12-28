@@ -778,6 +778,9 @@ METHODS.Instance = {
 	GetAttribute = function(self, k)
 		return DATA[self].attributes[k]
 	end,
+	GetAttributes = function(self)
+		return table.clone(DATA[self].attributes)
+	end,
 }
 local OBJECT = {
 	IsA = function(self, class)

@@ -724,7 +724,8 @@ local function arrive(player: Player)
 	else
 		g = enrol(player)
 	end
-	(g :: Guest).stand = standIn(player)
+	local fine, stand = try(standIn, player) -- only speech bubbles and voices hang on it
+	;(g :: Guest).stand = if fine then stand else nil
 	dirty = true
 	keep:arrive(player.UserId)
 end

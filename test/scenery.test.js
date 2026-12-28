@@ -188,7 +188,16 @@ test('it is built on the server, comes to the players in one go and takes the pl
   assert.deepEqual(st.get('return MOCK.printed'), ['server: built']);
   assert.equal(st.get('return #WORLD.workspace.Camlock:GetChildren()'), town.saved().table.meshes.filter((m) => !m.of).length);
   assert.equal(boxes(), 1, 'of the boxes nothing is left but the folder of what changes');
+  // Houses that have been done up and what is in the rooms follow later; until then every front is one that nobody has touched.
+  st.run('local JS = MOCK.town.JS; MOCK.town.arena:tell({ houses = JS.list(0, 0, 0, 0, 0, 3, 0, 0) })');
+  const fronts = () => st.get('local list = {}; for _, p in WORLD.workspace.town.Shows.Fronts:GetDescendants() do if p:IsA("MeshPart") then table.insert(list, p.Name) end end; return list').filter((n) => / picture$/.test(n));
+  assert.ok(fronts().length === 8 && fronts().every((n) => /-0 picture$/.test(n)), fronts().join());
+  for (let i = 0; i < 160 && !st.get('return MOCK.server.game:GetService("ServerStorage"):FindFirstChild("Town") == nil'); i++) st.run('MOCK.pass(0.5)');
+  st.run('MOCK.pass(0.5)');
   assert.ok(st.get('return MOCK.server.game:GetService("ServerStorage"):FindFirstChild("Town") == nil'), 'nobody needs its numbers any more');
+  assert.ok(fronts().includes('front-5-3 picture'), fronts().join());
+  st.run('local JS = MOCK.town.JS; MOCK.town.arena:tell({ houses = JS.list(0, 0, 0, 0, 0, 0, 0, 0) })');
+  assert.equal(st.get('return #WORLD.game:GetService("ReplicatedStorage").CamlockPieces:GetChildren() + #WORLD.game:GetService("ReplicatedStorage").CamlockRest:GetChildren()'), new Set([...town.saved().table.meshes.filter((m) => m.of).map((m) => m.of), ...Object.keys(town.saved().table.things).map((k) => `gear-${k}`)]).size);
 
   // The gates bang shut, two metres towards each other, and are pushed open again.
   const gate = (i) => st.get(`return WORLD.workspace.Camlock["cage-gate${i} picture"].Position.X * ${STUD}`);
@@ -286,6 +295,57 @@ test('it is built on the server, comes to the players in one go and takes the pl
   assert.deepEqual(plinth(), ['statue-fox']);
   assert.deepEqual(st.errors(), []);
   assert.deepEqual(st.get('return MOCK.warnings'), []);
+});
+
+test('what shines, has holes or fades shows as it should with the beta feature of Studio and without it, and nobody waits long for the town', { skip }, async () => {
+  const kinds = new Map(town.saved().table.meshes.map((m) => [m.name, m.kind]));
+  const AS = { shine: ['Opaque', 0, false], holes: ['Transparency', 0, true], soft: ['Transparency', 0.02, true] }; // AlphaMode, how clear the part is, seen from both sides
+  // As slow as others have measured it in Studio; without the feature once on a machine with little room for pictures and once on one with next to none.
+  for (const { mixed, room } of [{ mixed: true }, { mixed: false, room: 12 }, { mixed: false, room: 0.2 }]) {
+    const st = await stage(place(), { mixed, room, slow: true });
+    st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
+    const wait = (what, limit) => {
+      let s = 0;
+      for (; s < limit && !st.get(`return ${what}`); s++) st.run('MOCK.pass(1)');
+      assert.ok(s < limit, `${s} s in vain for ${what}`);
+      return s;
+    };
+    wait('WORLD.workspace.town and #WORLD.workspace.town:GetChildren() == 1', 20);
+    const looks = (where) => st.get(`local list = {}
+      for _, p in ${where}:GetDescendants() do
+        if p:IsA("MeshPart") then
+          local x = p:FindFirstChildOfClass("SurfaceAppearance")
+          table.insert(list, { name = p.Name, clear = p.Transparency, both = p.DoubleSided == true, own = p.TextureContent ~= nil, look = x and x.AlphaMode.Name, glow = x and x.EmissiveStrength,
+            mask = x and x.EmissiveMaskContent ~= nil, from = x and x.ColorMapContent.SourceType.Name })
+        end
+      end
+      return list`).filter((l) => AS[kinds.get(l.name)]);
+    const right = (where, least) => {
+      const list = looks(where);
+      assert.ok(list.length >= least, `${list.length} in ${where}`);
+      for (const l of list) {
+        const [look, clear, both] = AS[kinds.get(l.name)];
+        assert.deepEqual([l.look, l.clear, l.both, l.glow, l.mask, l.from], [look, clear, both, 0.8, true, mixed ? 'Opaque' : 'Object'], `${where} ${l.name}`);
+      }
+    };
+    st.run('MOCK.pass(4)');
+    if (room === 0.2) {
+      // Then windows stay dark, and what one should see through is not there at all; everything else is.
+      for (const l of looks('WORLD.workspace.Camlock')) assert.deepEqual([l.look, l.clear, l.own], kinds.get(l.name) === 'shine' ? [undefined, 0, true] : [undefined, 1, false], l.name);
+      assert.deepEqual(st.errors(), []);
+      const said = st.get('return MOCK.warnings');
+      assert.ok(said.length === 12 && said.every((w) => /Camlock without its (lights|soft shadows|leaves and wire) in the \w+: .*no room for another picture/.test(w)), said.join('\n'));
+      continue;
+    }
+    right('WORLD.workspace.Camlock', 12);
+    // The other pieces to choose from, and the copies that stand in the streets already.
+    wait('WORLD.game:GetService("ReplicatedStorage"):FindFirstChild("CamlockRest") ~= nil', 30);
+    st.run('MOCK.pass(1)');
+    right('WORLD.game:GetService("ReplicatedStorage").CamlockRest', 40);
+    right('WORLD.game:GetService("ReplicatedStorage").CamlockPieces', 2);
+    right('WORLD.workspace.town', 2);
+    assert.deepEqual([st.errors(), st.get('return MOCK.warnings')], [[], []]);
+  }
 });
 
 test('Roblox refuses a piece of it: everybody goes on among the boxes', { skip }, async () => {

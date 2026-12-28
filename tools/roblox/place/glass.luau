@@ -122,7 +122,7 @@ local function make(pack, key: string, who)
 	if mesh == nil then
 		error("no room for a mesh")
 	end
-	local ok, part, image = pcall(function()
+	local ok, message = pcall(function()
 		local vertexIds = mesh:BatchAdd(Enum.MeshAttribute.Vertex, places)
 		local normalIds = mesh:BatchAdd(Enum.MeshAttribute.Normal, normals)
 		local uvIds = mesh:BatchAdd(Enum.MeshAttribute.UV, uvs)
@@ -138,29 +138,39 @@ local function make(pack, key: string, who)
 		mesh:BatchSetFaceAttributes(faceIds, through(normalIds))
 		mesh:BatchSetFaceAttributes(faceIds, through(uvIds))
 		Pack.breathe()
-		local part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
-		local image = Pack.picture(about.color.px, pixels)
-		part.Name = "Oneself"
-		part.Anchored = true
-		part.Color = Color3.new(1, 1, 1)
-		part.Material = Enum.Material.SmoothPlastic
-		part.DoubleSided = about.hem > 0
-		part.TextureContent = Content.fromObject(image)
-		part.CFrame = CFrame.new(mid)
-		return part, image
 	end)
 	if not ok then
 		mesh:Destroy()
-		error(part)
+		error(message)
 	end
-	return { part = part, mesh = mesh, image = image, soles = y0 }
+	-- Baked, both of them: a mesh that can still be changed takes up a good part of what a player's machine has for such things, however small it is
+	-- (Roblox staff: https://devforum.roblox.com/t/4779401, post 117). Where Roblox does not do that, they are shown as they are.
+	local live = {}
+	local function baked(what, name: string)
+		local fine, content = pcall(Pack.bake, what, name)
+		if fine then
+			return content
+		end
+		table.insert(live, what)
+		return Content.fromObject(what)
+	end
+	local part = AssetService:CreateMeshPartAsync(baked(mesh, "oneself"), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
+	part.Name = "Oneself"
+	part.Anchored = true
+	part.Color = Color3.new(1, 1, 1)
+	part.Material = Enum.Material.SmoothPlastic
+	part.DoubleSided = about.hem > 0
+	part.TextureContent = baked(Pack.picture(about.color.px, pixels), "the picture of oneself")
+	part.CFrame = CFrame.new(mid)
+	return { part = part, live = live, soles = y0 }
 end
 
 local function away(made)
 	if made then
 		made.part:Destroy()
-		made.mesh:Destroy()
-		made.image:Destroy()
+		for _, what in made.live do
+			what:Destroy()
+		end
 	end
 end
 

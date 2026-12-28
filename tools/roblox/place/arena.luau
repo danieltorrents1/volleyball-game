@@ -525,6 +525,11 @@ function Arena:_arrives()
 				old:Destroy()
 			end
 		end
+		-- Everything that is there or will be put out: the town, what there is to choose from, and the copies of it.
+		for _, root in { self.town, pieces, self.shown } do
+			Scenery.wears(root)
+		end
+		Scenery.light(self.town)
 		self.shows:take(self.town, pieces)
 	end
 end
