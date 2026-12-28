@@ -18,6 +18,8 @@ Studio also runs a script without anybody clicking, with the rights of its comma
 2. A weapon tied to the hand bone with a `RigidConstraint` while the body is anchored: in the hand, in the same frame? If not, set its `CFrame` from our own pose.
 3. One mesh with bones published by the script: is its number in the log, and are the bones still in it?
 4. `TintMask` with pictures that were never uploaded (`EditableImage`). And does a copy of such a look keep them (`look.skin:Clone()` in `place/body.luau`)? White people would mean no: then make a look for each.
+   In August 2025 somebody reported that `AlphaMode` did nothing with such pictures (DF/3866947, post 32), Roblox has not answered: if clothes stay pale, mix the colour into the picture itself,
+   as `Tailor.picture` does it for the mirror (`Body.prepare`, `place/wounds.luau`).
 5. Sixteen people walking, each with a sleeping `Humanoid`, then without: `stepHumanoid`, `updateInvalidatedFastClusters` and rays in the MicroProfiler (a fault of 2025 made moved sleepers shoot rays; way round it: DF/3841423).
 6. `Player.Character` as one invisible part without a `Humanoid`: do chat bubbles, voice and streaming work?
 7. A private published place on the weakest phone there is: seconds to join, memory, how many pictures fit. We want room for 64 MB (`ENOUGH` in `place/pack.luau`); where there is less, all of them are made half as wide and high. Roblox
@@ -27,7 +29,7 @@ Studio also runs a script without anybody clicking, with the rights of its comma
    do lights, leaves, wire and soft shadows come a moment after the houses (`Scenery.light`); is `GLOW` in `place/scenery.luau` right for lit windows; are soft shadows soft and not in bands (kind `soft`); is the night
    (`WEATHER.night` in `place/arena.luau`) as dark as in the page, without any glare on the ground.
 10. Clothes and wounds: how long does the server need for a bought outfit (`place/tailor.luau`); does the mirror (`place/glass.luau`) show anybody in its `ViewportFrame`; what does `WritePixelsBuffer` cost for the wounds (`place/wounds.luau`), are eight
-   pictures granted, and does anybody blink when they get theirs?
+   pictures granted, and does anybody blink when they get theirs? The wounds of several people hurt at once may appear one after the other: that is the budget of `place/wounds.luau`, not a mistake.
 11. Does `Model:ScaleTo(1.14)` hold for a body with bones (the bronze statue)? Is skin too dark? It comes out 10 to 20% darker on the stand-in than in the page: a little more `Lighting.Ambient`, or lighter `tones` in `tools/roblox/pack.mjs`.
 12. The mouse: locked while walking and free over a board? Do the keys work as soon as the title is gone, and after somebody has written in the chat (`GuiService.MenuIsOpen` must be false then)? The notch of a phone, how wide letters run, `F9` for the server and the MicroProfiler with everybody in sight: 7 keepers, 6 onlookers, 12 passers-by, 8 fighters.
 13. Does the hand stay on the weapon in a fast blow, or do the limbs lag a frame behind? `Bone.Transform` may only count after `PreSimulation`: then set the bones there, or move body and weapon a frame later (`place/body.luau`, `place/client.luau`).

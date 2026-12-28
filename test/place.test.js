@@ -289,19 +289,22 @@ test('the same with the real people and weapons: from plain to real without anyb
 
 test('whatever Roblox refuses in the middle stays plain, and the fight goes on', { skip }, async () => {
   const roots = probed({ bots: 3, level: 1 }, { Server: SERVER, Client: WATCH }, await packedCrew());
-  // The server runs out of room for meshes after the second person.
+  // The server runs out of room for meshes as soon as the weapons and somebody are there. Whoever is nearly ready by then still comes.
   const st = await stage(roots, LINE);
   st.run('WORLD = MOCK.join({ name = "Ali", display = "Ali" })');
-  const models = 'local m = MOCK.server.game:GetService("ReplicatedStorage"):FindFirstChild("Models"); return if m then #m:GetChildren() else 0';
+  const models = `local m, n = MOCK.server.game:GetService("ReplicatedStorage"):FindFirstChild("Models"), 0
+    for _, f in if m then m:GetChildren() else {} do if f.Name ~= "arms" and f.Name ~= "fox" then n += 1 end end; return n`;
   let stopped = false;
   play(st, 44, () => {
-    if (!stopped && st.get(models) >= 3) {
+    if (!stopped && st.get(models) >= 1) {
       stopped = true;
       st.run('MOCK.refuse.CreateDataModelContentAsync = true');
     }
   });
-  assert.ok(stopped, 'two people and the weapons came');
-  assert.deepEqual(st.get(`return ${WAYS}`).sort(), ['plain', 'plain', 'plain, plainreal, real', 'plain, plainreal, real']);
+  assert.ok(stopped, 'somebody came');
+  const came = st.get(models);
+  assert.ok(came >= 1 && came <= 3, `${came} of 4 came`);
+  assert.deepEqual(st.get(`return ${WAYS}`).sort(), [...Array(4 - came).fill('plain'), ...Array(came).fill('plain, plainreal, real')]);
   assert.equal(st.get('return MOCK.unseen'), 0);
   const warnings = st.get('return MOCK.warnings');
   assert.ok(warnings.some((w) => /server: A model stays a plain one: \w+: .*StorageLimitExceeded/.test(w)) && warnings.some((w) => /client: .*plain people, because no meshes came/.test(w)), warnings.join('\n'));

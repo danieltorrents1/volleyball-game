@@ -56,6 +56,7 @@ enemy. Who is out watches as a pigeon and is back in the next round. After three
 | yellow: "Infinite yield possible" | A script waits for something that is not there. Write the file anew |
 | "This match had to be broken off" in the Output | The game goes on with a new match, but that is a mistake in the rules: keep what stands behind it |
 | a Roblox figure on a grey plate | That is a new place of Studio's own, not our file |
+| Studio opens and closes again at once, or says the file is in use | It is still open in another window of Studio: close that one. If there is none, delete the little file `London.rbxlx.lock` beside the place, which a crash leaves behind |
 | keys do nothing | Click into the picture |
 | the mouse does not come back | Esc opens the menu of Roblox and sets it free |
 | yellow: "No fight to be heard yet" (or title, places, contact, music) | The sounds are not in Studio's folder: double-click "Roblox on Windows" or "Start on Windows" once more |
